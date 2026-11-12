@@ -70,8 +70,13 @@ exist under `GRHayL/include/` and appear in the upstream
 [install-header manifest](../../../GRHayL/include/make.code.defn).
 `ghl.h` also supplies several transitive Core includes. The tracked
 [implementations/GRHayLib/src/include](../../../implementations/GRHayLib/src/include) symlink points to that upstream header
-tree, so header edits reach the thorn layout directly. Such parity establishes
-path and manifest agreement, not a Cactus compilation.
+tree, so header edits reach the thorn layout directly. It also exposes the
+installed `ghl_build_config.h` entry and the source-tree fallback through the
+same directory symlink; no per-header forwarding link is needed. GRHayLib
+direct-compiles the source tree rather than consuming a configured install, so
+the fallback leaves the opt-in leakage corrections off unless matching feature
+macros are supplied to every thorn/library translation unit. Such parity
+establishes path and manifest agreement, not a Cactus compilation.
 
 ## Thorn Source Registry
 

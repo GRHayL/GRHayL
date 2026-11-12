@@ -83,6 +83,9 @@ and test references:
 - [Implicit Newton and failure policy](radiation-m1/m1-implicit-newton-and-failure-policy.md)
 - [Source-update branches and rollback](radiation-m1/m1-source-update-branches-and-rollback.md)
 - [Host stages and volume-weighted integration](radiation-m1/m1-host-stage-and-volume-weighted-integration.md)
+- [Optional complete local source integration](../../docs/raw/Radiation_source_integration.md)
+  describes frozen-grey BE/SDIRK2 evolution of E/F, number and physical exchange;
+  it is separate from the default source dispatcher and host IMEX stages.
 - [Diagnostics and verification](radiation-m1/m1-diagnostics-and-verification.md)
 
 ## Public Headers
@@ -98,7 +101,7 @@ indexes the public initialization, solver/closure controls, and shared
 helper kernels declared in `ghl_m1.h`, with source ownership, prerequisites,
 output/failure boundaries, and test routes.
 
-Both new headers are in the install list in
+The public headers are in the install list in
 `GRHayL/include/make.code.defn`.
 
 Key public surface (the installed headers remain the complete declaration
@@ -125,6 +128,7 @@ surface):
   `ghl_m1_repair_neutrino_state`; see
   [realizability repair](radiation-m1/m1-realizability-repair.md))
 - Neutrino source/update: `ghl_m1_compute_neutrino_interaction_sources`,
+  `ghl_m1_compute_neutrino_collision_rhs`,
   `ghl_m1_compute_neutrino_explicit_rhs_sources`,
   `ghl_m1_update_neutrino_number_backward_euler`,
   `ghl_m1_try_neutrino_explicit_thin_update`,

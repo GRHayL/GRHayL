@@ -88,6 +88,18 @@ The occupancy-product and time-splitting equations above specify this
 library's approximation; they are not a claim of exact equivalence to that
 paper's transport scheme.
 
+## Simultaneous trial-state RHS
+
+`ghl_m1_compute_neutrino_collision_rhs` evaluates the ordinary and pair
+operators together at one trial, without integrating either operator. It uses
+the shared number reaction above with the trial `n_s=N_s/Gamma_s` and the
+energy/momentum equations with the trial partner density. It returns no
+timestep or geometric factors. This is the reusable physics for a host's
+fully coupled nonlinear IMEX residual; the host must recover matter and refresh
+microphysics at each trial. It differs from the first-order split endpoint
+update above in time discretization, not in the instantaneous grey model.
+Do not apply an endpoint source solve in addition to this RHS in one stage.
+
 ## Opacity supplied to transport
 
 The host-prepared four-point face operation still receives a total transport
@@ -99,6 +111,22 @@ inverse-energy contribution when preparing the opacity:
 kappa_transport_s = rates_s.kappa_tr
                   + sum_c(eta_E_pair_s[c]/J_eq_s) * (n_partner/n_eq_partner).
 ```
+
+Use `ghl_m1_neutrino_pair_energy_extinction` for the summed pair contribution;
+the collision operator uses the same helper. It leaves the validated bundle
+unchanged and preserves its output on failure. Inactive channels and a zero
+partner density contribute zero without forming an unnecessary quotient.
+Active channels require positive finite equilibrium targets, as in the
+validated collision model. This helper is for separated electron-flavor pair
+fields, not an additional heavy-flavor opacity.
+
+`ghl_m1_compute_neutrino_transport_opacities`, declared in
+`ghl_m1_transport.h`, composes the scalar and pair contributions for a prepared
+endpoint's species bundles. Its partner-density input is indexed by the
+transported species: the electron-neutrino entry supplies the antineutrino
+density and conversely. It publishes the complete endpoint opacities together
+and leaves them unchanged on failure. The host validates rate-cache freshness
+and averages the completed endpoint opacities for its chosen face.
 
 Evaluate the partner density from the transport-stage state using
 `n_partner = N_partner/(W-Hn_partner/J_partner)` and the same closure/comoving

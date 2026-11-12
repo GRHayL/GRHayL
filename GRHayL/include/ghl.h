@@ -100,6 +100,8 @@ typedef enum {
   ghl_error_m1_invalid_closure_max_iterations,
   ghl_error_m1_closure_residual_too_large,
   ghl_error_m1_source_double_application,
+  ghl_error_nrpyleakage_medium_unavailable,
+  ghl_error_nrpyleakage_medium_invalid,
 } ghl_error_codes_t;
 
 typedef enum {

@@ -2,6 +2,7 @@
 #define GHL_NEUTRINO_RATE_PROVIDER_H_
 
 #include "ghl_m1.h"
+#include "ghl_nrpyleakage_medium.h"
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -19,7 +20,10 @@ extern "C" {
  * Ruffert backend, and all of them accept only nu_x_multiplicity == 4 and
  * return an already-summed nu_x bundle; hosts must not multiply the returned
  * heavy-flavor state or exchange a second time. For electron flavors, scalar
- * absorption and emissivity fields contain charged-current contributions only;
+ * effective extinction and emissivity fields contain charged-current contributions
+ * only. Charged-current extinction includes stimulated absorption with LTE
+ * spectral weights, derived from unblocked material beta emission; it is not
+ * ordinary leakage opacity (docs/raw/Radiation_charged_current_model.md);
  * isoenergetic nucleon scattering is separate in kappa_s, and kappa_tr is the
  * transport sum kappa_a_E + kappa_s. Electron-flavor pair, plasmon, and
  * bremsstrahlung emission is carried in the process-indexed fields of
@@ -54,6 +58,21 @@ typedef enum {
   ghl_neutrino_rate_table_bounds_clamp
 } ghl_neutrino_rate_table_bounds_policy_t;
 
+/** Caller-supplied EOS adapter for state-dependent microscopic medium data.
+ * The provider passes coordinates after any temperature recovery and table
+ * bounds handling, and seeds @p medium with the configured use_* switches.
+ * The adapter fills enabled per-state quantities without changing those
+ * switches. Coordinates use geometrized GRHayL density units for @p rho, MeV
+ * for @p T, and dimensionless electron fraction for @p Ye. The EOS is
+ * read-only; @p adapter_context is caller-owned. */
+typedef ghl_error_codes_t (*ghl_nrpyleakage_medium_eos_adapter_fn)(
+      const ghl_eos_parameters *eos,
+      double rho,
+      double T,
+      double Ye,
+      const void *adapter_context,
+      ghl_nrpyleakage_medium *medium);
+
 /** @ingroup m1_rates */
 typedef struct ghl_neutrino_rate_provider_context {
   /**
@@ -73,6 +92,24 @@ typedef struct ghl_neutrino_rate_provider_context {
   uint64_t eos_generation;
   /** Recovery absorption rate in inverse code-time units. */
   double equilibrium_recovery_rate;
+  /** Explicit local EOS medium inputs. Initializers disable both corrections.
+   * Without medium_eos_adapter, hosts must supply state-matched values; enabled
+   * mode then rejects temperature recovery and coordinate clamping. With an
+   * adapter, the provider refreshes enabled quantities after recovery/clamping.
+   * The StellarCollapse reader supplies neither dU nor effective masses. */
+  ghl_nrpyleakage_medium medium;
+  /* medium.use_coherent_scattering opts in to heavy-nucleus transport under
+   * the existing scattering channel mask. This table-backed provider obtains
+   * X_h/Abar/Zbar from the EOS at its evaluated (rho,T,Ye); explicit nuclear
+   * values in medium are ignored here. Advance eos_generation after in-place
+   * EOS changes. Pointwise NRPyLeakage/backend callers supply explicit values. */
+  /** Optional callback that refreshes state-dependent microscopic values.
+   * Called on every evaluated state, including a candidate rate-cache hit.
+   * The callback must be safe for concurrent read-only use of its adapter
+   * context; advance eos_generation whenever mutable EOS or adapter data that
+   * affect its result change. */
+  ghl_nrpyleakage_medium_eos_adapter_fn medium_eos_adapter;
+  const void *medium_eos_adapter_context;
 } ghl_neutrino_rate_provider_context;
 
 /** @ingroup m1_rates */
@@ -94,6 +131,9 @@ typedef struct ghl_neutrino_rate_provider_cache {
   double X_n;
   double X_p;
   ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count];
+  /** Medium values returned by the adapter (or explicit packet) for the
+   * cached rate bundle. */
+  ghl_nrpyleakage_medium rate_medium_snapshot;
   ghl_neutrino_rate_provider_context provider_snapshot;
   const ghl_eos_parameters *eos_snapshot;
   double beta_kirchhoff_relative_mismatch[ghl_m1_neutrino_species_count];
@@ -178,9 +218,14 @@ ghl_error_codes_t ghl_neutrino_rate_provider_initialize_nrpyleakage(
  *
  * The caller-owned cache is one transactional record with separate recovered
  * thermodynamic and final-rate keys. Cache hits require an exact primitive
- * key, complete provider-context snapshot, EOS pointer, and eos_generation
- * match. No validity flag or cached value is committed until a complete rate
- * bundle has passed validation.
+ * key, complete provider-context snapshot, EOS pointer, eos_generation, and
+ * resolved medium-input match. An adapter is called after temperature
+ * recovery and table-bound handling and before checking the final-rate cache,
+ * so callback-produced values are refreshed even when rates are reused.
+ * A cache hit is validated like a freshly assembled bundle, including
+ * the required round-to-nearest mode, and fails the same way when validation
+ * rejects it. No validity flag or cached value is committed until a complete
+ * rate bundle has passed validation.
  *
  * @param provider Initialized provider context; it is read-only for this call.
  * @param cache Optional caller-owned cache. Pass NULL to compute without cache
@@ -190,7 +235,9 @@ ghl_error_codes_t ghl_neutrino_rate_provider_initialize_nrpyleakage(
  * @param eos Tabulated EOS parameters with registered dispatch pointers for
  *        the configured table type.
  * @param prims Frozen cell primitives. The provider reads density,
- *        temperature, and electron fraction and does not modify them.
+ *        temperature, and electron fraction and does not modify them. The
+ *        adapter receives final evaluated density in geometrized GRHayL code
+ *        units, temperature in MeV, and dimensionless electron fraction.
  * @param rates Output array indexed by
  *        ghl_m1_neutrino_species_t; all three entries are published only
  *        after the complete bundle passes validation.

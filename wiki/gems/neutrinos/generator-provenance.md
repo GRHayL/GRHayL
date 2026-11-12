@@ -249,6 +249,10 @@ ancestral notebook would reintroduce the uncorrected forms, so any future
 regeneration must reapply them and compare against
 [the physics and EOS contract](physics-and-eos-contract.md).
 
+The optional [weak-magnetism/recoil correction hooks](../../../GRHayL/Neutrinos/NRPyLeakage/WEAK_MAGNETISM.md)
+are also hand-applied to the adapted C. Their shared implementation remains
+inside NRPyLeakage and must be retained when regenerating ancestral formulas.
+
 ### Nucleon-Blocking Sources And Adaptation Boundary
 
 The blocking helper follows the density-derived free-nucleon construction in

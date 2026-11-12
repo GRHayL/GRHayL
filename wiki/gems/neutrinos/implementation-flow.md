@@ -24,13 +24,10 @@ these source files:
 Every listed name has a matching public declaration in `ghl_nrpyleakage.h`; no
 extra Neutrinos `.c` file sits outside the manifest.
 
-The NRPyLeakage manifest above lists only `SRCS`. The EOS-dependent sources
-also include the installed `static inline` implementation headers
-[GRHayL/include/ghl_nrpyleakage_nucleon_blocking.h](../../../GRHayL/include/ghl_nrpyleakage_nucleon_blocking.h)
-and
-[GRHayL/include/ghl_nrpyleakage_rate_helpers.h](../../../GRHayL/include/ghl_nrpyleakage_rate_helpers.h)
-by ordinary `#include`; they are not tracked through a manifest `#! INCS`
-entry (this directory's manifest has none) and do not add separately linked library symbols.
+The same manifest records `NRPyLeakage_nucleon_blocking.h` and
+`NRPyLeakage_rate_helpers.h` through `#! INCS`. These source-private headers
+are not installed public headers and add no public functions. Both headers
+serve every EOS-dependent routine.
 
 ## Smallest File Sets And Data Dependencies
 
@@ -40,10 +37,10 @@ source has these narrower boundaries:
 | Requested operation | Required implementation files | Additional current-GRHayL dependencies | Not required by that entry point |
 | --- | --- | --- | --- |
 | Fermi-Dirac approximation | `NRPyLeakage_Fermi_Dirac_integrals.c` | Radiation/leakage headers, GRHayL error enum, math functions | EOS, HDF5, opacity, depth, source, luminosity files |
-| Opacities only | `NRPyLeakage_compute_neutrino_opacities.c`, `ghl_nrpyleakage_nucleon_blocking.h`, `ghl_nrpyleakage_rate_helpers.h`, and `NRPyLeakage_Fermi_Dirac_integrals.c` | Radiation structs, leakage constants/macros, tabulated-EOS callback, GRHayL errors/HDF5 guard, math functions | Combined source/opacity, optical-depth, and luminosity files |
-| GRMHD sources plus opacities | `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c`, `ghl_nrpyleakage_nucleon_blocking.h`, `ghl_nrpyleakage_rate_helpers.h`, and `NRPyLeakage_Fermi_Dirac_integrals.c` | Same EOS, type, constant, error/HDF5, and math adapter | Standalone-opacity, optical-depth, and luminosity files |
+| Opacities only | `NRPyLeakage_compute_neutrino_opacities.c`, `NRPyLeakage_nucleon_blocking.h`, `NRPyLeakage_rate_helpers.h`, and `NRPyLeakage_Fermi_Dirac_integrals.c` | Radiation structs, leakage constants/macros, tabulated-EOS callback, GRHayL errors/HDF5 guard, math functions | Combined source/opacity, optical-depth, and luminosity files |
+| GRMHD sources plus opacities | `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c`, `NRPyLeakage_nucleon_blocking.h`, `NRPyLeakage_rate_helpers.h`, and `NRPyLeakage_Fermi_Dirac_integrals.c` | Same EOS, type, constant, error/HDF5, and math adapter | Standalone-opacity, optical-depth, and luminosity files |
 | One path-of-least-resistance depth update | `NRPyLeakage_optical_depths_PathOfLeastResistance.c` | Opacity/depth struct definitions and math functions | EOS, HDF5, Fermi helper, source, standalone-opacity, and luminosity files |
-| Pointwise luminosities | `NRPyLeakage_compute_neutrino_luminosities.c`, `ghl_nrpyleakage_nucleon_blocking.h`, `ghl_nrpyleakage_rate_helpers.h`, and `NRPyLeakage_Fermi_Dirac_integrals.c` | Radiation structs, leakage constants/macros, tabulated-EOS callback, GRHayL errors/HDF5 guard, metric inputs, math functions | Source, standalone-opacity, and optical-depth implementation files |
+| Pointwise luminosities | `NRPyLeakage_compute_neutrino_luminosities.c`, `NRPyLeakage_nucleon_blocking.h`, `NRPyLeakage_rate_helpers.h`, and `NRPyLeakage_Fermi_Dirac_integrals.c` | Radiation structs, leakage constants/macros, tabulated-EOS callback, GRHayL errors/HDF5 guard, metric inputs, math functions | Source, standalone-opacity, and optical-depth implementation files |
 
 These are link and call boundaries, not a complete simulation workflow. The
 optical-depth routine needs opacity and neighbor-depth *data*, but does not
@@ -52,11 +49,30 @@ consume optical-depth data, but do not call the optical-depth implementation.
 The combined routine owns a separate generated opacity write path; it does not
 delegate to `NRPyLeakage_compute_neutrino_opacities`.
 
-For a host with its own EOS and hydrodynamics, retain the installed blocking
-and rate-helper headers
-([GRHayL/include/ghl_nrpyleakage_nucleon_blocking.h](../../../GRHayL/include/ghl_nrpyleakage_nucleon_blocking.h),
-[GRHayL/include/ghl_nrpyleakage_rate_helpers.h](../../../GRHayL/include/ghl_nrpyleakage_rate_helpers.h))
-and the Fermi helper for each EOS-dependent entry point. Port the
+## Feature Configuration
+
+Configured builds select the existing leakage compile-time switches with
+`--enable-weak-magnetism-cc`, `--enable-weak-magnetism-scattering`, and
+`--enable-charged-lepton-mass`; each defaults off. The switches map to
+`NRPyLeakage_enable_weak_magnetism_ab`,
+`NRPyLeakage_enable_weak_magnetism_sc`, and
+`NRPyLeakage_enable_charged_lepton_mass`, respectively. `configure` generates
+`<builddir>/include/ghl/ghl_build_config.h`, and `make install` installs the
+same values beside the public headers. This keeps compiled leakage routines
+and installed static-inline helpers on one setting. Matching legacy `-D`
+definitions in `--cflags` are accepted and recorded; conflicting values fail.
+
+Direct source builds that bypass `configure` use the default-off source-tree
+fallback header and may still define the macros globally. Apply the same
+definitions to every library and consumer translation unit. A source-tree
+consumer of a configured library must search the generated build include
+directory before `GRHayL/include`; installed consumers should use the installed
+`include/ghl` directory. The separate low-level
+`NRPyLeakage_cc_free_nucleon_kinematics` option remains available to direct
+builds and is not selected by these configure switches.
+
+For a host with its own EOS and hydrodynamics, retain the private blocking and
+rate headers and the Fermi helper for each EOS-dependent entry point. Port the
 optical-depth file independently if its six-neighbor update is wanted. The
 exact ABI, callback, error, HDF5, and unit substitutions are mapped in
 [API And Data](api-and-data.md).
@@ -103,8 +119,7 @@ outputs remain unchanged. Success alone is not a physical-validity guarantee.
 
 ## Shared Nucleon-Blocking Evaluator
 
-[GRHayL/include/ghl_nrpyleakage_nucleon_blocking.h](../../../GRHayL/include/ghl_nrpyleakage_nucleon_blocking.h)
-reconstructs kinetic degeneracies from cgs
+`NRPyLeakage_nucleon_blocking.h` reconstructs kinetic degeneracies from cgs
 density, temperature, and EOS free-neutron/free-proton fractions. This removes
 dependence on the arbitrary common energy zero of `mu_n` and `mu_p`, avoids
 counting bound nucleons as free targets, and removes the old equal-population
@@ -252,7 +267,15 @@ Flow:
    absorption moments algebraically when both free populations are positive.
    Exactly-one-zero populations use the analytic zero limit of the charged-
    current products without forming `q`; both-zero populations retain neutral
-   moments.
+   moments. The electron-neutrino and electron-antineutrino scattering Fermi
+   integrals at their degeneracies are evaluated first and handed to
+   `nrpyl_compute_beta_absorption_moments_with_fermi`, which uses them as its
+   F2 and F3 normalizers. A channel whose neutrino-energy threshold
+   `max(0, -sign*q/T)` is zero also reuses all four integrals as its shifted
+   moments instead of re-evaluating them at the same argument. The sign of `q`
+   guarantees that at least one channel has a zero threshold, and both do when
+   `q` is zero; a channel with a nonzero threshold evaluates its shifted
+   integrals as before.
 5. Run the remaining source-owned generated formula blocks for
    absorption/scattering opacity entries. Calls through
    `NRPYLEAKAGE_FD_OR_RETURN` propagate invalid keys.

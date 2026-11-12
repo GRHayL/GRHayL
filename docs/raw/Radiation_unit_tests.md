@@ -6,6 +6,12 @@ broader test inventory and legacy fixture conventions are routed through
 `wiki/test-map.md` and the repository `README.md`. Fixture-family documents for
 the stored THC_M1 package are in the `m1_thcm1/` directory beside this page.
 
+The opt-in complete local source integrator is described in
+[the source-integration contract](Radiation_source_integration.md).
+`unit_test_m1_time_integrator` covers its stage-consistent number and exchange
+evolution alongside the existing E/F-only API. Its continuous-time comparisons
+are distinct from raw corrected-THC agreement; neither changes ordinary defaults.
+
 ## Two M1 evidence layers
 
 ### Local analytic, invariant, and transactional tests
@@ -19,6 +25,12 @@ it is not an independent cross-code reference.
 These owners provide local-only checks:
 
 - `unit_test_m1_closure_fallback`
+- `unit_test_m1_collision_rhs`
+- `unit_test_m1_charged_current_coefficients` (HDF5 physical backend)
+- `unit_test_m1_spectral_numerical`: independent adaptive Simpson FD moments,
+  checked against exact zero-degeneracy identities, then used to validate the
+  heavy-nucleus elastic spectral average at dilute and degenerate witnesses.
+  This oracle does not call the production quadrature or the fitted FD helpers.
 - `unit_test_m1_error_handling`
 - `unit_test_m1_fd_jacobian`
 - `unit_test_m1_neutrino_source_update`
@@ -99,6 +111,15 @@ policy. The baseline/response comparator uses its own range fallback only when
 scaling would overflow or erase a nonzero value.
 
 ## Scoped inventory and local regressions
+
+`unit_test_m1_charged_current_coefficients` checks the physical backend's
+unblocked material beta emission and LTE-weighted effective extinction for both
+electron flavors and signed electron degeneracies. It covers amplitude-relaxation
+slopes, stiff positive number endpoints, and equal/opposite energy and signed
+electron-lepton collision exchange. See the
+[charged-current model](Radiation_charged_current_model.md) for assumptions;
+its FD-helper algebraic checks are distinct from independent spectral quadrature
+or a production-EOS accuracy assessment.
 
 The existing M1 test executables exercise shared Radiation kernels and grey
 three-species neutrino operations. Their randomized, analytic, invariant, and
@@ -498,3 +519,12 @@ strings (such as `source_a1_a2_rate_normalized_v1` and
 constants are retained campaign metadata intentionally mirrored from the
 recorded producer policy. They document the stored fixture's policy identity
 and are not production tolerances.
+
+## Spectral opacity numerical range checks
+
+`unit_test_m1_spectral_opacity` covers active LTE coefficients that round to
+zero, absolute normalization recovery, missing custom normalization, correction
+ratios beyond double range, true final-opacity overflow, LTE anchoring,
+disabled channels, and transactional error handling. HDF5-enabled builds also
+exercise rate-backend assembly and its physical unit conversion. The test is
+discovered by `configure` and selected by the M1 runner.

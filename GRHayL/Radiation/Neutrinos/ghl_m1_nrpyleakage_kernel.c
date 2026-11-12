@@ -2,8 +2,9 @@
 
 #include "ghl_neutrino_rate_provider.h"
 
-#include "ghl_nrpyleakage_nucleon_blocking.h"
+#include "ghl_nrpyleakage_mean_field.h"
 #include "ghl_nrpyleakage_rate_helpers.h"
+#include "ghl_nrpyleakage_coherent_scattering.h"
 
 static double
 ghl_m1_nrpyleakage_record_nonfinite_rate(const double x, bool *const rate_failure) {
@@ -52,6 +53,19 @@ static ghl_error_codes_t evaluate_fermi_factor(const double x, double *const fac
     *factor = 1.0 / (1.0 + exp(x));
   }
   return ghl_success;
+}
+
+/* Preserve the original evaluation whenever its target is nonzero. A zero
+ * product before division by hc3 can discard a representable final density;
+ * move that fixed conversion ahead of the positive FD moment only then.
+ * Do not substitute a floor or make a zero FD integral admissible. */
+static double nrpyl_equilibrium_density(const double direct,
+                                      const double prefactor,
+                                      const double moment) {
+  if(direct == 0.0 && prefactor > 0.0 && moment > 0.0) {
+    return (prefactor / NRPyLeakage_hc3) * moment;
+  }
+  return direct;
 }
 
 static ghl_error_codes_t
@@ -142,7 +156,7 @@ ghl_error_codes_t ghl_m1_nrpyleakage_build_thermo_state_from_eos_quantities(
     }
   }
   double normalized_X_n, normalized_X_p;
-  if(ghl_nrpyleakage_normalize_nucleon_fractions(
+  if(ghl_m1_nrpyleakage_normalize_nucleon_fractions(
            candidate.X_n, candidate.X_p, &normalized_X_n, &normalized_X_p)
      != ghl_success) {
     return ghl_error_m1_microphysics_failure;
@@ -191,7 +205,7 @@ static ghl_error_codes_t compute_kernel(
   const double mu_e = thermo->mu_e;
   const double rho_cgs = thermo->rho * NRPyLeakage_units_geom_to_cgs_D;
   double X_n, X_p;
-  if(ghl_nrpyleakage_normalize_nucleon_fractions(thermo->X_n, thermo->X_p, &X_n, &X_p)
+  if(ghl_m1_nrpyleakage_normalize_nucleon_fractions(thermo->X_n, thermo->X_p, &X_n, &X_p)
      != ghl_success) {
     return ghl_error_m1_microphysics_failure;
   }
@@ -201,15 +215,36 @@ static ghl_error_codes_t compute_kernel(
   if(err != ghl_success) {
     return ghl_error_m1_microphysics_failure;
   }
+  const bool compute_scattering
+        = (channel_mask & ghl_neutrino_rate_channel_nucleon_scattering) != 0;
+  ghl_nrpyleakage_medium active_medium=thermo->medium;
+  if(!compute_scattering) active_medium.use_coherent_scattering=false;
+  if(!(channel_mask & ghl_neutrino_rate_channel_charged_current)) {
+    active_medium.use_dU=false; active_medium.use_dm_eff=false;
+    active_medium.use_decay=false;
+  }
+  const ghl_nrpyleakage_medium *medium=&active_medium;
+  double heavy_coefficient=0.0;
+  err=nrpyl_coherent_scattering_coefficient(medium,rho_cgs,X_n,X_p,
+                                          &heavy_coefficient);
+  if(err != ghl_success) return err;
+  double reaction_shift;
+  err=nrpyl_medium_density_validate(medium,rho_cgs);
+  if(err != ghl_success) return err;
+  err=nrpyl_medium_prepare(medium,T,thermo->muhat,X_n,X_p,
+        X_n > 0.0 && X_p > 0.0
+          ? nrpyl_compute_reaction_shift(T,thermo->muhat,eta_n_minus_eta_p) : 0.0,
+        &reaction_shift,&Y_np,&Y_pn);
+  if(err != ghl_success) return err;
   ghl_m1_nrpyleakage_kernel_result candidate = { 0 };
   candidate.raw.nux_single_species_multiplicity = 1;
 
   const bool compute_pair = (channel_mask & ghl_neutrino_rate_channel_pair) != 0;
+  const bool compute_charged_current
+        = (channel_mask & ghl_neutrino_rate_channel_charged_current) != 0;
   const bool compute_plasmon = (channel_mask & ghl_neutrino_rate_channel_plasmon) != 0;
   const bool compute_bremsstrahlung
         = (channel_mask & ghl_neutrino_rate_channel_bremsstrahlung) != 0;
-  const bool compute_scattering
-        = (channel_mask & ghl_neutrino_rate_channel_nucleon_scattering) != 0;
 
   double tmp_2_fd = 0.0, tmp_16_fd = 0.0, tmp_18_fd = 0.0, tmp_19_fd = 0.0;
   bool helper_failure = false;
@@ -227,6 +262,11 @@ static ghl_error_codes_t compute_kernel(
   helper_failure = false;
   const double tmp_6 = eta[ghl_m1_nrpyleakage_nue];
   const double tmp_15 = eta[ghl_m1_nrpyleakage_anue];
+#if NRPyLeakage_enable_weak_magnetism_sc
+  double wm_sc[3][2][2];
+  if(compute_scattering && nrpyl_wm_scattering_table(T, tmp_6, tmp_15, wm_sc))
+    return ghl_error_m1_microphysics_failure;
+#endif
   const double tmp_7 = ((NRPyLeakage_alpha) * (NRPyLeakage_alpha));
   const double tmp_8 = M_PI / NRPyLeakage_hc3;
   const double tmp_10 = 8 * NRPyLeakage_N_A * NRPyLeakage_beta
@@ -236,24 +276,57 @@ static ghl_error_codes_t compute_kernel(
   nrpyl_beta_moments beta_anue_emission = { 0.0, 0.0 };
   nrpyl_beta_moments beta_nue_absorption = { 0.0, 0.0 };
   nrpyl_beta_moments beta_anue_absorption = { 0.0, 0.0 };
+  nrpyl_beta_moments beta_unblocked[2] = { { 0.0, 0.0 }, { 0.0, 0.0 } };
   /* At an exact single-species endpoint these moments take their analytic
    * zero-product limit; do not form the divergent reaction shift. */
-  if((X_n > 0.0) && (X_p > 0.0)) {
-    const double reaction_shift
-          = nrpyl_compute_reaction_shift(T, thermo->muhat, eta_n_minus_eta_p);
+  if(nrpyl_medium_enabled(medium) || ((X_n > 0.0) && (X_p > 0.0))) {
     bool beta_failure = false;
-    err = nrpyl_compute_beta_emission_moments(
-          T, mu_e, tmp_6, 1, reaction_shift, &beta_nue_emission);
+    err = nrpyl_medium_emission_moments(
+          medium,          T, mu_e, tmp_6, 1, reaction_shift, &beta_nue_emission);
     beta_failure |= err != ghl_success;
-    err = nrpyl_compute_beta_emission_moments(
-          T, mu_e, tmp_15, -1, reaction_shift, &beta_anue_emission);
+    err = nrpyl_medium_emission_moments(
+          medium,          T, mu_e, tmp_15, -1, reaction_shift, &beta_anue_emission);
     beta_failure |= err != ghl_success;
-    err = nrpyl_compute_beta_absorption_moments(
-          T, mu_e, tmp_6, 1, reaction_shift, &beta_nue_absorption);
+    err = nrpyl_medium_absorption_moments(medium, T, mu_e, tmp_6, 1, reaction_shift, NULL, &beta_nue_absorption);
     beta_failure |= err != ghl_success;
-    err = nrpyl_compute_beta_absorption_moments(
-          T, mu_e, tmp_15, -1, reaction_shift, &beta_anue_absorption);
+    err = nrpyl_medium_absorption_moments(medium, T, mu_e, tmp_15, -1, reaction_shift, NULL, &beta_anue_absorption);
     beta_failure |= err != ghl_success;
+    /* Material beta emission BEFORE final-neutrino blocking. The massive
+     * option shares the NRPyLeakage spectral integrator; legacy retains the
+     * shifted FD polynomial. Both are independent of the radiation bath. */
+    for(int s = 0; compute_charged_current && s < 2; ++s) {
+      const int sign = s == 0 ? 1 : -1;
+      if(nrpyl_medium_enabled(medium)) {
+        err=nrpyl_medium_qp_moments(medium,T,mu_e,0.0,sign,reaction_shift,0,
+              &beta_unblocked[s]);
+        beta_failure |= err != ghl_success;
+      } else {
+#if NRPyLeakage_enable_charged_lepton_mass
+      err = nrpyl_cc_massive_moments(T, mu_e, 0.0, sign, reaction_shift, 0,
+            &beta_unblocked[s].number, &beta_unblocked[s].energy);
+      beta_failure |= err != ghl_success;
+#else
+      const double shift = sign * reaction_shift / T;
+      const double a = fmax(0.0, -shift);
+      const double b = fmax(0.0, shift);
+      err = nrpyl_compute_shifted_fermi_moments(
+            a, b, sign * mu_e / T - b, &beta_unblocked[s]);
+      beta_failure |= err != ghl_success;
+#if NRPyLeakage_enable_weak_magnetism_ab
+      double wm_N, wm_E;
+      if(nrpyl_wm_beta_factors(T, a, b, sign * mu_e / T - b, sign, &wm_N, &wm_E)) {
+        beta_failure = true;
+      } else {
+        beta_unblocked[s].number *= wm_N;
+        beta_unblocked[s].energy *= wm_E;
+      }
+#endif
+#endif
+      }
+      err=nrpyl_medium_add_decay(medium,T,mu_e,0.0,sign,reaction_shift,0,
+            &beta_unblocked[s]);
+      beta_failure |= err != ghl_success;
+    }
     if(beta_failure) {
       return ghl_error_m1_microphysics_failure;
     }
@@ -365,9 +438,9 @@ static ghl_error_codes_t compute_kernel(
   const double tmp_49 = tmp_42 * tmp_48;
   const double tmp_50 = (3.0 / 4.0) * tmp_7 + 1.0 / 4.0;
   const double tmp_51 = tmp_51_fd;
-  const double nue_N_p = compute_scattering ? EnsureFinite(tmp_45 * tmp_49) : 0.0;
+  const double nue_N_p = compute_scattering ? EnsureFinite(NRPYL_WM_SCATTER(tmp_45 * tmp_49,0,0,0)) : 0.0;
   const double nue_N_n
-        = compute_scattering ? EnsureFinite(tmp_41 * tmp_42 * tmp_45) : 0.0;
+        = compute_scattering ? EnsureFinite(NRPYL_WM_SCATTER(tmp_41 * tmp_42 * tmp_45,0,0,1)) : 0.0;
   const double nue_N_cc
         = EnsureFinite(tmp_42 * Y_np * tmp_50 * beta_nue_absorption.number);
   const double tmp_53 = nue_N_p + nue_N_n + nue_N_cc;
@@ -376,10 +449,17 @@ static ghl_error_codes_t compute_kernel(
                         * EnsureFinite(Y_np * tmp_10 * beta_anue_emission.number);
   const double tmp_60 = tmp_60_fd;
   const double tmp_61 = tmp_61_fd;
-  const double tmp_62 = compute_scattering ? tmp_42 * tmp_61_fd / tmp_60_fd : 0.0;
+  const double tmp_62_first = compute_scattering ? tmp_42 * tmp_61_fd : 0.0;
+  /* Keep the normal product-first result; only non-normal products need
+   * quotient-first evaluation to avoid corrupting a representable average.
+   * The disabled channel retains its original unevaluated arithmetic. */
+  const double tmp_62 = compute_scattering
+        ? (isnormal(tmp_62_first) ? tmp_62_first / tmp_60_fd
+                                  : tmp_42 * (tmp_61_fd / tmp_60_fd))
+        : 0.0;
   const double tmp_63 = tmp_63_fd;
-  const double anue_N_n = compute_scattering ? EnsureFinite(tmp_41 * tmp_62) : 0.0;
-  const double anue_N_p = compute_scattering ? EnsureFinite(tmp_48 * tmp_62) : 0.0;
+  const double anue_N_n = compute_scattering ? EnsureFinite(NRPYL_WM_SCATTER(tmp_41 * tmp_62,1,0,1)) : 0.0;
+  const double anue_N_p = compute_scattering ? EnsureFinite(NRPYL_WM_SCATTER(tmp_48 * tmp_62,1,0,0)) : 0.0;
   const double anue_N_cc
         = EnsureFinite(tmp_42 * Y_pn * tmp_50 * beta_anue_absorption.number);
   const double tmp_65 = anue_N_n + anue_N_p + anue_N_cc;
@@ -388,9 +468,9 @@ static ghl_error_codes_t compute_kernel(
                               : 0.0;
   const double tmp_70 = tmp_70_fd;
   const double tmp_71 = compute_scattering ? tmp_71_fd / tmp_70_fd : 0.0;
-  const double nux_E_p = compute_scattering ? EnsureFinite(tmp_49 * tmp_71) : 0.0;
+  const double nux_E_p = compute_scattering ? EnsureFinite(NRPYL_WM_SCATTER(tmp_49 * tmp_71,2,1,0)) : 0.0;
   const double nux_E_n
-        = compute_scattering ? EnsureFinite(tmp_41 * tmp_42 * tmp_71) : 0.0;
+        = compute_scattering ? EnsureFinite(NRPYL_WM_SCATTER(tmp_41 * tmp_42 * tmp_71,2,1,1)) : 0.0;
   const double tmp_73 = nux_E_p + nux_E_n;
   const double tmp_74 = 4 * ((T) * (T) * (T) * (T)) * tmp_8;
   const double pair_E
@@ -403,9 +483,9 @@ static ghl_error_codes_t compute_kernel(
   const double tmp_76 = tmp_75 + beta_E_nue;
   const double tmp_78 = tmp_78_fd;
   const double tmp_79 = compute_scattering ? tmp_51_fd / tmp_78_fd : 0.0;
-  const double nue_E_p = compute_scattering ? EnsureFinite(tmp_49 * tmp_79) : 0.0;
+  const double nue_E_p = compute_scattering ? EnsureFinite(NRPYL_WM_SCATTER(tmp_49 * tmp_79,0,1,0)) : 0.0;
   const double nue_E_n
-        = compute_scattering ? EnsureFinite(tmp_41 * tmp_42 * tmp_79) : 0.0;
+        = compute_scattering ? EnsureFinite(NRPYL_WM_SCATTER(tmp_41 * tmp_42 * tmp_79,0,1,1)) : 0.0;
   const double nue_E_cc
         = EnsureFinite(tmp_42 * Y_np * tmp_50 * beta_nue_absorption.energy);
   const double tmp_81 = nue_E_p + nue_E_n + nue_E_cc;
@@ -415,16 +495,16 @@ static ghl_error_codes_t compute_kernel(
   const double tmp_82 = tmp_75 + beta_E_anue;
   const double tmp_83 = tmp_83_fd;
   const double tmp_84 = compute_scattering ? tmp_63_fd / tmp_83_fd : 0.0;
-  const double anue_E_p = compute_scattering ? EnsureFinite(tmp_49 * tmp_84) : 0.0;
+  const double anue_E_p = compute_scattering ? EnsureFinite(NRPYL_WM_SCATTER(tmp_49 * tmp_84,1,1,0)) : 0.0;
   const double anue_E_n
-        = compute_scattering ? EnsureFinite(tmp_41 * tmp_42 * tmp_84) : 0.0;
+        = compute_scattering ? EnsureFinite(NRPYL_WM_SCATTER(tmp_41 * tmp_42 * tmp_84,1,1,1)) : 0.0;
   const double anue_E_cc
         = EnsureFinite(tmp_42 * Y_pn * tmp_50 * beta_anue_absorption.energy);
   const double tmp_86 = anue_E_p + anue_E_n + anue_E_cc;
   const double tmp_87 = compute_scattering ? tmp_87_fd4 / tmp_87_fd2 : 0.0;
-  const double nux_N_p = compute_scattering ? EnsureFinite(tmp_49 * tmp_87) : 0.0;
+  const double nux_N_p = compute_scattering ? EnsureFinite(NRPYL_WM_SCATTER(tmp_49 * tmp_87,2,0,0)) : 0.0;
   const double nux_N_n
-        = compute_scattering ? EnsureFinite(tmp_41 * tmp_42 * tmp_87) : 0.0;
+        = compute_scattering ? EnsureFinite(NRPYL_WM_SCATTER(tmp_41 * tmp_42 * tmp_87,2,0,1)) : 0.0;
   const double nux_N = nux_N_p + nux_N_n;
   const double pair_E_nux
         = compute_pair ? EnsureFinite(pair_energy_coefficient * pair_N_nux) : 0.0;
@@ -447,16 +527,69 @@ static ghl_error_codes_t compute_kernel(
     r->F3 = F3[s];
     r->F4 = F4[s];
     r->F5 = F5[s];
-    r->n_eq_cgs = 4 * M_PI * ((T) * (T) * (T)) * F2[s] / NRPyLeakage_hc3;
-    r->J_eq_mev_cgs = 4 * M_PI * ((T) * (T) * (T) * (T)) * F3[s] / NRPyLeakage_hc3;
-    r->mean_energy_mev = T * F3[s] / F2[s];
+    r->n_eq_cgs = nrpyl_equilibrium_density(
+          4 * M_PI * ((T) * (T) * (T)) * F2[s] / NRPyLeakage_hc3,
+          4 * M_PI * ((T) * (T) * (T)), F2[s]);
+    r->J_eq_mev_cgs = nrpyl_equilibrium_density(
+          4 * M_PI * ((T) * (T) * (T) * (T)) * F3[s] / NRPyLeakage_hc3,
+          4 * M_PI * ((T) * (T) * (T) * (T)), F3[s]);
+    const double mean_first = T * F3[s];
+    /* A tiny intermediate can round coarsely or to zero although the
+     * normalized mean is representable. Preserve normal-product arithmetic. */
+    r->mean_energy_mev = isnormal(mean_first) ? mean_first / F2[s]
+                                            : T * (F3[s] / F2[s]);
     r->eta_N_brems_cgs = tmp_12;
     r->eta_E_brems_mev_cgs = tmp_66;
+    r->spectral = (ghl_m1_neutrino_spectral_data){
+      /* Finite response includes capture and optional decay. */
+      .available = !(compute_charged_current && s < 2 && medium->use_decay
+                     && !nrpyl_medium_enabled(medium)),
+      .use_quasiparticle_response = compute_charged_current && s < 2
+                     && nrpyl_medium_enabled(medium) && (Y_np>0.0 || Y_pn>0.0)
+                     && (s==0 ? NRPyLeakage_enable_beta_nue : NRPyLeakage_enable_beta_anue),
+      .quasiparticles = *medium,
+      .quasiparticle_Xn = X_n, .quasiparticle_Xp = X_p,
+      .temperature_MeV = T,
+      .mu_e_MeV = mu_e,
+      .reaction_shift_MeV = reaction_shift,
+      .eta = eta[s],
+      .target_absorption = compute_charged_current && s < 2
+            && (s == 0 ? NRPyLeakage_enable_beta_nue : NRPyLeakage_enable_beta_anue)
+            ? (s == 0 ? Y_np : Y_pn) : 0.0,
+      .target_emission = compute_charged_current && s < 2
+            && (s == 0 ? NRPyLeakage_enable_beta_nue : NRPyLeakage_enable_beta_anue)
+            ? (s == 0 ? Y_pn : Y_np) : 0.0,
+      .scattering_neutron = compute_scattering ? tmp_41 : 0.0,
+      .scattering_proton = compute_scattering ? tmp_48 : 0.0,
+      .scattering_heavy = heavy_coefficient > 0.0
+            ? heavy_coefficient / (NRPyLeakage_N_A*NRPyLeakage_sigma_0*rho_cgs
+                         / (NRPyLeakage_m_e_c2*NRPyLeakage_m_e_c2)) : 0.0,
+      .sign = s == 0 ? 1 : (s == 1 ? -1 : 0),
+      .massive_phase = nrpyl_medium_enabled(medium)
+    };
+    if(heavy_coefficient > 0.0) {
+      r->kappa_s_N_heavy_cgs=heavy_coefficient*T*T
+            *nrpyl_coherent_moment_ratio(eta[s],F4[s],F2[s],12.0);
+      r->kappa_s_E_heavy_cgs=heavy_coefficient*T*T
+            *nrpyl_coherent_moment_ratio(eta[s],F5[s],F3[s],20.0);
+      if(!isfinite(r->kappa_s_N_heavy_cgs) || !isfinite(r->kappa_s_E_heavy_cgs))
+        return ghl_error_nrpyleakage_medium_invalid;
+    }
   }
   nue->eta_N_beta_cgs = tmp_11;
   anue->eta_N_beta_cgs = tmp_58;
   nue->eta_E_beta_mev_cgs = beta_E_nue;
   anue->eta_E_beta_mev_cgs = beta_E_anue;
+  if(compute_charged_current) {
+    nue->eta_N_beta_unblocked_cgs = NRPyLeakage_enable_beta_nue
+          * EnsureFinite(Y_pn * tmp_10 * beta_unblocked[0].number);
+    anue->eta_N_beta_unblocked_cgs = NRPyLeakage_enable_beta_anue
+          * EnsureFinite(Y_np * tmp_10 * beta_unblocked[1].number);
+    nue->eta_E_beta_unblocked_mev_cgs = NRPyLeakage_enable_beta_nue
+          * EnsureFinite(T * Y_pn * tmp_10 * beta_unblocked[0].energy);
+    anue->eta_E_beta_unblocked_mev_cgs = NRPyLeakage_enable_beta_anue
+          * EnsureFinite(T * Y_np * tmp_10 * beta_unblocked[1].energy);
+  }
   nue->eta_N_pair_cgs = anue->eta_N_pair_cgs = tmp_29;
   nue->eta_E_pair_mev_cgs = anue->eta_E_pair_mev_cgs = pair_E;
   nue->eta_N_plasmon_cgs = anue->eta_N_plasmon_cgs = tmp_37;
@@ -500,6 +633,12 @@ static ghl_error_codes_t compute_kernel(
   candidate.J_eq[0] = tmp_74 * tmp_78;
   candidate.J_eq[1] = tmp_74 * tmp_83;
   candidate.J_eq[2] = tmp_70 * tmp_74;
+  if(heavy_coefficient > 0.0) {
+    for(int s=0;s<3;++s) {
+      candidate.kappa_N[s]+=candidate.raw.species[s].kappa_s_N_heavy_cgs;
+      candidate.kappa_E[s]+=candidate.raw.species[s].kappa_s_E_heavy_cgs;
+    }
+  }
   if(rate_failure) {
     return ghl_error_m1_microphysics_failure;
   }

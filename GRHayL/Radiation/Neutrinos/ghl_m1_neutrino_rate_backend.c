@@ -46,7 +46,8 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_thermo_from_T(
   return ghl_error_used_disabled_hdf5;
 }
 
-ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble(
+ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
+      const ghl_nrpyleakage_medium *medium,
       int channel_mask,
       double nu_x_multiplicity,
       double rho,
@@ -61,6 +62,7 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble(
       ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count],
       double mismatch[ghl_m1_neutrino_species_count],
       bool mismatch_valid[ghl_m1_neutrino_species_count]) {
+  BACKEND_STUB_UNUSED(medium);
   BACKEND_STUB_UNUSED(channel_mask);
   BACKEND_STUB_UNUSED(nu_x_multiplicity);
   BACKEND_STUB_UNUSED(rho);
@@ -144,7 +146,7 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_thermo_from_T(
     return ghl_error_m1_microphysics_failure;
   }
   double normalized_X_n = candidate_X_n, normalized_X_p = candidate_X_p;
-  error = ghl_nrpyleakage_normalize_nucleon_fractions(
+  error = ghl_m1_nrpyleakage_normalize_nucleon_fractions(
         candidate_X_n, candidate_X_p, &normalized_X_n, &normalized_X_p);
   if(error != ghl_success) {
     return ghl_error_m1_microphysics_failure;
@@ -158,7 +160,8 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_thermo_from_T(
   return ghl_success;
 }
 
-ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble(
+ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
+      const ghl_nrpyleakage_medium *medium,
       const int channel_mask,
       const double nu_x_multiplicity,
       const double rho,
@@ -180,6 +183,8 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble(
   if(err != ghl_success) {
     return err;
   }
+
+  if(medium != NULL) thermo.medium=*medium;
 
   const double eta[ghl_m1_nrpyleakage_species_count]
         = { (mu_e - muhat) / T, -(mu_e - muhat) / T, 0.0 };
@@ -213,24 +218,22 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble(
     out->lepton_weight = species_lepton_weight(out->species);
     const double raw_n_eq = multiplicity * rr->n_eq_cgs * volume;
     const double raw_J_eq = multiplicity * rr->J_eq_mev_cgs * energy_density_conversion;
-    /* Successful raw evaluation implies T < 1e62 from the T^5 product and
-     * |eta| < 746 from both electron-species exponential tails. The FD
-     * approximations then give F2 < 1.4e8 and F3 < 8e10, bounding raw n by
-     * 1e226 and raw J by 1e291. The fixed four-flavor multiplicity and unit
-     * conversions cannot overflow either target; underflow remains possible. */
+    /* Even when raw evaluation succeeds, moment products and unit conversion
+     * must produce representable positive equilibrium targets. This provider
+     * requires positive converted targets for the detailed-
+     * balance divisions below; raw success alone does not satisfy that
+     * requirement. */
     if(raw_n_eq <= 0.0 || raw_J_eq <= 0.0) {
       return ghl_error_m1_microphysics_failure;
     }
     /* Preserve the two raw FD moments.  The mean is derived from the same
      * converted targets so validation and detailed balance use one physical
-     * equilibrium state.  A zero/overflowing target is a genuine binary64
-     * representability failure, not a reason to substitute an energy floor. */
+     * equilibrium state. Unrepresentable targets are a provider-domain
+     * failure, not a reason to substitute an energy floor. The final bundle
+     * validation also checks finiteness and consistency. */
     out->n_eq = raw_n_eq;
     out->J_eq = raw_J_eq;
     out->mean_energy = out->J_eq / out->n_eq;
-    /* The same FD bounds make this mean finite. Positive converted J also
-     * requires nonzero T^4, hence T > 1e-81; with F3/F2 of order one or
-     * larger and the fixed energy conversion, the ratio cannot underflow. */
 
     if(s != ghl_m1_neutrino_nux) {
       const double beta = rr->eta_N_beta_cgs * number_emissivity_conversion;
@@ -244,9 +247,17 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble(
     double kappa_a_E = 0.0;
     if((mask & ghl_neutrino_rate_channel_charged_current) != 0
        && s != ghl_m1_neutrino_nux) {
-      out->kappa_a_N_cc = rr->kappa_a_N_cc_cgs * L0;
+      /* C_epsilon = j*(1-f)-chi*f = (j+chi)*(f_eq-f).
+       * Detailed balance gives integral[(j+chi)*f_eq] = integral[j].
+       * Hence the existing LTE-spectrum grey relaxation requires material
+       * emission / equilibrium moment, NOT ordinary leakage absorption.
+       * This fixes the normalization, but does not reconstruct an off-LTE
+       * transported spectrum or change the legacy leakage coefficients. */
+      out->kappa_a_N_cc
+            = rr->eta_N_beta_unblocked_cgs * number_emissivity_conversion / out->n_eq;
       kappa_a_N += out->kappa_a_N_cc;
-      kappa_a_E += rr->kappa_a_E_cc_cgs * L0;
+      kappa_a_E += rr->eta_E_beta_unblocked_mev_cgs
+                   * energy_emissivity_conversion / out->J_eq;
     }
 
     if((mask & ghl_neutrino_rate_channel_pair) != 0 && s == ghl_m1_neutrino_nux) {
@@ -304,13 +315,45 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble(
     out->kappa_a_E = kappa_a_E;
     if((mask & ghl_neutrino_rate_channel_nucleon_scattering) != 0) {
       out->kappa_s = L0 * (rr->kappa_s_E_neutron_cgs + rr->kappa_s_E_proton_cgs);
+      if(rr->kappa_s_E_heavy_cgs > 0.0)
+        out->kappa_s += L0*rr->kappa_s_E_heavy_cgs;
     }
     out->kappa_tr = out->kappa_a_E + out->kappa_s;
     out->eta_N = out->kappa_a_N * out->n_eq;
     out->eta_E = out->kappa_a_E * out->J_eq;
     out->eta_N_cc = out->kappa_a_N_cc * out->n_eq;
+    out->spectral = rr->spectral;
+    /* Preserve the absolute microscopic scale before an LTE tail rounds to
+     * zero. Ordinary representable rates continue using their exact stored
+     * LTE anchor; the scale is needed only to recover an active zero tail. */
+    if(s != ghl_m1_neutrino_nux && out->spectral.available
+       && (out->spectral.use_quasiparticle_response
+           || out->spectral.target_absorption > 0.0 || out->spectral.target_emission > 0.0)) {
+      out->spectral.has_absorption_scale = true;
+      out->spectral.log_absorption_scale = log(NRPyLeakage_N_A)
+            + log(rho * NRPyLeakage_units_geom_to_cgs_D) + log(t0)
+            + log(NRPyLeakage_beta * (1.0 + 3.0*NRPyLeakage_alpha*NRPyLeakage_alpha)/4.0);
+    }
   }
   return ghl_success;
 }
 
 #endif /* GHL_DISABLE_HDF5 */
+
+ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble(
+      int channel_mask,
+      double nu_x_multiplicity,
+      double rho,
+      double T,
+      double Ye,
+      double muhat,
+      double mu_e,
+      double mu_p,
+      double mu_n,
+      double X_n,
+      double X_p,
+      ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count],
+      double beta_kirchhoff_relative_mismatch[ghl_m1_neutrino_species_count],
+      bool beta_kirchhoff_mismatch_valid[ghl_m1_neutrino_species_count]) {
+  return ghl_m1_neutrino_rate_backend_assemble_with_medium(NULL, channel_mask, nu_x_multiplicity, rho, T, Ye, muhat, mu_e, mu_p, mu_n, X_n, X_p, rates, beta_kirchhoff_relative_mismatch, beta_kirchhoff_mismatch_valid);
+}

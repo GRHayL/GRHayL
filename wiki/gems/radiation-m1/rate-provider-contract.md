@@ -32,7 +32,17 @@ The installed API exposes a production context, caller-owned cache and
 diagnostics, the default and explicit NRPyLeakage initializers, cache
 initialization, and `ghl_neutrino_rate_provider_compute_cell`.
 The context owns the channel mask, failure/table-bound policies,
-`nu_x_multiplicity`, EOS generation and equilibrium recovery opacity.
+`nu_x_multiplicity`, EOS generation and equilibrium recovery opacity. It may
+also carry a caller-supplied `medium_eos_adapter` and read-only adapter context
+for state-dependent charged-current medium inputs. The adapter receives
+evaluated density in geometrized code units, temperature in MeV and
+dimensionless `Ye`, after temperature recovery and table-bound handling. It
+fills the enabled quantities in a copy of `context.medium`; it cannot change
+the `use_*` switches. The callback is invoked for each evaluated state before
+the rate-cache lookup, including calls that can reuse cached rates. The
+current StellarCollapse table reader does not provide `dU` or effective
+masses, so those switches still require an upstream adapter with real EOS
+data.
 The production provider always uses a tabulated EOS and returns
 `ghl_error_used_disabled_hdf5` without publishing rates in a no-HDF5 build.
 Synthetic rates and reference-only scales belong to test-local support,
@@ -67,6 +77,24 @@ absorption. `kappa_tr` is formed in the exact order `kappa_a_E + kappa_s`.
 Number-weighted scattering is diagnostic raw data only and never enters
 number absorption.
 
+`medium.use_coherent_scattering` optionally adds coherent elastic scattering
+on heavy nuclei under the existing scattering channel mask. The table-backed
+provider obtains `Xh`, `Abar` and `Zbar` at its evaluated EOS coordinates;
+pointwise NRPyLeakage/backend callers supply explicit nuclear composition.
+The shared [NRPyLeakage helper](../../../GRHayL/include/ghl_nrpyleakage_coherent_scattering.h)
+owns the weak charge and transport normalization. Missing/invalid enabled
+composition returns an error. The switch is part of cache provenance; nuclear
+EOS values follow the state/EOS generation key. It changes neither material
+emission/absorption nor charged-current lepton exchange. Nuclear scattering
+receives no free-nucleon weak-magnetism factor or heavy-flavor multiplicity.
+
+Charged-current scalar extinction is effective (including stimulated
+absorption), not ordinary leakage opacity. The backend derives its LTE-weighted
+number and energy coefficients from material beta emission before final-neutrino
+blocking, divided by the corresponding equilibrium density. See the
+[charged-current model](../../../docs/raw/Radiation_charged_current_model.md)
+for the spectral identity and the retained nonequilibrium limitations.
+
 The independent number source is `eta_N-kappa_a_N*N/Gamma_N`. Electron-flavor
 pair reactions require the coupled operation and its shared reaction extent;
 one-species source calls reject those rates. See the
@@ -80,7 +108,10 @@ independently to the M1 source. On successful table-backed provider calls,
 the provider stores
 `abs(beta-kirchhoff)/max(abs(beta),abs(kirchhoff),DBL_MIN)` in
 `beta_kirchhoff_relative_mismatch` and sets
-`beta_kirchhoff_mismatch_valid` for electron flavors. The `nu_x` entry remains invalid. The public bundle remains exactly
+`beta_kirchhoff_mismatch_valid` for electron flavors. The `nu_x` entry remains invalid.
+This diagnostic continues to compare the old blocked leakage emissivity with
+the old ordinary-opacity equilibrium product; it is not a check of the corrected
+unblocked material source. The public bundle remains exactly
 Kirchhoff-consistent through `eta_N_cc = kappa_a_N_cc*n_eq`; the beta and
 Kirchhoff approximations are never averaged into a new formula. The
 unmasked charged-current reconstruction makes the diagnostic independent of
@@ -100,7 +131,10 @@ provider call.
 The provider reads bounds from `ghl_eos_parameters`, recovers temperature when
 required, and obtains composition and chemical potentials through the
 initialized tabulated-EOS callbacks. The bounds policy either returns the
-underlying error or clamps inputs, recording the clamp in diagnostics.
+underlying error or clamps inputs, recording the clamp in diagnostics. A
+configured medium adapter sees the final evaluated coordinates after either
+temperature recovery or clamping. Without an adapter, an explicit medium
+packet remains tied to the supplied primitive state and rejects those changes.
 
 ## Failure and physical recovery
 
@@ -119,13 +153,22 @@ physical-target reconstruction fails, rates remain unchanged. Disabled HDF5
 and invalid configuration are boundary errors. The former hold-last policy
 was removed because an exact validated cache hit already returns success
 before any failing rate calculation.
+An adapter failure occurs after physical thermodynamics are available, so the
+configured transparent or equilibrium recovery policy can handle it under
+the same rules as a rate-assembly failure. Failed calls do not commit the
+staged cache or caller rates unless the configured recovery publishes rates.
 
 ## Cache and diagnostics
 
 Initialize each cache with `ghl_neutrino_rate_provider_cache_initialize`.
 Exact reuse includes recovered `(rho,T,Ye)`, the complete context, EOS pointer
-and host-managed `eos_generation`. Advance that generation after in-place EOS
-mutation. Cache values commit only after every species validates.
+and host-managed `eos_generation`. It also includes adapter function/context
+identity and the medium packet returned by the adapter. Advance that
+generation after in-place EOS or adapter-data mutation; changed resolved
+medium values independently break the rate key. Cache values commit only
+after every species validates, and a cache hit is validated again before
+publication, so it fails like an uncached calculation when validation rejects
+it, for example under a rounding mode other than round-to-nearest.
 
 Diagnostics record failures, bounds/clamp events, cache hits/misses,
 transparent/equilibrium recoveries, active channels, last error/recovery and
@@ -168,14 +211,26 @@ and hosts do not consume the multiplicity field or reapply the factor.
 
 ## Physics inventory and limitations
 
+The opt-in [transported-spectrum opacity model](../../../docs/raw/Radiation_transported_spectrum.md)
+uses immutable material metadata from the provider to average charged-current
+and elastic nucleon-scattering kernels over a mean-energy-dependent FD spectrum.
+Effective coefficients belong to each radiation trial; the cached provider
+bundle remains an LTE material quantity. The option defaults to disabled.
+
 NRPyLeakage supplies its existing Ruffert charged-current, free-nucleon
 scattering, pair, bremsstrahlung, and plasmon algebra. Omitted physics includes
-heavy-nucleus capture/scattering, weak magnetism, recoil, inelastic
+heavy-nucleus capture, full inelastic recoil redistribution, inelastic
 neutrino-electron scattering, many-body corrections, and spectral
 thermalization. Electron-flavor pair number stoichiometry is enforced by the
 paired source operation, using the documented grey occupancy-product
 approximation. Spectral/angular pair kernels and a coupled matter/radiation
 implicit solve remain outside this collision model.
+
+Optional weak-magnetism and approximate recoil factors are owned by
+[NRPyLeakage](../../../GRHayL/Neutrinos/NRPyLeakage/WEAK_MAGNETISM.md).
+Legacy leakage and the M1 raw-rate adapter consume the same implementation.
+The charged-current and nucleon-scattering build flags default to disabled;
+they do not change grey transport or the source solver.
 
 ## Local Ground Truth
 

@@ -77,6 +77,10 @@ ghl_error_codes_t ghl_m1_try_neutrino_explicit_thin_update_with_diagnostics(
     return ghl_error_m1_invalid_state;
   }
 
+  /* Preserve the public input guards even when this branch is not selected.
+   * Spectrum-dependent number and energy must be solved together. */
+  if(nu_params->transported_spectrum) return ghl_success;
+
   /* This is the two-inequality four-point reference branch selector. A thick packet is a
    * successful non-selection so the validation host can retain its implicit
    * source solve without changing the default GRHayL algorithm. */
@@ -537,6 +541,19 @@ ghl_error_codes_t ghl_m1_solve_neutrino_implicit_homogeneous_update_with_number_
      || rates == NULL || state_in == NULL || state_out == NULL || exchange == NULL
      || solve_diagnostics == NULL || neutrino_diagnostics == NULL) {
     return ghl_error_m1_null_pointer;
+  }
+
+  if(nu_params->transported_spectrum) {
+    if(thermalized_number_threshold >= 0.0 || !isfinite(thermalized_number_threshold)) {
+      *state_out = *state_in;
+      *exchange = (ghl_m1_neutrino_exchange){ 0 };
+      ghl_m1_initialize_implicit_solve_diagnostics(solve_diagnostics);
+      return ghl_m1_neutrino_publish_hard_failure(
+            ghl_error_m1_invalid_state, neutrino_diagnostics);
+    }
+    return ghl_m1_solve_neutrino_spectral_update(
+          m1_params, nu_params, metric, prims_frozen, rates, dt, n_b_cons,
+          state_in, state_out, exchange, solve_diagnostics, neutrino_diagnostics);
   }
 
   /* Once all output pointers are known, state, exchange, and the solve

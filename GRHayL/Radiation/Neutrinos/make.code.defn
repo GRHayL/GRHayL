@@ -3,13 +3,17 @@
 # neutrino code reuses the shared M1 transport kernels in place (no duplication),
 # shares the Radiation build unit, and shares the ghl_m1.h public header.
 #! INCS = ghl_m1_neutrino_implicit.h ghl_m1_nrpyleakage_kernel.h \
-          ghl_m1_neutrino_rate_backend.h
+          ghl_m1_neutrino_rate_backend.h ghl_m1_neutrino_spectral_kernel.h
 
 # Source files in this directory that need compiled:
 SRCS = ghl_m1_nrpyleakage_kernel.c \
+       ghl_m1_neutrino_spectral_kernel.c \
        ghl_m1_neutrino_rate_backend.c \
        ghl_neutrino_rate_provider.c \
        ghl_m1_neutrino_rates.c \
+       ghl_m1_neutrino_spectral_opacity.c \
+       ghl_m1_neutrino_spectral_solve.c \
+       ghl_m1_neutrino_transport_opacity.c \
        ghl_m1_neutrino_repair.c \
        ghl_m1_neutrino_number_flux.c \
        ghl_m1_neutrino_rusanov_flux.c \
@@ -19,5 +23,6 @@ SRCS = ghl_m1_nrpyleakage_kernel.c \
        ghl_m1_neutrino_implicit_residual.c \
        ghl_m1_neutrino_implicit_jacobian.c \
        ghl_m1_neutrino_implicit_solve.c \
+       ghl_m1_neutrino_time_integrator.c \
        ghl_m1_neutrino_pair_source.c \
        ghl_m1_neutrino_exchange.c

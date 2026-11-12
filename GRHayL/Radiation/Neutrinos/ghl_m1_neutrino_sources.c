@@ -77,17 +77,17 @@ static bool scaled_backward_euler_number_endpoint(
  * thermal electron-flavor reactions require the paired source operation.
  */
 
-static ghl_error_codes_t compute_EF_sources_from_moments(
+ghl_error_codes_t ghl_m1_neutrino_project_EF_sources(
       const ghl_m1_comoving *restrict comoving,
       const double V_cov[3],
       const double W,
       const ghl_m1_neutrino_rates *restrict rates,
+      const double Q,
       ghl_m1_sources *restrict EF_sources) {
 
-  /* Both callers obtain W from the validated comoving-moment calculation. */
+  /* Callers obtain W from the validated comoving-moment calculation. */
 
   ghl_m1_sources candidate = { 0 };
-  const double Q = rates->eta_E - rates->kappa_a_E * comoving->J;
   candidate.S_E = Q * W + rates->kappa_tr * comoving->Hn;
   for(int i = 0; i < 3; ++i) {
     candidate.S[i] = Q * W * V_cov[i] - rates->kappa_tr * comoving->HD[i];
@@ -126,7 +126,8 @@ static ghl_error_codes_t compute_EF_sources_from_closure(
   if(error != ghl_success) {
     return error;
   }
-  return compute_EF_sources_from_moments(&comoving, V_cov, W, rates, EF_sources);
+  const double Q = rates->eta_E - rates->kappa_a_E * comoving.J;
+  return ghl_m1_neutrino_project_EF_sources(&comoving, V_cov, W, rates, Q, EF_sources);
 }
 
 static ghl_error_codes_t compute_interaction_sources_from_closure(
@@ -149,21 +150,35 @@ static ghl_error_codes_t compute_interaction_sources_from_closure(
     return error;
   }
 
-  ghl_m1_sources candidate_EF = { 0 };
-  error = compute_EF_sources_from_moments(&comoving, V_cov, W, rates, &candidate_EF);
-  if(error != ghl_success) {
-    return error;
-  }
-
   ghl_m1_neutrino_current current;
   error = ghl_m1_neutrino_build_current_from_moments(
         metric, nu_params, state, &comoving, V_con, W, &current);
   if(error != ghl_success) {
     return error;
   }
+  /* The provider bundle remains matter-only. Re-evaluate the absorption
+   * weights from this exact trial's J and number current, including in FD
+   * Jacobian perturbations. Do not impose off-LTE Kirchhoff identities on
+   * these private effective coefficients: material emission stays fixed. */
+  ghl_m1_neutrino_rates effective = *rates;
+  if(nu_params->transported_spectrum) {
+    ghl_m1_neutrino_opacities opacity;
+    error = ghl_m1_compute_neutrino_spectral_opacities(
+          nu_params, rates, comoving.J, current.n_com, &opacity);
+    if(error != ghl_success) return error;
+    effective.kappa_a_N = opacity.kappa_a_N;
+    effective.kappa_a_E = opacity.kappa_a_E;
+    effective.kappa_s = opacity.kappa_s;
+    effective.kappa_tr = opacity.kappa_tr;
+  }
+  ghl_m1_sources candidate_EF = { 0 };
+  const double Q = effective.eta_E - effective.kappa_a_E * comoving.J;
+  error = ghl_m1_neutrino_project_EF_sources(
+        &comoving, V_cov, W, &effective, Q, &candidate_EF);
+  if(error != ghl_success) return error;
   double absorption_number = 0.0;
   if(!ghl_m1_neutrino_absorption_number(
-           rates->kappa_a_N, state->N, current.Gamma_N, &absorption_number)) {
+           effective.kappa_a_N, state->N, current.Gamma_N, &absorption_number)) {
     return ghl_error_m1_invalid_state;
   }
   const double candidate_N = rates->eta_N - absorption_number;

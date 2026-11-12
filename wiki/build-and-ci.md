@@ -23,6 +23,9 @@ Common flags visible in `configure`:
 | `-s`, `--silent` | Generate less verbose Makefile command output. |
 | `--noomp` | Disable OpenMP flags for test/data-generator compilation and linking. |
 | `--disable-hdf5` | Disable HDF5 and omit tabulated sources/tests selected by the script. |
+| `--enable-weak-magnetism-cc` / `--disable-weak-magnetism-cc` | Enable or disable the opt-in charged-current weak-magnetism correction (`NRPyLeakage_enable_weak_magnetism_ab`). |
+| `--enable-weak-magnetism-scattering` / `--disable-weak-magnetism-scattering` | Enable or disable the opt-in free-nucleon-scattering correction (`NRPyLeakage_enable_weak_magnetism_sc`). |
+| `--enable-charged-lepton-mass` / `--disable-charged-lepton-mass` | Enable or disable finite electron/positron mass in charged-current phase space (`NRPyLeakage_enable_charged_lepton_mass`). |
 | `--prefix=<dir>` | Installation prefix. |
 | `--builddir=<dir>` | Build directory; default is `build`. |
 | `--buildtype=<type>` | Compiler flag preset. Current help and parser disagree: help advertises `nocflags`, but the parser rejects it; the parser accepts undocumented `plain`, which supplies no preset flags. |
@@ -36,6 +39,21 @@ Common flags visible in `configure`:
 `clean`, `realclean`, `install`, and `uninstall`. `tests` and `datagen` are
 populated from `Unit_Tests/unit_test_*.c` and
 `Unit_Tests/data_gen/unit_test_data_*.c`, filtered by the HDF5 setting.
+
+The three opt-in leakage settings default off. `configure` generates
+`<builddir>/include/ghl/ghl_build_config.h` with the selected values, puts that
+directory first in the library include search path, and installs the same
+generated header beside the public headers. Public static-inline leakage
+helpers include this header; an explicit compiler `-D` that conflicts with the
+configured value fails at compile time. Existing matching definitions passed
+through `--cflags` remain supported and are reflected in the generated header;
+contradictory repeated definitions or configure/`--cflags` values are rejected.
+Direct source builds that bypass `configure` use the checked-in default-off
+header and can still set feature macros globally. A consumer compiling against
+configured source-tree headers must put `<builddir>/include/ghl` before
+`GRHayL/include`; installed consumers use the installed `include/ghl` directory.
+The low-level `NRPyLeakage_cc_free_nucleon_kinematics` macro remains a
+direct-build option and is not one of these configure switches.
 
 The remaining build-type mismatch concerns the no-flags name: help advertises
 `nocflags`, while the parser rejects it and accepts undocumented `plain`.
@@ -103,7 +121,9 @@ parsed from [GRHayL/include/make.code.defn](../GRHayL/include/make.code.defn) in
 excludes `ghl_unit_tests.h` and the internal storage-definition companion
 `ghl_eos_functions_declaration.h`. Installation then copies the versioned
 shared library and symlink into `<prefix>/lib`. Installed presence does not by
-itself classify a header as production versus test-only API.
+itself classify a header as production versus test-only API. The installed
+`ghl_build_config.h` is generated for the same configuration as the library
+and replaces the source-tree fallback copied by the header manifest.
 `make install` also copies the FDINT notice, stored as `THIRD_PARTY_NOTICES`, into
 `<prefix>/share/doc/grhayl` so binary installations retain the FDINT BSD-3
 notice.

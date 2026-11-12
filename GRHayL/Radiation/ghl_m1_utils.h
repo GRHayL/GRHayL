@@ -10,6 +10,22 @@
 #include "ghl_m1.h"
 #include <float.h>
 
+/* Shared two-limb compensated addition for the Radiation flux, number-flux,
+ * and neutrino residual expansions. sum is the exact TwoSum of a+b; add
+ * retains both low limbs through the final renormalization. */
+typedef struct { double hi, lo; } ghl_m1_compensated_pair;
+
+static inline ghl_m1_compensated_pair ghl_m1_compensated_sum(double a, double b) {
+  const double s = a + b, v = s - a;
+  return (ghl_m1_compensated_pair){ s, (a - (s - v)) + (b - v) };
+}
+
+static inline ghl_m1_compensated_pair
+ghl_m1_compensated_add(ghl_m1_compensated_pair a, ghl_m1_compensated_pair b) {
+  const ghl_m1_compensated_pair s = ghl_m1_compensated_sum(a.hi, b.hi);
+  return ghl_m1_compensated_sum(s.hi, (s.lo + a.lo) + b.lo);
+}
+
 /* Radiation-private Newton entry point with a separate initial iterate. */
 ghl_error_codes_t ghl_m1_newton_solve_4d_with_initial_guess(
       const ghl_m1_parameters *restrict m1_params,

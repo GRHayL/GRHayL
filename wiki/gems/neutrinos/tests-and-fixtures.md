@@ -133,8 +133,19 @@ scratch-only BNS_NURATES quadrature changed the reported full-DD2 channels by
 at most `6.4e-6` relative from 96 to 128 nodes.
 
 These measurements are external qualification evidence. Their scratch drivers,
-DD2 state data, and modified BNS_NURATES quadrature are not present in this
-checkout, so this repository cannot reproduce those numerical comparisons.
+the full DD2 state data, and modified BNS_NURATES quadrature are not present
+in this checkout, so this repository cannot reproduce those numerical
+comparisons. Only a selected-points extract is available in the separate
+validation material; it is not the full DD2 EOS archive or an interpolation
+fixture set.
+
+The DD2 figures below are retained as historical external evidence. The
+current `ghl_nrpyleakage_medium` packet and callback boundary provide input
+plumbing for an equal-momentum response, but there is no concrete DD2 EOS
+adapter here that loads/interpolates the microscopic fields and has been
+validated across the full state set. A full table/interpolation pipeline and
+state-by-state callback validation are still required before claiming a
+microscopic EOS integration or enabling one for production physical use.
 
 This record does not invent a universal physical pass limit. Neither project
 policy, ILEAS, nor BNS_NURATES supplies a per-kernel or one-zone evolution

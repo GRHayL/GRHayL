@@ -99,7 +99,7 @@ package replay:
 
 The other scoped owners run local analytic, invariant, transactional, solver,
 or provider checks: `unit_test_m1_closure_fallback`,
-`unit_test_m1_diffusion_flux`, `unit_test_m1_error_handling`,
+`unit_test_m1_collision_rhs`, `unit_test_m1_diffusion_flux`, `unit_test_m1_error_handling`,
 `unit_test_m1_fd_jacobian`, `unit_test_m1_neutrino_source_update`, and
 `unit_test_m1_rate_provider`. The diffusion owner additionally replays the
 standalone `Jthick` fixture described below; its optional Fick flux helper
@@ -110,6 +110,7 @@ The provider's generated EOS table is test input. The configured Makefile regist
 
 | Test source | Direct behavior exercised | Inputs and fixture route |
 | --- | --- | --- |
+| [`unit_test_m1_collision_rhs.c`](../../../Unit_Tests/unit_test_m1_collision_rhs.c) | Simultaneous ordinary/pair collision sources, charged-current lepton separation, equal-and-opposite matter exchange, and all-species error atomicity. | Local analytic/invariant checks; no host or continuum claim. |
 | [`unit_test_m1_closure_fallback.c`](../../../Unit_Tests/unit_test_m1_closure_fallback.c) | Eulerian Minerbo admissibility fallback: exact symmetry of published primary and fallback pressure tensors, finite-flux and exact-zero-flux publication, sampled aligned/antialigned primary-path expectations, and transverse covariance admissibility and fallback metadata. | No stored fixture. The flat, unit-energy transverse sweep checks covariance using principal minors and accepts primary or fallback publication; it does not impose a universal fluid-speed cutoff. |
 | [`unit_test_m1_diffusion_flux.c`](../../../Unit_Tests/unit_test_m1_diffusion_flux.c) | `Jthick`, harmonic diffusion coefficient, face-normal proper distance, shared diffusion flux, and the public neutrino diffusion wrapper. It covers active/inactive gates, moving/curved metrics, invalid inputs, overflow rejection, and transactional/no-op behavior. | External `jthick_thcm1.bin` stores the paired `Jthick` inputs/outputs; `--fixture PATH` selects it and the ordinary runner supplies it under `M1_FIXTURE_DIR`. No text copy is tracked in this checkout. The optional Fick helper remains local coverage. |
 | [`unit_test_m1_error_handling.c`](../../../Unit_Tests/unit_test_m1_error_handling.c) | Shared M1 initialization, closure, repair, stress, diagnostics, geometry/matter sources, fixture parsing, invalid-state/error-code mappings, overflow handling, and unchanged-output rejection. | No external fixture. The test owns deterministic boundary cases. |

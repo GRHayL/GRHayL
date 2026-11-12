@@ -64,6 +64,8 @@ static const char *const error_messages[] = {
                                            "unsupported transform or output kind.\n",
   [ghl_error_nn_c2p_invalid_number] = "Neural-network Con2Prim model contains "
                                              "non-finite or invalid numeric data.\n",
+  [ghl_error_nrpyleakage_medium_unavailable] = "Enabled charged-current medium correction requires explicitly supplied EOS dU/dm_eff.",
+  [ghl_error_nrpyleakage_medium_invalid] = "Invalid or unresolved elastic charged-current medium inputs or incompatible free-target kinematics.",
   [ghl_error_nrpyleakage_blocking] = "NRPyLeakage nucleon-blocking evaluator received invalid data or failed "
             "numerically.\n",
   [ghl_error_nrpyleakage_nonfinite_output] = "NRPyLeakage replaced one or more non-finite outputs.\n",

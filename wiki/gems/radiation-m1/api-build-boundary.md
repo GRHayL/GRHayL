@@ -12,9 +12,10 @@ truth.
 | Header | Role |
 | --- | --- |
 | `GRHayL/include/ghl_m1.h` | Shared M1 data, closure/repair/moment/flux/source helpers, and neutrino state, rates, exchange, number, lepton, and local implicit APIs. |
+| `GRHayL/include/ghl_m1_dense_solver.h` | Dimension-independent dense linear algebra for caller-owned nonlinear solves. |
 | `GRHayL/include/ghl_neutrino_rate_provider.h` | Production provider context, channel and failure policies, cache, diagnostics, initialization, and frozen cell-rate computation. |
 | `GRHayL/include/ghl_radiation.h` | Aggregate header for core, M1, provider, and legacy NRPyLeakage radiation declarations. |
-| `GRHayL/include/ghl_nrpyleakage.h` | Legacy leakage data and public leakage routines, plus the shared `ghl_nrpyleakage_normalize_nucleon_fractions` interpolation-noise normalizer used by the M1 adapter. The M1 raw-rate adapter is private to Radiation. |
+| `GRHayL/include/ghl_nrpyleakage.h` | Legacy leakage data and public leakage routines. The M1 raw-rate adapter and its fraction normalizer are private to Radiation. |
 
 `ghl_m1_closure_private.h`, `ghl_m1_rusanov_private.h`, `ghl_m1_utils.h`,
 `ghl_m1_neutrino_implicit.h`, `ghl_m1_nrpyleakage_kernel.h`, and
@@ -37,6 +38,10 @@ neutrino path.
 The nested manifest `GRHayL/Radiation/Neutrinos/make.code.defn` contains the
 provider, rate validation, repair, number flux, pointwise five-component
 Rusanov wrapper, source, lepton-exchange, and local implicit-solve files.
+The endpoint opacity composition in
+`GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_transport_opacity.c` combines the
+scalar transport coefficient with partner-dependent pair extinction; cache
+generation and face-averaging policy belong to the host.
 
 The canonical four-point/prepared-face transport implementation, including
 both four-point APIs and its private five-component low-flux wrapper, is
@@ -65,8 +70,13 @@ The Radiation/Neutrinos manifest includes the private
 `ghl_m1_neutrino_rate_backend.c` tabulated backend and
 `ghl_m1_nrpyleakage_kernel.c` adapter. It provides the EOS-to-thermodynamic-
 state boundary and optical-depth-independent Ruffert channel rates for the
-M1 provider. Shared NRPyLeakage inline helpers are installed through
-`GRHayL/include/make.code.defn`; both leakage and M1 use that boundary.
+M1 provider. The public helper-header paths are symlinks to the canonical
+upstream implementations in `GRHayL/Neutrinos/NRPyLeakage/`. Installation
+copies their contents through `GRHayL/include/make.code.defn`, so installed
+headers do not depend on the source-tree symlinks. Leakage and M1 therefore
+use the same blocking and rate algebra. The private M1 adapter matches the
+blocking evaluator's interpolation-roundoff envelope when normalizing EOS
+fractions; upstream no longer exposes a separate normalization function.
 
 ## Ownership and call boundary
 

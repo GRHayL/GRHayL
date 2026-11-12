@@ -579,16 +579,39 @@ static void check_public_api_contracts(void) {
   if(error != ghl_success) {
     ghl_error("Finite-depth luminosity mock returned error %d\n", error);
   }
+  double thick_nux_reference = 7.42012378328398818e-15;
+#if NRPyLeakage_enable_weak_magnetism_sc
+  /* Heavy emission is unchanged. Reconstruct its diffusion suppression from
+   * the free luminosity and configured opacity, not a corrected golden value. */
+  ghl_neutrino_luminosities transparent_lum = { 0 };
+  ghl_abort_if_error(NRPyLeakage_compute_neutrino_luminosities(
+        &eos, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0e-5, 0.1, 3.0, 1.0,
+        &tau, &transparent_lum));
+  double thermal_F3;
+  ghl_abort_if_error(NRPyLeakage_Fermi_Dirac_integrals(3, 0.0, &thermal_F3));
+  const double free_heavy = transparent_lum.nux / NRPyLeakage_units_cgs_to_geom_Q;
+  const double heavy_density = 4.0 * M_PI * pow(3.0, 4) * thermal_F3 / NRPyLeakage_hc3;
+  const double heavy_diff = standalone.nux[1] / NRPyLeakage_units_geom_to_cgs_L
+        * heavy_density * NRPyLeakage_c_light / (6.0 * 13.0 * 13.0);
+  thick_nux_reference = NRPyLeakage_units_cgs_to_geom_Q
+        * free_heavy / (1.0 + free_heavy / heavy_diff);
+#endif
   check_close(
-        "public heavy-lepton luminosity suppression", lum.nux, 7.42012378328398818e-15,
+        "public heavy-lepton luminosity suppression", lum.nux, thick_nux_reference,
         1.0e-12 * 7.42012378328398818e-15);
   error = NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms(
         &eos, 1.0e-5, 0.1, 3.0, &thick_tau, &combined, &R_source, &Q_source);
   if(error != ghl_success) {
     ghl_error("Finite-depth combined leakage mock returned error %d\n", error);
   }
+  double thick_source_reference = -8.44271649383971011e-13;
+#if NRPyLeakage_enable_weak_magnetism_ab || NRPyLeakage_enable_weak_magnetism_sc || NRPyLeakage_enable_charged_lepton_mass
+  /* Flat, stationary geometry: total cooling equals the sum of local
+   * luminosities, counting all four grouped heavy species exactly once. */
+  thick_source_reference = -(lum.nue + lum.anue + 4.0 * lum.nux);
+#endif
   check_close(
-        "public heavy-lepton source suppression", Q_source, -8.44271649383971011e-13,
+        "public heavy-lepton source suppression", Q_source, thick_source_reference,
         1.0e-12 * 8.44271649383971011e-13);
 
   ghl_neutrino_luminosities free_lum = { 0 }, oracle_lum = { 0 };
@@ -943,14 +966,6 @@ static void check_nucleon_fraction_normalization(void) {
     { 0.5, 1.0 + 2.0 * fraction_roundoff },
   };
   for(size_t i = 0; i < sizeof(rejected) / sizeof(rejected[0]); i++) {
-    double normalized_X_n = 17.0, normalized_X_p = 19.0;
-    if(ghl_nrpyleakage_normalize_nucleon_fractions(
-             rejected[i].X_n, rejected[i].X_p, &normalized_X_n, &normalized_X_p)
-             != ghl_error_nrpyleakage_blocking
-       || normalized_X_n != 17.0 || normalized_X_p != 19.0) {
-      ghl_error("Nucleon-fraction normalization violated its rejection contract\n");
-    }
-
     double B_n = 1.0, B_p = 2.0, Y_np = 3.0, Y_pn = 4.0, eta_n_minus_eta_p = 5.0;
     if(NRPyLeakage_compute_nucleon_blocking(
              1.0e14, 1.0, rejected[i].X_n, rejected[i].X_p, &B_n, &B_p, &Y_np, &Y_pn,
@@ -994,13 +1009,16 @@ static void check_nucleon_fraction_normalization(void) {
     { 1.0 + fraction_roundoff, -fraction_roundoff, 1.0, 0.0 },
   };
   for(size_t i = 0; i < sizeof(accepted) / sizeof(accepted[0]); i++) {
-    double normalized_X_n = 17.0, normalized_X_p = 19.0;
-    if(ghl_nrpyleakage_normalize_nucleon_fractions(
-             accepted[i].X_n, accepted[i].X_p, &normalized_X_n, &normalized_X_p)
+    double actual[5], expected[5];
+    if(NRPyLeakage_compute_nucleon_blocking(
+             1.0e14, 1.0, accepted[i].X_n, accepted[i].X_p,
+             &actual[0], &actual[1], &actual[2], &actual[3], &actual[4]) != ghl_success
+       || NRPyLeakage_compute_nucleon_blocking(
+             1.0e14, 1.0, accepted[i].expected_X_n, accepted[i].expected_X_p,
+             &expected[0], &expected[1], &expected[2], &expected[3], &expected[4])
              != ghl_success
-       || normalized_X_n != accepted[i].expected_X_n
-       || normalized_X_p != accepted[i].expected_X_p) {
-      ghl_error("Nucleon-fraction normalization did not clamp roundoff to [0,1]\n");
+       || memcmp(actual, expected, sizeof(actual)) != 0) {
+      ghl_error("Blocking evaluator did not normalize interpolation roundoff\n");
     }
   }
 }
@@ -1174,6 +1192,68 @@ static void check_spectral_detailed_balance(void) {
         balance_factor * fmax(fabs(anue_ratio), fabs(expected_anue_ratio)));
 }
 
+/* Preserve the high-precision baseline references, applying only the configured
+ * moment coefficient. These are baseline-algebra/assembly checks; independent
+ * Horowitz quadrature validation lives in weak_magnetism_validation/tests. */
+static double configured_beta_reference(
+      double baseline, double T, double q, double eta, int sign, int energy) {
+#if NRPyLeakage_enable_weak_magnetism_ab
+  const double a = fmax(0.0, -sign * q / T), b = fmax(0.0, sign * q / T);
+  double number, thermal;
+  if(nrpyl_wm_beta_factors(T, a, b, eta, sign, &number, &thermal))
+    ghl_error("Invalid configured beta reference\n");
+  return baseline * (energy ? thermal : number);
+#else
+  (void)T; (void)q; (void)eta; (void)sign; (void)energy;
+  return baseline;
+#endif
+}
+
+
+#if NRPyLeakage_enable_charged_lepton_mass
+/* Independent long-double composite Simpson integration, on E=threshold+u^2.
+ * Neither production quadrature nodes nor its interval schedule are reused.
+ * The unchanged complete-FD fit is held fixed ONLY in grey normalization. */
+static long double mass_reference_vacancy(long double z) {
+  if(z > 0) { long double e=expl(-z); return e/(1+e); }
+  return 1/(1+expl(z));
+}
+static void check_mass_reference(const char *name, double T, double mu, double eta,
+    int sign, double q, int mode, const nrpyl_beta_moments *actual) {
+  const long double m=NRPyLeakage_m_e_c2/T, shift=sign*q/T;
+  const long double lo=fmaxl(0,m-shift);
+  const long double end=fmaxl(lo,fmaxl(eta,sign*mu/T-shift))+80;
+  const int n=32768;
+  const long double h=sqrtl(end-lo)/n;
+  long double integrals[2]={0,0};
+  for(int i=1;i<=n;++i) {
+    long double u=i*h,x=lo+u*u,el=x+shift;
+    long double phase=el*sqrtl(fmaxl(0,(el-m)*(el+m)));
+    long double occupation;
+    if(mode==2) occupation=(eta < -40 ? expl(-x) : mass_reference_vacancy(x-eta))
+                       *mass_reference_vacancy(sign*mu/T-el);
+    else occupation=mass_reference_vacancy(el-sign*mu/T)
+                       *mass_reference_vacancy(eta-x);
+    long double value=2*u*x*x*phase*occupation;
+#if NRPyLeakage_enable_weak_magnetism_ab
+    value*=nrpyl_wm_absorption(T*(double)x,sign);
+#endif
+    const int weight=i==n?1:(i%2?4:2);
+    integrals[0]+=weight*value;integrals[1]+=weight*value*x;
+  }
+  for(int k=0;k<2;++k) {
+    long double expected=integrals[k]*h/3;
+    if(mode==2) {
+      double F=k?6:2;
+      if(eta>=-40) ghl_abort_if_error(NRPyLeakage_Fermi_Dirac_integrals(k+2,eta,&F));
+      expected/=F;
+    }
+    /* Independent quadrature budget; legacy roundoff-only checks stay intact. */
+    const double tolerance=fmax(2.e-7*fabs((double)expected),16*nextafter(0.,1.));
+    check_close(name,k?actual->energy:actual->number,(double)expected,tolerance);
+  }
+}
+#endif
 /**
  * Check the production beta-moment helpers against high-precision arithmetic
  * references.
@@ -1185,6 +1265,17 @@ static void check_spectral_detailed_balance(void) {
  * physical tolerance.
  */
 static void check_beta_moment_references(void) {
+#if NRPyLeakage_enable_charged_lepton_mass
+  for(int sign=-1;sign<=1;sign+=2) for(int mode=1;mode<=2;++mode) {
+    const double eta=sign==1?0.3:-0.2;
+    nrpyl_beta_moments moments;
+    ghl_abort_if_error(mode==1
+      ? nrpyl_compute_beta_emission_moments(3.,2.,eta,sign,1.2,&moments)
+      : nrpyl_compute_beta_absorption_moments(3.,2.,eta,sign,1.2,&moments));
+    check_mass_reference("massive beta moment",3.,2.,eta,sign,1.2,mode,&moments);
+  }
+  return;
+#endif
   const double T = 3.0;
   const double mu_e = 2.0;
   const double q = 1.2;
@@ -1193,37 +1284,45 @@ static void check_beta_moment_references(void) {
 
   ghl_abort_if_error(nrpyl_compute_beta_emission_moments(T, mu_e, 0.3, 1, q, &moments));
   check_close(
-        "nue emission number moment", moments.number, 36.084128434093910748,
+        "nue emission number moment", moments.number,
+        configured_beta_reference(36.084128434093910748, T, q, mu_e/T-q/T, 1, 0),
         tolerance_factor * 36.084128434093910748);
   check_close(
-        "nue emission energy moment", moments.energy, 177.37422178631469128,
+        "nue emission energy moment", moments.energy,
+        configured_beta_reference(177.37422178631469128, T, q, mu_e/T-q/T, 1, 1),
         tolerance_factor * 177.37422178631469128);
 
   ghl_abort_if_error(
         nrpyl_compute_beta_absorption_moments(T, mu_e, 0.3, 1, q, &moments));
   check_close(
-        "nue absorption number moment", moments.number, 15.775326802419575840,
+        "nue absorption number moment", moments.number,
+        configured_beta_reference(15.775326802419575840, T, q, 0.3, 1, 0),
         tolerance_factor * 15.775326802419575840);
   check_close(
-        "nue absorption energy moment", moments.energy, 24.290732422591624328,
+        "nue absorption energy moment", moments.energy,
+        configured_beta_reference(24.290732422591624328, T, q, 0.3, 1, 1),
         tolerance_factor * 24.290732422591624328);
 
   ghl_abort_if_error(
         nrpyl_compute_beta_emission_moments(T, mu_e, -0.2, -1, q, &moments));
   check_close(
-        "anue emission number moment", moments.number, 14.618150280375924694,
+        "anue emission number moment", moments.number,
+        configured_beta_reference(14.618150280375924694, T, q, -mu_e/T, -1, 0),
         tolerance_factor * 14.618150280375924694);
   check_close(
-        "anue emission energy moment", moments.energy, 76.860999352712340697,
+        "anue emission energy moment", moments.energy,
+        configured_beta_reference(76.860999352712340697, T, q, -mu_e/T, -1, 1),
         tolerance_factor * 76.860999352712340697);
 
   ghl_abort_if_error(
         nrpyl_compute_beta_absorption_moments(T, mu_e, -0.2, -1, q, &moments));
   check_close(
-        "anue absorption number moment", moments.number, 10.405884737783058106,
+        "anue absorption number moment", moments.number,
+        configured_beta_reference(10.405884737783058106, T, q, -0.2-q/T, -1, 0),
         tolerance_factor * 10.405884737783058106);
   check_close(
-        "anue absorption energy moment", moments.energy, 17.498996065988470906,
+        "anue absorption energy moment", moments.energy,
+        configured_beta_reference(17.498996065988470906, T, q, -0.2-q/T, -1, 1),
         tolerance_factor * 17.498996065988470906);
 }
 
@@ -1283,13 +1382,20 @@ static void check_strongly_blocked_channel_limit(void) {
   nrpyl_beta_moments boltzmann_limit;
   ghl_abort_if_error(nrpyl_compute_beta_absorption_moments(
         1.0, 0.0, -750.0, 1, 2.0, &boltzmann_limit));
+#if NRPyLeakage_enable_charged_lepton_mass
+  check_mass_reference("massive Boltzmann limit",1.,0.,-750.,1,2.,2,&boltzmann_limit);
+#else
   const double limit_tolerance = 128.0 * DBL_EPSILON;
   check_close(
-        "underflow-limit absorption number", boltzmann_limit.number, 27.947940644986954,
+        "underflow-limit absorption number", boltzmann_limit.number,
+        configured_beta_reference(27.947940644986954, 1.0, 2.0, -750.0, 1, 0),
         limit_tolerance * 27.947940644986954);
   check_close(
-        "underflow-limit absorption energy", boltzmann_limit.energy, 39.925629492838503,
+        "underflow-limit absorption energy", boltzmann_limit.energy,
+        configured_beta_reference(39.925629492838503, 1.0, 2.0, -750.0, 1, 1),
         limit_tolerance * 39.925629492838503);
+
+#endif
 
   /*
    * A large threshold can underflow only the shifted numerator. These
@@ -1300,13 +1406,18 @@ static void check_strongly_blocked_channel_limit(void) {
   nrpyl_beta_moments mixed_underflow;
   ghl_abort_if_error(nrpyl_compute_beta_absorption_moments(
         1.0, -1000.0, 10.0, 1, -756.0, &mixed_underflow));
+#if NRPyLeakage_enable_charged_lepton_mass
+  check_mass_reference("massive mixed underflow",1.,-1000.,10.,1,-756.,2,&mixed_underflow);
+#else
   const double subnormal_tolerance = 16.0 * nextafter(0.0, 1.0);
   check_close(
         "mixed-underflow absorption number", mixed_underflow.number,
-        3.266449103024899e-321, subnormal_tolerance);
+        configured_beta_reference(3.266449103024899e-321, 1.0, -756.0, 10.0-756.0, 1, 0), subnormal_tolerance);
   check_close(
         "mixed-underflow absorption energy", mixed_underflow.energy,
-        3.021736809070256e-319, subnormal_tolerance);
+        configured_beta_reference(3.021736809070256e-319, 1.0, -756.0, 10.0-756.0, 1, 1), subnormal_tolerance);
+
+#endif
 
   // Cold trace-neutron state that exercises a finite subnormal-moment ratio.
   const double trace_neutron_rho_cgs
@@ -1337,13 +1448,24 @@ static void check_strongly_blocked_channel_limit(void) {
   ghl_abort_if_error(nrpyl_compute_beta_absorption_moments(
         trace_neutron_T, trace_neutron_mu_e, trace_neutron_eta_anue, -1, trace_neutron_q,
         &subnormal_ratio));
+#if NRPyLeakage_enable_charged_lepton_mass
+  check_mass_reference("massive trace ratio",trace_neutron_T,trace_neutron_mu_e,trace_neutron_eta_anue,-1,trace_neutron_q,2,&subnormal_ratio);
+#else
   const double ratio_tolerance = 256.0 * DBL_EPSILON;
   check_close(
-        "trace-neutron absorption number", subnormal_ratio.number, 6.44214171122994685e3,
+        "trace-neutron absorption number", subnormal_ratio.number,
+        configured_beta_reference(
+              6.44214171122994685e3, trace_neutron_T, trace_neutron_q,
+              trace_neutron_eta_anue - fmax(0.0, trace_neutron_q / trace_neutron_T), -1, 0),
         ratio_tolerance * 6.44214171122994685e3);
   check_close(
-        "trace-neutron absorption energy", subnormal_ratio.energy, 6.60463190730837778e3,
+        "trace-neutron absorption energy", subnormal_ratio.energy,
+        configured_beta_reference(
+              6.60463190730837778e3, trace_neutron_T, trace_neutron_q,
+              trace_neutron_eta_anue - fmax(0.0, trace_neutron_q / trace_neutron_T), -1, 1),
         ratio_tolerance * 6.60463190730837778e3);
+#endif
+
 }
 
 /**

@@ -18,7 +18,9 @@ and
 [`ghl_neutrino_rate_provider.h`](../../../GRHayL/include/ghl_neutrino_rate_provider.h)):
 
 - State: grey three-species `N/E/F_i` per species.
-- Frozen rates: `ghl_m1_neutrino_rates` consumed by the source kernels.
+- Material rates: `ghl_m1_neutrino_rates` consumed by the source kernels.
+  The optional transported-spectrum model derives trial-dependent extinction
+  from comoving energy and number without adding evolved energy groups.
 - Number source: `eta_N - kappa_a_N * N / Gamma_N`.
 - Default charged-current `dYe_matter` exchange, with the opt-in
   `ghl_m1_neutrino_ye_from_signed_total_number` source option switching
@@ -31,9 +33,21 @@ The scope page constrains what those quantities are allowed to mean.
 ## Caller Contract
 
 - The model is permanently grey, one-group, three-species. A caller must not
-  expect group-indexed or spectral behavior from this gem.
-- The provider supplies frozen, Kirchhoff-consistent bundles; the Radiation
-  kernels do not own production weak-rate physics.
+  expect group-indexed transport. The opt-in transported-spectrum model assumes
+  an FD spectral shape at fixed material degeneracy; it cannot resolve an
+  arbitrary spectrum or inelastic redistribution.
+- The provider supplies material-state, LTE Kirchhoff-consistent bundles.
+  With transported-spectrum extinction enabled, absorption and scattering are
+  recomputed for each radiation trial while material emission stays fixed;
+  off-LTE effective coefficients need not satisfy the material LTE identity.
+- Optional charged-lepton mass and weak-magnetism corrections are build
+  selections. Mean-field/effective-mass inputs, elastic decay/inverse decay,
+  coherent heavy-nucleus scattering and quasiparticle response require explicit
+  model inputs. These are restricted response approximations, not a full
+  many-body or nuclear-reaction network. The host owns EOS provenance and
+  composition consistency; no medium quantities are inferred when missing.
+  See the [rate-provider contract](rate-provider-contract.md) and
+  [neutrino physics/EOS contract](../neutrinos/physics-and-eos-contract.md).
 - Under the default `ghl_m1_neutrino_ye_from_charged_current` policy,
   `Y_e` bookkeeping follows the charged-current subset. Total
   radiation-number exchange remains a separate diagnostic and is not folded
@@ -58,6 +72,10 @@ Scope and capability summary (distilled, not copied):
   redistribution, full many-body corrections, heavy-nucleus composition effects
   beyond the provider's model, and the non-equilibrium neutrino field that
   processes like inelastic nu-e scattering require.
+- Optional response models do not establish physical qualification across an
+  EOS domain. Coherent scattering uses the documented weak-charge convention
+  in its [owning helper](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_scattering.h),
+  not an assertion of agreement with another rate library's normalization.
 - Emissivity/absorption asymmetry and the weak-equilibrium / `Y_e` sign rules are
   the load-bearing approximations a result inherits; a claim must state which
   of these it relies on.

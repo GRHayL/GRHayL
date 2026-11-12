@@ -43,4 +43,21 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble(
       double beta_kirchhoff_relative_mismatch[ghl_m1_neutrino_species_count],
       bool beta_kirchhoff_mismatch_valid[ghl_m1_neutrino_species_count]);
 
+ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
+      const ghl_nrpyleakage_medium *medium,
+      int channel_mask,
+      double nu_x_multiplicity,
+      double rho,
+      double T,
+      double Ye,
+      double muhat,
+      double mu_e,
+      double mu_p,
+      double mu_n,
+      double X_n,
+      double X_p,
+      ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count],
+      double beta_kirchhoff_relative_mismatch[ghl_m1_neutrino_species_count],
+      bool beta_kirchhoff_mismatch_valid[ghl_m1_neutrino_species_count]);
+
 #endif

@@ -1,0 +1,72 @@
+name: Neutrino interaction integration
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  leakage-feature-build:
+    name: Leakage features and installed consumer
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y gcc libhdf5-serial-dev
+      - name: Configure all opt-in leakage features
+        run: |
+          ./configure --noomp --buildtype=opt \
+            --builddir="$RUNNER_TEMP/grhayl-feature-build" \
+            --prefix="$RUNNER_TEMP/grhayl-feature-install" \
+            --enable-weak-magnetism-cc \
+            --enable-weak-magnetism-scattering \
+            --enable-charged-lepton-mass
+      - name: Build focused feature consumers and install GRHayL
+        run: |
+          make grhayl \
+            test/unit_test_nrpyleakage_physics \
+            test/unit_test_m1_charged_current_coefficients \
+            test/unit_test_m1_collision_rhs \
+            test/unit_test_m1_rate_provider \
+            install
+      - name: Run focused feature tests
+        run: |
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/grhayl-feature-build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          ./test/unit_test_nrpyleakage_physics
+          ./test/unit_test_m1_charged_current_coefficients
+          ./test/unit_test_m1_collision_rhs
+          ./test/unit_test_m1_rate_provider --generated-fixture
+      - name: Compile and run installed-header consumer
+        run: |
+          install_prefix="$RUNNER_TEMP/grhayl-feature-install"
+          gcc -std=c99 -I"$install_prefix/include/ghl" \
+            .github/tests/configured_consumer_smoke.c \
+            -L"$install_prefix/lib" -lghl -lm \
+            -o "$RUNNER_TEMP/configured-consumer-smoke"
+          LD_LIBRARY_PATH="$install_prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+            "$RUNNER_TEMP/configured-consumer-smoke"
+      - name: Reject consumer feature mismatch
+        run: |
+          install_prefix="$RUNNER_TEMP/grhayl-feature-install"
+          if gcc -std=c99 -DNRPyLeakage_enable_weak_magnetism_ab=0 \
+              -I"$install_prefix/include/ghl" \
+              -c .github/tests/configured_consumer_smoke.c \
+              -o "$RUNNER_TEMP/configured-consumer-conflict.o" \
+              >"$RUNNER_TEMP/configured-consumer-conflict.log" 2>&1; then
+            echo "consumer accepted a feature setting that conflicts with the installed library" >&2
+            exit 1
+          fi
+          grep -q "weak-magnetism CC setting does not match" \
+            "$RUNNER_TEMP/configured-consumer-conflict.log"
+      - name: Reject conflicting configure and legacy flag settings
+        run: |
+          if ./configure --noomp --disable-hdf5 \
+              --builddir="$RUNNER_TEMP/grhayl-feature-conflict-build" \
+              --enable-weak-magnetism-cc \
+              --cflags='-DNRPyLeakage_enable_weak_magnetism_ab=0' \
+              >"$RUNNER_TEMP/configure-feature-conflict.log" 2>&1; then
+            echo "configure accepted conflicting feature settings" >&2
+            exit 1
+          fi
+          grep -q "configure option conflicts with --cflags" \
+            "$RUNNER_TEMP/configure-feature-conflict.log"

@@ -26,6 +26,15 @@
  * dependency rather than relying on a transitive include. */
 #include <math.h>
 
+/* Project already-evaluated moments into physical E/F interaction sources.
+ * Caller supplies Q=eta_E-kappa_a_E*J, preserving its ordinary or compensated
+ * evaluation policy. Inputs have crossed their owning validation boundary. */
+ghl_error_codes_t ghl_m1_neutrino_project_EF_sources(
+      const ghl_m1_comoving *restrict comoving,
+      const double V_cov[3], double W,
+      const ghl_m1_neutrino_rates *restrict rates, double Q,
+      ghl_m1_sources *restrict EF_sources);
+
 /* Public single-species source boundaries additionally require that electron
  * rates contain no reaction requiring the missing partner state. */
 ghl_error_codes_t ghl_m1_neutrino_validate_single_species_rates(
@@ -464,6 +473,21 @@ ghl_error_codes_t ghl_m1_neutrino_compute_EF_interaction_sources_validated(
       const ghl_m1_neutrino_rates *restrict rates,
       bool *restrict closure_fallback_observed,
       ghl_m1_sources *restrict EF_sources);
+
+/* Coupled five-variable endpoint solve for transported-spectrum opacities. */
+ghl_error_codes_t ghl_m1_solve_neutrino_spectral_update(
+      const ghl_m1_parameters *restrict m1_params,
+      const ghl_m1_neutrino_parameters *restrict nu_params,
+      const ghl_metric_quantities *restrict metric,
+      const ghl_primitive_quantities *restrict prims_frozen,
+      const ghl_m1_neutrino_rates *restrict rates,
+      const double dt,
+      const double n_b_cons,
+      const ghl_m1_neutrino_state *restrict state_in,
+      ghl_m1_neutrino_state *restrict state_out,
+      ghl_m1_neutrino_exchange *restrict exchange,
+      ghl_m1_implicit_solve_diagnostics *restrict solve_diagnostics,
+      ghl_m1_neutrino_diagnostics *restrict neutrino_diagnostics);
 
 /* Private production entry point for the branched source dispatcher. The
  * installed public solver remains the compatibility wrapper below in the

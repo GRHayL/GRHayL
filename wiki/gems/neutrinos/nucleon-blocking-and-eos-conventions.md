@@ -9,9 +9,9 @@ the reaction energy is paired between emission and absorption. The installed
 model answers these questions with a fast ideal-gas approximation. Its density
 inversion and population-overlap algebra are numerically stable and reference-
 invariant; the reaction-energy shift can remain poorly conditioned at large
-finite `|q/T|`. Measured qualification evidence for its use as an approximate
-leakage model is recorded below, and the dense interacting-matter limitation
-remains.
+finite `|q/T|`. Historical external qualification evidence is recorded below;
+the full DD2 state archive and the scratch comparison pipeline are absent from
+this checkout. The dense interacting-matter limitation remains.
 
 See the [physics contract](physics-and-eos-contract.md) for species, units, and
 equilibrium conventions, the [table adapter](../eos/stellarcollapse-table-adapter.md#producer-energy-conventions)
@@ -81,6 +81,25 @@ representative energy. This structure follows ILEAS Appendices B and C,
 including its distinction between ordinary and stimulated absorption. It is
 an approximation to finite-mass spectral rates, not an exact weak-interaction
 calculation.
+
+The opt-in quasiparticle response replaces the inferred single-gap reaction
+shift and the ideal-gas closure above for the charged-current kernels. The
+EOS supplies effective masses and kinematic chemical potentials, with
+
+$$\mu_{\rm n}^{\rm kin}-\mu_{\rm p}^{\rm kin}=\widehat\mu-q$$
+
+for q=(use_dm_eff?dm_eff:vacuum gap)+dU. Each momentum node carries its own
+exact capture threshold and its population factors, so target blocking enters
+once inside the response rather than through the scalar overlap algebra. This
+resolves unequal nucleon dispersions but still omits momentum transfer,
+recoil redistribution, and correlations, and it demands a matched EOS packet;
+it is not a tool for arbitrary dU/dm_eff shifts on an unrelated table.
+
+Optional decay uses the same per-momentum gap and occupations as capture.
+Its lepton energy is `-E-sign*gap(p)`; the phase space closes at the same
+endpoint in decay and inverse decay. The minimum effective mass sets a
+quadrature coordinate only and does not replace either species' dispersion.
+Both enabled and disabled decay cases retain reciprocal blocking factors.
 
 ## Why EOS Chemical Potentials Cannot Directly Supply Blocking
 
@@ -217,10 +236,12 @@ deciding the effect on a full leakage evolution.
   that finite-value sensitivity.
 - Scattering uses only the EOS free-neutron and free-proton fractions. Bound
   nucleons and coherent nuclear scattering are outside the model.
-- Replacing the common-bare-mass inversion or expanding the scattering targets
-  requires an owner decision and a richer EOS/API contract. The current EOS
-  boundary does not expose the effective masses, mean-field shifts, or bound
-  nuclear composition needed to implement either change unambiguously.
+- Replacing the common-bare-mass inversion in the charged-current kernels is
+  served by the opt-in quasiparticle packet in
+  [physics-and-eos-contract.md](physics-and-eos-contract.md); it requires the
+  explicit effective masses and kinematic chemical potentials listed there.
+  Expanding the scattering targets still requires an owner decision, since
+  bound nuclear composition beyond the free `Xn`/`Xp` closure is not exposed.
 
 An optional future accuracy change may expose EOS-consistent effective masses
 or mean-field shifts at the leakage boundary, or define a separately justified

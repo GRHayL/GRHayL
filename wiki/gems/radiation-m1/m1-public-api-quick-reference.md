@@ -44,6 +44,10 @@ canonical transport controls in the bundle
 
 ## Shared public helper surface
 
+The additive `ghl_m1_compute_neutrino_collision_rhs` operation evaluates
+simultaneous ordinary/pair trial-state sources for all species with negative
+matter partners.
+
 - Realizability: `ghl_m1_apply_energy_floor` and
   `ghl_m1_realizability_repair` — see
   [realizability repair](m1-realizability-repair.md).

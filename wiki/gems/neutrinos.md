@@ -86,10 +86,10 @@ route its ownership and caching questions to the
   per species. Slot meanings are used differently by number and energy source
   formulas but remain unnamed in the public header, so keep `[0]`/`[1]`
   wording in caller contracts.
-- Endpoint-roundoff normalization of EOS free-nucleon fractions goes through
-  the installed `ghl_nrpyleakage_normalize_nucleon_fractions` in
-  [GRHayL/include/ghl_nrpyleakage.h](../../GRHayL/include/ghl_nrpyleakage.h),
-  shared by the EOS-dependent leakage callers and the M1 provider kernel.
+- The upstream blocking evaluator normalizes accepted endpoint roundoff
+  internally. The private M1 adapter matches that interpolation-noise envelope;
+  there is no separate public fraction-normalization API. Public helper-header
+  paths link to the canonical upstream implementations and install as copies.
 - EOS-dependent routines require an HDF5-enabled build and an initialized,
   compatible chemistry callback with its required state; the built-in
   StellarCollapse backend requires a loaded table. Inputs include geometric

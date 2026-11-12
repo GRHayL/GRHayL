@@ -2,6 +2,7 @@
 #define GHL_M1_H_
 
 #include "ghl.h"
+#include "ghl_nrpyleakage_medium.h"
 #include <limits.h>
 
 #ifdef __cplusplus
@@ -983,7 +984,54 @@ typedef struct ghl_m1_neutrino_parameters {
   int enforce_mean_energy_bounds;
   double J_floor;
   double Gamma_N_floor;
+  /** Opt-in one-dimensional spectral averaging of charged-current absorption
+   * and elastic nucleon scattering. Zero preserves the original operator.
+   * All stage/trial calls must carry the same setting. */
+  bool transported_spectrum;
 } ghl_m1_neutrino_parameters;
+
+/** Immutable matter data for one-dimensional spectral opacity averages.
+ * Energies are MeV; eta is the equilibrium neutrino degeneracy. The provider
+ * supplies these data together with its LTE rates. Radiation changes the
+ * assumed FD temperature while holding matter and the dimensionless shape
+ * fixed. Zero initialization marks a bundle without a spectral kernel. */
+typedef struct ghl_m1_neutrino_spectral_data {
+  bool available;
+  double temperature_MeV;
+  double mu_e_MeV;
+  double reaction_shift_MeV;
+  double eta;
+  double target_absorption;
+  double target_emission;
+  double scattering_neutron;
+  double scattering_proton;
+  int sign;
+  /** Resolve massive phase space for an explicit elastic medium model. */
+  bool massive_phase;
+  /** Dimensionless coherent nuclear transport weight, without nucleon WM. */
+  double scattering_heavy;
+  /** Absolute charged-current kernel normalization for recovering rounded-zero
+   * LTE opacities. Zero initialization leaves custom bundles without it.
+   * log_absorption_scale is log[C*n_b*t0], where C contains c, sigma_0,
+   * weak couplings and m_e^-2; units before taking log are code-time^-1 MeV^-2.
+   * The opacity routine separately retains the inherited FD normalization fit.
+   * Target weights must be zero for intentionally disabled reactions. */
+  bool has_absorption_scale;
+  double log_absorption_scale;
+  /** Nonzero when the provider resolved the charged-current kernel from an
+   * explicit quasiparticle response rather than the scalar mean-field
+   * treatment; zero preserves the scalar dilation kernel above. Decay adds
+   * a separate finite-energy branch only when the provider marks it enabled. */
+  bool use_quasiparticle_response;
+  /** Copied explicit medium inputs for the quasiparticle response. The
+   * kinetic chemical potentials are the EOS kinematic values satisfying
+   * mu_n_kin-mu_p_kin = muhat-q, and nb_fm3 is the explicit state packet
+   * baryon density validated by the provider against rho/amu. */
+  ghl_nrpyleakage_medium quasiparticles;
+  /** Normalized EOS free nucleon fractions at the provider state, copied for
+   * validating the finite-density quasiparticle response. */
+  double quasiparticle_Xn, quasiparticle_Xp;
+} ghl_m1_neutrino_spectral_data;
 
 /** @ingroup m1_rates
  *
@@ -991,17 +1039,20 @@ typedef struct ghl_m1_neutrino_parameters {
  *
  * The provider computes this bundle from EOS state, composition, blocking,
  * degeneracy, weak equilibrium, and channel-specific microphysics. Radiation
- * consumes the bundle; it does not perform EOS lookup or evaluate production
- * weak-rate formulas. Field semantics:
+ * consumes the bundle without performing EOS lookup. Optional transported
+ * spectrum averaging evaluates the supplied monochromatic material kernel.
+ * Field semantics:
  *   - eta_N, eta_E     : scalar grey number and energy emissivities (>= 0);
  *                        electron flavors contain charged-current-only
  *                        emission,
  *                        while nu_x contains the enabled aggregate
  *                        pair/plasmon/bremsstrahlung emission.
  *   - kappa_a_N,
- *     kappa_a_E        : scalar grey number and energy absorption opacities
- *                        (>= 0); for electron flavors these are
- *                        charged-current-only. For nu_x, the scalar
+ *     kappa_a_E        : scalar grey number and energy effective extinction
+ *                        coefficients (>= 0), in inverse code-time units;
+ *                        electron flavors contain charged-current-only
+ *                        stimulated absorption, not ordinary leakage opacity.
+ *                        For nu_x, the scalar
  *                        coefficients include enabled pair, plasmon, and
  *                        bremsstrahlung contributions.
  *   - kappa_s          : separate isoenergetic scattering opacity (>= 0)
@@ -1013,7 +1064,8 @@ typedef struct ghl_m1_neutrino_parameters {
  *   - mean_energy      : positive grey mean neutrino energy used in provider
  *                        construction and diagnostics, in equilibrium
  *                        validation through J_eq = n_eq*mean_energy, and by
- *                        the optional stiff endpoint-number projection; it
+ *                        the optional stiff endpoint-number projection and
+ *                        transported spectral temperature; it
  *                        is not used to construct the number current.
  *   - lepton_weight    : species lepton weight (+1, -1, or 0).
  *   - eta_N_cc, kappa_a_N_cc: charged-current subset used exclusively for
@@ -1032,6 +1084,9 @@ typedef struct ghl_m1_neutrino_parameters {
  * (docs/raw/Radiation_pair_source_model.md).
  * Validation enforces aggregate and charged-current Kirchhoff identities,
  * J_eq = n_eq*mean_energy, and exact species/lepton-weight consistency.
+ * The physical provider retains matter-LTE spectral weighting; these identities
+ * alone do not establish accuracy for arbitrary nonequilibrium spectra.
+ * See docs/raw/Radiation_charged_current_model.md for the spectral operator.
  */
 typedef struct ghl_m1_neutrino_rates {
   ghl_m1_neutrino_species_t species;
@@ -1051,7 +1106,73 @@ typedef struct ghl_m1_neutrino_rates {
   double eta_N_pair[ghl_m1_neutrino_pair_process_count];
   /** Raw energy emissivity for each electron-flavor pair process. */
   double eta_E_pair[ghl_m1_neutrino_pair_process_count];
+  /** Optional, matter-only spectral kernel; never contains transported moments. */
+  ghl_m1_neutrino_spectral_data spectral;
 } ghl_m1_neutrino_rates;
+
+/** Radiation-dependent extinction, distinct from a cached LTE rate bundle.
+ * Units are inverse code time. Number and energy weights remain distinct. */
+typedef struct ghl_m1_neutrino_opacities {
+  double kappa_a_N, kappa_a_E, kappa_s, kappa_tr;
+  /** Transported-to-equilibrium mean-energy ratio (diagnostic only). */
+  double mean_energy_ratio;
+  /** Distinct LTE-anchored spectral averages; no additional r^2 multiplier.
+   * Diagnostic factors saturate at DBL_MAX when the ratio overflows double;
+   * the physical opacities are still evaluated independently in log space.
+   * Quasiparticle CC weights apply target populations once, inside the
+   * spectral response kernel. */
+  double absorption_number_factor, absorption_energy_factor, scattering_factor;
+} ghl_m1_neutrino_opacities;
+
+/** Evaluate one-dimensional FD spectral averages using comoving J and n_com.
+ * T_nu/T_matter = (J/n_com)/mean_energy at fixed equilibrium degeneracy.
+ * Ratios of transported and material-temperature kernel averages anchor the
+ * existing LTE coefficients exactly, retaining their normalization convention.
+ * A physical spectral kernel must be supplied for every active averaged channel.
+ * Baseline
+ * emissivities and equilibrium targets are unchanged. nu_x absorption and
+ * electron pair channels retain their existing treatment. Finite energy with
+ * zero number, or finite number with zero energy, is an undefined spectrum
+ * and is rejected. An empty spectrum retains LTE coefficients.
+ * Active rounded-zero CC coefficients require the absolute spectral
+ * normalization to recover a non-LTE opacity; missing normalization returns
+ * ghl_error_m1_microphysics_failure rather than silently erasing the channel.
+ * Inputs/outputs are code units. Output is unchanged on failure. */
+ghl_error_codes_t ghl_m1_compute_neutrino_spectral_opacities(
+      const ghl_m1_neutrino_parameters *restrict nu_params,
+      const ghl_m1_neutrino_rates *restrict rates,
+      double J, double n_com,
+      ghl_m1_neutrino_opacities *restrict opacities);
+
+/** State-aware transport opacity at a cell/face endpoint. Recompute from
+ * each current IMEX stage endpoint; never cache this result with a matter-only
+ * key. Includes the existing partner-dependent pair extinction. */
+ghl_error_codes_t ghl_m1_compute_neutrino_transport_opacities_from_states(
+      const ghl_m1_parameters *restrict m1_params,
+      const ghl_m1_neutrino_parameters nu_params[3],
+      const ghl_metric_quantities *restrict metric,
+      const ghl_primitive_quantities *restrict prims,
+      const ghl_m1_neutrino_state state[3],
+      const ghl_m1_neutrino_rates rates[3],
+      double opacity[3]);
+
+/** @ingroup m1_sources
+ *
+ * Undensitized instantaneous collision sources for one species and its
+ * equal-and-opposite matter exchange. No timestep, lapse, volume factor, or
+ * baryon normalization is applied. L_rad_cc_rhs contains only the signed
+ * charged-current lepton source; pair reactions do not change electron lepton
+ * number. Matter entries are arithmetic negatives of the radiation entries.
+ */
+typedef struct {
+  double N_rad_rhs;
+  double E_rad_rhs;
+  double F_rad_rhs[3];
+  double L_rad_cc_rhs;
+  double E_matter_rhs;
+  double S_matter_rhs[3];
+  double L_matter_cc_rhs;
+} ghl_m1_neutrino_collision_rhs;
 
 /** @ingroup m1_sources
  *
@@ -1361,9 +1482,12 @@ static inline ghl_error_codes_t ghl_m1_compute_neutrino_geometry_sources(
  * transactionally.
  *
  * This is a manual-only explicit interaction operator for hosts that assemble
- * and limit their own source packet. The normal three-species IMEX stage must
- * instead use ghl_m1_solve_neutrino_implicit_homogeneous_update and must not
- * apply these explicit interaction sources in that same stage. GRHayL has no
+ * and limit their own source packet. An endpoint-source host updates nue and
+ * anue together with ghl_m1_solve_neutrino_pair_source_update when their rates
+ * carry separated pair channels, and updates the lumped nux bundle with
+ * ghl_m1_solve_neutrino_implicit_homogeneous_update. A host assembling a
+ * coupled trial-state IMEX residual uses ghl_m1_compute_neutrino_collision_rhs
+ * and must not also apply an endpoint source update in that stage. GRHayL has no
  * global stage tracker because it cannot infer a host MoL schedule.
  *
  * @param m1_params Initialized shared M1 parameters.
@@ -1388,13 +1512,64 @@ ghl_error_codes_t ghl_m1_compute_neutrino_interaction_sources(
       double *restrict N_source);
 
 /** @ingroup m1_sources
+ * Partner-dependent electron inverse pair energy extinction summed once over
+ * the pair processes: K = sum_c(eta_E_pair[c]/J_eq) *
+ * (partner_n_com/partner_n_eq). This is the transport contribution the host
+ * adds to scalar kappa_tr when preparing an electron-species face opacity;
+ * it leaves the validated bundle untouched. Pure: math/libm and inputs only,
+ * no struct copy, metric, or closure. Precondition: rates supplies validated
+ * bundle semantics (nonnegative pair emissivities and equilibria, J_eq > 0
+ * whenever an eta_E_pair process is active); the helper does not re-validate
+ * the whole bundle. partner_n_com == 0 contributes zero. A negative or
+ * nonfinite partner_n_com is rejected and kappa_a_E is preserved. Inactive
+ * channels contribute zero, including a zero equilibrium target, with no
+ * division by partner_n_eq. An active channel also requires a positive finite
+ * partner_n_eq, matching validated bundle semantics. */
+ghl_error_codes_t ghl_m1_neutrino_pair_energy_extinction(
+      const ghl_m1_neutrino_rates *restrict rates,
+      const double partner_n_com,
+      const double partner_n_eq,
+      double *restrict kappa_a_E);
+
+/** @ingroup m1_sources
+ *
+ * Evaluate ordinary and coupled electron-flavor pair collision sources for
+ * a trial state of all three species, ordered {nue, anue, nux}.
+ *
+ * Both electron flavors receive the same pair number source
+ * q*(1 - n_com_nue/n_eq_nue * n_com_anue/n_eq_anue); their energy and momentum
+ * sources use their own spectra. Charged-current lepton exchange uses only
+ * eta_N_cc and kappa_a_N_cc with the trial number current. The nux lepton
+ * source is zero. Radiation and equal-and-opposite matter sources are
+ * evaluated together and published only after every species succeeds.
+ *
+ * Inputs are frozen at this trial. The host owns nonlinear trial recovery,
+ * EOS/rate refresh, timestep and stage integration. Outputs are undensitized:
+ * no lapse, spatial-volume factor, timestep or baryon normalization is applied.
+ * The host must apply each geometric factor exactly once and convert the matter
+ * lepton source to its electron-fraction variable. This operation must not be
+ * combined with an endpoint source update for the same collision contribution.
+ * Nonrepresentable final sources are errors; rhs is unchanged on any error.
+ */
+ghl_error_codes_t ghl_m1_compute_neutrino_collision_rhs(
+      const ghl_m1_parameters *restrict m1_params,
+      const ghl_m1_neutrino_parameters nu_params[ghl_m1_neutrino_species_count],
+      const ghl_metric_quantities *restrict metric,
+      const ghl_primitive_quantities *restrict prims,
+      const ghl_m1_neutrino_state state[ghl_m1_neutrino_species_count],
+      const ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count],
+      ghl_m1_neutrino_collision_rhs rhs[ghl_m1_neutrino_species_count]);
+
+/** @ingroup m1_sources
  *
  * Compute and densitize the complete explicit neutrino RHS source packet.
  *
  * This operation combines geometric sources with optional frozen-rate
  * interaction sources and publishes all requested outputs transactionally.
- * Its interaction sources are for manual-only host stages; the normal
- * three-species IMEX stage uses the implicit homogeneous update instead.
+ * Its single-species interaction sources exclude coupled electron-flavor
+ * pair channels. A coupled trial-state IMEX host uses
+ * ghl_m1_compute_neutrino_collision_rhs and must not also apply an endpoint
+ * source update in that stage.
  *
  * @param m1_params Initialized shared M1 parameters.
  * @param nu_params Neutrino number-current parameters.
@@ -1443,6 +1618,21 @@ static inline ghl_error_codes_t ghl_m1_compute_neutrino_diagnostics(
   const ghl_m1_rad_state rad_state = ghl_m1_neutrino_project_rad_state(state);
   return ghl_m1_compute_diagnostics(m1_params, metric, &rad_state, closure, diagnostics);
 }
+
+/** @ingroup m1_transport
+ * Return the comoving number density from the same validated number current
+ * used by transport and collisions. This evaluates the closure and enforces
+ * the existing number/current floors and causal-current domain. The existing
+ * zero-number singular-current branch returns zero. No repair is performed;
+ * n_com is unchanged on error. No private current representation is exposed.
+ */
+ghl_error_codes_t ghl_m1_compute_neutrino_comoving_number_density(
+      const ghl_m1_parameters *restrict m1_params,
+      const ghl_m1_neutrino_parameters *restrict nu_params,
+      const ghl_metric_quantities *restrict metric,
+      const ghl_primitive_quantities *restrict prims,
+      const ghl_m1_neutrino_state *restrict state,
+      double *restrict n_com);
 
 /** @ingroup m1_transport
  *
@@ -1897,6 +2087,11 @@ ghl_error_codes_t ghl_m1_compute_neutrino_lepton_increment(
 /** @ingroup m1_sources
  *
  * Solve the local homogeneous implicit update for one neutrino species.
+ *
+ * An electron-flavor bundle that carries separated pair channels is rejected
+ * because its inverse pair reaction needs the partner species; update nue and
+ * anue together with ghl_m1_solve_neutrino_pair_source_update instead. The
+ * lumped nux bundle always uses this single-species routine.
  *
  * Uses frozen primitives and frozen rates; does not call Con2Prim and does
  * not update matter variables. Returns the updated state_out, populates the

@@ -780,6 +780,22 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
           neutrino_diagnostics, false);
   }
 
+  /* Frozen-coefficient shortcuts and number projection do not solve the
+   * radiation-dependent equations. Opt-in spectra use the coupled solve. */
+  if(nu_params->transported_spectrum
+     && selected.policy == ghl_m1_neutrino_source_branched_compatibility
+     && selected.thermalized_number_threshold >= 0.0) {
+    return ghl_m1_neutrino_publish_dispatch_failure(
+          ghl_error_m1_invalid_state, state_transport, state_out, exchange,
+          diagnostics, false, neutrino_diagnostics, true);
+  }
+  /* Dispatch changes the algorithm, not the caller's closure acceptance
+   * policy. The default implicit policy retains its established semantics. */
+  const bool reject_spectral_closure_fallback = nu_params->transported_spectrum
+        && selected.policy == ghl_m1_neutrino_source_branched_compatibility
+        && !selected.allow_closure_fallback;
+  if(nu_params->transported_spectrum) selected.policy = ghl_m1_neutrino_source_grhayl_implicit;
+
   if(selected.policy == ghl_m1_neutrino_source_grhayl_implicit) {
     ghl_m1_implicit_solve_diagnostics implicit_diagnostics;
     ghl_m1_initialize_implicit_solve_diagnostics(&implicit_diagnostics);
@@ -791,6 +807,12 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
     diagnostics->closure_fallback_used = (implicit_diagnostics.solution_path_flags
                                           & ghl_m1_solution_path_closure_fallback)
                                          != 0u;
+    if(reject_spectral_closure_fallback && diagnostics->closure_fallback_used) {
+      /* Discard candidate convergence/repair accounting with its endpoint. */
+      return ghl_m1_neutrino_publish_dispatch_failure(
+            ghl_error_m1_implicit_solve_failure, state_transport, state_out, exchange,
+            diagnostics, true, neutrino_diagnostics, true);
+    }
     if(error == ghl_success) {
       /* The default implicit solver uses ordinary backward Euler number
        * integration. Its physical endpoint N is nonnegative, the input N is

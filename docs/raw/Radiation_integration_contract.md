@@ -34,8 +34,17 @@ When electron pair channels are active, the host includes their
 partner-dependent absorption in the prepared opacity; scalar provider
 `kappa_tr` contains only independent absorption and scattering. See
 [the pair transport-opacity contract](Radiation_pair_source_model.md#opacity-supplied-to-transport).
+The library's `ghl_m1_compute_neutrino_transport_opacities` composes those
+contributions at a prepared endpoint. The host supplies partner densities,
+checks cache generations, and selects the endpoint-to-face averaging rule.
 
 ## Fixed M1 method
+
+The optional [transported-spectrum opacity model](Radiation_transported_spectrum.md)
+recomputes charged-current and elastic-scattering moments with one-dimensional
+spectral integrals. Its state-aware endpoint opacity API and coupled number/energy
+source solve are required when `transported_spectrum` is enabled. The option is
+disabled by default.
 
 The neutrino M1 implementation has one primary numerical path. Realizability
 repair uses the linear `E^2(1-epsilon)/F^2` rescale. Closure is fully
@@ -95,6 +104,29 @@ reject electron-flavor pair fields and unsupported aggregate non-charged-current
 number rates. Hosts using the default production provider must select the
 paired operation for the electron flavors; the lumped heavy species retains
 its single-species source path.
+
+## Trial-state coupled collision RHS
+
+`ghl_m1_compute_neutrino_collision_rhs` evaluates all three species together
+for a host nonlinear trial. It reuses the same ordinary and grey pair physics
+as the endpoint APIs, but evaluates the simultaneous instantaneous operator;
+it does not perform their sequential backward-Euler subsolves. Every electron
+pair number process contributes the same `q*(1-n_nue*n_anue/(n_eq_nue*n_eq_anue))`
+to both electron species. Energy and momentum use each species' own spectrum
+and the partner's current comoving number density. Charged-current lepton
+exchange remains separate from total number exchange, and nux carries no
+electron lepton number. All packets publish together or remain unchanged.
+
+These are undensitized local sources with no lapse, timestep, volume factor or
+baryon normalization. Matter energy, momentum and charged-current lepton
+sources are arithmetic negatives of their radiation partners. Hosts apply
+`alpha*sqrt_detgamma` once in a densitized coordinate-time RHS and convert
+lepton number to their matter variable using the provider's baryon normalization.
+They recover primitives and refresh rates for each nonlinear trial, supply
+coherent stage-time geometry, solve the coupled residual and validate the
+endpoint. Endpoint source APIs remain available for hosts using frozen-matter
+source splitting; applying both routes to the same contribution double counts
+collisions.
 
 ## Single-species source update
 
@@ -173,6 +205,7 @@ implement that boundary in their own projects; GRHayL remains host agnostic.
 The checkout ships these focused M1 unit-test sources under `Unit_Tests/`:
 
 - `unit_test_m1_closure_fallback.c`
+- `unit_test_m1_collision_rhs.c`
 - `unit_test_m1_diffusion_flux.c`
 - `unit_test_m1_error_handling.c`
 - `unit_test_m1_fd_jacobian.c`

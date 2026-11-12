@@ -179,6 +179,8 @@ static bool same_nrpyleakage_raw_species(
                                 lhs->eta_E_pair_mev_cgs,
                                 lhs->eta_E_plasmon_mev_cgs,
                                 lhs->eta_E_brems_mev_cgs,
+                                lhs->eta_N_beta_unblocked_cgs,
+                                lhs->eta_E_beta_unblocked_mev_cgs,
                                 lhs->kappa_a_N_cc_cgs,
                                 lhs->kappa_a_E_cc_cgs,
                                 lhs->kappa_s_N_neutron_cgs,
@@ -201,6 +203,8 @@ static bool same_nrpyleakage_raw_species(
                                 rhs->eta_E_pair_mev_cgs,
                                 rhs->eta_E_plasmon_mev_cgs,
                                 rhs->eta_E_brems_mev_cgs,
+                                rhs->eta_N_beta_unblocked_cgs,
+                                rhs->eta_E_beta_unblocked_mev_cgs,
                                 rhs->kappa_a_N_cc_cgs,
                                 rhs->kappa_a_E_cc_cgs,
                                 rhs->kappa_s_N_neutron_cgs,
@@ -230,7 +234,7 @@ static bool same_nrpyleakage_raw_rates(
 }
 
 static double nrpyleakage_fraction_roundoff_envelope(void) {
-  /* Keep this oracle identical to ghl_nrpyleakage_normalize_nucleon_fractions(). */
+  /* Upstream's blocking evaluator defines this interpolation-roundoff bound. */
   const double gamma_64 = 64.0 * DBL_EPSILON / (1.0 - 64.0 * DBL_EPSILON);
   return 27.0 * gamma_64;
 }
@@ -710,30 +714,55 @@ static void test_nrpyleakage_raw_kernel(void) {
         NRPyLeakage_Fermi_Dirac_integrals(5, 0.0, &nux_F5), ghl_success,
         "canonical nux F5 oracle", 3072);
 
+  /* This test checks canonical blocking and channel/moment assembly. The
+   * shared WM coefficients have separate independent Horowitz validation. */
+  double scattering_correction[3][2][2];
+  for(int species = 0; species < 3; ++species)
+    for(int moment = 0; moment < 2; ++moment)
+      for(int target = 0; target < 2; ++target)
+        scattering_correction[species][moment][target] = 1.0;
+#if NRPyLeakage_enable_weak_magnetism_sc
+  require_error(nrpyl_wm_scattering_table(
+                    thermo.T, eta[0], eta[1], scattering_correction),
+                ghl_success, "configured scattering moments", 3072);
+#endif
+
   const double expected_nue_scattering_n
-        = opacity_prefactor * neutron_scattering_factor * nue_F4 / nue_F2;
+        = opacity_prefactor * neutron_scattering_factor * nue_F4 / nue_F2
+          * scattering_correction[0][0][1];
   const double expected_nue_scattering_p
-        = opacity_prefactor * proton_scattering_factor * nue_F4 / nue_F2;
+        = opacity_prefactor * proton_scattering_factor * nue_F4 / nue_F2
+          * scattering_correction[0][0][0];
   const double expected_anue_scattering_n
-        = opacity_prefactor * neutron_scattering_factor * anue_F4 / anue_F2;
+        = opacity_prefactor * neutron_scattering_factor * anue_F4 / anue_F2
+          * scattering_correction[1][0][1];
   const double expected_anue_scattering_p
-        = opacity_prefactor * proton_scattering_factor * anue_F4 / anue_F2;
+        = opacity_prefactor * proton_scattering_factor * anue_F4 / anue_F2
+          * scattering_correction[1][0][0];
   const double expected_nux_scattering_n
-        = opacity_prefactor * neutron_scattering_factor * nux_F4 / nux_F2;
+        = opacity_prefactor * neutron_scattering_factor * nux_F4 / nux_F2
+          * scattering_correction[2][0][1];
   const double expected_nux_scattering_p
-        = opacity_prefactor * proton_scattering_factor * nux_F4 / nux_F2;
+        = opacity_prefactor * proton_scattering_factor * nux_F4 / nux_F2
+          * scattering_correction[2][0][0];
   const double expected_nue_energy_n
-        = opacity_prefactor * neutron_scattering_factor * nue_F5 / nue_F3;
+        = opacity_prefactor * neutron_scattering_factor * nue_F5 / nue_F3
+          * scattering_correction[0][1][1];
   const double expected_nue_energy_p
-        = opacity_prefactor * proton_scattering_factor * nue_F5 / nue_F3;
+        = opacity_prefactor * proton_scattering_factor * nue_F5 / nue_F3
+          * scattering_correction[0][1][0];
   const double expected_anue_energy_n
-        = opacity_prefactor * neutron_scattering_factor * anue_F5 / anue_F3;
+        = opacity_prefactor * neutron_scattering_factor * anue_F5 / anue_F3
+          * scattering_correction[1][1][1];
   const double expected_anue_energy_p
-        = opacity_prefactor * proton_scattering_factor * anue_F5 / anue_F3;
+        = opacity_prefactor * proton_scattering_factor * anue_F5 / anue_F3
+          * scattering_correction[1][1][0];
   const double expected_nux_energy_n
-        = opacity_prefactor * neutron_scattering_factor * nux_F5 / nux_F3;
+        = opacity_prefactor * neutron_scattering_factor * nux_F5 / nux_F3
+          * scattering_correction[2][1][1];
   const double expected_nux_energy_p
-        = opacity_prefactor * proton_scattering_factor * nux_F5 / nux_F3;
+        = opacity_prefactor * proton_scattering_factor * nux_F5 / nux_F3
+          * scattering_correction[2][1][0];
   require_value_close(
         raw.species[0].kappa_s_N_neutron_cgs, expected_nue_scattering_n,
         "canonical neutron blocking was not used for nue scattering", 3072);
@@ -870,6 +899,8 @@ static void test_nrpyleakage_raw_kernel(void) {
         ++species) {
       require_condition(
             endpoint_raw.species[species].eta_N_beta_cgs == 0.0
+                  && endpoint_raw.species[species].eta_N_beta_unblocked_cgs == 0.0
+                  && endpoint_raw.species[species].eta_E_beta_unblocked_mev_cgs == 0.0
                   && endpoint_raw.species[species].eta_E_beta_mev_cgs == 0.0
                   && endpoint_raw.species[species].kappa_a_N_cc_cgs == 0.0
                   && endpoint_raw.species[species].kappa_a_E_cc_cgs == 0.0,
@@ -2760,6 +2791,82 @@ static void test_production_recovery_validation_failures(void) {
   }
 }
 
+/* A cache hit must pass the same bundle validation as a fresh calculation, so
+ * a rounding mode the validator rejects cannot be bypassed by a warm cache. */
+static void test_production_cache_hit_rounding_validation(void) {
+  ghl_neutrino_rate_provider_context provider;
+  require_error(
+        ghl_neutrino_rate_provider_initialize_default(&provider), ghl_success,
+        "cache-hit rounding provider initialization", 3864);
+  provider.channel_mask = 0;
+  ghl_eos_parameters eos = { 0 };
+  eos.eos_type = ghl_eos_tabulated;
+  eos.table_type = ghl_eos_table_stellarcollapse;
+  eos.table_rho_min = 1.e-301;
+  eos.table_rho_max = 1.0;
+  eos.table_T_min = 1.e-120;
+  eos.table_T_max = 2.0;
+  eos.table_Y_e_max = 1.0;
+  const ghl_primitive_quantities prims
+        = { .rho = 1.e-300, .temperature = 1.0, .Y_e = 0.5 };
+  ghl_neutrino_rate_provider_cache cache = { 0 };
+  cache.thermo_valid = true;
+  cache.thermo_rho = prims.rho;
+  cache.thermo_T = prims.temperature;
+  cache.thermo_Ye = prims.Y_e;
+  cache.X_n = 1.0;
+  cache.provider_snapshot = provider;
+  cache.eos_snapshot = &eos;
+
+  ghl_m1_neutrino_rates warm_rates[ghl_m1_neutrino_species_count];
+  ghl_neutrino_rate_provider_diagnostics warm_diagnostics = { 0 };
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &provider, &cache, &warm_diagnostics, &eos, &prims, warm_rates),
+        ghl_success, "cache warm-up", 3864);
+  require_condition(
+        cache.rates_valid && warm_diagnostics.cache_misses == 1
+              && warm_diagnostics.cache_hits == 0,
+        "warm-up did not populate the rate cache", 3864);
+
+  /* The same key now hits the cache, but the unsupported rounding mode must
+   * still be rejected with no publication. */
+  const int saved_rounding = fegetround();
+  ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count];
+  initialize_sentinel_rates(rates);
+  unsigned char rates_before[sizeof(rates)];
+  memcpy(rates_before, rates, sizeof(rates));
+  unsigned char cache_before[sizeof(cache)];
+  memcpy(cache_before, &cache, sizeof(cache));
+  ghl_neutrino_rate_provider_diagnostics rejected_diagnostics = { 0 };
+  require_condition(
+        fesetround(FE_UPWARD) == 0, "could not select upward rounding", 3864);
+  const ghl_error_codes_t rejected = ghl_neutrino_rate_provider_compute_cell(
+        &provider, &cache, &rejected_diagnostics, &eos, &prims, rates);
+  require_condition(
+        fesetround(saved_rounding) == 0, "could not restore rounding mode", 3864);
+  require_error(
+        rejected, ghl_error_m1_microphysics_failure, "cached call under upward rounding",
+        3864);
+  require_condition(
+        memcmp(cache_before, &cache, sizeof(cache)) == 0
+              && memcmp(rates_before, rates, sizeof(rates)) == 0
+              && rejected_diagnostics.failures == 1
+              && rejected_diagnostics.last_error == rejected,
+        "rejected cache hit published rates or changed the cache", 3864);
+
+  /* The rejected hit leaves the cache usable under the supported mode. */
+  ghl_neutrino_rate_provider_diagnostics hit_diagnostics = { 0 };
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &provider, &cache, &hit_diagnostics, &eos, &prims, rates),
+        ghl_success, "cached call under nearest rounding", 3864);
+  require_condition(
+        hit_diagnostics.cache_hits == 1 && hit_diagnostics.cache_misses == 0
+              && same_rate_bundle(rates, warm_rates),
+        "cache hit did not reproduce the warm-up bundle", 3864);
+}
+
 static void test_production_conversion_boundaries(void) {
   ghl_neutrino_rate_provider_context provider;
   require_error(
@@ -3334,6 +3441,295 @@ static void test_table_fd_tail_classifier(void) {
         "FD tail classifier ignored required-moment channel semantics", 3061);
 }
 
+typedef struct {
+  ghl_error_codes_t result;
+  double marker;
+  bool change_use_switch;
+  bool set_has_dU;
+  int *calls;
+  double *last_rho;
+  double *last_T;
+  double *last_Ye;
+} provider_medium_adapter_fixture;
+
+static ghl_error_codes_t provider_test_medium_adapter(
+      const ghl_eos_parameters *eos,
+      const double rho,
+      const double T,
+      const double Ye,
+      const void *adapter_context,
+      ghl_nrpyleakage_medium *medium) {
+  (void)eos;
+  const provider_medium_adapter_fixture *const fixture = adapter_context;
+  if(fixture->calls != NULL) ++*fixture->calls;
+  if(fixture->last_rho != NULL) *fixture->last_rho = rho;
+  if(fixture->last_T != NULL) *fixture->last_T = T;
+  if(fixture->last_Ye != NULL) *fixture->last_Ye = Ye;
+  /* This inactive field is a synthetic cache-key witness, not EOS data. */
+  medium->dU_MeV = fixture->marker;
+  if(fixture->set_has_dU) medium->has_dU = true;
+  if(fixture->change_use_switch) medium->use_decay = !medium->use_decay;
+  return fixture->result;
+}
+
+static ghl_error_codes_t provider_test_medium_adapter_alternate(
+      const ghl_eos_parameters *eos,
+      const double rho,
+      const double T,
+      const double Ye,
+      const void *adapter_context,
+      ghl_nrpyleakage_medium *medium) {
+  return provider_test_medium_adapter(eos, rho, T, Ye, adapter_context, medium);
+}
+
+static void test_provider_medium_eos_adapter(
+      const ghl_neutrino_rate_provider_context *restrict base_provider,
+      const ghl_eos_parameters *restrict eos,
+      const ghl_primitive_quantities *restrict prims) {
+  int callback_calls = 0;
+  double callback_rho = NAN, callback_T = NAN, callback_Ye = NAN;
+  provider_medium_adapter_fixture fixture = {
+    .result = ghl_success,
+    .marker = 0.0,
+    .calls = &callback_calls,
+    .last_rho = &callback_rho,
+    .last_T = &callback_T,
+    .last_Ye = &callback_Ye,
+  };
+  ghl_neutrino_rate_provider_context provider = *base_provider;
+  provider.medium_eos_adapter = provider_test_medium_adapter;
+  provider.medium_eos_adapter_context = &fixture;
+
+  ghl_neutrino_rate_provider_cache cache;
+  ghl_neutrino_rate_provider_cache_initialize(&cache);
+  ghl_neutrino_rate_provider_diagnostics diagnostics = { 0 };
+  ghl_m1_neutrino_rates first[ghl_m1_neutrino_species_count];
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &provider, &cache, &diagnostics, eos, prims, first),
+        ghl_success, "EOS medium adapter initial call", 3890);
+  require_condition(
+        callback_calls == 1 && callback_rho == prims->rho && callback_T == prims->temperature
+              && callback_Ye == prims->Y_e && diagnostics.cache_misses == 1
+              && cache.rates_valid && cache.rate_medium_snapshot.dU_MeV == 0.0,
+        "EOS medium adapter did not receive and cache the evaluated state", 3890);
+
+  ghl_m1_neutrino_rates second[ghl_m1_neutrino_species_count];
+  diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &provider, &cache, &diagnostics, eos, prims, second),
+        ghl_success, "EOS medium adapter cache hit", 3891);
+  require_condition(
+        callback_calls == 2 && diagnostics.cache_hits == 1
+              && same_rate_bundle(first, second),
+        "EOS medium adapter was skipped or changed an exact cache hit", 3891);
+
+  /* A changed adapter output breaks the rate key even at identical rho,T,Ye. */
+  fixture.marker = 1.0;
+  diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &provider, &cache, &diagnostics, eos, prims, second),
+        ghl_success, "EOS medium adapter output change", 3892);
+  require_condition(
+        callback_calls == 3 && diagnostics.cache_misses == 1
+              && diagnostics.cache_hits == 0 && cache.rate_medium_snapshot.dU_MeV == 1.0,
+        "changed EOS medium adapter output reused stale rates", 3892);
+
+  /* Both callback identity and opaque-context identity are cache provenance. */
+  provider.medium_eos_adapter = provider_test_medium_adapter_alternate;
+  diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &provider, &cache, &diagnostics, eos, prims, second),
+        ghl_success, "EOS medium adapter function identity change", 3900);
+  require_condition(
+        callback_calls == 4 && diagnostics.cache_misses == 1,
+        "EOS medium adapter function change reused cached rates", 3900);
+
+  provider_medium_adapter_fixture alternate_fixture = fixture;
+  provider.medium_eos_adapter_context = &alternate_fixture;
+  diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &provider, &cache, &diagnostics, eos, prims, second),
+        ghl_success, "EOS medium adapter context identity change", 3901);
+  require_condition(
+        callback_calls == 5 && diagnostics.cache_misses == 1,
+        "EOS medium adapter context change reused cached rates", 3901);
+
+  /* eos_generation also invalidates mutable EOS/adapter-side data. */
+  provider.eos_generation++;
+  diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &provider, &cache, &diagnostics, eos, prims, second),
+        ghl_success, "EOS medium adapter generation change", 3893);
+  require_condition(
+        callback_calls == 6 && diagnostics.cache_misses == 1,
+        "EOS generation change reused stale medium rates", 3893);
+
+  /* Invalid primitive state fails before adapter evaluation. */
+  ghl_primitive_quantities invalid_prims = *prims;
+  invalid_prims.rho = NAN;
+  diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &provider, NULL, &diagnostics, eos, &invalid_prims, second),
+        ghl_error_m1_microphysics_failure, "invalid state before EOS medium adapter", 3894);
+  require_condition(callback_calls == 6, "EOS medium adapter ran before state validation", 3894);
+
+  /* Temperature recovery completes before the adapter receives coordinates. */
+  double eps = NAN;
+  require_error(
+        NRPyEOS_eps_from_rho_Ye_T(eos, prims->rho, prims->Y_e, prims->temperature, &eps),
+        ghl_success, "EOS adapter temperature-recovery epsilon", 3895);
+  ghl_primitive_quantities recovered_prims = *prims;
+  recovered_prims.temperature = NAN;
+  recovered_prims.eps = eps;
+  diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &provider, NULL, &diagnostics, eos, &recovered_prims, second),
+        ghl_success, "EOS adapter receives recovered temperature", 3895);
+  require_condition(
+        callback_calls == 7 && provider_values_close(callback_T, prims->temperature),
+        "EOS medium adapter did not receive recovered temperature", 3895);
+
+  /* Bounds clamping also precedes callback evaluation. */
+  provider.table_bounds_policy = ghl_neutrino_rate_table_bounds_clamp;
+  ghl_primitive_quantities clamped_prims = *prims;
+  clamped_prims.rho = 0.5 * eos->table_rho_min;
+  diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &provider, NULL, &diagnostics, eos, &clamped_prims, second),
+        ghl_success, "EOS adapter receives clamped coordinates", 3896);
+  require_condition(
+        callback_calls == 8 && callback_rho == eos->table_rho_min
+              && diagnostics.clamped_inputs > 0,
+        "EOS medium adapter did not receive clamped density", 3896);
+
+  /* Adapter failure is transactional under the default policy, and existing
+   * physical recovery remains available after valid thermodynamics. */
+  provider.medium_eos_adapter = provider_test_medium_adapter;
+  provider.medium_eos_adapter_context = &fixture;
+  fixture.result = ghl_error_nrpyleakage_medium_invalid;
+  provider.table_bounds_policy = ghl_neutrino_rate_table_bounds_return_error;
+  ghl_neutrino_rate_provider_cache failure_cache;
+  ghl_neutrino_rate_provider_cache_initialize(&failure_cache);
+  const ghl_neutrino_rate_provider_cache failure_cache_before = failure_cache;
+  ghl_m1_neutrino_rates failed_rates[ghl_m1_neutrino_species_count];
+  initialize_sentinel_rates(failed_rates);
+  const ghl_m1_neutrino_rates failed_rates_before[ghl_m1_neutrino_species_count]
+        = { failed_rates[0], failed_rates[1], failed_rates[2] };
+  diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &provider, &failure_cache, &diagnostics, eos, prims, failed_rates),
+        fixture.result, "EOS medium adapter failure", 3897);
+  require_condition(
+        memcmp(&failure_cache, &failure_cache_before, sizeof(failure_cache)) == 0
+              && same_rate_bundle(failed_rates, failed_rates_before)
+              && diagnostics.last_recovery == ghl_neutrino_rate_recovery_none
+              && callback_calls == 9,
+        "EOS medium adapter failure partially published rates or cache", 3897);
+
+  provider.failure_policy = ghl_neutrino_rate_failure_transparent;
+  ghl_neutrino_rate_provider_cache_initialize(&failure_cache);
+  diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &provider, &failure_cache, &diagnostics, eos, prims, failed_rates),
+        fixture.result, "EOS medium adapter transparent recovery", 3898);
+  require_condition(
+        diagnostics.last_recovery == ghl_neutrino_rate_recovery_transparent
+              && diagnostics.transparent_recoveries == 1 && !failure_cache.rates_valid
+              && callback_calls == 10,
+        "EOS medium adapter failure did not use the configured recovery", 3898);
+  validate_rate_bundle(failed_rates, 3898);
+  for(int species = 0; species < ghl_m1_neutrino_species_count; ++species) {
+    require_condition(
+          failed_rates[species].kappa_a_N == 0.0
+                && failed_rates[species].kappa_a_E == 0.0,
+          "transparent EOS adapter recovery published nontransparent rates", 3898);
+  }
+
+  /* The callback may fill data, but it cannot turn a model on or off. */
+  fixture.result = ghl_success;
+  fixture.change_use_switch = true;
+  provider.failure_policy = ghl_neutrino_rate_failure_return_error;
+  ghl_neutrino_rate_provider_cache_initialize(&failure_cache);
+  initialize_sentinel_rates(failed_rates);
+  const ghl_m1_neutrino_rates switch_rates_before[ghl_m1_neutrino_species_count]
+        = { failed_rates[0], failed_rates[1], failed_rates[2] };
+  diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &provider, &failure_cache, &diagnostics, eos, prims, failed_rates),
+        ghl_error_nrpyleakage_medium_invalid, "EOS medium adapter use-switch mutation",
+        3899);
+  require_condition(
+        same_rate_bundle(failed_rates, switch_rates_before) && !failure_cache.rates_valid,
+        "EOS medium adapter changed mode selection or published partial output", 3899);
+
+  /* With an enabled state-dependent correction, the adapter replaces the
+   * former early rejection on temperature recovery and EOS-bound clamping.
+   * These error witnesses stop inside the callback after recording its input. */
+  fixture.result = ghl_error_nrpyleakage_medium_unavailable;
+  fixture.change_use_switch = false;
+  fixture.set_has_dU = false;
+  provider.medium.use_dU = true;
+  provider.medium_eos_adapter = provider_test_medium_adapter;
+  provider.medium_eos_adapter_context = &fixture;
+  recovered_prims = *prims;
+  recovered_prims.temperature = NAN;
+  recovered_prims.eps = eps;
+  const int before_recovered_callback = callback_calls;
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &provider, NULL, NULL, eos, &recovered_prims, failed_rates),
+        fixture.result, "enabled EOS medium adapter temperature recovery", 3902);
+  require_condition(
+        callback_calls == before_recovered_callback + 1
+              && provider_values_close(callback_T, prims->temperature),
+        "enabled EOS medium adapter was rejected before temperature recovery", 3902);
+
+  provider.table_bounds_policy = ghl_neutrino_rate_table_bounds_clamp;
+  clamped_prims = *prims;
+  clamped_prims.rho = 0.5 * eos->table_rho_min;
+  const int before_clamped_callback = callback_calls;
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &provider, NULL, NULL, eos, &clamped_prims, failed_rates),
+        fixture.result, "enabled EOS medium adapter coordinate clamp", 3903);
+  require_condition(
+        callback_calls == before_clamped_callback + 1
+              && callback_rho == eos->table_rho_min,
+        "enabled EOS medium adapter was rejected before coordinate clamp", 3903);
+
+  /* Successful callback return still requires the complete active packet. */
+  fixture.result = ghl_success;
+  fixture.set_has_dU = true;
+  provider.table_bounds_policy = ghl_neutrino_rate_table_bounds_return_error;
+  ghl_neutrino_rate_provider_cache_initialize(&failure_cache);
+  const ghl_neutrino_rate_provider_cache missing_qp_cache_before = failure_cache;
+  initialize_sentinel_rates(failed_rates);
+  const ghl_m1_neutrino_rates missing_qp_rates_before[ghl_m1_neutrino_species_count]
+        = { failed_rates[0], failed_rates[1], failed_rates[2] };
+  diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &provider, &failure_cache, &diagnostics, eos, prims, failed_rates),
+        ghl_error_nrpyleakage_medium_unavailable,
+        "incomplete enabled EOS medium adapter output", 3904);
+  require_condition(
+        memcmp(&failure_cache, &missing_qp_cache_before, sizeof(failure_cache)) == 0
+              && same_rate_bundle(failed_rates, missing_qp_rates_before),
+        "incomplete EOS medium adapter packet published partial output", 3904);
+}
+
 static void test_table_provider(const char *restrict table_path) {
   test_table_fd_tail_classifier();
   ghl_eos_parameters eos = { 0 };
@@ -3368,6 +3764,7 @@ static void test_table_provider(const char *restrict table_path) {
   context_prims.Y_e = 0.5 * (eos.table_Y_e_min + eos.table_Y_e_max);
   context_prims.eps = 1.0;
   test_production_provider_context_validation(&provider, &eos, &context_prims);
+  test_provider_medium_eos_adapter(&provider, &eos, &context_prims);
 
   /* Production-route input and cache-identity boundaries. */
   {
@@ -3601,7 +3998,7 @@ static void test_table_provider(const char *restrict table_path) {
                 identity_second),
           ghl_success, "production identity cache miss", 3013);
     require_condition(
-          identity_diagnostics.cache_misses == 1 && identity_diagnostics.cache_hits == 0,
+          shifted_diagnostics.cache_misses == 1 && shifted_diagnostics.cache_hits == 0,
           "production changed-thermo call did not miss the cache", 3013);
     /* Same rho, changed temperature and electron fraction drive the
      * thermodynamic-key comparison arms independently. */
@@ -3653,8 +4050,6 @@ static void test_table_provider(const char *restrict table_path) {
                 &bounds_provider, &identity_cache, &bounds_diagnostics, &eos,
                 &context_prims, bounds_rates),
           ghl_success, "production bounds-changed provenance", 3014);
-    ghl_neutrino_rate_provider_context multiplicity_provider = provider;
-    multiplicity_provider.nu_x_multiplicity = 4.0;
     ghl_neutrino_rate_provider_context policy_provider = provider;
     policy_provider.failure_policy = ghl_neutrino_rate_failure_transparent;
     ghl_m1_neutrino_rates policy_rates[ghl_m1_neutrino_species_count];
@@ -4428,6 +4823,24 @@ static void require_disabled_provider_failure(
   }
 }
 
+static int disabled_provider_adapter_calls;
+static ghl_error_codes_t disabled_provider_medium_adapter(
+      const ghl_eos_parameters *eos,
+      const double rho,
+      const double T,
+      const double Ye,
+      const void *adapter_context,
+      ghl_nrpyleakage_medium *medium) {
+  (void)eos;
+  (void)rho;
+  (void)T;
+  (void)Ye;
+  (void)adapter_context;
+  (void)medium;
+  disabled_provider_adapter_calls++;
+  return ghl_success;
+}
+
 static void test_disabled_provider_contract(void) {
   require_error(
         ghl_neutrino_rate_provider_initialize_default(NULL), ghl_error_m1_null_pointer,
@@ -4472,6 +4885,14 @@ static void test_disabled_provider_contract(void) {
   }
   require_disabled_provider_failure(
         &valid, NULL, &prims, ghl_error_used_disabled_hdf5, 3852);
+  ghl_neutrino_rate_provider_context valid_with_adapter = valid;
+  valid_with_adapter.medium_eos_adapter = disabled_provider_medium_adapter;
+  disabled_provider_adapter_calls = 0;
+  require_disabled_provider_failure(
+        &valid_with_adapter, NULL, &prims, ghl_error_used_disabled_hdf5, 3905);
+  require_condition(
+        disabled_provider_adapter_calls == 0,
+        "disabled-HDF5 provider evaluated a medium adapter", 3905);
   const ghl_primitive_quantities invalid_prims
         = { .rho = NAN, .temperature = -1.0, .Y_e = NAN };
   const ghl_eos_parameters invalid_eos = { 0 };
@@ -4548,6 +4969,16 @@ static void test_disabled_backend_entrypoints(void) {
         "disabled private rate assembly changed outputs", 3859);
 }
 
+static int disabled_medium_adapter_calls;
+
+static ghl_error_codes_t disabled_medium_adapter(
+      const ghl_eos_parameters *eos, double rho, double T, double Ye,
+      const void *context, ghl_nrpyleakage_medium *medium) {
+  (void)eos; (void)rho; (void)T; (void)Ye; (void)context; (void)medium;
+  ++disabled_medium_adapter_calls;
+  return ghl_error_nrpyleakage_medium_invalid;
+}
+
 static void test_disabled_provider_backend(void) {
   ghl_neutrino_rate_provider_context provider;
   memset(&provider, 0xa5, sizeof(provider));
@@ -4593,6 +5024,21 @@ static void test_disabled_provider_backend(void) {
               && same_rate_bundle(rates, rates_before) && diagnostics.failures == 1
               && diagnostics.last_error == error,
         "disabled production call changed cache or rates", 3827);
+
+  provider.medium.use_dU = true;
+  provider.medium_eos_adapter = disabled_medium_adapter;
+  disabled_medium_adapter_calls = 0;
+  diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &provider, &cache, &diagnostics, NULL, &prims, rates),
+        ghl_error_used_disabled_hdf5, "disabled production with EOS adapter", 3899);
+  require_condition(
+        disabled_medium_adapter_calls == 0
+              && memcmp(&cache, &cache_before, sizeof(cache)) == 0
+              && same_rate_bundle(rates, rates_before)
+              && diagnostics.last_error == ghl_error_used_disabled_hdf5,
+        "disabled provider invoked its EOS adapter or published outputs", 3899);
 }
 #endif
 
@@ -4751,6 +5197,7 @@ int main(int argc, char **argv) {
   test_production_conversion_boundaries();
   test_production_recovery_publication_overflow();
   test_production_recovery_validation_failures();
+  test_production_cache_hit_rounding_validation();
   test_production_provider_regressions();
   if(argc == 2) {
     const char *table_path = argv[1];

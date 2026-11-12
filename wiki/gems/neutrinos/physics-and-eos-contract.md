@@ -18,12 +18,18 @@ rates. It is not a Boltzmann, Monte Carlo, or moment-transport solver.
 The generated rates include:
 
 - electron and positron capture on nucleons (beta processes);
+- optional elastic nucleon decay and inverse decay through `medium.use_decay`
+  (see [implementation contract](../../../GRHayL/Neutrinos/NRPyLeakage/NUCLEON_DECAY.md));
 - electron-positron pair annihilation;
 - transverse plasmon decay; and
 - nucleon-nucleon bremsstrahlung.
 
 The opacity model includes neutrino absorption on nucleons for electron
 neutrinos and antineutrinos, plus neutrino scattering on neutrons and protons.
+Optional [coherent heavy-nucleus scattering](../../../GRHayL/Neutrinos/NRPyLeakage/COHERENT_SCATTERING.md)
+uses EOS nuclear mass fraction and representative mass/charge numbers. It is
+elastic and contributes only to scattering/transport opacity; effective
+leakage cooling changes indirectly through diffusion suppression.
 Heavy-lepton species have scattering opacity but no beta-process absorption in
 this model. The implementation does not include neutrino momentum deposition
 or absorption-driven heating in optically thin ejecta.
@@ -51,7 +57,7 @@ element must not include a second `sqrt(gamma)`.
 Ground truth:
 
 - [`GRHayL/include/ghl_radiation.h`](../../../GRHayL/include/ghl_radiation.h)
-- [`ghl_nrpyleakage_nucleon_blocking.h`](../../../GRHayL/include/ghl_nrpyleakage_nucleon_blocking.h)
+- [`NRPyLeakage_nucleon_blocking.h`](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h)
 - [`NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c`](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c)
 - [`NRPyLeakage_compute_neutrino_luminosities.c`](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_luminosities.c)
 
@@ -72,6 +78,26 @@ The returned values mean:
 | `muhat` | Neutron-proton chemical-potential difference; GRHayL's StellarCollapse adapter defines `muhat = mu_n - mu_p` | `(mu_e-muhat)/T` in the retained grey equilibrium-neutrino degeneracies and spectral moments |
 | `X_n` | Free-neutron mass fraction | Neutron scattering population, charged-current transition overlap, and nucleon-nucleon bremsstrahlung composition factor |
 | `X_p` | Free-proton mass fraction | Proton scattering population, charged-current transition overlap, and nucleon-nucleon bremsstrahlung composition factor |
+
+### Quasiparticle medium inputs
+
+The opt-in equal-momentum quasiparticle response consumes explicit local
+medium inputs through `ghl_nrpyleakage_medium` and its finite-density
+quasiparticle packet, not the inferred `Xn`-derived degeneracy algebra used
+by the installed scalar blocking closure. The host owns EOS provenance:
+
+| Field | Meaning | Constraint |
+| --- | --- | --- |
+| `m_n_eff_MeV`, `m_p_eff_MeV` | Positive finite Dirac effective masses m* | must be supplied; never inferred |
+| `mu_n_kin_MeV`, `mu_p_kin_MeV` | Kinematic chemical potentials excluding effective rest mass and vector potential | must satisfy mu_n_kin-mu_p_kin = muhat-q with q=(use_dm_eff?dm_eff:vacuum gap)+dU |
+| `nb_fm3` | Explicit state packet baryon density (fm^-3) | validated against rho/amu within the documented table-rounding envelope |
+| `has_quasiparticles` | Packet validity flag | required whenever a medium switch resolves the response numerically |
+
+`muhat = q + mu_n_kin - mu_p_kin` is enforced; the response resolves unequal
+nucleon dispersions and per-momentum capture thresholds rather than the
+single effective gap used by the scalar closure. Target populations are
+absorbed inside the response and never multiply it again. See
+[nucleon-blocking-and-eos-conventions.md](nucleon-blocking-and-eos-conventions.md).
 
 `X_n` and `X_p` are free-nucleon mass fractions, not total neutron and proton
 fractions. Current blocking uses these values so bound nucleons are not counted
@@ -252,7 +278,13 @@ failure. Regenerated replay results are the golden baseline for this
 approximate leakage model. These comparisons do not define a transferable
 per-kernel tolerance or claim dense interacting-EOS microscopic accuracy.
 EOS-consistent effective masses or mean-field shifts remain an optional future
-accuracy improvement. See
+accuracy improvement. The reported DD2 figures are historical external
+evidence: this checkout has no complete DD2 state archive or reproducible
+microscopic EOS interpolation pipeline. The selected-points extract available
+in separate validation material does not qualify the table adapter or establish
+interpolation behavior over the full domain. The quasiparticle packet is an
+input contract/plumbing boundary; no concrete DD2 adapter has been validated
+against the complete state set. See
 [blocking qualification](tests-and-fixtures.md#blocking-correction-qualification).
 
 Practical adapter validation should compare all six returned quantities,
@@ -364,7 +396,7 @@ its own number optical depth, and heavy-lepton degeneracies are zero.
 
 ## Matter-Source Signs And Caller Meaning
 
-Before unit conversion, current source convention is
+Before baryon-mass and unit conversion, the source convention is
 
 $$
 R_{\rm source}=R_{\bar\nu_e}^{\rm eff}-R_{\nu_e}^{\rm eff},
@@ -380,9 +412,13 @@ Thus positive `R_source` raises the matter electron fraction and negative
 `Q_source`, reducing matter internal energy. The factor four sums the four
 assumed-equal heavy-lepton species.
 
-The generated C routine multiplies the number source by the atomic mass unit
-and its cgs-to-geometric conversion; it applies the separate energy-source
-conversion to `Q_source`. In the repo-local homogeneous, optically thin test
+The C routine multiplies the number source by the atomic mass unit
+and its cgs-to-geometric conversion; it applies the energy-source
+conversion to `Q_source`. The returned scalars are rates per fluid-frame
+proper volume and proper time. `R_source` therefore sources `rho_b*Y_e`
+under the convention $\rho_b=m_u n_b$; the mass factor is already included.
+An EOS with another baryon-mass convention needs a consistent adaptation.
+In the repo-local homogeneous, optically thin test
 the caller uses
 
 $$
@@ -390,10 +426,31 @@ $$
 \frac{d\epsilon}{dt}=\frac{Q_{\rm source}}{\rho}.
 $$
 
-These equations are direct evidence for that test's static homogeneous-fluid
-usage. A GRMHD evolution must still apply its own conservative-variable,
-metric, lapse, and volume factors; do not treat the test RHS as a complete
-general-relativistic update rule.
+These equations describe that test's static homogeneous-fluid usage.
+For the isotropic fluid-frame closure $G^\mu=Q_{\rm source}u^\mu$, the
+leakage additions to the already densitized Valencia conservative RHS are
+
+$$
+\Delta_D=0,\qquad
+\Delta_\tau=\alpha\sqrt{\gamma}\,WQ_{\rm source},\qquad
+\Delta_{S_j}=\alpha\sqrt{\gamma}\,u_jQ_{\rm source},\qquad
+\Delta_{DY_e}=\alpha\sqrt{\gamma}\,R_{\rm source}.
+$$
+
+Here $D=\rho_b W$, $W=\alpha u^0$, and $u_j=Wv_j$ for the covariant
+Eulerian Valencia velocity. GRHayL stores the transport velocity
+`prims.vU[i] = u^i/u^0`; obtain the Eulerian contravariant velocity as
+`(prims.vU[i] + beta^i)/alpha` before lowering its index. The returned
+scalars contain none of these metric or velocity factors and no timestep.
+Use the signed cooling rate as returned, with no further mass, species, or
+composition Lorentz factor. This closure supplies no independent
+absorption-heating or neutrino momentum-deposition model.
+
+The covariant closure and Valencia projections follow
+[Siegel and Metzger, Eqs. (1)-(3), (7), and (19)](https://arxiv.org/abs/1711.00868).
+Their number-rate convention requires a baryon-mass factor; GRHayL's returned
+`R_source` already includes it. The public contract is documented beside
+[`NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms`](../../../GRHayL/include/ghl_nrpyleakage.h).
 
 Ground truth:
 
@@ -452,9 +509,7 @@ consistently to code time.
 - Free processes limited to beta capture, pair annihilation, transverse
   plasmon decay, and nucleon-nucleon bremsstrahlung.
 - Opacity limited to the absorption/scattering channels described above.
-- The shared blocking implementation
-  [`ghl_nrpyleakage_nucleon_blocking.h`](../../../GRHayL/include/ghl_nrpyleakage_nucleon_blocking.h)
-  rejects nonpositive or nonfinite density and
+- The private blocking helper rejects nonpositive or nonfinite density and
   temperature and invalid free-fraction ranges. Physically consistent EOS
   composition and the remaining physical prerequisites are still caller/EOS
   obligations; those focused checks do not validate the complete state.

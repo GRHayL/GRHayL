@@ -134,6 +134,26 @@ static ghl_error_codes_t derive_current(
         metric, nu_params, state, &comoving, VU, W, current);
 }
 
+ghl_error_codes_t ghl_m1_compute_neutrino_comoving_number_density(
+      const ghl_m1_parameters *restrict m1_params,
+      const ghl_m1_neutrino_parameters *restrict nu_params,
+      const ghl_metric_quantities *restrict metric,
+      const ghl_primitive_quantities *restrict prims,
+      const ghl_m1_neutrino_state *restrict state,
+      double *restrict n_com) {
+  if(n_com == NULL) {
+    return ghl_error_m1_null_pointer;
+  }
+  ghl_m1_neutrino_current current;
+  const ghl_error_codes_t error = derive_current(
+        m1_params, nu_params, metric, prims, state, NULL, &current);
+  if(error != ghl_success) {
+    return error;
+  }
+  *n_com = current.n_com;
+  return ghl_success;
+}
+
 ghl_error_codes_t ghl_m1_neutrino_derive_current(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_m1_neutrino_parameters *restrict nu_params,

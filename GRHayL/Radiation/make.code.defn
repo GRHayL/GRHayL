@@ -17,6 +17,7 @@ SRCS = ghl_calculate_Rusanov_flux.c \
        ghl_m1_Jthick.c \
        ghl_m1_diffusion_flux.c \
        ghl_m1_newton.c \
+       ghl_m1_dense_solver.c \
        ghl_m1_stress_energy.c \
        ghl_m1_diagnostics.c \
        ghl_m1_utils.c
