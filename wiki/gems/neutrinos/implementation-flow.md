@@ -9,6 +9,15 @@ and regeneration limits. Use
 [Physics And EOS Contract](physics-and-eos-contract.md) when replacing the
 GRHayL tabulated EOS or interpreting leakage outputs.
 
+## Per-Call Interaction Selection
+
+The `_with_config` entry points select contributions before free rates and
+opacities enter diffusion suppression. The historical and `_with_medium` entry
+points delegate with the all-enabled selection. The source-private
+[selection helper](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_interactions.h)
+filters capture and optional decay moments using the existing kernels. See the
+[runtime interaction contract](runtime-interactions.md) for the complete map.
+
 ## Build List
 
 [GRHayL/Neutrinos/make.code.defn](../../../GRHayL/Neutrinos/make.code.defn) routes Neutrinos to the `NRPyLeakage`

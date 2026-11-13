@@ -4,15 +4,19 @@
 #include "NRPyLeakage_rate_helpers.h"
 #include "NRPyLeakage_coherent_scattering.h"
 
+#include "NRPyLeakage_interactions.h"
+
 /* Preserve the generated expression name while sharing its tested policy. */
 #define EnsureFinite(x) nrpyl_finite_cgs_or_floor(x)
+#define NRPYL_ENABLED(field, expression) (config->field ? (expression) : 0.0)
 
 /*
  * (c) Leo Werneck
  * Compute GRMHD source terms following Ruffert et al. (1996)
  * https://adsabs.harvard.edu/pdf/1996A%26A...311..532R
  */
-ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_medium(
+ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
+      const ghl_nrpyleakage_config *restrict config,
       const ghl_nrpyleakage_medium *restrict medium,
       const ghl_eos_parameters *restrict eos,
       const double rho,
@@ -24,6 +28,21 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_medium(
 #ifdef GHL_DISABLE_HDF5
   return ghl_error_used_disabled_hdf5;
 #endif
+
+  const ghl_nrpyleakage_config defaults = NRPyLeakage_default_config();
+  if(config == NULL) config = &defaults;
+  // Copy per-call optional inputs so disabled decay/coherent channels cannot
+  // validate or evaluate their own optional state. Caller state is untouched.
+  ghl_nrpyleakage_medium selected_medium;
+  if(medium != NULL) {
+    selected_medium = *medium;
+    selected_medium.use_decay &= config->nucleon_decay;
+    selected_medium.use_coherent_scattering &= config->coherent_scattering;
+    medium = &selected_medium;
+  }
+
+  const bool enable_nue_cc = config->beta_nue || (medium != NULL && medium->use_decay);
+  const bool enable_anue_cc = config->beta_anue || (medium != NULL && medium->use_decay);
 
   const ghl_error_codes_t medium_error = nrpyl_medium_validate(medium);
   if(medium_error != ghl_success) return medium_error;
@@ -113,10 +132,10 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_medium(
           = { .F2 = tmp_7_fd, .F3 = tmp_15_fd, .F4 = tmp_5_fd, .F5 = tmp_12_fd };
     const nrpyl_fermi_integrals anue_fermi
           = { .F2 = tmp_22_fd, .F3 = tmp_26_fd, .F4 = tmp_21_fd, .F5 = tmp_24_fd };
-    error = nrpyl_medium_absorption_moments(
+    error = nrpyl_selected_absorption_moments(config,
           medium, T, mu_e, tmp_4, 1, reaction_shift, &nue_fermi, &beta_nue_absorption);
     if(error == ghl_success) {
-      error = nrpyl_medium_absorption_moments(
+      error = nrpyl_selected_absorption_moments(config,
           medium, T, mu_e, tmp_20, -1, reaction_shift, &anue_fermi, &beta_anue_absorption);
     }
     if(error != ghl_success) {
@@ -136,7 +155,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_medium(
   const double tmp_30 = tmp_30_fd5 / tmp_30_fd3;
 #if NRPyLeakage_enable_weak_magnetism_sc
   double wm_sc[3][2][2];
-  if(nrpyl_wm_scattering_table(T, tmp_4, tmp_20, wm_sc))
+  if((config->scatter_neutrons || config->scatter_protons) && nrpyl_wm_scattering_table(T, tmp_4, tmp_20, wm_sc))
     return ghl_error_nrpyleakage_blocking;
 #endif
   double heavy[3][2]={{0}};
@@ -152,26 +171,26 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_medium(
       if(!isfinite(heavy[sp][j])) return ghl_error_nrpyleakage_medium_invalid;
   }
   kappa->nue[0] = NRPyLeakage_units_geom_to_cgs_L
-                  * (EnsureFinite(NRPYL_WM_SCATTER(tmp_10 * tmp_7,0,0,1)) + EnsureFinite(NRPYL_WM_SCATTER(tmp_11 * tmp_7,0,0,0))
-                     + EnsureFinite(tmp_6 * Y_np * tmp_13 * beta_nue_absorption.number));
+                  * (NRPYL_ENABLED(scatter_neutrons, EnsureFinite(NRPYL_WM_SCATTER(tmp_10 * tmp_7,0,0,1))) + NRPYL_ENABLED(scatter_protons, EnsureFinite(NRPYL_WM_SCATTER(tmp_11 * tmp_7,0,0,0)))
+                     + (enable_nue_cc ? EnsureFinite(tmp_6 * Y_np * tmp_13 * beta_nue_absorption.number) : 0.0));
   kappa->nue[1]
         = NRPyLeakage_units_geom_to_cgs_L
-          * (EnsureFinite(NRPYL_WM_SCATTER(tmp_15 * tmp_17,0,1,0)) + EnsureFinite(NRPYL_WM_SCATTER(tmp_10 * tmp_15 * tmp_6,0,1,1))
-             + EnsureFinite(tmp_6 * Y_np * tmp_13 * beta_nue_absorption.energy));
+          * (NRPYL_ENABLED(scatter_protons, EnsureFinite(NRPYL_WM_SCATTER(tmp_15 * tmp_17,0,1,0))) + NRPYL_ENABLED(scatter_neutrons, EnsureFinite(NRPYL_WM_SCATTER(tmp_10 * tmp_15 * tmp_6,0,1,1)))
+             + (enable_nue_cc ? EnsureFinite(tmp_6 * Y_np * tmp_13 * beta_nue_absorption.energy) : 0.0));
   kappa->anue[0]
         = NRPyLeakage_units_geom_to_cgs_L
-          * (EnsureFinite(NRPYL_WM_SCATTER(tmp_17 * tmp_22,1,0,0)) + EnsureFinite(NRPYL_WM_SCATTER(tmp_10 * tmp_22 * tmp_6,1,0,1))
-             + EnsureFinite(tmp_6 * Y_pn * tmp_13 * beta_anue_absorption.number));
+          * (NRPYL_ENABLED(scatter_protons, EnsureFinite(NRPYL_WM_SCATTER(tmp_17 * tmp_22,1,0,0))) + NRPYL_ENABLED(scatter_neutrons, EnsureFinite(NRPYL_WM_SCATTER(tmp_10 * tmp_22 * tmp_6,1,0,1)))
+             + (enable_anue_cc ? EnsureFinite(tmp_6 * Y_pn * tmp_13 * beta_anue_absorption.number) : 0.0));
   kappa->anue[1]
         = NRPyLeakage_units_geom_to_cgs_L
-          * (EnsureFinite(NRPYL_WM_SCATTER(tmp_17 * tmp_26,1,1,0)) + EnsureFinite(NRPYL_WM_SCATTER(tmp_10 * tmp_26 * tmp_6,1,1,1))
-             + EnsureFinite(tmp_6 * Y_pn * tmp_13 * beta_anue_absorption.energy));
+          * (NRPYL_ENABLED(scatter_protons, EnsureFinite(NRPYL_WM_SCATTER(tmp_17 * tmp_26,1,1,0))) + NRPYL_ENABLED(scatter_neutrons, EnsureFinite(NRPYL_WM_SCATTER(tmp_10 * tmp_26 * tmp_6,1,1,1)))
+             + (enable_anue_cc ? EnsureFinite(tmp_6 * Y_pn * tmp_13 * beta_anue_absorption.energy) : 0.0));
   kappa->nux[0]
         = NRPyLeakage_units_geom_to_cgs_L
-          * (EnsureFinite(NRPYL_WM_SCATTER(tmp_17 * tmp_28,2,0,0)) + EnsureFinite(NRPYL_WM_SCATTER(tmp_10 * tmp_28 * tmp_6,2,0,1)));
+          * (NRPYL_ENABLED(scatter_protons, EnsureFinite(NRPYL_WM_SCATTER(tmp_17 * tmp_28,2,0,0))) + NRPYL_ENABLED(scatter_neutrons, EnsureFinite(NRPYL_WM_SCATTER(tmp_10 * tmp_28 * tmp_6,2,0,1))));
   kappa->nux[1]
         = NRPyLeakage_units_geom_to_cgs_L
-          * (EnsureFinite(NRPYL_WM_SCATTER(tmp_17 * tmp_30,2,1,0)) + EnsureFinite(NRPYL_WM_SCATTER(tmp_10 * tmp_30 * tmp_6,2,1,1)));
+          * (NRPYL_ENABLED(scatter_protons, EnsureFinite(NRPYL_WM_SCATTER(tmp_17 * tmp_30,2,1,0))) + NRPYL_ENABLED(scatter_neutrons, EnsureFinite(NRPYL_WM_SCATTER(tmp_10 * tmp_30 * tmp_6,2,1,1))));
 
   if(coherent_prefactor_cgs > 0.0) {
     for(int j=0;j<2;++j) {
@@ -194,4 +213,16 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities(
       const ghl_neutrino_optical_depths *restrict tau,
       ghl_neutrino_opacities *restrict kappa) {
   return NRPyLeakage_compute_neutrino_opacities_with_medium(NULL, eos, rho, Y_e, T, tau, kappa);
+}
+
+/* Compatibility entry point: all implemented interactions selected. */
+ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_medium(
+      const ghl_nrpyleakage_medium *restrict medium,
+      const ghl_eos_parameters *restrict eos,
+      const double rho,
+      const double Y_e,
+      const double T,
+      const ghl_neutrino_optical_depths *restrict tau,
+      ghl_neutrino_opacities *restrict kappa) {
+  return NRPyLeakage_compute_neutrino_opacities_with_config(NULL, medium, eos, rho, Y_e, T, tau, kappa);
 }

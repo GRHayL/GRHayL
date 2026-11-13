@@ -1,5 +1,14 @@
 # NRPyLeakage Physics And EOS Contract
 
+## Runtime Interaction Selection
+
+The [runtime interaction contract](runtime-interactions.md) maps every legacy
+interaction to its free-emission and transport contributions. Capture switches
+also gate inverse absorption; neutron and proton scattering have independent
+switches. Pair, plasmon and bremsstrahlung inverse opacities are not implemented
+by this leakage closure. Optional decay and coherent scattering retain their
+existing medium opt-ins.
+
 ## Purpose
 
 This page preserves the physical meaning behind the generated NRPyLeakage C

@@ -1,5 +1,12 @@
 # Neutrinos API And Data
 
+## Runtime Interaction Selection
+
+`ghl_nrpyleakage_config` and the `_with_config` variants select existing
+interactions independently per call. Historical routines retain all-enabled
+behavior. See [runtime interaction selection](runtime-interactions.md) for the
+contribution map, initialization, medium opt-ins, and optical-depth consistency.
+
 ## Purpose
 
 This page maps Neutrinos public data shapes, callable entry points, constants,

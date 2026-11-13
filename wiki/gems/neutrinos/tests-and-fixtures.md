@@ -4,6 +4,15 @@ Purpose: route NRPyLeakage test setup, fixture data, and CI commands back to
 repo-local ground truth. Source, tests, `configure`, and CI scripts remain the
 authority.
 
+## Runtime Interaction Checks
+
+[unit_test_nrpyleakage_interactions.c](../../../Unit_Tests/unit_test_nrpyleakage_interactions.c)
+exercises per-call selection through the public configurable routines, using a
+synthetic EOS chemistry callback. It covers default compatibility, independent
+channel selection, opacity and source/luminosity consistency, optional medium
+channels, and the all-disabled limit. The [runtime interaction contract](runtime-interactions.md)
+explains contribution ownership and caller requirements.
+
 ## Shared Harness
 
 The EOS-table NRPyLeakage tests

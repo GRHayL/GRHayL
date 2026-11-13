@@ -80,6 +80,11 @@ through the installed `ghl_neutrino_rate_provider.h` boundary and
 route its ownership and caching questions to the
 [radiation-m1 rate-provider contract](radiation-m1/rate-provider-contract.md).
 
+## Runtime Selection
+
+[Runtime interaction selection](neutrinos/runtime-interactions.md) documents
+per-call switches, the complete contribution map, and compatibility wrappers.
+
 ## Contract Summary
 
 - Radiation struct order is `nue`, `anue`, `nux`; opacity/depth has two slots

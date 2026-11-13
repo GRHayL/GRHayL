@@ -8,6 +8,37 @@
 #include <stdint.h>
 #include <string.h>
 
+/** Per-call legacy leakage interaction selection. Initialize with
+ * NRPyLeakage_default_config() to retain all existing interactions; zero
+ * initialization disables every interaction. No global state is modified.
+ * The beta switches select capture and its inverse absorption. Decay and
+ * coherent scattering additionally require their existing medium opt-ins.
+ * These switches do not configure the separate M1 rate-provider kernels.
+ */
+typedef struct {
+  bool beta_nue;
+  bool beta_anue;
+  bool pair_nue_anue;
+  bool pair_nux_anux;
+  bool plasmon_nue_anue;
+  bool plasmon_nux_anux;
+  bool brems_nui_anui;
+  bool scatter_neutrons;
+  bool scatter_protons;
+  bool coherent_scattering;
+  bool nucleon_decay;
+} ghl_nrpyleakage_config;
+
+/** Return the all-enabled interaction selection. Optional physics remains
+ * subject to the existing medium flags and build-time model choices. */
+static inline ghl_nrpyleakage_config NRPyLeakage_default_config(void) {
+  const ghl_nrpyleakage_config config = {
+    true, true, true, true, true, true, true, true, true, true, true
+  };
+  return config;
+}
+
+// Historical emission constants; runtime selection uses ghl_nrpyleakage_config.
 // "Primary" parameters
 #define NRPyLeakage_enable_beta_nue (1)
 #define NRPyLeakage_enable_beta_anue (1)
@@ -215,6 +246,54 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_medium(
  * behavior. Enabled inputs must match the EOS state and total chemical-potential
  * convention. Missing/invalid medium inputs return before publishing outputs. */
 ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_medium(
+      const ghl_nrpyleakage_medium *restrict medium,
+      const ghl_eos_parameters *restrict eos,
+      const double rho,
+      const double Y_e,
+      const double T,
+      const ghl_neutrino_optical_depths *restrict tau,
+      ghl_neutrino_opacities *restrict kappa,
+      double *restrict R_source,
+      double *restrict Q_source);
+
+/** Configurable variants of the corresponding legacy routines.
+ * NULL config selects all interactions; NULL medium selects legacy physics.
+ * Use the same config and medium for opacity, source, luminosity and optical-
+ * depth preparation. Recompute optical depths after changing interactions.
+ * Disabled contributions are exactly zero before diffusion suppression.
+ * Existing HDF5/EOS errors and output-on-error contracts still apply, including
+ * when all interactions are disabled. Shared thermodynamic work may still run.
+ */
+ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
+      const ghl_nrpyleakage_config *restrict config,
+      const ghl_nrpyleakage_medium *restrict medium,
+      const ghl_eos_parameters *restrict eos,
+      const double rho,
+      const double Y_e,
+      const double T,
+      const ghl_neutrino_optical_depths *restrict tau,
+      ghl_neutrino_opacities *restrict kappa);
+
+ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
+      const ghl_nrpyleakage_config *restrict config,
+      const ghl_nrpyleakage_medium *restrict medium,
+      const ghl_eos_parameters *restrict eos,
+      const double alpha,
+      const double gammaxx,
+      const double gammaxy,
+      const double gammaxz,
+      const double gammayy,
+      const double gammayz,
+      const double gammazz,
+      const double rho,
+      const double Y_e,
+      const double T,
+      const double W,
+      const ghl_neutrino_optical_depths *restrict tau,
+      ghl_neutrino_luminosities *restrict lum);
+
+ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_config(
+      const ghl_nrpyleakage_config *restrict config,
       const ghl_nrpyleakage_medium *restrict medium,
       const ghl_eos_parameters *restrict eos,
       const double rho,

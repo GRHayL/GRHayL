@@ -213,7 +213,8 @@ must change:
    implementation notebook and vendored `nrpy_core` as provenance;
 2. generate into a disposable directory;
 3. compare formulas against the current GRHayL kernel;
-4. reapply current GRHayL API, EOS, error, unit, and finite-handling contracts;
+4. reapply current GRHayL API, EOS, error, unit, finite-handling, and
+   [runtime interaction selection](runtime-interactions.md) contracts;
    and
 5. verify the built sources and tests routed by
    [Implementation Flow](implementation-flow.md) and
