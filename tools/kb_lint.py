@@ -46,7 +46,7 @@ WIKI = ROOT / "wiki"
 AGENTS = ROOT / "AGENTS.md"
 SOURCES = ROOT / "raw" / "SOURCES.md"
 
-LINK_RE = re.compile(r"(?<!!)\[((?:[^\]\[]|\[[^\]\[]*\])+)\]\(([^)\n]+)\)")
+LINK_RE = re.compile(r"(?<!!)\[((?:[^\]\[]|\[[^\]\[]*\])+)\]\(([^)\n]+|\s*[^)\s]+\s*)\)")
 INLINE_CODE_RE = re.compile(
     r"(?<!`)(?P<ticks>`+)(?!`)(?P<body>(?:(?!\n[ \t]*\n).)*?)(?<!`)(?P=ticks)(?!`)", re.DOTALL
 )

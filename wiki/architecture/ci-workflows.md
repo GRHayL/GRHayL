@@ -1,6 +1,6 @@
 # CI Workflows
 
-> GitHub Actions compiler/OS matrices, job routing, composite actions, Codecov configuration, and `.github/run_tests.sh` overview. · Status: contested
+> GitHub Actions compiler/OS matrices, job routing, composite actions, Codecov configuration, and read-only YAML inspection. · Status: contested
 > Up: [Architecture](index.md)
 
 ## Summary
@@ -47,6 +47,8 @@ Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::paths-ignore`; corrobora
 
 Evidence (CI behavior): `.github/actions/OS_setup/action.yml::sources.list.d`.
 
+Evidence (CI behavior): `.github/actions/code-coverage/action.yml::codecov/codecov-action@v5`.
+
 Claim status: contested; contradiction: CONTR-0006. See [CONTR-0006](../contradictions.md#contr-0006).
 
 Claim status: contested; contradiction: CONTR-0007. See [CONTR-0007](../contradictions.md#contr-0007).
@@ -55,11 +57,11 @@ Claim status: contested; contradiction: CONTR-0008. See [CONTR-0008](../contradi
 
 In `.github/actions/compile_GRHayL/action.yml`, the macOS GCC `CC` command substitution contains an unmatched quote in its `egrep` call, and the macOS clang branch passes `--cflags` twice so `configure` retains only the later include flag and drops coverage flags. In Ubuntu-GCC, `codecov-finalize` uses `always()` and polls recent returned peer runs (macOS GCC, Ubuntu Clang, Ubuntu Intel) for `completed` without requiring every named workflow to appear, succeed, or upload coverage; macOS Clang is excluded.
 
-Evidence (CI behavior): `.github/actions/compile_GRHayL/action.yml::--cflags`; corroboration: `.github/actions/code-coverage/action.yml::codecov/codecov-action@v5` and `github-actions-Ubuntu-gcc.yml::codecov-finalize`.
+Evidence (CI behavior): `.github/actions/compile_GRHayL/action.yml::--cflags`; corroboration: `github-actions-Ubuntu-gcc.yml::codecov-finalize`.
 
 ### Scripted Runner And Read-Only YAML Check
 
-`.github/run_tests.sh` runs `./configure -r`, `make tests datagen`, downloads `GRHayL/TestData` binary reference files and StellarCollapse EOS archives into repo root, executes compiled unit tests (excluding `unit_test_WENOZ_reconstruction`, `unit_test_tabulated_eos_compose`, and `unit_test_con2prim_debug`), invokes `unit_test_code_error` over keys `0`–`90`, runs `pyghl append` on the SLy4 table before NN-enabled tabulated Con2Prim, and cleans tracked downloads on `EXIT`. For full runner behavior and preexisting-file caveats, see [Runner And Build Outputs](../tests/runner-and-build-outputs.md).
+[Runner And Build Outputs](../tests/runner-and-build-outputs.md#githubrun_testssh-reference-selectors-and-matrix-differences) defines what the local replay driver `.github/run_tests.sh` builds, downloads, runs, skips, and cleans, and why it needs a disposable checkout.
 
 Inspect workflow YAML without executing shell commands using PyYAML's `BaseLoader` (which preserves `on` as text instead of YAML 1.1 boolean):
 
@@ -69,8 +71,6 @@ for p in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
     d = yaml.load(p.read_text(), Loader=yaml.BaseLoader)
     print(p, sorted(d["on"]), sorted(d["jobs"]))'
 ```
-
-Evidence (CI behavior): `run_tests.sh::unit_test_code_error`; corroboration: `et-legacy-testdata-ref`.
 
 ## Sources
 

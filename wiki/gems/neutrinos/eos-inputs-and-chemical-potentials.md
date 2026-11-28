@@ -34,6 +34,8 @@ $$\eta_{\nu_e}^{\rm eq} = \frac{\mu_e - \widehat\mu}{T}, \qquad \eta_{\bar\nu_e}
 
 GRHayL's StellarCollapse table reader loads `muhat` from its own required `muhat` HDF5 dataset, which `NRPyEOS_stellarcollapse.h` documents as `mu_n - mu_p`, rather than computing it from the `mu_n` and `mu_p` datasets, so a table without that dataset fails to load. The CompOSE converter writes the full difference `mu_n - mu_p` in MeV into that dataset, preserving the neutron-proton rest-mass difference. StellarCollapse documentation notes that `munu = mu_e - mu_n + mu_p = mu_e - muhat`, while warning that some Lattimer-Swesty (LS) tables store an erroneously shifted `munu` dataset. Current NRPyLeakage never reads stored `munu`; it forms `mu_e - muhat` from the six-output callback. By contrast, `GRHayL/EOS/Tabulated/NRPyEOS_tabulated_compute_Ye_of_rho_beq_constant_T.c` does read stored `munu` to locate beta-equilibrium zero crossings, so the upstream LS table caveat still applies there. Leakage adapters should supply the six callback quantities rather than substituting table `munu`.
 
+Evidence (descriptive behavior): `NRPyEOS_stellarcollapse.c::NRPyEOS_stellarcollapse_read_table`; corroboration: `NRPyEOS_stellarcollapse.h::NRPyEOS_sc_muhat`.
+
 `GRHayL/include/ghl_nrpyleakage.h` declares `NRPyLeakage_Q_npmass` and `NRPyLeakage_ZL_Q_npmass`, neither of which is referenced by any current leakage `.c` file. These constants are unrelated to `Q_source`. Do not add or subtract a neutron-proton mass gap $Q$ inside `(mu_e - muhat) / T` or inside nucleon blocking without a paired reaction-model change, and do not reconstruct `muhat` from differently zeroed `mu_n` and `mu_p`. In particular, `muhat(Y_e = 0.5)` is not a rest-mass measurement because even a classical unequal-mass gas has a temperature-dependent kinetic contribution.
 
 Evidence (descriptive behavior): `NRPyEOS_tabulated_compute_Ye_of_rho_beq_constant_T.c::NRPyEOS_tabulated_compute_Ye_of_rho_beq_constant_T`; corroboration: `ghl_nrpyleakage.h::NRPyLeakage_Q_npmass`.
@@ -46,7 +48,7 @@ No physical clamp is applied to $q$ or $q/T$ because the current EOS callback su
 
 Adapter validation must check all six callback outputs in declaration order, `mu_e / T`, `(mu_e - muhat) / T`, and the derived blocking populations against known thermodynamic states before comparing final rates or opacities. Matching pressure and internal energy alone does not validate the leakage EOS boundary, and matching raw `mu_n/T` or `mu_p/T` no longer tests active blocking.
 
-Evidence (descriptive behavior): `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_population`; corroboration: `NRPyEOS_stellarcollapse.h::NRPyEOS_stellarcollapse_read_table`.
+Evidence (descriptive behavior): `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_population`.
 
 ## Sources
 
@@ -55,7 +57,8 @@ Evidence (descriptive behavior): `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_
 - [GRHayL/include/ghl_nrpyleakage.h](../../../GRHayL/include/ghl_nrpyleakage.h) - `NRPyLeakage_Q_npmass`, `NRPyLeakage_ZL_Q_npmass`
 - [GRHayL/EOS/Tabulated/interpolators/NRPyEOS_muhat_mue_mup_mun_Xn_and_Xp_from_rho_Ye_T.c](../../../GRHayL/EOS/Tabulated/interpolators/NRPyEOS_muhat_mue_mup_mun_Xn_and_Xp_from_rho_Ye_T.c) - six-field StellarCollapse interpolator
 - [GRHayL/EOS/Tabulated/NRPyEOS_tabulated_compute_Ye_of_rho_beq_constant_T.c](../../../GRHayL/EOS/Tabulated/NRPyEOS_tabulated_compute_Ye_of_rho_beq_constant_T.c) - `munu` zero-crossing lookup
-- [GRHayL/EOS/Tabulated/stellarcollapse/NRPyEOS_stellarcollapse.h](../../../GRHayL/EOS/Tabulated/stellarcollapse/NRPyEOS_stellarcollapse.h) - StellarCollapse table reader declaration
+- [GRHayL/EOS/Tabulated/stellarcollapse/NRPyEOS_stellarcollapse.c](../../../GRHayL/EOS/Tabulated/stellarcollapse/NRPyEOS_stellarcollapse.c) - `NRPyEOS_stellarcollapse_read_table` dataset list and read loop
+- [GRHayL/EOS/Tabulated/stellarcollapse/NRPyEOS_stellarcollapse.h](../../../GRHayL/EOS/Tabulated/stellarcollapse/NRPyEOS_stellarcollapse.h) - `NRPyEOS_sc_muhat` slot (`mu_n - mu_p`)
 - [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h) - `NRPyLeakage_compute_nucleon_blocking`, Sterbenz subtraction, shifted moments
 - [StellarCollapse EOS Table Documentation](https://stellarcollapse.org/equationofstate.html) - `mu_e` rest-mass convention and LS `munu` warning
 - [O2scl eos_sn_oo Reference](https://awsteiner.org/code/o2scl/html/class/eos_sn_oo.html) - O'Connor-Ott table chemical-potential conventions
