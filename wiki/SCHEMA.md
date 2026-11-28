@@ -52,7 +52,7 @@ Allowed roles are `descriptive behavior`, `normative rule`, `scientific/interfac
 
 ## Router Rules
 
-Pure directory routers (`wiki/**/index.md`) contain only a title, one-line blockquote, `Page | Go here when...` table, and parent/root links—never `## Detail`, `## Sources`, or standalone implementation facts. `AGENTS.md` (`<= 4,800` B) is the sole root router and pairs compact agent, language, and scope rules with the root `Task | Read first` router table. Every `wiki/**/index.md` router links `2` to `14` immediate children (leaves or child `index.md` routers); single-child padding directories are prohibited. `AGENTS.md` may link directly to `wiki/*.md` support pages, branch `wiki/*/index.md` routers, and interior `wiki/**/index.md` sub-routers, while every normal leaf and `index.md` sub-router must also be linked from its immediate parent router.
+Pure directory routers (`wiki/**/index.md`) contain only a title, one-line blockquote, `Page | Go here when...` table, and parent/root links—never `## Detail`, `## Sources`, or standalone implementation facts. `AGENTS.md` (`<= 4,800` B) is the sole root router and pairs compact agent, language, and scope rules with the root `Task | Read first` router table. Every `wiki/**/index.md` router links `2` to `14` immediate children (leaves or child `index.md` routers); single-child padding directories are prohibited. `AGENTS.md` may link directly to `wiki/*.md` support pages and cross-branch comparison leaves, branch `wiki/*/index.md` routers, and interior `wiki/**/index.md` sub-routers, while every normal leaf and `index.md` sub-router must also be linked from its immediate parent router.
 
 ## Contradiction Rules
 

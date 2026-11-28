@@ -76,7 +76,7 @@ def _prose(path):
 
 def _heading_anchors(path):
     anchors, counts = set(), {}
-    for m in re.finditer(r"^#{1,6}[ \t]+(.+?)[ \t]*$", _prose(path), re.MULTILINE):
+    for m in re.finditer(r"^[ ]{0,3}#{1,6}[ \t]+(.+?)[ \t]*$", _prose(path), re.MULTILINE):
         title = re.sub(r"\s+#+\s*$", "", m.group(1)).strip().lower()
         base = re.sub(r"\s", "-", re.sub(r"[^\w\s-]", "", title))
         if not base:
@@ -176,12 +176,13 @@ def _check_evidence(pages, failures):
             _local_target(page, m.group(2).split("#", 1)[0].strip())
             for m in LINK_RE.finditer(src_block.group(1) if src_block else "")
         }
-        for line_no, line in enumerate(text.splitlines(), start=1):
+        masked_lines = INLINE_CODE_RE.sub(_blank, text).split("\n")
+        for line_no, (line, masked) in enumerate(zip(text.split("\n"), masked_lines), start=1):
             stripped = line.strip()
-            if stripped.startswith("Evidence ("):
+            masked = masked[len(line) - len(line.lstrip()) :]
+            if masked.startswith("Evidence ("):
                 bodies = [re.sub(r"^Evidence \([^)]+\):", "", stripped, count=1)]
             else:
-                masked = INLINE_CODE_RE.sub(_blank, stripped)
                 bodies, pos = [], 0
                 for m in re.finditer(r"\(Ev:", masked):
                     if m.start() < pos:

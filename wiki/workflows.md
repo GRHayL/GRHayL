@@ -24,7 +24,7 @@ Start at [AGENTS.md](../AGENTS.md), follow branch and sub-branch `index.md` rout
 2. Select the single defining leaf for the topic under the appropriate branch router.
 3. Synthesize durable facts in direct computational-physics prose, add `<= 300` B `Evidence (<role>):` lines using unambiguous `` `subpath.c::symbol` `` tags ([KB Rules](SCHEMA.md#claim-and-evidence-rules)) for high-risk claims (C struct members as `struct.field`, binary `.h5` without `::symbol`), and list each cited file or URL once in `## Sources`.
 4. Partition `## Detail` with descriptive `###` headings whenever `## Detail` exceeds `4,000` B (`<= 6,000` B per chunk, `<= 20,000` B per leaf) and keep `1` to `6` relation-prefixed non-parent `## See Also` bullets.
-5. Update the immediate parent `index.md` and [catalog.md](catalog.md) only when adding, moving, renaming, or deleting a leaf; when an aggregate's path membership changes, edit only its `Glob pattern` in [source-map.md](source-map.md), and revise its `raw/SOURCES.md` provenance only when the described content changes.
+5. Update the router named by the leaf's `> Up:` link (its directory `index.md`, or `AGENTS.md` for a leaf directly in `wiki/`) and [catalog.md](catalog.md) only when adding, moving, renaming, or deleting a leaf; when an aggregate's path membership changes, edit only its `Glob pattern` in [source-map.md](source-map.md), and revise its `raw/SOURCES.md` provenance only when the described content changes.
 
 ## Query Filing
 
