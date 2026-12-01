@@ -91,4 +91,4 @@ combined sources, and luminosity calls for the same physical state.
 [unit_test_nrpyleakage_interactions.c](../../../Unit_Tests/unit_test_nrpyleakage_interactions.c)
 uses a synthetic EOS callback to exercise the public routines without an
 external EOS table. Existing kernel identities, endpoint behavior, and error
-contracts route through [tests and fixtures](tests-and-fixtures.md).
+contracts route through [tests and fixtures](tests-and-reference-data.md).

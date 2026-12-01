@@ -76,8 +76,10 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
   double reaction_shift;
   error = nrpyl_medium_density_validate(medium,rho_cgs);
   if(error != ghl_success) return error;
+  const double legacy_reaction_shift = X_n > 0.0 && X_p > 0.0
+        ? nrpyl_compute_reaction_shift(T, muhat, eta_n_minus_eta_p) : 0.0;
   error = nrpyl_medium_prepare(medium,T,muhat,X_n,X_p,
-        nrpyl_compute_reaction_shift(T,muhat,eta_n_minus_eta_p),
+        legacy_reaction_shift,
         &reaction_shift,&Y_np,&Y_pn);
   if(error != ghl_success) return error;
 

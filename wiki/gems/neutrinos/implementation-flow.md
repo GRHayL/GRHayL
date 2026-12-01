@@ -1,13 +1,9 @@
 # Neutrinos Implementation Flow
 
-This page maps the built NRPyLeakage implementation files listed by
-[GRHayL/Neutrinos/NRPyLeakage/make.code.defn](../../../GRHayL/Neutrinos/NRPyLeakage/make.code.defn). Source remains authority; the
-large generated formula blocks are described by role instead of copied.
+> Built `GRHayL/Neutrinos/NRPyLeakage/` source files, minimal link sets, shared error and sanitizer boundaries, and per-file execution flows. · Status: confirmed
+> Up: [Neutrinos](index.md)
 
-Use [Generator Provenance](generator-provenance.md) to trace notebook source
-and regeneration limits. Use
-[Physics And EOS Contract](physics-and-eos-contract.md) when replacing the
-GRHayL tabulated EOS or interpreting leakage outputs.
+## Summary
 
 ## Per-Call Interaction Selection
 
@@ -20,18 +16,11 @@ filters capture and optional decay moments using the existing kernels. See the
 
 ## Build List
 
-[GRHayL/Neutrinos/make.code.defn](../../../GRHayL/Neutrinos/make.code.defn) routes Neutrinos to the `NRPyLeakage`
-subdirectory. `GRHayL/Neutrinos/NRPyLeakage/make.code.defn` builds exactly
-these source files:
+## Detail
 
-- [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_luminosities.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_luminosities.c)
-- [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c)
-- [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_opacities.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_opacities.c)
-- [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_Fermi_Dirac_integrals.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_Fermi_Dirac_integrals.c)
-- [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_optical_depths_PathOfLeastResistance.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_optical_depths_PathOfLeastResistance.c)
+### Build Manifest And Smallest Link Sets
 
-Every listed name has a matching public declaration in `ghl_nrpyleakage.h`; no
-extra Neutrinos `.c` file sits outside the manifest.
+Every `.c` file listed in `GRHayL/Neutrinos/NRPyLeakage/make.code.defn` matches a public declaration in `GRHayL/include/ghl_nrpyleakage.h`, with no unbuilt `.c` files in the directory. The installed implementation headers `ghl_nrpyleakage_nucleon_blocking.h` and `ghl_nrpyleakage_rate_helpers.h` serve the EOS-dependent entry points and the M1 rate provider. Individual operations require narrower link sets than the full module:
 
 The same manifest records `NRPyLeakage_nucleon_blocking.h` and
 `NRPyLeakage_rate_helpers.h` through `#! INCS`. These source-private headers
@@ -141,7 +130,7 @@ limit. It adds no quadrature, iterative root solve, or EOS/table lookup. This
 choice keeps blocking cost compatible with a leakage approximation while
 retaining finite and population-bound checks. The source header records ILEAS,
 FDINT/Fukushima, Sterbenz, and BSD-3 provenance; the exact equations and model
-limits are in [Physics And EOS Contract](physics-and-eos-contract.md).
+limits are in [Physics And EOS Contract](physics-model-and-sources.md).
 
 The callers retain `muhat` in the grey equilibrium-neutrino degeneracy and use
 the helper's kinetic degeneracy difference to form the reaction shift
@@ -298,93 +287,56 @@ subexpressions, then `nrpyl_sanitize_opacities` handles non-finite output
 entries with the same converted cgs floor used by generated opacity terms. A
 replacement returns `ghl_error_nrpyleakage_nonfinite_output`.
 
-Nearest tests: [Unit_Tests/unit_test_nrpyleakage_constant_density_sphere.c](../../../Unit_Tests/unit_test_nrpyleakage_constant_density_sphere.c)
-directly calls this routine for interior and exterior states, stores the six
-opacity fields on the grid, and reads opacity/depth fixtures. Its comparison
-return values are consumed, and the serial validation loop aborts with the grid
-coordinates on the first mismatch. Source-term tests do not cover this
-implementation: the combined
-source-term routine has its own opacity write path.
+The optical-depth routine consumes opacity and neighbor-depth data without calling any opacity routine, and the combined source/opacity routine carries its own opacity write path rather than calling `NRPyLeakage_compute_neutrino_opacities`.
 
-## `NRPyLeakage_Fermi_Dirac_integrals.c`
+Evidence (descriptive behavior): `GRHayL/Neutrinos/NRPyLeakage/make.code.defn::SRCS`; corroboration: `GRHayL/include/make.code.defn::ghl_nrpyleakage_nucleon_blocking.h`.
 
-Public routine: `NRPyLeakage_Fermi_Dirac_integrals`.
+### Shared Failure And Finite-Value Boundaries
 
-Flow:
+Every EOS-dependent routine runs the same three checks first, in this order, before writing public outputs: (1) return `ghl_error_used_disabled_hdf5` under `GHL_DISABLE_HDF5`, (2) call `ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T` and return any EOS error unchanged, and (3) convert `rho` to cgs via `NRPyLeakage_units_geom_to_cgs_D` and run `ghl_nrpyleakage_nucleon_blocking.h` validation and inversion (returning `ghl_error_nrpyleakage_blocking` on out-of-range inputs or nonfinite results). The remaining pre-writeback exits, `ghl_error_nrpyleakage_blocking` from the shifted beta-moment helpers and Fermi-Dirac errors from `NRPYLEAKAGE_FD_OR_RETURN`, follow in each routine's own order ([EOS-Dependent Routine Flows](#eos-dependent-routine-flows)): every routine makes some `NRPYLEAKAGE_FD_OR_RETURN` calls before its shifted beta moments and the rest after them. All of these exits leave caller output structs untouched.
 
-1. Set `*Fermi_Dirac_integral = 0.0` before dispatch.
-2. Use the high-`z` branch when `z > 1e-3`; otherwise use the low-`z` branch.
-3. Support keys `0`, `1`, `2`, `3`, `4`, and `5` in both branches.
-4. Overwrite the output pointer for supported keys and return `ghl_success`.
-5. Return `ghl_error_invalid_fermi_dirac_integral_key` for unsupported keys.
-   Because the output is zeroed before dispatch, invalid-key calls leave the
-   caller-provided output at zero.
+After roundoff normalization of `X_n` and `X_p`, both-zero composition takes a neutral path, while an exactly-one-zero state retains occupied-species scattering and non-beta channels and applies the analytic zero limit to charged-current products without constructing divergent $q$. Final-output sanitizers run after ordinary writeback: `nrpyl_sanitize_opacities` replaces nonfinite opacities with the converted cgs inverse-length floor, while `nrpyl_sanitize_sources` and `nrpyl_sanitize_luminosities` replace nonfinite sources or luminosities with `0.0`, returning `ghl_error_nrpyleakage_nonfinite_output` while keeping finite siblings intact. Local `EnsureFinite` wrappers replace selected nonfinite intermediate expressions with a small positive value without setting `ghl_error_nrpyleakage_nonfinite_output`.
 
-Generated formula role: each branch contains source-owned approximation
-expressions for the selected key; do not duplicate those expressions into KB
-pages.
+All finite-value guards rely on `robust_isfinite` / `robust_isnan` (alias-safe IEEE binary64 `memcpy` bit classification with C99 fallback) paired with `configure`'s rejection of unsafe math / flush-to-zero flags (direct and Cactus builds must preserve `-fp-model=precise -no-ftz` on Intel LLVM).
 
-Nearest tests: `Unit_Tests/unit_test_nrpyleakage_luminosities.c` checks selected
-valid keys. [Unit_Tests/unit_test_nrpyleakage_physics.c](../../../Unit_Tests/unit_test_nrpyleakage_physics.c) checks every valid key
-from `0` through `5` in both approximation branches.
-[Unit_Tests/unit_test_code_error.c](../../../Unit_Tests/unit_test_code_error.c)
-directly checks invalid-key behavior for both `z < 1e-3` and `z > 1e-3`, and
-maps those cases to `ghl_error_invalid_fermi_dirac_integral_key`.
+Evidence (descriptive behavior): `ghl_nrpyleakage_rate_helpers.h::nrpyl_sanitize_opacities`; corroboration: `ghl_nrpyleakage_rate_helpers.h::nrpyl_sanitize_luminosities`.
 
-The helper performs no null or finiteness check. Supported keys return
-`ghl_success` even if extreme `z` makes approximation arithmetic non-finite.
-The branch boundary itself is exact: `z > 1e-3` uses the high branch;
-`z <= 1e-3` uses the low branch.
+### EOS-Dependent Routine Flows
 
-## `NRPyLeakage_optical_depths_PathOfLeastResistance.c`
+- **`NRPyLeakage_compute_neutrino_luminosities.c` (`NRPyLeakage_compute_neutrino_luminosities`):** Runs the shared HDF5/EOS/blocking sequence, evaluates an electron-degeneracy Fermi integral and then the paired shifted beta moments, evaluates generated emissivity, opacity-like denominator, Fermi-Dirac, and optical-depth suppression blocks, applies `alpha`, spatial metric determinant, `W`, and `NRPyLeakage_units_cgs_to_geom_Q` scaling, writes `lum.nue`, `lum.anue`, and `lum.nux`, and runs `nrpyl_sanitize_luminosities`. Covered by `Unit_Tests/unit_test_nrpyleakage_luminosities.c` (row-matched unperturbed/perturbed binary replay aborting with row index on mismatch).
+- **`NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c` (`NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms`):** Runs the shared HDF5/EOS/blocking sequence, evaluates electron-degeneracy Fermi integrals and then the paired shifted beta moments, evaluates generated rate, opacity, and optical-depth-limited source blocks, writes `*R_source`, `*Q_source`, and all six `kappa` entries (`nue[0..1]`, `anue[0..1]`, `nux[0..1]`), and runs both `nrpyl_sanitize_sources` and `nrpyl_sanitize_opacities` before returning `ghl_error_nrpyleakage_nonfinite_output` if either group was sanitized. Covered by `Unit_Tests/unit_test_nrpyleakage_optically_thin_gas.c` (RK4 evolution of `Y_e` and `eps`, checking every EOS lookup with `ghl_abort_if_error`; opacity outputs are executed there but not compared against reference binaries).
+- **`NRPyLeakage_compute_neutrino_opacities.c` (`NRPyLeakage_compute_neutrino_opacities`):** Runs the shared HDF5/EOS/blocking sequence, evaluates $\nu_e$ and $\bar\nu_e$ scattering Fermi integrals $F_2\text{--}F_5$ first, and passes them to `nrpyl_compute_beta_absorption_moments_with_fermi`, reusing $F_2, F_3$ as normalizers for both channels. Any zero-threshold channel ($a = \max(0, -\mathrm{sign}\cdot q/T) = 0$) feeds those four unshifted integrals to `nrpyl_combine_shifted_fermi_moments` to form its $b$-shifted polynomial moments ($b = \max(0, \mathrm{sign}\cdot q/T)$) without re-evaluating Fermi integrals; nonzero-threshold channels evaluate $F_2\text{--}F_5$ at $\eta_\nu - a$. It then evaluates remaining opacity terms, writes all six `kappa` entries, and runs `nrpyl_sanitize_opacities`. Covered by `Unit_Tests/unit_test_nrpyleakage_constant_density_sphere.c` (serial check; not covered by source-term tests).
 
-Public routine: `NRPyLeakage_optical_depths_PathOfLeastResistance`.
+Evidence (descriptive behavior): `NRPyLeakage_compute_neutrino_opacities.c::NRPyLeakage_compute_neutrino_opacities`; corroboration: `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c`.
 
-Flow:
+### Table-Free Routine Flows
 
-1. Accept cell widths `dxx[0..2]`, three-point metric stencils
-   `stencil_gxx`, `stencil_gyy`, and `stencil_gzz`, six neighbor opacity
-   structs, six neighbor optical-depth structs, current-cell opacity, and the
-   current-cell optical-depth output. Each metric stencil uses
-   `[minus-one, center, plus-one]`; `dxx` uses coordinate order `x`, `y`, `z`.
-2. Average same-direction metric stencil entries to get face-centered
-   diagonal metric components.
-3. Convert face metrics and cell widths into six face path lengths.
-4. Average current-cell and neighbor opacities at each face for each species
-   and each two-entry index.
-5. Build six candidate optical depths per species/index by adding each
-   neighbor depth to path length times face-averaged opacity.
-6. Select the minimum candidate with nested `fmin` calls for each
-   species/index.
-7. Write `tau_i_j_k->nue[0..1]`, `tau_i_j_k->anue[0..1]`, and
-   `tau_i_j_k->nux[0..1]`.
+- **`NRPyLeakage_Fermi_Dirac_integrals.c` (`NRPyLeakage_Fermi_Dirac_integrals`):** Zeroes `*Fermi_Dirac_integral`, dispatches strictly on `z > 1e-3` (high branch) vs. `z <= 1e-3` (low branch), evaluates keys `0` through `5`, returns `ghl_success` without checking null pointers or output finiteness, and returns `ghl_error_invalid_fermi_dirac_integral_key` (leaving output `0.0`) for other keys. Covered across all valid keys in `unit_test_nrpyleakage_physics.c`, selected keys in `unit_test_nrpyleakage_luminosities.c`, and invalid keys on both branches in `unit_test_code_error.c`.
+- **`NRPyLeakage_optical_depths_PathOfLeastResistance.c` (`NRPyLeakage_optical_depths_PathOfLeastResistance`):** Accepts `dxx[0..2]` (`x, y, z`), three-point metric stencils `[minus-one, center, plus-one]` (`stencil_gxx`, `stencil_gyy`, `stencil_gzz`), six neighbor opacity and depth structs (`im1`, `ip1`, `jm1`, `jp1`, `km1`, `kp1`), local opacity, and output depth. It averages face diagonal metrics to compute six face path lengths, averages local and neighbor opacities on each face, forms six candidate optical depths per species and slot, selects the minimum via nested `fmin`, and writes all six `tau_i_j_k` entries.
+  Because it returns `void` with no input validation, negative face-averaged metrics enter `sqrt` unguarded and nested `fmin` can mask a NaN candidate if another candidate is finite. Covered by `unit_test_nrpyleakage_constant_density_sphere.c` (including `check_sphere_caller_neighbor_order` with asymmetric x-face metrics) and the all-direction asymmetric stencil in `unit_test_nrpyleakage_physics.c`.
 
-The routine returns `void` and has no failure channel. It does not validate
-pointer lengths, metric sign, grid spacing, opacity sign, or finiteness.
-Negative face-averaged diagonal metric values enter `sqrt`; any resulting
-non-finite propagation is not scrubbed before output. Nested `fmin` may ignore
-a NaN candidate when another candidate is numeric, so an invalid stencil need
-not yield an observable nonfinite result.
+Evidence (descriptive behavior): `NRPyLeakage_optical_depths_PathOfLeastResistance.c::NRPyLeakage_optical_depths_PathOfLeastResistance`; corroboration: `NRPyLeakage_Fermi_Dirac_integrals.c::NRPyLeakage_Fermi_Dirac_integrals`.
 
-Input shape note: the six-neighbor shape is explicit in the signature:
-`im1`, `ip1`, `jm1`, `jp1`, `km1`, and `kp1` opacity/depth pointers surround
-the current cell.
+## Sources
 
-Nearest tests: `Unit_Tests/unit_test_nrpyleakage_constant_density_sphere.c`
-directly computes opacities, iterates optical-depth updates with flat metric
-stencils, calls `NRPyLeakage_optical_depths_PathOfLeastResistance`, writes all
-six output depth fields back to grid storage, and reads fixture replay. That
-caller passes each neighbor pair in the public minus-then-plus order. The flat
-fixture metric makes that replay invariant under a paired neighbor swap.
-Separately, `check_sphere_caller_neighbor_order` exercises the actual
-`update_optical_depth_cell` gather/call path with unequal minus/plus x-face
-metrics and distinct neighbors. The all-direction asymmetric stencil in
-[unit_test_nrpyleakage_physics.c](../../../Unit_Tests/unit_test_nrpyleakage_physics.c)
-checks the public routine independently of that grid gather helper.
+- [GRHayL/Neutrinos/make.code.defn](../../../GRHayL/Neutrinos/make.code.defn) - `SUBDIRS` routing to `NRPyLeakage`
+- [GRHayL/Neutrinos/NRPyLeakage/make.code.defn](../../../GRHayL/Neutrinos/NRPyLeakage/make.code.defn) - `SRCS`, `#! INCS` private header tracking
+- [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_luminosities.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_luminosities.c) - `NRPyLeakage_compute_neutrino_luminosities`
+- [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c) - `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms`
+- [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_opacities.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_opacities.c) - `NRPyLeakage_compute_neutrino_opacities`
+- [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_Fermi_Dirac_integrals.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_Fermi_Dirac_integrals.c) - `NRPyLeakage_Fermi_Dirac_integrals`
+- [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_optical_depths_PathOfLeastResistance.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_optical_depths_PathOfLeastResistance.c) - `NRPyLeakage_optical_depths_PathOfLeastResistance`
+- [GRHayL/include/ghl_nrpyleakage_nucleon_blocking.h](../../../GRHayL/include/ghl_nrpyleakage_nucleon_blocking.h) - `nrpyl_compute_beta_absorption_moments_with_fermi`
+- [GRHayL/include/ghl_nrpyleakage_rate_helpers.h](../../../GRHayL/include/ghl_nrpyleakage_rate_helpers.h) - `nrpyl_sanitize_opacities`, `nrpyl_sanitize_sources`, `nrpyl_sanitize_luminosities`
+- [GRHayL/include/ghl_nrpyleakage.h](../../../GRHayL/include/ghl_nrpyleakage.h) - `robust_isfinite`, `NRPYLEAKAGE_FD_OR_RETURN`
+- [Unit_Tests/unit_test_nrpyleakage_constant_density_sphere.c](../../../Unit_Tests/unit_test_nrpyleakage_constant_density_sphere.c) - `check_sphere_caller_neighbor_order`
+- [Unit_Tests/unit_test_nrpyleakage_physics.c](../../../Unit_Tests/unit_test_nrpyleakage_physics.c) - table-free routine checks
+- [Tabulated_EOS_IllinoisGRMHD Repository](https://github.com/leowerneck/Tabulated_EOS_IllinoisGRMHD) - ancestral NRPy+ notebooks
+- [Tutorial-Leakage_Scheme-Implementation.ipynb](https://github.com/leowerneck/Tabulated_EOS_IllinoisGRMHD/blob/master/Tutorial-Leakage_Scheme-Implementation.ipynb) - symbolic C-generation provenance
 
-## Ground Truth References
+## See Also
 
-- Original NRPyLeakage development repository:
-  https://github.com/leowerneck/Tabulated_EOS_IllinoisGRMHD
-- NRPyLeakage symbolic implementation and C-generation notebook:
-  https://github.com/leowerneck/Tabulated_EOS_IllinoisGRMHD/blob/master/Tutorial-Leakage_Scheme-Implementation.ipynb
+- Depends on: [Neutrinos API And Data](api-and-data.md)
+- Depends on: [Nucleon Blocking And EOS Conventions](nucleon-blocking-and-eos-conventions.md)
+- See also: [Generator Provenance](generator-provenance.md)
+- Validated by: [Neutrinos Tests And Reference Data](tests-and-reference-data.md)

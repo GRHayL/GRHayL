@@ -1,112 +1,76 @@
-# NRPyLeakage Generator Provenance
+# Neutrinos Generator Provenance
 
-## Purpose
+> Ancestral NRPy+ notebooks in `Tabulated_EOS_IllinoisGRMHD`, `tmp_*` common-subexpression origin, hand-applied C corrections, and ILEAS/FDINT attribution. · Status: confirmed
+> Up: [Neutrinos](index.md)
 
-This page routes questions about where NRPyLeakage's generated C came from,
-why its formula blocks contain `tmp_*` variables, and how ancestral generator
-evidence relates to current GRHayL. For callable behavior, use the current
-[implementation flow](implementation-flow.md), public headers, build manifest,
-and tests. The external tutorial repository is provenance and derivation
-evidence, not current GRHayL source authority.
+## Summary
 
-External claims below describe the tutorial repository and its saved notebook
-contents. The linked `master` branch can move. The durable physics and
-generation facts needed by GRHayL readers are therefore summarized locally;
-recheck upstream contents before attempting regeneration.
+No Python or NRPy+ generator for NRPyLeakage resides under `GRHayL/Neutrinos/`; ancestral symbolic notebooks and generated outputs live in Leo Werneck's external `Tabulated_EOS_IllinoisGRMHD` repository. Current checked-in GRHayL C, headers, manifests, and tests govern all compiled behavior, including hand-applied physics and numerical corrections not synchronized back to those notebooks.
 
-## Authority Boundary
+## Detail
 
-The Python/NRPy+ generator is not present under
-[`GRHayL/Neutrinos/`](../../../GRHayL/Neutrinos/). It lives in Leo Werneck's
-`Tabulated_EOS_IllinoisGRMHD` repository, alongside generated standalone and
-Einstein Toolkit implementations. That repository explains the symbolic
-expressions and generation process behind GRHayL's code, but it does not define
-GRHayL's present API, error handling, build inclusion, units header, or tests.
+### Authority Order And External Notebook Roles
 
-Use this authority order:
+Treat sources in strict precedence: (1) repo-local GRHayL C, headers, manifests, and tests govern compiled behavior; (2) the external implementation notebook provides provenance for symbolic construction and initial generation; (3) the formulation and validation notebooks provide derivation cross-checks; and (4) external checked-in C is historical comparison material only, never a drop-in replacement. Because the upstream `master` branch can move and carries no pinned Python lockfile, durable facts are recorded here:
 
-1. Current GRHayL C, headers, manifests, and tests are ground truth for code
-   that builds and runs here.
-2. The external implementation notebook is direct evidence for the symbolic
-   construction and original generation flow.
-3. The external formulation and validation notebooks are derivation and
-   cross-check evidence. They do not prove current behavior.
-4. The external checked-in C is ancestral comparison evidence. Do not replace
-   current GRHayL files with it or assume rerunning the notebook reproduces
-   current files byte-for-byte.
+- **`Tutorial-Neutrino_leakage-Formulation.ipynb`:** Derives beta processes, pair annihilation, transverse plasmon decay, bremsstrahlung, opacities, optical depths, diffusion times, effective rates, and `R`/`Q` sources. Also discusses neutrino pressure, which is outside GRHayL's current build.
+- **`Tutorial-Leakage_Scheme-Implementation.ipynb`:** Imports vendored `nrpy_core`, SymPy, and Astropy constants; builds symbolic Fermi-Dirac fits of orders `0` through `5`, free rates, densities, opacities, diffusion times, and sources; emits C via `outputC.outputC`, `outputC.outCfunction`, and `optical_depth_helpers`. Geometric units are built from `M = M_sun`, `L = G M / c^2`, `time = L / c`, `D = M / L^3`, `R = D / time`, and `Q = c^2 D / time` (converted to `MeV / (cm^3 s)`), while current numeric constants live exclusively in `GRHayL/include/ghl_nrpyleakage.h`.
+- **`Tutorial-Neutrino_leakage-Numerical_implementation.ipynb`:** Annotated walkthrough of the older Fortran/C++ `ZelmaniLeak` thorn (drivers, interpolation, deleptonization profiles, neutrino pressure, scheduling); comparative evidence only, not the NRPy+ generator.
+- **`Tutorial-Neutrino_leakage-Optically_thin_semi_analytic_calculation.ipynb`:** Independent semi-analytic optically thin evolution cross-check illuminating the intent of `Unit_Tests/unit_test_nrpyleakage_optically_thin_gas.c`.
 
-## Notebook Roles
+### Preserved Generation Flow And `tmp_*` Origin
 
-### Formulation
+In `Tutorial-Leakage_Scheme-Implementation.ipynb`, `generate_ET_thorn` selects output paths: `false` writes `standalone/NRPyLeakage/`, whereas `true` writes C, header, and `make.code.defn` into `standalone/NRPyLeakageET/src/` plus `param.ccl`, `schedule.ccl`, and `interface.ccl` one level up. Initialization recursively deletes and recreates `standalone/<module>`, so any regeneration must run in a disposable clone. Its driver generates in order: (1) Fermi-Dirac integrals, (2) low-level combined source/opacity kernels for NRPy and HARM constant sets, (3) combined selector driver, (4) grid-level optical depth, (5) low-level opacity kernels for both constant sets, (6) opacity driver, (7) header, and (8) ET CCL/build files when enabled. Checked-in upstream directories (`standalone/NRPyLeakage/` and `NRPyLeakageET/src/`) do not form a turnkey reproducible lockfile sequence; results vary with SymPy, Astropy, and NRPy+ versions.
 
-`Tutorial-Neutrino_leakage-Formulation.ipynb` is the physics derivation. It
-develops the leakage model from GRMHD source terms through:
+Upstream `nrpy_core/outputC.py` enables SymPy common-subexpression elimination (`cse`) by default with prefix `tmp` starting at `tmp_0`, hoisting repeated expressions into `const` temporaries before final assignments. Individual `tmp_N` variables have no physical meaning and vary across symbolic ordering and SymPy versions; read named final assignments or notebook expressions instead. (`GRHayL/Flux_Source/generate_flux_source.py` uses NRPy 2 independently and does not establish NRPyLeakage's original settings.)
 
-- beta processes, electron-positron pair annihilation, transverse plasmon
-  decay, and nucleon-nucleon bremsstrahlung;
-- neutrino absorption and scattering opacities, optical depths, and diffusion
-  times;
-- free, diffusion-limited, and effective number/energy rates; and
-- the final lepton-number source `R` and cooling source `Q`.
+Evidence (generated evidence): `NRPyLeakage_compute_neutrino_opacities.c::tmp_0`; corroboration: `NRPyLeakage_compute_neutrino_luminosities.c::tmp_0`.
 
-It also discusses neutrino pressure, which is broader than the current GRHayL
-NRPyLeakage build boundary. Use it to recover the meaning and
-derivation of expressions, not to infer an additional GRHayL API.
+### GRHayL Adaptations And Hand-Applied C Corrections
 
-### Symbolic Implementation And C Generation
+GRHayL adapts the ancestral outputs into struct-based public calls with `ghl_error_codes_t` returns, tabulated EOS dispatch, `GHL_DISABLE_HDF5` returns, `NRPYLEAKAGE_FD_OR_RETURN`, and final sanitizers:
 
-`Tutorial-Leakage_Scheme-Implementation.ipynb` is the generator source. It:
+- `NRPyLeakage_Fermi_Dirac_integrals.c` returns `ghl_error_codes_t` directly and writes the integral through a `double *` output pointer instead of aborting on unsupported orders ([API And Data](api-and-data.md)).
+- `NRPyLeakage_compute_neutrino_opacities.c` and `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c` retain recognizable `tmp_*` blocks from the standalone NRPy-constant kernels.
+- `NRPyLeakage_compute_neutrino_luminosities.c` corresponds to upstream `NRPyLeakageET_compute_neutrino_luminosities_nrpy_constants.c` (no luminosity generator notebook exists upstream).
+- `NRPyLeakage_optical_depths_PathOfLeastResistance.c` extracts the pointwise face-average minimum-path calculation from the ET routine.
+- `ghl_nrpyleakage_nucleon_blocking.h` and `ghl_nrpyleakage_rate_helpers.h` are hand-maintained implementation headers installed from `GRHayL/include/`.
 
-- imports the vendored `nrpy_core` modules, SymPy, and Astropy constants;
-- declares interaction switches, physical constants, and unit conversions;
-- builds Fermi-Dirac approximations of orders zero through five as symbolic
-  expressions;
-- constructs free emission/cooling rates for the four processes, neutrino
-  number and energy densities, scattering and absorption opacities, diffusion
-  times, effective rates, and `R_source`/`Q_source`;
-- obtains C expressions through `outputC.outputC`, writes C functions through
-  `outputC.outCfunction`, and uses `optical_depth_helpers` for the
-  path-of-least-resistance update; and
-- emits generated C and a header; in Einstein Toolkit mode it places
-  `make.code.defn` beside them under `src/` and writes the CCL files at the
-  thorn root.
+`GRHayL/include/ghl_nrpyleakage.h` exposes one active NRPy constant family and retains dormant `NRPyLeakage_ZL_*` macros unused by current C; GRHayL has no runtime NRPy/HARM constant-set selector.
 
-The notebook's geometric-unit construction uses
-`M = M_sun`, `L = G M / c^2`, `time = L / c`, `D = M / L^3`,
-`R = D / time`, and `Q = c^2 D / time`, with `Q` converted to
-`MeV / (cm^3 s)`. Current numeric constants and conversions remain owned by
-[`ghl_nrpyleakage.h`](../../../GRHayL/include/ghl_nrpyleakage.h); do not copy
-numbers from the notebook into current code without a source-level review.
+Because no repo-local generator reproduces the complete file set, the following corrections were applied directly to checked-in C and must be preserved across any future regeneration: (1) shared cgs diffusion prefactor `6.0 / NRPyLeakage_c_light`, (2) `rho_cgs * rho_cgs` scaling in nucleon-nucleon bremsstrahlung, (3) single heavy-lepton `Q_free_nux` shared by numerator and inverse loss time, (4) stable `log1p` form for order-zero Fermi-Dirac integral, (5) density-derived free-nucleon blocking with `expm1` overlap algebra, and (6) paired shifted charged-current emission/absorption moments using $q = \widehat\mu - T(\eta_n - \eta_p)$ from a single Kirchhoff-balanced spectral parent. To regenerate a formula safely: edit symbolically in a disposable clone, diff against current C, reapply all GRHayL interfaces and hand-applied corrections, and re-verify tests.
 
-### ZelmaniLeak Numerical Walkthrough
+Evidence (descriptive behavior): `ghl_nrpyleakage_rate_helpers.h::nrpyl_effective_emission_rate`; corroboration: `ghl_nrpyleakage.h::NRPyLeakage_ZL_Q_npmass`.
 
-`Tutorial-Neutrino_leakage-Numerical_implementation.ipynb` is an annotated
-walkthrough of the older `ZelmaniLeak` thorn. It describes its Fortran/C++
-drivers, leakage and optical-depth routines, interpolation helpers,
-deleptonization profile support, neutrino pressure, scheduling, and parameter
-checks. It is useful comparative evidence for numerical choices, but it is not
-the NRPy+ generator and is not a description of GRHayL's public interface.
+### Nucleon-Blocking Literature And Code Attribution
 
-### Optically Thin Semi-Analytic Check
+`ghl_nrpyleakage_nucleon_blocking.h` follows Ardevol-Pulpillo et al. (ILEAS, *MNRAS* 485, 2019, `doi:10.1093/mnras/stz613`) Appendix B Eqs. (69)-(71) for density-derived free-nucleon degeneracies and Appendix C Eqs. (100)-(109) for thresholded shifted reaction pairing (implemented as an algebraic grey reduction without finite charged-lepton mass, EOS effective masses, or mean-field shifts). Scalar `fdm1h` and `ifd1h` rational fits are ported from Scott Maddox's `fdint/_fdint.pyx` (implementing T. Fukushima's 2015 minimax fits) with FDINT's full BSD-3 license retained in the header. Common density normalization, fraction ordering, `expm1` overlap, and equal-population limits are GRHayL adaptations relying on Sterbenz's exact-subtraction theorem (P. H. Sterbenz, *Floating-Point Computation*, 1974, Sec. 4.3).
 
-`Tutorial-Neutrino_leakage-Optically_thin_semi_analytic_calculation.ipynb` is
-an independent validation path. It interpolates a tabulated EOS, evaluates the
-optically thin reaction rates, forms `R` and `Q`, and evolves the resulting
-homogeneous-fluid electron fraction and energy/temperature system. It helps
-interpret the intent of
-[`unit_test_nrpyleakage_optically_thin_gas.c`](../../../Unit_Tests/unit_test_nrpyleakage_optically_thin_gas.c),
-but it neither generates GRHayL C nor establishes current test pass/fail
-behavior.
+Evidence (descriptive behavior): `ghl_nrpyleakage_nucleon_blocking.h::nrpyl_compute_population`; corroboration: `GRHayL/include/make.code.defn::ghl_nrpyleakage_rate_helpers.h`.
 
-## Preserved Generation Flow
+## Sources
 
-The generator notebook has a `generate_ET_thorn` switch. Its saved code derives
-the module name and output directory from that switch:
+- [GRHayL/Neutrinos/NRPyLeakage/make.code.defn](../../../GRHayL/Neutrinos/NRPyLeakage/make.code.defn) - built C files and `#! INCS` private headers
+- [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_opacities.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_opacities.c) - `tmp_0` CSE sequence
+- [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_luminosities.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_luminosities.c) - `tmp_0` CSE sequence
+- [GRHayL/include/ghl_nrpyleakage_nucleon_blocking.h](../../../GRHayL/include/ghl_nrpyleakage_nucleon_blocking.h) - `nrpyl_compute_population`, BSD-3 attribution
+- [GRHayL/include/ghl_nrpyleakage_rate_helpers.h](../../../GRHayL/include/ghl_nrpyleakage_rate_helpers.h) - `nrpyl_effective_emission_rate`
+- [GRHayL/include/ghl_nrpyleakage.h](../../../GRHayL/include/ghl_nrpyleakage.h) - active NRPy constants and dormant `NRPyLeakage_ZL_Q_npmass`
+- [GRHayL/Flux_Source/generate_flux_source.py](../../../GRHayL/Flux_Source/generate_flux_source.py) - separate NRPy 2 generator
+- [Tabulated_EOS_IllinoisGRMHD Repository](https://github.com/leowerneck/Tabulated_EOS_IllinoisGRMHD) - ancestral repository
+- [Tutorial-Neutrino_leakage-Formulation.ipynb](https://github.com/leowerneck/Tabulated_EOS_IllinoisGRMHD/blob/master/Tutorial-Neutrino_leakage-Formulation.ipynb) - physics derivation notebook
+- [Tutorial-Leakage_Scheme-Implementation.ipynb](https://github.com/leowerneck/Tabulated_EOS_IllinoisGRMHD/blob/master/Tutorial-Leakage_Scheme-Implementation.ipynb) - symbolic generator notebook
+- [Tutorial-Neutrino_leakage-Numerical_implementation.ipynb](https://github.com/leowerneck/Tabulated_EOS_IllinoisGRMHD/blob/master/Tutorial-Neutrino_leakage-Numerical_implementation.ipynb) - ZelmaniLeak walkthrough
+- [Tutorial-Neutrino_leakage-Optically_thin_semi_analytic_calculation.ipynb](https://github.com/leowerneck/Tabulated_EOS_IllinoisGRMHD/blob/master/Tutorial-Neutrino_leakage-Optically_thin_semi_analytic_calculation.ipynb) - optically thin semi-analytic check
+- [standalone/NRPyLeakage Tree](https://github.com/leowerneck/Tabulated_EOS_IllinoisGRMHD/tree/master/standalone/NRPyLeakage) - checked-in standalone C outputs
+- [NRPyLeakageET/src Tree](https://github.com/leowerneck/Tabulated_EOS_IllinoisGRMHD/tree/master/NRPyLeakageET/src) - checked-in ET thorn C outputs
+- [nrpy_core Tree](https://github.com/leowerneck/Tabulated_EOS_IllinoisGRMHD/tree/master/nrpy_core) - `outputC.py` and `optical_depth_helpers.py`
+- [Ardevol-Pulpillo et al. (ILEAS, MNRAS 485)](https://doi.org/10.1093/mnras/stz613) - Appendices B and C
+- [FDINT _fdint.pyx](https://github.com/scott-maddox/fdint/blob/master/fdint/_fdint.pyx) - ported `fdm1h` and `ifd1h` fits
+- [Fukushima (2015) Half-Odd Fermi Integrals](https://doi.org/10.1016/j.amc.2015.03.009) - forward fit reference
+- [Fukushima (2015) Inverse Fermi Integrals](https://doi.org/10.1016/j.amc.2015.03.015) - inverse fit reference
 
-- false: `standalone/NRPyLeakage/`;
-- true: `standalone/NRPyLeakageET/src/` for generated C, its header, and
-  `make.code.defn`; `param.ccl`, `schedule.ccl`, and `interface.ccl` are written
-  one directory above `src/`.
+## See Also
 
 At initialization, the notebook recursively removes and recreates its selected
 `standalone/<module>` output directory. Run it only in a disposable clone and
@@ -218,7 +182,7 @@ must change:
    and
 5. verify the built sources and tests routed by
    [Implementation Flow](implementation-flow.md) and
-   [Tests And Fixtures](tests-and-fixtures.md).
+   [Tests And Fixtures](tests-and-reference-data.md).
 
 Do not treat generated C replacement as a mechanical copy operation.
 
@@ -248,7 +212,7 @@ re-run and are not synchronized with these edits:
 Treat the current C as authority for these expressions. Regenerating from an
 ancestral notebook would reintroduce the uncorrected forms, so any future
 regeneration must reapply them and compare against
-[the physics and EOS contract](physics-and-eos-contract.md).
+[the physics and EOS contract](physics-model-and-sources.md).
 
 The optional [weak-magnetism/recoil correction hooks](../../../GRHayL/Neutrinos/NRPyLeakage/WEAK_MAGNETISM.md)
 are also hand-applied to the adapted C. Their shared implementation remains

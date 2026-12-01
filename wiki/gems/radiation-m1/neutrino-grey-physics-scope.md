@@ -47,7 +47,7 @@ The scope page constrains what those quantities are allowed to mean.
   many-body or nuclear-reaction network. The host owns EOS provenance and
   composition consistency; no medium quantities are inferred when missing.
   See the [rate-provider contract](rate-provider-contract.md) and
-  [neutrino physics/EOS contract](../neutrinos/physics-and-eos-contract.md).
+  [neutrino physics/EOS contract](../neutrinos/physics-model-and-sources.md).
 - Under the default `ghl_m1_neutrino_ye_from_charged_current` policy,
   `Y_e` bookkeeping follows the charged-current subset. Total
   radiation-number exchange remains a separate diagnostic and is not folded

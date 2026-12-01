@@ -13,8 +13,8 @@ finite `|q/T|`. Historical external qualification evidence is recorded below;
 the full DD2 state archive and the scratch comparison pipeline are absent from
 this checkout. The dense interacting-matter limitation remains.
 
-See the [physics contract](physics-and-eos-contract.md) for species, units, and
-equilibrium conventions, the [table adapter](../eos/stellarcollapse-table-adapter.md#producer-energy-conventions)
+See the [physics contract](physics-model-and-sources.md) for species, units, and
+equilibrium conventions, the [table adapter](../eos/stellarcollapse-table-adapter.md#producer-chemical-potential-energy-references)
 for producer-specific EOS meanings.
 
 ## Installed Blocking Model
@@ -174,21 +174,11 @@ electron-neutrino and electron-antineutrino emission moments differed by
 
 | Quantity | GRHayL candidate | BNS_NURATES | Difference |
 | --- | ---: | ---: | ---: |
-| `Ye` | `0.6081532252` | `0.6025608998` | `+0.0055923` absolute |
+| `Ye` | `0.6081532252` | `0.6025608998` | `+0.0055923` abs |
 | specific energy | `0.6585731569` | `0.6584636022` | `+0.0166%` |
 | temperature [MeV] | `0.9951385806` | `0.9950932673` | `+0.00455%` |
 
-GRHayL RK4 refinement from 2,000 to 4,000 steps changed final `Ye` by
-`3.4e-12`. This is positive dilute, optically thin evidence. No requester,
-project, or cited source supplies a physical discrepancy limit that converts
-it into formal application acceptance.
-
-### Full DD2 model
-
-The full comparison enabled BNS_NURATES DD2 mean fields, effective masses,
-weak magnetism/recoil, and decay corrections. Candidate-minus-reference
-differences for number emission, energy emission, number opacity, and energy
-opacity were:
+With full BNS_NURATES DD2 physics enabled (mean fields, effective masses, weak magnetism/recoil, decay), candidate-minus-reference differences for `(number emission, energy emission, number opacity, energy opacity)` were:
 
 | Point | `rho` [g cm^-3] | `T` [MeV] | `Ye` | electron neutrino [%] | electron antineutrino [%] |
 | --- | ---: | ---: | ---: | --- | --- |
@@ -238,7 +228,7 @@ deciding the effect on a full leakage evolution.
   nucleons and coherent nuclear scattering are outside the model.
 - Replacing the common-bare-mass inversion in the charged-current kernels is
   served by the opt-in quasiparticle packet in
-  [physics-and-eos-contract.md](physics-and-eos-contract.md); it requires the
+  [physics-model-and-sources.md](physics-model-and-sources.md); it requires the
   explicit effective masses and kinematic chemical potentials listed there.
   Expanding the scattering targets still requires an owner decision, since
   bound nuclear composition beyond the free `Xn`/`Xp` closure is not exposed.
