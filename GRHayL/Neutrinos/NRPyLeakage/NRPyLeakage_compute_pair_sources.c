@@ -69,6 +69,7 @@ static bool nrpyl_pair_evaluate_scaled(
       const bool annihilation_active,
       const double width_factors[2],
       const double forward_ratios[3],
+      const double inverse[3],
       const bool number_active,
       const bool energy_active[restrict 2],
       double *restrict number_source,
@@ -93,9 +94,9 @@ static bool nrpyl_pair_evaluate_scaled(
         const ghl_scaled_positive energy_ratio = ghl_scaled_positive_multiply(
               nrpyl_pair_scaled_ratio(radiation->J[0], coefficients->J_eq[0]),
               nrpyl_pair_scaled_ratio(radiation->J[1], coefficients->J_eq[1]));
-        ghl_scaled_positive number_ann
-              = ghl_scaled_positive_from_double(coefficients->eta_N[0]);
-        if(coefficients->eta_N[0] > 0.0
+        ghl_scaled_positive number_ann = ghl_scaled_positive_from_double(inverse[0]);
+        if(coefficients->inverse_annihilation.unblocked_number == 0.0
+           && coefficients->eta_N[0] > 0.0
            && coefficients->annihilation_number_unblocking_excess > 0.0) {
           const double hard = ghl_pair_scaled_hard_fraction(
                 ghl_scaled_positive_ratio(energy_ratio, ratio));
@@ -144,13 +145,16 @@ static bool nrpyl_pair_evaluate_scaled(
               gain, ghl_scaled_positive_from_double(forward_ratios[s + 1]));
       }
       emission = ghl_scaled_positive_add(emission, gain);
-      if(radiation->n[partner] == 0.0 || coefficients->eta_E[s][c] == 0.0) {
+      const double inverse_energy = c == ghl_nrpyleakage_pair_annihilation
+                                          ? inverse[s + 1]
+                                          : coefficients->eta_E[s][c];
+      if(radiation->n[partner] == 0.0 || inverse_energy == 0.0) {
         continue;
       }
       const bool annihilation
             = annihilation_active && c == ghl_nrpyleakage_pair_annihilation;
       const ghl_scaled_positive rate
-            = nrpyl_pair_scaled_ratio(coefficients->eta_E[s][c], coefficients->J_eq[s]);
+            = nrpyl_pair_scaled_ratio(inverse_energy, coefficients->J_eq[s]);
       if(!annihilation_active) {
         unweighted_rate = ghl_scaled_positive_add(unweighted_rate, rate);
         continue;
@@ -239,12 +243,16 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources(
   }
 
   /* Activity follows the requested coefficients only. */
-  const bool number_active = coefficients->eta_N[0] > 0.0 || coefficients->eta_N[1] > 0.0
+  const bool direct = coefficients->inverse_annihilation.unblocked_number != 0.0;
+  double inverse[3] = { coefficients->eta_N[0], coefficients->eta_E[0][0],
+                        coefficients->eta_E[1][0] };
+  const bool number_active = direct || coefficients->eta_N[0] > 0.0
+                             || coefficients->eta_N[1] > 0.0
                              || coefficients->eta_N[2] > 0.0;
   const bool energy_active[2]
-        = { coefficients->eta_E[0][0] > 0.0 || coefficients->eta_E[0][1] > 0.0
+        = { direct || coefficients->eta_E[0][0] > 0.0 || coefficients->eta_E[0][1] > 0.0
                   || coefficients->eta_E[0][2] > 0.0,
-            coefficients->eta_E[1][0] > 0.0 || coefficients->eta_E[1][1] > 0.0
+            direct || coefficients->eta_E[1][0] > 0.0 || coefficients->eta_E[1][1] > 0.0
                   || coefficients->eta_E[1][2] > 0.0 };
 
   /* Corresponding positive equilibrium targets are required for every active
@@ -261,7 +269,7 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources(
     }
   }
 
-  const bool annihilation_active = coefficients->eta_N[0] > 0.0
+  const bool annihilation_active = direct || coefficients->eta_N[0] > 0.0
                                    || coefficients->eta_E[0][0] > 0.0
                                    || coefficients->eta_E[1][0] > 0.0;
   /* Zero marks a width correction that must be evaluated in scaled form. */
@@ -300,7 +308,18 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources(
         }
       }
     }
-    if(supplied_width) {
+    if(direct) {
+      const double anchor[3] = { inverse[0], inverse[1], inverse[2] };
+      const ghl_error_codes_t error = ghl_pair_inverse_coefficients(
+            &coefficients->inverse_annihilation,
+            coefficients->annihilation_number_blocking_scale, radiation->n, radiation->J,
+            coefficients->n_eq, coefficients->J_eq, radiation->max_occupation, width,
+            coefficients->annihilation_equilibrium_width, anchor, inverse, NULL);
+      if(error != ghl_success) {
+        return error;
+      }
+    }
+    else if(supplied_width) {
       double equilibrium_sum = 0.0, actual_sum = 0.0;
       for(int s = 0; s < 2; ++s) {
         const double equilibrium_mean = coefficients->J_eq[s] / coefficients->n_eq[s];
@@ -357,7 +376,7 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources(
       ordinary_ok &= nrpyl_pair_positive_normal(pair_number)
                      && nrpyl_pair_positive_normal(pair_energy);
     }
-    if(coefficients->eta_N[0] > 0.0
+    if(!direct && coefficients->eta_N[0] > 0.0
        && coefficients->annihilation_number_unblocking_excess > 0.0) {
       const double hard = ghl_pair_hard_fraction(pair_number, pair_energy);
       pair_energy *= ghl_pair_inverse_number_bound(
@@ -366,8 +385,13 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources(
                            coefficients->annihilation_number_unblocking_excess, hard)
                            .factor;
     }
+    const double ann_number_source
+          = inverse[0] == coefficients->eta_N[0]
+                  ? coefficients->eta_N[0] * (forward_ratios[0] - pair_energy)
+                  : coefficients->eta_N[0] * forward_ratios[0]
+                          - inverse[0] * pair_energy;
     number_source
-          = coefficients->eta_N[0] * (forward_ratios[0] - pair_energy)
+          = ann_number_source
             + (coefficients->eta_N[1] + coefficients->eta_N[2]) * (1.0 - pair_number);
     for(int s = 0; s < 2; ++s) {
       if(!energy_active[s]) {
@@ -381,16 +405,19 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources(
       const double ann_weight = dilation * energy_ratio[partner] * width_factors[s];
       const double ann_loss_weight = ann_weight * energy_ratio[s];
       const double other_loss_weight = ann_number[partner] * energy_ratio[s];
-      const double ann_rate = ann * ann_weight;
+      const double ann_rate = inverse[s + 1] * ann_weight;
       const double other_rate = other * ann_number[partner];
       extinction[s] = (ann_rate + other_rate) / coefficients->J_eq[s];
-      energy_source[s] = ann * (forward_ratios[s + 1] - ann_loss_weight)
-                         + other * (1.0 - other_loss_weight);
+      const double ann_source
+            = ann == inverse[s + 1]
+                    ? ann * (forward_ratios[s + 1] - ann_loss_weight)
+                    : ann * forward_ratios[s + 1] - inverse[s + 1] * ann_loss_weight;
+      energy_source[s] = ann_source + other * (1.0 - other_loss_weight);
       ordinary_ok &= nrpyl_pair_positive_normal(dilation);
       if(radiation->n[partner] > 0.0) {
         ordinary_ok &= nrpyl_pair_positive_normal(ann_weight)
                        && nrpyl_pair_positive_normal(extinction[s]);
-        if(ann > 0.0) {
+        if(inverse[s + 1] > 0.0) {
           ordinary_ok &= nrpyl_pair_positive_normal(ann_rate);
         }
         if(other > 0.0) {
@@ -452,7 +479,8 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources(
   if(!ordinary_ok
      && !nrpyl_pair_evaluate_scaled(
            coefficients, radiation, annihilation_active, width_factors, forward_ratios,
-           number_active, energy_active, &number_source, energy_source, extinction)) {
+           inverse, number_active, energy_active, &number_source, energy_source,
+           extinction)) {
     return ghl_error_nrpyleakage_nonfinite_output;
   }
 

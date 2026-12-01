@@ -142,8 +142,8 @@ static ghl_error_codes_t compute_neutrino_transport_opacities(
     }
   }
   ghl_m1_pair_weight dilation[3];
-  const ghl_error_codes_t dilation_error
-        = ghl_m1_pair_annihilation_dilation(nu_params, current, rates, dilation, NULL);
+  const ghl_error_codes_t dilation_error = ghl_m1_pair_annihilation_dilation(
+        nu_params, current, rates, dilation, NULL, NULL);
   if(dilation_error != ghl_success) {
     return dilation_error;
   }

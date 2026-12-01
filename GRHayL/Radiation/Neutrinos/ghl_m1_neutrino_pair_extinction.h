@@ -44,6 +44,7 @@ static inline ghl_error_codes_t ghl_m1_pair_extinction_arithmetic(
 }
 
 static inline void ghl_m1_pair_zero_fields(ghl_m1_neutrino_rates *restrict rates) {
+  rates->inverse_annihilation = (ghl_pair_inverse_material){ 0 };
   for(int process = 0; process < ghl_m1_neutrino_pair_process_count; ++process) {
     rates->eta_N_pair[process] = 0.0;
     rates->eta_E_pair[process] = 0.0;

@@ -869,7 +869,7 @@ static void test_collision_radiation_jacobian(const ghl_m1_parameters *params) {
         = rates[1].annihilation_number_unblocking_excess = .25;
 
   rates[0].annihilation_number_blocking_scale = 2.;
-  for(int mode = 0; mode < 5; ++mode) {
+  for(int mode = 0; mode < 7; ++mode) {
     /* Energy-only annihilation does not need a number blocking scale. */
     if(mode == 4) {
       rates[0].annihilation_number_blocking_scale = 0.;
@@ -877,6 +877,21 @@ static void test_collision_radiation_jacobian(const ghl_m1_parameters *params) {
     for(int s = 0; s < 2; ++s) {
       rates[s].eta_N_pair[0] = (mode == 0 || mode == 4) ? 0.0 : .12;
       rates[s].eta_E_pair[0] = mode == 0 ? 0.0 : .2;
+    }
+    if(mode >= 5) {
+      /* Exercise the analytic Fermi-surface derivatives on either side
+       * of the lower bound, including the smooth material interpolation. */
+      rates[0].annihilation_number_blocking_scale = mode == 5 ? 2.0 : .5;
+      for(int s = 0; s < 2; ++s) {
+        rates[s].annihilation_number_unblocking_excess = 0.0;
+        rates[s].annihilation_equilibrium_width = 1.3;
+        rates[s].inverse_annihilation
+              = (ghl_pair_inverse_material){ .unblocked_number = 1.5,
+                                             .mu_e = mode == 5 ? 2.0 : -2.0,
+                                             .temperature = .4,
+                                             .degenerate_fraction
+                                             = mode == 5 ? .4 : 1.0 };
+      }
     }
     if(mode == 2) {
       nu[0].pair_max_occupation = .01; /* One vacancy is held at its bound. */
@@ -1080,6 +1095,37 @@ static void test_collision_jacobian_guards(const ghl_m1_parameters *params) {
         "invalid Jacobian calls changed outputs", case_id);
   rates[0].kappa_a_N = saved_kappa;
 
+  /* An inverse-only packet still requires one common material state. */
+  ghl_m1_neutrino_collision_rhs rhs[3];
+  const ghl_pair_inverse_material inverse = {
+    .unblocked_number = 1., .temperature = 1., .mu_e = 10., .degenerate_fraction = 1.
+  };
+  rates[0].inverse_annihilation = rates[1].inverse_annihilation = inverse;
+  rates[1].inverse_annihilation.mu_e = -inverse.mu_e;
+  require_error(
+        ghl_m1_compute_neutrino_collision_rhs(
+              params, nu, &metric, &prims, state, rates, rhs),
+        ghl_error_m1_microphysics_failure, "inconsistent charged-lepton potential",
+        case_id);
+  rates[1].inverse_annihilation = inverse;
+  rates[0].annihilation_number_blocking_scale = 1.;
+  /* These custom rates omit the equilibrium spectral widths. */
+  require_error(
+        ghl_m1_compute_neutrino_collision_rhs(
+              params, nu, &metric, &prims, state, rates, rhs),
+        ghl_error_m1_invalid_state, "missing widths for the absolute inverse rate",
+        case_id);
+  ghl_m1_neutrino_diagnostics diag = { 0 };
+  rates[0].inverse_annihilation.temperature = 0.;
+  require_error(
+        ghl_m1_validate_neutrino_rates(&rates[0], &diag),
+        ghl_error_m1_microphysics_failure, "invalid inverse temperature", case_id);
+  require_condition(
+        diag.provider_validation_failures == 1, "count invalid inverse material once",
+        case_id);
+  rates[0].inverse_annihilation = rates[1].inverse_annihilation
+        = (ghl_pair_inverse_material){ 0 };
+
   rates[0].annihilation_number_unblocking_excess = .25;
   const double invalid_scale[] = { 0., -1., NAN };
   for(size_t i = 0; i < sizeof invalid_scale / sizeof invalid_scale[0]; ++i) {
@@ -1258,6 +1304,54 @@ static void test_unrepresentable_pair_slopes(const ghl_m1_parameters *params) {
   }
 }
 
+/* The two grey sources fit even when a derivative divided by one species'
+ * equilibrium energy density exceeds binary64 before the partner factor. */
+static void test_inverse_annihilation_slope_range(const ghl_m1_parameters *params) {
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1, 0, 0, 0, 1, 0, 0, 1, 0, 1, &metric);
+  const ghl_primitive_quantities prims = { .u0 = 1. };
+  ghl_m1_neutrino_parameters nu[3];
+  ghl_m1_neutrino_rates rates[3];
+  ghl_m1_neutrino_state state[3];
+  for(int s = 0; s < 3; ++s) {
+    make_neutrino_parameters(&nu[s]);
+    state[s] = (ghl_m1_neutrino_state){ .N = .5, .E = 1. };
+  }
+  make_rates(ghl_m1_neutrino_nux, 0., 0., 0., 1., 1., 0., 0., &rates[2]);
+  for(int energy_slope = 0; energy_slope <= 1; ++energy_slope) {
+    const double mean = energy_slope ? 1.e100 : 1.;
+    make_rates(ghl_m1_neutrino_nue, 0., 0., 0., 1.e-200 / mean, mean, 0., 0., &rates[0]);
+    make_rates(ghl_m1_neutrino_anue, 0., 0., 0., 1.e200, 1. / mean, 0., 0., &rates[1]);
+    for(int s = 0; s < 2; ++s) {
+      rates[s].annihilation_equilibrium_width = 1.3;
+      rates[s].inverse_annihilation
+            = (ghl_pair_inverse_material){ .unblocked_number
+                                           = energy_slope ? 1.e90 : 1.e120,
+                                           .mu_e = 2.,
+                                           .temperature = .1,
+                                           .degenerate_fraction = 1. };
+    }
+    rates[0].annihilation_number_blocking_scale = 10.;
+    ghl_m1_neutrino_collision_rhs rhs[3];
+    require_error(
+          ghl_m1_compute_neutrino_collision_rhs(
+                params, nu, &metric, &prims, state, rates, rhs),
+          ghl_success, "representable absolute inverse pair source",
+          3410 + energy_slope);
+    ghl_m1_neutrino_collision_rhs derivatives[ghl_m1_neutrino_radiation_unknown_count]
+                                             [3];
+    bool valid[ghl_m1_neutrino_radiation_unknown_count];
+    require_error(
+          ghl_m1_compute_neutrino_collision_radiation_jacobian(
+                params, nu, &metric, &prims, state, rates, derivatives, valid),
+          ghl_success, "inverse pair Jacobian range", 3410 + energy_slope);
+    for(int col = 0; col < ghl_m1_neutrino_radiation_unknown_count; ++col) {
+      require_condition(
+            !valid[col], "numerical inverse pair slope", 3410 + energy_slope);
+    }
+  }
+}
+
 static void test_unseeded_spectral_sources(const ghl_m1_parameters *m1_params) {
   ghl_metric_quantities metric;
   ghl_initialize_metric(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, &metric);
@@ -1317,6 +1411,7 @@ int main(void) {
   test_prepared_source_floors(&params);
   test_collision_jacobian_guards(&params);
   test_unrepresentable_pair_slopes(&params);
+  test_inverse_annihilation_slope_range(&params);
   test_unseeded_spectral_sources(&params);
   return 0;
 }

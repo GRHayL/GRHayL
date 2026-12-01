@@ -1,8 +1,10 @@
 #ifndef GHL_PAIR_NUMBER_BLOCKING_H
 #define GHL_PAIR_NUMBER_BLOCKING_H
 
-#include <stdbool.h>
+#include "ghl.h"
+#include "ghl_nrpyleakage_medium.h"
 #include "ghl_scaled_positive.h"
+#include <stdbool.h>
 
 /* Grey interpolation for final-state electron/positron blocking. Write P
  * for the product of the two mean energies relative to their LTE values.
@@ -10,8 +12,9 @@
  * For hard spectra it recovers the isotropic unblocked inverse number rate
  * (beta*C/9)*J_e*J_a. Only a positive unblocking increment is admitted. */
 static inline double ghl_pair_number_unblocking_excess(double unblocked, double anchor) {
-  const double ratio = unblocked / anchor;
-  return isfinite(ratio) && ratio > 1.0 ? ratio - 1.0 : 0.0;
+  /* The material builder routes zero anchors and out-of-range ratios to
+   * the absolute inverse coefficient before requesting this interpolation. */
+  return unblocked > anchor ? (unblocked - anchor) / anchor : 0.0;
 }
 
 static inline double
@@ -71,16 +74,15 @@ static inline double ghl_pair_blocking_term_scaled(
   return term.exponent > 0 ? 1.0 : scalbn(term.mantissa, term.exponent);
 }
 
-static inline ghl_pair_inverse_bound ghl_pair_inverse_number_bound(
+static inline ghl_pair_inverse_bound ghl_pair_inverse_number_floor(
       double scale,
       const double n[2],
       const double J[2],
       const double peak[2],
-      double excess,
-      double hard) {
-  ghl_pair_inverse_bound bound = { .factor = 1.0 + excess * hard * hard };
-  const double free_factor = 1.0 + excess;
-  if(bound.factor == free_factor || n[0] == 0.0 || n[1] == 0.0) {
+      double proposed,
+      double free_factor) {
+  ghl_pair_inverse_bound bound = { .factor = proposed };
+  if(bound.factor >= free_factor || n[0] == 0.0 || n[1] == 0.0) {
     return bound;
   }
   const double remaining = (free_factor - bound.factor) / free_factor;
@@ -117,5 +119,44 @@ static inline ghl_pair_inverse_bound ghl_pair_inverse_number_bound(
   }
   return bound;
 }
+
+static inline ghl_pair_inverse_bound ghl_pair_inverse_number_bound(
+      double scale,
+      const double n[2],
+      const double J[2],
+      const double peak[2],
+      double excess,
+      double hard) {
+  return ghl_pair_inverse_number_floor(
+        scale, n, J, peak, 1.0 + excess * hard * hard, 1.0 + excess);
+}
+
+/* All arguments use the caller's number, energy and time units. */
+ghl_pair_inverse_material ghl_pair_prepare_inverse_material(
+      double T,
+      double mu_e,
+      double free_number,
+      double number_anchor);
+/* Derivatives for unsupplied widths. Number entries include the derivative
+ * of J_e J_a; energy entries differentiate the coefficient with respect to
+ * each log mean energy, before applying the external moment factors. */
+typedef struct {
+  double number_J[2], number_n[2], energy[2][2];
+  bool kink;
+} ghl_pair_inverse_slopes;
+
+ghl_error_codes_t ghl_pair_inverse_coefficients(
+      const ghl_pair_inverse_material *material,
+      double blocking_scale,
+      const double n[2],
+      const double J[2],
+      const double n_eq[2],
+      const double J_eq[2],
+      const double peak[2],
+      const double width[2],
+      const double lte_width[2],
+      const double anchor[3],
+      double inverse[3],
+      ghl_pair_inverse_slopes *slopes);
 
 #endif

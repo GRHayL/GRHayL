@@ -149,15 +149,17 @@ Both `NRPyLeakage_compute_pair_sources` and the explicit
 energy-weighted approximation. Let
 `u[s]=n[s]/n_eq[s]`, `v[s]=J[s]/J_eq[s]`, and `r[s]=v[s]/u[s]`.
 Electron–positron annihilation multiplies its ordinary energy extinction
-by `r[e]*r[a]`. For two occupied species, the interpolation for inverse number loss is
+by `r[e]*r[a]`. For two occupied species in weakly degenerate matter, the
+interpolation for inverse number loss is
 `q * v[e]*v[a] * (1 + a*h*h)`, where `q` is the LTE number emissivity,
 `P = r[e]*r[a]`, and `h = max(0, 1 - 1/P)`. The provider obtains
 `a = max(0, q_free/q - 1)` from the isotropic unblocked inverse kernel
 `q_free = (beta*C1pC2/9) * J_eq[e] * J_eq[a]` in cgs/MeV units.
-The square smoothly interpolates between the LTE value and the hard-spectrum
+The square interpolates smoothly from the LTE value to the hard-spectrum
 limit while preserving the slope at LTE. This interpolation approximates
 final-state electron and positron blocking. A manually constructed packet
-with zero `annihilation_number_unblocking_excess` uses fixed energy weighting.
+with both `annihilation_number_unblocking_excess` and `inverse_annihilation`
+set to zero uses fixed energy weighting.
 
 The default material packet also bounds final-state electron and positron
 blocking for the isotropic massless kernel. In cgs/MeV units let
@@ -194,7 +196,7 @@ It stores the fourth root of the material coefficient in
 `annihilation_number_blocking_scale`. This avoids spectral quadrature
 during a source call. Custom packets supplying a positive unblocking excess
 for an active annihilation number rate must supply a positive material scale.
-A zero excess needs no scale.
+The absolute inverse coefficient described below also uses this scale.
 A vacant member has zero inverse loss.
 
 Material packets supply the unblocked vacuum limit for the weighted
@@ -223,9 +225,9 @@ The inverse energy factor scales by the supplied width
 divided by the material LTE width. Above the LTE sum of mean energies,
 the same factor approaches the analytic weak-blocking inverse kernel
 as the incident spectra harden. A vacant member uses the existing
-extinction limit. Width changes inverse energy removal and its
-transport opacity, while the forward gain and number reaction continue
-to use their own closures. Rebuild consumers with the library because
+extinction limit. Width changes inverse energy removal and transport
+opacity. In degenerate matter two narrow spectra also constrain the charged-lepton
+vacancy in the inverse number reaction. Rebuild consumers with the library because
 the material and radiation packet layouts carry additional fields.
 
 Enabled annihilation requires positive equilibrium number and energy
@@ -233,3 +235,46 @@ targets for both species and consistent actual vacuum moments. A vacant
 partner gives zero absorption. The test-particle extinction at exact self
 vacuum uses the self equilibrium mean energy. Normalization at joint LTE
 is preserved. The closure evaluates scalar functions of comoving moments.
+
+### Degenerate electrons and positrons
+
+For hard incident neutrinos in degenerate matter the outgoing charged lepton
+must find an empty state above the Fermi surface. The material packet carries
+the signed electron chemical potential, temperature, and absolute unblocked
+number rate evaluated at the equilibrium neutrino energy densities. This rate
+can remain finite when the forward emissivity underflows. M1 and leakage
+use the same inverse coefficients for the number sink and energy extinction.
+The forward emissivities still determine the gains. Select or disable the
+channel when building the material packet. A caller constructing its own
+coefficients can zero the entire annihilation contribution, including
+`inverse_annihilation`.
+
+For isotropic, equal-temperature Maxwell–Boltzmann incident spectra the
+massless kernel can be evaluated with the charged-lepton legs interchanged
+with the neutrino legs. Energy conservation factorizes the exponential into
+one factor per outgoing leg. Each charged-lepton energy then has event density
+proportional to `E³ exp(−E/T*)`. For a sharp Fermi surface at `|mu_e|` let
+`x=|mu_e|/T*`. The number vacancy is `Q4=exp(−x)(1+x+x²/2+x³/6)`.
+Weighting the degenerate leg by its energy adds `exp(−x)x⁴/24`. The two
+neutrino energy sinks receive the respective chiral shares of this extra
+term. The sign of the chemical potential identifies the occupied charge.
+
+For general grey spectra, the model sets `4T*` equal to the chiral-weighted
+incident reaction mean, using the zero-degeneracy Fermi–Dirac width for the
+unknown spectral shape. A supplied width determines each unblocked energy
+moment. If both widths are known, the normalized variance of the two spectra
+determines the interpolation to the isotropic equal-energy limit. For equal
+incident energies `E`, the probability above the threshold on the upper half
+of the outgoing spectrum is `(1−y)⁴(y²+4y+10)/20`, with
+`y=|mu_e|/E−1` between zero and one. Reflection gives the lower half.
+A symmetric two-point average matches the variance of the thermal Fermi
+surface in this narrow-spectrum approximation.
+
+The low-temperature expansion parameter is `pi*T/|mu_e|`. The degenerate
+approximation turns on smoothly between `|mu_e|=pi*T` and `2*pi*T`.
+For `h=max(0,1−1/P)` as defined above, the weight `h²(3−2h)` interpolates
+from the LTE coefficient to the blocked free rate. This preserves the LTE
+value and first derivative. The analytic lower bound on inverse number loss
+still applies. These are grey approximations to the isotropic massless
+kernel. Different spectra with the same supplied moments can give different
+microscopic rates. Rebuild callers when updating the public rate structures.

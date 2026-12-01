@@ -358,7 +358,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
         return ghl_error_nrpyleakage_pair_invalid;
       }
     }
-    if(packet.eta_N[0] > 0.0) {
+    if(config->pair_nue_anue) {
       const double asymmetry
             = NRPyLeakage_pair_vacuum_energy_asymmetry(tmp_2 * tmp_17, tmp_18 * tmp_20);
       if(robust_isfinite(asymmetry)
@@ -374,13 +374,22 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
       const double unblocked_number
             = (NRPyLeakage_beta * NRPyLeakage_C1pC2_nue_anue / 9.0) * packet.J_eq[0]
               * packet.J_eq[1];
-      packet.annihilation_number_unblocking_excess
-            = ghl_pair_number_unblocking_excess(unblocked_number, packet.eta_N[0]);
-      if(packet.annihilation_number_unblocking_excess > 0.0) {
+      packet.inverse_annihilation = ghl_pair_prepare_inverse_material(
+            T, mu_e, unblocked_number, packet.eta_N[0]);
+      if(packet.inverse_annihilation.unblocked_number == 0.0 && packet.eta_N[0] > 0.0) {
+        packet.annihilation_number_unblocking_excess
+              = ghl_pair_number_unblocking_excess(unblocked_number, packet.eta_N[0]);
+      }
+      if(packet.inverse_annihilation.unblocked_number > 0.0
+         || packet.annihilation_number_unblocking_excess > 0.0) {
         packet.annihilation_number_blocking_scale
               = ghl_pair_number_blocking_scale_cgs(T, mu_e);
       }
       for(int s = 0; s < 2; ++s) {
+        if(packet.inverse_annihilation.unblocked_number > 0.0
+           || packet.eta_E[s][0] == 0.0) {
+          continue;
+        }
         const double reaction_mean = (packet.J_eq[s] / packet.n_eq[s])
                                      * packet.annihilation_equilibrium_width[s];
         const double ratio = unblocked_number * reaction_mean / packet.eta_E[s][0];

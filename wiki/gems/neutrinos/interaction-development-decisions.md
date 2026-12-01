@@ -120,6 +120,14 @@ neutrino's peak occupation (one if unknown). This limits excessive blocking
 without spectral quadrature. Positive number unblocking requires a material
 scale. Peaks also bound forward vacancies. Width refines inverse energy loss.
 
+In degenerate matter the provider retains the unblocked inverse coefficient
+in absolute units. Forward emission can underflow while incident neutrinos
+still annihilate into available charged-lepton states. The number and energy
+sinks use the same Fermi surface with the appropriate energy weighting.
+Two supplied spectral widths also constrain the narrow-spectrum limit.
+The source, implicit update, and transport opacity use the same extinction.
+[Degenerate pair model](../../../docs/raw/NRPyLeakage_pair_rates.md#degenerate-electrons-and-positrons)
+
 Evidence (scientific/interface requirement): `ghl_nrpyleakage.h::NRPyLeakage_compute_pair_sources`; corroboration: `ghl_m1.h::ghl_m1_neutrino_parameters.pair_max_occupation`.
 
 In the hot, dilute case, NuRates and independent Pons quadrature give

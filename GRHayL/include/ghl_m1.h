@@ -1208,6 +1208,7 @@ typedef struct ghl_m1_neutrino_rates {
    * inverse number reaction with positive unblocking excess requires a positive
    * scale. */
   double annihilation_number_blocking_scale;
+  ghl_pair_inverse_material inverse_annihilation;
 } ghl_m1_neutrino_rates;
 
 /** Fixed-number thermalization and l=0 stimulated flux drag, inverse code

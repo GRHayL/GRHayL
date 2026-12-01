@@ -20,15 +20,19 @@ static ghl_error_codes_t ghl_m1_collision_pair_number_source(
   const double nue_n_eq = rates[0].n_eq, anue_n_eq = rates[1].n_eq;
   /* For normal products, power-of-two normalization gives the same
    * arithmetic. Use scaled evaluation when a factor or result loses range. */
+  const double inverse_anchor = dilation->separate_inverse
+                                      ? dilation->inverse_emissivity
+                                      : eta_number[ghl_m1_neutrino_pair_process_pair];
   const double weight = dilation->normal;
   if(weight != 0.0) {
     const double ann = eta_number[ghl_m1_neutrino_pair_process_pair];
     const double plasmon = eta_number[ghl_m1_neutrino_pair_process_plasmon];
     const double bremsstrahlung
           = eta_number[ghl_m1_neutrino_pair_process_bremsstrahlung];
-    const double forward_ann = ann * forward, inverse_ann = ann * weight;
+    const double forward_ann = ann * forward, inverse_ann = inverse_anchor * weight;
     const double q = (forward_ann + plasmon) + bremsstrahlung;
-    if(isnormal(q) && (ann == 0.0 || (isnormal(forward_ann) && isnormal(inverse_ann)))) {
+    if(isnormal(q) && (ann == 0.0 || isnormal(forward_ann))
+       && (inverse_anchor == 0.0 || isnormal(inverse_ann))) {
       if(nue_n_com == 0.0 || anue_n_com == 0.0) {
         *source = q;
         return ghl_success;
@@ -70,9 +74,10 @@ static ghl_error_codes_t ghl_m1_collision_pair_number_source(
   ghl_m1_scaled_positive_product(equilibria, 2, &denominator);
   const ghl_m1_scaled_positive ratio = ghl_scaled_positive_ratio(numerator, denominator);
   ghl_m1_scaled_positive inverse = q;
-  if(dilation->normal != forward) {
+  if(dilation->normal != forward || inverse_anchor != eta_number[ann]) {
     inverse = ghl_scaled_positive_multiply(
-          annihilation, ghl_m1_pair_weight_scaled(dilation));
+          ghl_scaled_positive_from_double(inverse_anchor),
+          ghl_m1_pair_weight_scaled(dilation));
     for(int process = ghl_m1_neutrino_pair_process_plasmon;
         process < ghl_m1_neutrino_pair_process_count; ++process) {
       const ghl_m1_scaled_positive term
@@ -124,8 +129,8 @@ static ghl_error_codes_t ghl_m1_neutrino_collision_rhs_core(
     return rates_error;
   }
 
-  bool pair_number_active = false;
-  bool pair_energy_active = false;
+  bool pair_number_active = rates[0].inverse_annihilation.unblocked_number != 0.0;
+  bool pair_energy_active = pair_number_active;
   for(int process = 0; process < ghl_m1_neutrino_pair_process_count; ++process) {
     pair_number_active |= rates[ghl_m1_neutrino_nue].eta_N_pair[process] != 0.0;
     pair_energy_active |= rates[ghl_m1_neutrino_nue].eta_E_pair[process] != 0.0
@@ -188,7 +193,7 @@ static ghl_error_codes_t ghl_m1_neutrino_collision_rhs_core(
   double forward[3];
   if(pair_number_active || pair_energy_active) {
     const ghl_error_codes_t error = ghl_m1_pair_annihilation_dilation(
-          nu_params, current, rates, dilation, forward);
+          nu_params, current, rates, dilation, forward, NULL);
     if(error != ghl_success) {
       return error;
     }

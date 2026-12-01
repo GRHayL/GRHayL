@@ -108,6 +108,14 @@ ghl_error_codes_t ghl_m1_neutrino_project_interaction_sources_validated(
 
 /* Each electron-flavor pair process uses one number emissivity. */
 static inline bool ghl_m1_pair_number_rates_agree(const ghl_m1_neutrino_rates rates[2]) {
+  const ghl_pair_inverse_material *a = &rates[0].inverse_annihilation;
+  const ghl_pair_inverse_material *b = &rates[1].inverse_annihilation;
+  if(a->unblocked_number != b->unblocked_number
+     || (a->unblocked_number != 0.0
+         && (a->mu_e != b->mu_e || a->temperature != b->temperature
+             || a->degenerate_fraction != b->degenerate_fraction))) {
+    return false;
+  }
   for(int process = 0; process < ghl_m1_neutrino_pair_process_count; ++process) {
     if(rates[ghl_m1_neutrino_nue].eta_N_pair[process]
        != rates[ghl_m1_neutrino_anue].eta_N_pair[process]) {
@@ -126,7 +134,8 @@ ghl_error_codes_t ghl_m1_neutrino_validate_collision_rates(
 static inline ghl_error_codes_t
 ghl_m1_check_pair_annihilation(const ghl_m1_neutrino_rates rates[2], bool *active) {
   const int ann = ghl_m1_neutrino_pair_process_pair;
-  *active = rates[0].eta_N_pair[ann] != 0.0 || rates[1].eta_N_pair[ann] != 0.0
+  *active = rates[0].inverse_annihilation.unblocked_number != 0.0
+            || rates[0].eta_N_pair[ann] != 0.0 || rates[1].eta_N_pair[ann] != 0.0
             || rates[0].eta_E_pair[ann] != 0.0 || rates[1].eta_E_pair[ann] != 0.0;
   if(*active
      && (!isfinite(rates[0].annihilation_number_unblocking_excess)
@@ -143,6 +152,8 @@ ghl_m1_check_pair_annihilation(const ghl_m1_neutrino_rates rates[2], bool *activ
 
 typedef struct {
   double normal;
+  double inverse_emissivity;
+  bool separate_inverse;
   /* A zero normal value delegates to the extended-range representation. */
   ghl_scaled_positive scaled;
 } ghl_m1_pair_weight;
@@ -171,7 +182,8 @@ static inline void ghl_m1_pair_unblock_number(
       const ghl_m1_neutrino_current current[2],
       const ghl_m1_neutrino_rates rates[2],
       ghl_m1_pair_weight *weight) {
-  if(rates[0].eta_N_pair[ghl_m1_neutrino_pair_process_pair] == 0.0
+  if(weight->separate_inverse
+     || rates[0].eta_N_pair[ghl_m1_neutrino_pair_process_pair] == 0.0
      || rates[0].annihilation_number_unblocking_excess == 0.0) {
     return;
   }
@@ -198,7 +210,8 @@ ghl_error_codes_t ghl_m1_pair_annihilation_dilation(
       const ghl_m1_neutrino_current current[2],
       const ghl_m1_neutrino_rates rates[2],
       ghl_m1_pair_weight dilation[3],
-      double forward[3]);
+      double forward[3],
+      ghl_pair_inverse_slopes *slopes);
 
 ghl_error_codes_t ghl_m1_pair_energy_extinction_with_dilation(
       const ghl_m1_neutrino_rates *rates,

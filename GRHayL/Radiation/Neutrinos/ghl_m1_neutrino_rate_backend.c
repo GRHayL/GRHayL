@@ -93,7 +93,6 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
 #include <math.h>
 #include <string.h>
 
-
 static double species_lepton_weight(const ghl_m1_neutrino_species_t species) {
   static const double weights[ghl_m1_neutrino_species_count]
         = { [ghl_m1_neutrino_nue] = 1.0,
@@ -221,6 +220,15 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
                         * raw.species[0].J_eq_mev_cgs * raw.species[1].J_eq_mev_cgs
                 : 0.0;
 
+  ghl_pair_inverse_material inverse_material = { 0 };
+  if(electron_pair) {
+    inverse_material = ghl_pair_prepare_inverse_material(
+          T, mu_e, unblocked_pair_number, raw.species[0].eta_N_pair_cgs);
+    inverse_material.unblocked_number *= number_emissivity_conversion;
+    inverse_material.mu_e *= energy_density_conversion / volume;
+    inverse_material.temperature *= energy_density_conversion / volume;
+  }
+
   for(int s = 0; s < ghl_m1_neutrino_species_count; ++s) {
     const ghl_m1_nrpyleakage_species_raw_rates *const rr = &raw.species[s];
     ghl_m1_neutrino_rates *const out = &rates[s];
@@ -310,12 +318,17 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
               = rr->eta_N_pair_cgs * number_emissivity_conversion;
         out->eta_E_pair[ghl_m1_neutrino_pair_process_pair]
               = rr->eta_E_pair_mev_cgs * energy_emissivity_conversion;
-        if(electron_pair && rr->eta_N_pair_cgs > 0.0) {
+        if(rr->eta_N_pair_cgs > 0.0 || inverse_material.unblocked_number > 0.0) {
           out->annihilation_vacuum = raw.annihilation_vacuum;
-          out->annihilation_number_unblocking_excess = ghl_pair_number_unblocking_excess(
-                unblocked_pair_number, rr->eta_N_pair_cgs);
+          out->inverse_annihilation = inverse_material;
+          if(inverse_material.unblocked_number == 0.0) {
+            out->annihilation_number_unblocking_excess
+                  = ghl_pair_number_unblocking_excess(
+                        unblocked_pair_number, rr->eta_N_pair_cgs);
+          }
           if(s == ghl_m1_neutrino_nue
-             && out->annihilation_number_unblocking_excess > 0.0) {
+             && (inverse_material.unblocked_number > 0.0
+                 || out->annihilation_number_unblocking_excess > 0.0)) {
             /* n_geom = volume*n_cgs and J_geom = energy_density_conversion*J_cgs. */
             out->annihilation_number_blocking_scale
                   = ghl_pair_number_blocking_scale_cgs(T, mu_e)
@@ -329,11 +342,14 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
           const double width = (rr->F2 / rr->F3) * (F4 / rr->F3);
           if(isfinite(width) && width >= 1.0) {
             out->annihilation_equilibrium_width = width;
-            const double unblocked_energy
-                  = unblocked_pair_number * (rr->J_eq_mev_cgs / rr->n_eq_cgs) * width;
-            const double ratio = unblocked_energy / rr->eta_E_pair_mev_cgs;
-            if(isfinite(ratio) && ratio > 0.0) {
-              out->annihilation_unblocked_energy_ratio = ratio;
+            if(inverse_material.unblocked_number == 0.0
+               && rr->eta_E_pair_mev_cgs > 0.0) {
+              const double unblocked_energy
+                    = unblocked_pair_number * (rr->J_eq_mev_cgs / rr->n_eq_cgs) * width;
+              const double ratio = unblocked_energy / rr->eta_E_pair_mev_cgs;
+              if(isfinite(ratio) && ratio > 0.0) {
+                out->annihilation_unblocked_energy_ratio = ratio;
+              }
             }
           }
         }

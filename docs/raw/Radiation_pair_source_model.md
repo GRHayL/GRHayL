@@ -47,6 +47,11 @@ R_c = q_c * (1 - n_e*n_a/(n_eq_e*n_eq_a)).
 
 The default electron–positron reaction weights the inverse rate by the two
 relative energy densities and the material unblocking factor for hard spectra.
+In degenerate matter the provider stores the absolute unblocked inverse rate.
+The instantaneous source, face extinction, and frozen substep all use the
+same charged-lepton vacancy for number and its energy-weighted moments.
+[Degenerate pair model](NRPyLeakage_pair_rates.md#degenerate-electrons-and-positrons)
+
 The shared number step freezes the mean-energy and blocking factors over each
 substep. The instantaneous collision source evaluates them at the supplied
 state. [Inverse number-rate equation](NRPyLeakage_pair_rates.md#energy-weighted-inverse-annihilation)
@@ -86,11 +91,13 @@ larger initial population.
 
 After solving the number reaction, freeze the partner's updated comoving
 number density within the E/F solve. The energy-weighted absorption for
-species `s`, with partner `p`, uses inverse weights `w_s[c]` and forward
-weights `g_s[c]`. Both weights equal one for plasmon decay and bremsstrahlung.
+species `s`, with partner `p`, uses inverse coefficients `A_s[c]` and forward
+weights `g_s[c]`. For plasmon decay and bremsstrahlung, `A_s[c]=eta_E_pair_s[c]`
+and `g_s[c]=1`. For annihilation, `A_s[c]` includes the mean-energy and blocking
+factors. It can be finite when the forward emissivity rounds to zero.
 
 ```
-K_s = sum_c(w_s[c]*eta_E_pair_s[c]/J_eq_s) * (n_p_new/n_eq_p).
+K_s = sum_c(A_s[c]/J_eq_s) * (n_p_new/n_eq_p).
 Q_s = sum_c(g_s[c]*eta_E_pair_s[c]) - K_s*J_s.
 S_E_s = W*Q_s + K_s*Hn_s.
 S_i_s = W*Q_s*V_i - K_s*HD_i_s.
@@ -133,14 +140,14 @@ inverse-energy contribution when preparing the opacity:
 
 ```
 kappa_transport_s = rates_s.kappa_tr
-                  + sum_c(w_s[c]*eta_E_pair_s[c]/J_eq_s) * (n_partner/n_eq_partner).
+                  + sum_c(A_s[c]/J_eq_s) * (n_partner/n_eq_partner).
 ```
 
 Use `ghl_m1_compute_neutrino_transport_opacities_from_states` when an
 occupied partner can undergo electron–positron annihilation. This API obtains
 both mean energies from the supplied states. The number-only extinction and
 transport helpers accept plasmon decay, bremsstrahlung and exact partner
-vacuum. Occupied annihilation with active energy emissivity returns
+vacuum. Occupied annihilation with an active inverse energy coefficient returns
 `ghl_error_m1_invalid_state` and preserves the output.
 
 Evaluate the partner density from the transport-stage state using

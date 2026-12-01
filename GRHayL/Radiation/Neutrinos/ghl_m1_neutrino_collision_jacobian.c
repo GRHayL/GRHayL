@@ -7,7 +7,7 @@
 #include <string.h>
 
 typedef struct {
-  double extinction[2];
+  double extinction[2], extinction_mean[2][2];
   double inverse_J[2], inverse_n[2];
   double forward_n[2][3];
   bool blocking_kink[2];
@@ -27,17 +27,20 @@ static bool prepare_weighted_pair_derivatives(
   }
 
   ghl_m1_pair_weight dilation[3];
-  if(ghl_m1_pair_annihilation_dilation(nu, current, rates, dilation, NULL)
+  const bool direct = rates[0].inverse_annihilation.unblocked_number != 0.0;
+  ghl_pair_inverse_slopes slopes = { 0 };
+  if(ghl_m1_pair_annihilation_dilation(
+           nu, current, rates, dilation, NULL, direct ? &slopes : NULL)
      != ghl_success) {
     return false;
   }
-  if(dilation[0].normal == 0.0) {
+  if(dilation[0].normal == 0.0 || slopes.kink) {
     return false;
   }
   const double excess = rates[0].annihilation_number_unblocking_excess;
   const double hard = ghl_pair_hard_fraction(1.0, dilation[0].normal);
   ghl_pair_inverse_bound bound = { 0 };
-  if(rates[0].eta_N_pair[ann] > 0.0) {
+  if(!direct && rates[0].eta_N_pair[ann] > 0.0) {
     bound = ghl_m1_pair_number_bound(nu, current, rates, hard);
     if(bound.kink) {
       return false;
@@ -49,7 +52,16 @@ static bool prepare_weighted_pair_derivatives(
   for(int s = 0; s < 2; ++s) {
     const int partner = 1 - s;
     occupancy[s] = current[s].n_com / rates[s].n_eq;
-    if(rates[s].eta_N_pair[ann] > 0.0) {
+    if(direct) {
+      const double other_J = current[partner].J / rates[partner].J_eq;
+      pair->inverse_J[s] = (slopes.number_J[s] / rates[s].J_eq) * other_J;
+      pair->inverse_n[s] = (slopes.number_n[s] / rates[s].J_eq)
+                           * (current[s].J / current[s].n_com) * other_J;
+      if(!isfinite(pair->inverse_J[s]) || !isfinite(pair->inverse_n[s])) {
+        return false;
+      }
+    }
+    else if(rates[s].eta_N_pair[ann] > 0.0) {
       pair->inverse_J[s] = (rates[s].eta_N_pair[ann] / rates[s].J_eq)
                            * (current[partner].J / rates[partner].J_eq);
       /* On the physical lower bound J_e J_a cancels from its suppression
@@ -67,15 +79,26 @@ static bool prepare_weighted_pair_derivatives(
         return false;
       }
     }
+    const double energy_anchor
+          = direct ? dilation[s + 1].inverse_emissivity : rates[s].eta_E_pair[ann];
     if(ghl_m1_pair_extinction_arithmetic(
-             rates[s].eta_E_pair[ann], rates[s].J_eq, current[partner].n_com,
-             rates[partner].n_eq, &pair->extinction[s])
+             energy_anchor, rates[s].J_eq, current[partner].n_com, rates[partner].n_eq,
+             &pair->extinction[s])
        != ghl_success) {
       return false;
     }
     pair->extinction[s] *= dilation[s + 1].normal;
-    if(!isfinite(occupancy[s])
-       || (rates[s].eta_E_pair[ann] > 0.0 && !isnormal(pair->extinction[s]))
+    if(direct) {
+      const double factor
+            = (current[partner].n_com / rates[partner].n_eq) * dilation[s + 1].normal;
+      for(int j = 0; j < 2; ++j) {
+        pair->extinction_mean[s][j] = (slopes.energy[s][j] / rates[s].J_eq) * factor;
+        if(!isfinite(pair->extinction_mean[s][j])) {
+          return false;
+        }
+      }
+    }
+    if(!isfinite(occupancy[s]) || (energy_anchor > 0.0 && !isnormal(pair->extinction[s]))
        || (rates[s].eta_N_pair[ann] > 0.0 && !isnormal(pair->inverse_J[s]))) {
       return false;
     }
@@ -327,6 +350,10 @@ static void compute_analytic_columns(
                 = s == origin ? number_slope / current[s].n_com : 0.0;
           dk[s] += weighted_pair.extinction[s]
                    * (relative_energy_slope - relative_number_slope);
+          if(weighted_pair.extinction_mean[s][origin] != 0.0) {
+            dk[s] += weighted_pair.extinction_mean[s][origin]
+                     * (relative_energy_slope - number_slope / current[origin].n_com);
+          }
           de[s] = rates[s].eta_E_pair[ann]
                   * (weighted_pair.forward_n[origin][s + 1] * number_slope);
         }

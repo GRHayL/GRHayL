@@ -114,6 +114,9 @@ ghl_error_codes_t ghl_m1_time_integrator_evolve_EF(
      || controls->max_step_attempts == 0) {
     return ghl_error_m1_invalid_state;
   }
+  if(rates->inverse_annihilation.unblocked_number != 0.0) {
+    return ghl_error_m1_microphysics_failure;
+  }
   for(int i = 0; i < ghl_m1_neutrino_pair_process_count; ++i) {
     if(rates->eta_E_pair[i] != 0.0 || rates->eta_N_pair[i] != 0.0) {
       return ghl_error_m1_microphysics_failure;

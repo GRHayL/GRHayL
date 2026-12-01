@@ -37,4 +37,13 @@ typedef struct {
   double unblocking[2], energy_asymmetry;
 } ghl_nrpyleakage_pair_vacuum;
 
+/** Material data for inverse annihilation when the electron or positron
+ * Fermi surface resolves the incident spectrum. The unblocked rate at the
+ * equilibrium radiation energy densities has the units of number emissivity.
+ * The signed electron chemical potential and the matter temperature have
+ * the same units as J/n. A zero unblocked rate omits this material term. */
+typedef struct {
+  double unblocked_number, mu_e, temperature, degenerate_fraction;
+} ghl_pair_inverse_material;
+
 #endif

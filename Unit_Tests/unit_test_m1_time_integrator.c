@@ -187,6 +187,13 @@ static void adaptive_and_failure(void) {
   CHECK(ghl_m1_time_integrator_evolve_EF(&p, &g, &prim, &paired, .3, in, out, &c, &d)
         == ghl_error_m1_microphysics_failure);
   CHECK(memcmp(out, sentinel, sizeof out) == 0);
+  paired.eta_E_pair[0] = 0.;
+  paired.inverse_annihilation = (ghl_pair_inverse_material){
+    .unblocked_number = 1., .temperature = 1., .mu_e = 10., .degenerate_fraction = 1.
+  };
+  CHECK(ghl_m1_time_integrator_evolve_EF(&p, &g, &prim, &paired, .3, in, out, &c, &d)
+        == ghl_error_m1_microphysics_failure);
+  CHECK(memcmp(out, sentinel, sizeof out) == 0);
   CHECK(ghl_m1_time_integrator_evolve_EF(&p, &g, &prim, &rates, 0, in, out, &c, &d)
         == ghl_success);
   CHECK(memcmp(out, in, sizeof out) == 0 && d.accepted_steps == 0);

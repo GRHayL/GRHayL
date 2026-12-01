@@ -30,6 +30,9 @@ static void ghl_m1_pair_zero_source_diagnostics(
 
 static bool ghl_m1_pair_rates_are_active(
       const ghl_m1_neutrino_rates rates[ghl_m1_pair_species_count]) {
+  if(rates[0].inverse_annihilation.unblocked_number != 0.0) {
+    return true;
+  }
   for(int species = 0; species < ghl_m1_pair_species_count; ++species) {
     for(int process = 0; process < ghl_m1_neutrino_pair_process_count; ++process) {
       if(rates[species].eta_N_pair[process] != 0.0
@@ -46,8 +49,11 @@ ghl_error_codes_t ghl_m1_pair_annihilation_dilation(
       const ghl_m1_neutrino_current current[2],
       const ghl_m1_neutrino_rates rates[2],
       ghl_m1_pair_weight dilation[3],
-      double forward[3]) {
-  dilation[0].normal = dilation[1].normal = dilation[2].normal = 1.0;
+      double forward[3],
+      ghl_pair_inverse_slopes *slopes) {
+  for(int m = 0; m < 3; ++m) {
+    dilation[m] = (ghl_m1_pair_weight){ .normal = 1.0 };
+  }
   if(forward != NULL) {
     forward[0] = forward[1] = forward[2] = 1.0;
   }
@@ -89,7 +95,31 @@ ghl_error_codes_t ghl_m1_pair_annihilation_dilation(
   }
   const double width[2]
         = { nu_params[0].pair_spectral_width, nu_params[1].pair_spectral_width };
-  const bool supplied_width = width[0] != 0.0 || width[1] != 0.0;
+  const bool direct = rates[0].inverse_annihilation.unblocked_number != 0.0;
+  if(direct) {
+    const double n_com[2] = { current[0].n_com, current[1].n_com };
+    const double J[2] = { current[0].J, current[1].J };
+    const double n_eq[2] = { rates[0].n_eq, rates[1].n_eq };
+    const double J_eq[2] = { rates[0].J_eq, rates[1].J_eq };
+    const double peak[2]
+          = { nu_params[0].pair_max_occupation, nu_params[1].pair_max_occupation };
+    const double lte_width[2] = { rates[0].annihilation_equilibrium_width,
+                                  rates[1].annihilation_equilibrium_width };
+    const double anchor[3]
+          = { rates[0].eta_N_pair[0], rates[0].eta_E_pair[0], rates[1].eta_E_pair[0] };
+    double inverse[3];
+    if(ghl_pair_inverse_coefficients(
+             &rates[0].inverse_annihilation, rates[0].annihilation_number_blocking_scale,
+             n_com, J, n_eq, J_eq, peak, width, lte_width, anchor, inverse, slopes)
+       != ghl_success) {
+      return ghl_error_m1_invalid_state;
+    }
+    for(int m = 0; m < 3; ++m) {
+      dilation[m].inverse_emissivity = inverse[m];
+      dilation[m].separate_inverse = true;
+    }
+  }
+  const bool supplied_width = !direct && (width[0] != 0.0 || width[1] != 0.0);
   if(forward != NULL) {
     const ghl_nrpyleakage_pair_vacuum *vacuum = &rates[0].annihilation_vacuum;
     if(vacuum->unblocking[0] != 0.0 || vacuum->unblocking[1] != 0.0
@@ -231,6 +261,8 @@ static ghl_error_codes_t ghl_m1_pair_number_extent(
    * the public pair entry has already checked matching emissivities. */
   const int ann = ghl_m1_neutrino_pair_process_pair;
   const double annihilation = rates[0].eta_N_pair[ann];
+  const double inverse
+        = dilation->separate_inverse ? dilation->inverse_emissivity : annihilation;
   double q = forward * annihilation;
   for(int process = ghl_m1_neutrino_pair_process_plasmon;
       process < ghl_m1_neutrino_pair_process_count; ++process) {
@@ -239,7 +271,8 @@ static ghl_error_codes_t ghl_m1_pair_number_extent(
   if(!isfinite(q) && annihilation == 0.0) {
     return ghl_error_m1_microphysics_failure;
   }
-  if(h == 0.0 || (q == 0.0 && annihilation == 0.0)) {
+  if(h == 0.0
+     || (q == 0.0 && (inverse == 0.0 || state[0].N == 0.0 || state[1].N == 0.0))) {
     new_number[0] = state[0].N;
     new_number[1] = state[1].N;
     return ghl_success;
@@ -255,11 +288,11 @@ static ghl_error_codes_t ghl_m1_pair_number_extent(
    * finite nonnegative N. Validated active pair emissivities
    * guarantee finite positive equilibrium numbers for both species. */
 
-  const bool equal_weights = dilation->normal == forward;
+  const bool equal_weights = dilation->normal == forward && inverse == annihilation;
   const double absorption
         = equal_weights
                 ? q
-                : dilation->normal * annihilation
+                : dilation->normal * inverse
                         + rates[0].eta_N_pair[ghl_m1_neutrino_pair_process_plasmon]
                         + rates[0]
                                 .eta_N_pair[ghl_m1_neutrino_pair_process_bremsstrahlung];
@@ -270,7 +303,7 @@ static ghl_error_codes_t ghl_m1_pair_number_extent(
   /* Keep the ordinary-grey coefficient range policy. Weighted annihilation
    * can combine an out-of-range dilation with compensating factors. */
   const bool scalar_coefficients = isfinite(H) && H > 0.0 && isfinite(D) && D > 0.0;
-  if(!scalar_coefficients && annihilation == 0.0) {
+  if(!scalar_coefficients && inverse == 0.0) {
     return ghl_error_m1_implicit_admissibility;
   }
 
@@ -294,8 +327,8 @@ static ghl_error_codes_t ghl_m1_pair_number_extent(
     const ghl_scaled_positive ann_rate = ghl_scaled_positive_from_double(annihilation);
     ghl_scaled_positive scaled_q = ghl_scaled_positive_multiply(
           ann_rate, ghl_scaled_positive_from_double(forward));
-    ghl_scaled_positive scaled_H
-          = ghl_scaled_positive_multiply(ann_rate, ghl_m1_pair_weight_scaled(dilation));
+    ghl_scaled_positive scaled_H = ghl_scaled_positive_multiply(
+          ghl_scaled_positive_from_double(inverse), ghl_m1_pair_weight_scaled(dilation));
     for(int process = ghl_m1_neutrino_pair_process_plasmon;
         process < ghl_m1_neutrino_pair_process_count; ++process) {
       const ghl_scaled_positive term
@@ -395,9 +428,12 @@ ghl_error_codes_t ghl_m1_pair_energy_extinction_with_dilation(
   double kappa = 0.0;
   int first = 0;
   const double weight = dilation->normal;
+  const double ann = dilation->separate_inverse
+                           ? dilation->inverse_emissivity
+                           : rates->eta_E_pair[ghl_m1_neutrino_pair_process_pair];
   if(weight == 0.0) {
     first = ghl_m1_neutrino_pair_process_plasmon;
-    const double eta_E = rates->eta_E_pair[ghl_m1_neutrino_pair_process_pair];
+    const double eta_E = ann;
     if(eta_E != 0.0 && partner_n_com != 0.0) {
       if(!(isfinite(rates->J_eq) && rates->J_eq > 0.0 && isfinite(partner_n_eq)
            && partner_n_eq > 0.0)) {
@@ -422,7 +458,9 @@ ghl_error_codes_t ghl_m1_pair_energy_extinction_with_dilation(
   for(int process = first; process < ghl_m1_neutrino_pair_process_count; ++process) {
     double kappa_c = 0.0;
     const ghl_error_codes_t error = ghl_m1_pair_process_energy_extinction(
-          rates->eta_E_pair[process], rates->J_eq, partner_n_com, partner_n_eq,
+          process == ghl_m1_neutrino_pair_process_pair ? ann
+                                                       : rates->eta_E_pair[process],
+          rates->J_eq, partner_n_com, partner_n_eq,
           process == ghl_m1_neutrino_pair_process_pair ? weight : 1.0, &kappa_c);
     if(error != ghl_success) {
       return error;
@@ -442,7 +480,8 @@ ghl_error_codes_t ghl_m1_neutrino_pair_energy_extinction(
       const double partner_n_eq,
       double *restrict kappa_a_E) {
   if(rates && partner_n_com > 0.0
-     && rates->eta_E_pair[ghl_m1_neutrino_pair_process_pair] != 0.0) {
+     && (rates->eta_E_pair[ghl_m1_neutrino_pair_process_pair] != 0.0
+         || rates->inverse_annihilation.unblocked_number != 0.0)) {
     return ghl_error_m1_invalid_state;
   }
   const ghl_m1_pair_weight ordinary = { .normal = 1.0 };
@@ -635,7 +674,7 @@ static ghl_error_codes_t ghl_m1_pair_attempt_schedule(
     ghl_error_codes_t error;
     if(h != 0.0) {
       error = ghl_m1_pair_annihilation_dilation(
-            nu_params, current, rates, dilation, forward);
+            nu_params, current, rates, dilation, forward, NULL);
       if(error != ghl_success) {
         return error;
       }

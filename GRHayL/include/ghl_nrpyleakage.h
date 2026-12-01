@@ -68,6 +68,7 @@ typedef struct {
    * inverse number reaction with positive unblocking excess requires a positive
    * scale. */
   double annihilation_number_blocking_scale;
+  ghl_pair_inverse_material inverse_annihilation;
 } ghl_nrpyleakage_pair_coefficients;
 
 /** Actual supplied comoving moments in {nue, anue} order.
@@ -77,8 +78,9 @@ typedef struct {
 typedef struct {
   double n[2], J[2];
   /** Optional dimensionless comoving widths n*M2/J^2 (zero means absent).
-   * M2 is the second energy moment of the number spectrum. Only inverse
-   * annihilation energy loss uses this field. A vacant leg uses its LTE width. */
+   * M2 is the second energy moment of the number spectrum. Widths set the
+   * inverse energy weighting. Two narrow occupied spectra also constrain
+   * final charged-lepton blocking in degenerate matter. */
   double spectral_width[2];
   /** Optional upper bound on the dimensionless occupation over the spectrum of
    * each leg. Values in (0,1] bound forward vacancy and inverse number

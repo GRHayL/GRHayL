@@ -484,7 +484,11 @@ static void check_pair_width_scaling(void) {
 static void check_pair_blocking_limits(void) {
   const ghl_pair_forward_leg vacant = ghl_pair_forward_vacancy(0., 0.5, 0.25);
   CHECK(vacant.gain == 1. && !vacant.limited && !vacant.kink);
-  CHECK(ghl_pair_number_unblocking_excess(DBL_MAX, DBL_MIN) == 0.);
+  CHECK(ghl_pair_prepare_inverse_material(1.0, 10.0, 0.0, 0.0).unblocked_number == 0.0);
+  const ghl_pair_inverse_material large_ratio
+        = ghl_pair_prepare_inverse_material(1.0, 0.0, DBL_MAX, DBL_MIN);
+  CHECK(large_ratio.unblocked_number == DBL_MAX
+        && large_ratio.degenerate_fraction == 1.0);
 
   /* The same positive mean-product weight can enter in either form.
    * Both forms give the same result below, at, and above unity. */
@@ -512,6 +516,102 @@ static void check_pair_blocking_limits(void) {
   ghl_m1_pair_unblock_number(nu, current, rates, &extreme);
   CHECK(extreme.normal == 0. && extreme.scaled.mantissa == 0.5
         && extreme.scaled.exponent == 1026);
+}
+
+/* The cold and threshold limits involve an independently normalized inverse
+ * reaction even when every forward emissivity has rounded to zero. */
+static void check_pair_fermi_surface(
+      const ghl_m1_parameters *params,
+      const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims) {
+  ghl_nrpyleakage_pair_coefficients c
+        = { .n_eq = { 1., 1. },
+            .J_eq = { 1., 1. },
+            .annihilation_equilibrium_width = { 1.3, 1.3 },
+            .annihilation_number_blocking_scale = 100.,
+            .inverse_annihilation = { .unblocked_number = 1.,
+                                      .mu_e = 2000.,
+                                      .temperature = .01,
+                                      .degenerate_fraction = 1. } };
+  ghl_nrpyleakage_pair_radiation rad
+        = { .n = { .125, .125 }, .J = { .25, .25 }, .spectral_width = { 1., 1. } };
+  const ghl_neutrino_opacities base = { 0 };
+  ghl_neutrino_opacities opacity;
+  ghl_nrpyleakage_pair_sources src;
+  CHECK(NRPyLeakage_compute_pair_sources(&c, &rad, &base, &src, &opacity)
+        == ghl_success);
+  CHECK(src.number_source == 0. && src.energy_source[0] == 0.
+        && src.energy_source[1] == 0.);
+
+  /* With a vanishing Fermi energy the inverse vacancy of both narrow
+   * spectra is unity. P=4 gives the LTE interpolation weight 27/32. */
+  c.inverse_annihilation = ghl_pair_prepare_inverse_material(DBL_MIN, 0., 1., 0.);
+  CHECK(NRPyLeakage_compute_pair_sources(&c, &rad, &base, &src, &opacity)
+        == ghl_success);
+  CHECK(src.number_source == -(27. / 32.) * .25 * .25);
+  CHECK(src.energy_source[0] == 2. * src.number_source
+        && src.energy_source[1] == src.energy_source[0]);
+
+  /* With no forward emission the paired BE number solve obeys
+   * N_new + dt*A*N_new^2 = N_old. The energy solve uses the new partner
+   * density. Face extinction uses the density at the supplied state. */
+  ghl_m1_neutrino_parameters nu[3] = { 0 };
+  ghl_m1_neutrino_rates rates[3] = { 0 };
+  ghl_m1_neutrino_state state[3], updated[2];
+  for(int s = 0; s < 3; ++s) {
+    rates[s].species = (ghl_m1_neutrino_species_t)s;
+    rates[s].n_eq = rates[s].J_eq = rates[s].mean_energy = 1.;
+    state[s] = (ghl_m1_neutrino_state){ .N = .125, .E = .25 };
+    if(s < 2) {
+      rates[s].lepton_weight = s == 0 ? 1. : -1.;
+      rates[s].annihilation_equilibrium_width = 1.3;
+      rates[s].inverse_annihilation = c.inverse_annihilation;
+      nu[s].pair_spectral_width = 1.;
+    }
+  }
+  rates[0].annihilation_number_blocking_scale = c.annihilation_number_blocking_scale;
+  const double dt = .125, absorption = 4. * (27. / 32.);
+  double face[3];
+  ghl_abort_if_error(ghl_m1_compute_neutrino_transport_opacities_from_states(
+        params, nu, metric, prims, state, rates, face));
+  CHECK(face[0] == absorption * state[0].N && face[1] == face[0] && face[2] == 0.);
+  ghl_m1_neutrino_exchange exchange[2];
+  ghl_m1_neutrino_source_diagnostics diagnostics[2];
+  ghl_m1_neutrino_diagnostics nd[2] = { 0 };
+  ghl_abort_if_error(ghl_m1_solve_neutrino_pair_source_update(
+        params, nu, metric, prims, rates, state, state, dt, 1., updated, exchange,
+        diagnostics, nd));
+  const double expected_n
+        = 2. * state[0].N / (1. + sqrt(1. + 4. * dt * absorption * state[0].N));
+  const double expected_e = state[0].E / (1. + dt * absorption * expected_n);
+  for(int s = 0; s < 2; ++s) {
+    CHECK(fabs(updated[s].N - expected_n) < 8. * DBL_EPSILON * expected_n);
+    CHECK(fabs(updated[s].E - expected_e) < 8. * DBL_EPSILON * expected_e);
+  }
+
+  /* In the transition both limiting kernels contribute to the extinction. */
+  c.eta_N[0] = .1;
+  c.eta_E[0][0] = c.eta_E[1][0] = .2;
+  c.inverse_annihilation = ghl_pair_prepare_inverse_material(1., 4.5, 1., .1);
+  const double fraction = c.inverse_annihilation.degenerate_fraction;
+  CHECK(fraction > 0. && fraction < 1.);
+  double k[3];
+  const double weights[3] = { 0., 1., fraction };
+  for(int j = 0; j < 3; ++j) {
+    c.inverse_annihilation.degenerate_fraction = weights[j];
+    CHECK(NRPyLeakage_compute_pair_sources(&c, &rad, &base, &src, &opacity)
+          == ghl_success);
+    k[j] = src.extinction[0];
+  }
+  CHECK(fabs(k[2] - ((1. - fraction) * k[0] + fraction * k[1]))
+        <= 4 * DBL_EPSILON * k[2]);
+  rad.spectral_width[0] = .5;
+  CHECK(NRPyLeakage_compute_pair_sources(&c, &rad, &base, &src, &opacity)
+        == ghl_error_nrpyleakage_pair_invalid);
+  rad.spectral_width[0] = 1.;
+  c.inverse_annihilation.mu_e = NAN;
+  CHECK(NRPyLeakage_compute_pair_sources(&c, &rad, &base, &src, &opacity)
+        == ghl_error_nrpyleakage_pair_invalid);
 }
 
 static void check_inverse_number_bound_range(void) {
@@ -855,6 +955,7 @@ int main(void) {
                                     .Gamma_N_floor = 1.e-12 };
   check_transport_from_closures(&m1, &metric, &prims);
   check_pair_transport_width(&m1, &metric, &prims);
+  check_pair_fermi_surface(&m1, &metric, &prims);
   check_moment_interfaces(&m1, &nu, &metric, &prims, &state);
   ghl_m1_neutrino_rates rates = { .species = ghl_m1_neutrino_nue,
                                   .lepton_weight = 1,
