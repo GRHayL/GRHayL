@@ -28,11 +28,25 @@ fields and unsigned 64-bit integers for species, mode, and flags.
 | `electron_pair_occupation_reference.bin` | 2 | Isotropic electron-flavor spectra in 2 MeV matter with identical number and energy densities. Each record holds the per-species number density (cm⁻³), energy density (MeV cm⁻³), dimensionless occupation bound, and independent forward and inverse number rates (cm⁻³ s⁻¹). The M1 replay checks the thin-spectrum inverse loss against the analytic blocking bound and the net rate against independent quadrature. The cold/hot mixture exercises a loose bound. |
 
 CI runs the required replays through `.github/run_neutrino_reference_replays.sh`.
-The script reads raw binaries from the pinned public radiation fixture
-revision. For a local replay with the matching build and test executables,
-set `NEUTRINO_FIXTURE_DIR` to the raw fixture directory. Pass the HDF5 and
-recoil build modes in that order, each as `enabled` or `disabled`. Use
-`NEPS_GHL_LIB` for a custom build library path.
+The script downloads the binary fixtures at the revision in
+`.github/neutrino-replay-testdata-ref`. To test an unpublished revision, set
+`NEUTRINO_TESTDATA_REPO` to the absolute path of a local TestData repository
+that contains the pinned commit. The script extracts the required files from
+that commit, so local edits in TestData do not affect the replay.
+
+```sh
+./configure --noomp --enable-nc-grey-recoil-form-factors
+make grhayl test/unit_test_m1_archived_interactions test/unit_test_m1_spectral_opacity \
+  test/unit_test_nrpyleakage_physics test/unit_test_nrpyleakage_interactions \
+  test/unit_test_nrpyleakage_nc_recoil
+NEUTRINO_TESTDATA_REPO=/absolute/path/to/TestData \
+  LD_LIBRARY_PATH="$PWD/build/lib" NEPS_GHL_LIB="$PWD/build/lib" \
+  bash .github/run_neutrino_reference_replays.sh enabled enabled
+```
+
+Pass the HDF5 and recoil build modes in that order, each as `enabled` or
+`disabled`. To replay a raw fixture directory directly, set
+`NEUTRINO_FIXTURE_DIR`.
 
 The independent pair rates come from quadrature of the massless Pons et al.
 monopole kernel. To reproduce the binary with NumPy and SciPy, run

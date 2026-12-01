@@ -14,6 +14,7 @@ cd "$repo"
 members=(
   heavy_nucleus_angular_reference.bin
   heavy_nucleus_weakrates_reference.bin
+  alpha_scattering_independent.bin
   alpha_scattering_nulib_reference.bin
   nucleon_decay_moment_reference.bin
   electron_pair_annihilation_reference.bin
@@ -45,15 +46,27 @@ else
     exit 1
   fi
   fixture_dir="$work_dir/radiation"
-  mkdir "$fixture_dir"
-  for member in "${members[@]}"; do
-    if ! curl --fail --location --silent --show-error --retry 5 \
-          "https://raw.githubusercontent.com/GRHayL/TestData/$ref/radiation/$member" \
-          --output "$fixture_dir/$member"; then
-      echo "Cannot fetch required neutrino reference fixture $member at TestData $ref" >&2
+  if [[ -n ${NEUTRINO_TESTDATA_REPO:-} ]]; then
+    paths=()
+    for member in "${members[@]}"; do
+      paths+=("radiation/$member")
+    done
+    if ! git -C "$NEUTRINO_TESTDATA_REPO" archive "$ref" -- "${paths[@]}" \
+          | tar -xf - -C "$work_dir"; then
+      echo "Cannot extract required neutrino reference fixtures at TestData $ref from $NEUTRINO_TESTDATA_REPO" >&2
       exit 1
     fi
-  done
+  else
+    mkdir "$fixture_dir"
+    for member in "${members[@]}"; do
+      if ! curl --fail --location --silent --show-error --retry 5 \
+            "https://raw.githubusercontent.com/GRHayL/TestData/$ref/radiation/$member" \
+            --output "$fixture_dir/$member"; then
+        echo "Cannot fetch required neutrino reference fixture $member at TestData $ref" >&2
+        exit 1
+      fi
+    done
+  fi
 fi
 
 for member in "${members[@]}"; do
@@ -65,6 +78,7 @@ done
 
 ./test/unit_test_m1_archived_interactions "$fixture_dir"
 ./test/unit_test_m1_spectral_opacity "$fixture_dir/transported_r2_reference.bin"
+./test/unit_test_nrpyleakage_physics "$fixture_dir/alpha_scattering_independent.bin"
 if [[ $hdf5 == enabled ]]; then
   ./test/unit_test_nrpyleakage_interactions "$fixture_dir/nrpyleakage_default_interactions_reference.bin"
   ./test/unit_test_nrpyleakage_interactions --cold-pair-reference "$fixture_dir/grey_pair_cold_nurates.bin"
