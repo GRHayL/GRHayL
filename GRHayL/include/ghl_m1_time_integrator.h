@@ -8,14 +8,17 @@ extern "C" {
 typedef enum {
   ghl_m1_time_integrator_backward_euler = 0,
   ghl_m1_time_integrator_sdirk2 = 1
-} ghl_m1_time_integrator_method;
+} ghl_m1_time_integrator_method_t;
+
+/* Compatibility name for callers of the existing API. */
+typedef ghl_m1_time_integrator_method_t ghl_m1_time_integrator_method;
 
 /** Explicit caller controls; no defaults or changes to the existing BE API. */
 typedef struct {
-  ghl_m1_time_integrator_method method;
-  double relative_tolerance;      /**< Finite and positive. */
-  double absolute_tolerance;      /**< Finite, nonnegative; densitized E/F units. */
-  double min_substep_fraction;    /**< Smallest attempted h/dt, in (0,1]. */
+  ghl_m1_time_integrator_method_t method;
+  double relative_tolerance;   /**< Finite and positive. */
+  double absolute_tolerance;   /**< Finite, nonnegative; densitized E/F units. */
+  double min_substep_fraction; /**< Smallest attempted h/dt, in (0,1]. */
   /** Positive outer trial budget. One trial compares one full method step
    * with two half method steps: up to three BE or six SDIRK Newton solves. */
   unsigned int max_step_attempts;
@@ -142,7 +145,8 @@ ghl_error_codes_t ghl_m1_time_integrator_evolve_source_ros2(
       const ghl_metric_quantities *metric,
       const ghl_primitive_quantities *prims_frozen,
       const ghl_m1_neutrino_rates *rates,
-      double dt, double n_b_cons,
+      double dt,
+      double n_b_cons,
       const ghl_m1_neutrino_state *state_in,
       ghl_m1_neutrino_state *state_out,
       ghl_m1_neutrino_exchange *exchange,

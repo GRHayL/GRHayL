@@ -39,7 +39,7 @@ static double expected_diffusion_flux(
       double *restrict a_out) {
 
   const double tau = chi_tr * delta_l;
-  const double a = tanh(1.0 / tau);
+  const double a = exp(-tau);
   const double J_face = 0.5 * (J_left + J_right);
   const double W2 = W * W;
   const double F_adv = (4.0 / 3.0) * W2 * V[direction] * J_face;

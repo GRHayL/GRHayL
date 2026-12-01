@@ -2,6 +2,7 @@
 #include "ghl_m1_closure_private.h"
 #include "ghl_m1_utils.h"
 #include <float.h>
+#include <string.h>
 
 typedef struct minerbo_workspace {
   const ghl_metric_quantities *metric;
@@ -18,6 +19,7 @@ typedef struct minerbo_workspace {
   double FD[4];
   double PthinDD[4][4];
   double PthickDD[4][4];
+  bool scaled_residual;
 } minerbo_workspace;
 
 static double minerbo_chi(const double xi) {
@@ -25,46 +27,73 @@ static double minerbo_chi(const double xi) {
   return 1.0 / 3.0 + xi2 * (6.0 - 2.0 * xi + 6.0 * xi2) / 15.0;
 }
 
+static double minerbo_thin_pressure_component(
+      const double energy,
+      const double F_mu,
+      const double F_nu,
+      const double flux_norm_sq) {
+  const double numerator = energy * F_mu * F_nu;
+  if(fabs(numerator) >= DBL_MIN || F_mu == 0.0 || F_nu == 0.0) {
+    return numerator / flux_norm_sq;
+  }
+
+  /* Delay subnormal rounding until after dividing by the flux shape norm. */
+  return ghl_m1_scaled_product_ratio(energy, F_mu, F_nu, flux_norm_sq, false);
+}
+
 static ghl_error_codes_t build_minerbo_workspace(
       const ghl_metric_quantities *restrict metric,
       const ghl_primitive_quantities *restrict prims,
       const ghl_m1_rad_state *restrict rad_state,
-      minerbo_workspace *restrict ws) {
+      minerbo_workspace *restrict ws,
+      const ghl_m1_collision_geometry *geometry) {
   ws->metric = metric;
   ws->prims = prims;
   ws->rad_state = rad_state;
-  ghl_error_codes_t error
-        = ghl_m1_compute_eulerian_velocity(metric, prims, ws->VU, ws->VD, &ws->W);
-  if(error != ghl_success) {
-    return error;
+  if(geometry && geometry->valid) {
+    memcpy(ws->VU, geometry->VU, sizeof ws->VU);
+    memcpy(ws->VD, geometry->VD, sizeof ws->VD);
+    memcpy(ws->gDD, geometry->gDD, sizeof ws->gDD);
+    memcpy(ws->nD, geometry->nD, sizeof ws->nD);
+    memcpy(ws->vD, geometry->vD, sizeof ws->vD);
+    ws->W = geometry->W;
   }
+  else {
+    ghl_error_codes_t error = ghl_m1_compute_eulerian_velocity_validated(
+          metric, prims, ws->VU, ws->VD, &ws->W);
+    if(error != ghl_success) {
+      return error;
+    }
 
-  double betaD[3];
-  ghl_raise_lower_vector_3D(metric->gammaDD, metric->betaU, betaD);
-  double beta2 = 0.0;
-  for(int i = 0; i < 3; ++i) {
-    beta2 += betaD[i] * metric->betaU[i];
-  }
+    double betaD[3];
+    ghl_raise_lower_vector_3D(metric->gammaDD, metric->betaU, betaD);
+    double beta2 = 0.0;
+    for(int i = 0; i < 3; ++i) {
+      beta2 += betaD[i] * metric->betaU[i];
+    }
 
-  const double alpha = metric->lapse;
-  ws->gDD[0][0] = -alpha * alpha + beta2;
-  for(int i = 0; i < 3; ++i) {
-    ws->gDD[0][i + 1] = betaD[i];
-    ws->gDD[i + 1][0] = betaD[i];
-    for(int j = 0; j < 3; ++j) {
-      ws->gDD[i + 1][j + 1] = metric->gammaDD[i][j];
+    const double alpha = metric->lapse;
+    ws->gDD[0][0] = -alpha * alpha + beta2;
+    for(int i = 0; i < 3; ++i) {
+      ws->gDD[0][i + 1] = betaD[i];
+      ws->gDD[i + 1][0] = betaD[i];
+      for(int j = 0; j < 3; ++j) {
+        ws->gDD[i + 1][j + 1] = metric->gammaDD[i][j];
+      }
+    }
+
+    ws->nD[0] = -alpha;
+    for(int i = 1; i < 4; ++i) {
+      ws->nD[i] = 0.0;
+    }
+    ws->vD[0] = 0.0;
+    for(int i = 0; i < 3; ++i) {
+      ws->vD[i + 1] = ws->VD[i];
+      ws->vD[0] += betaD[i] * ws->VU[i];
     }
   }
-
-  ws->nD[0] = -alpha;
-  for(int i = 1; i < 4; ++i) {
-    ws->nD[i] = 0.0;
-  }
-  ws->vD[0] = 0.0;
   for(int i = 0; i < 3; ++i) {
-    ws->vD[i + 1] = ws->VD[i];
     ws->FD[i + 1] = rad_state->F[i];
-    ws->vD[0] += betaD[i] * ws->VU[i];
   }
   /* F_mu is Eulerian-spatial, so n^mu F_mu = 0 fixes the time component:
    * F_0 = beta^i F_i.  Establish it before any spacetime norm is formed. */
@@ -112,7 +141,8 @@ static ghl_error_codes_t build_minerbo_workspace(
      * this quadratic form strictly positive and representable. */
     for(int mu = 0; mu < 4; ++mu) {
       for(int nu = 0; nu < 4; ++nu) {
-        ws->PthinDD[mu][nu] = rad_state->E * F_shape[mu] * F_shape[nu] / F2_shape;
+        ws->PthinDD[mu][nu] = minerbo_thin_pressure_component(
+              rad_state->E, F_shape[mu], F_shape[nu], F2_shape);
       }
     }
   }
@@ -227,7 +257,7 @@ ghl_error_codes_t ghl_m1_compute_minerbo_decomposition(
     return error;
   }
   minerbo_workspace ws;
-  error = build_minerbo_workspace(metric, prims, rad_state, &ws);
+  error = build_minerbo_workspace(metric, prims, rad_state, &ws, NULL);
   if(error != ghl_success) {
     return error;
   }
@@ -347,7 +377,7 @@ ghl_error_codes_t ghl_m1_closure_private_finish_evaluation(
 }
 
 static ghl_error_codes_t evaluate_minerbo(
-      const minerbo_workspace *restrict ws,
+      minerbo_workspace *restrict ws,
       const double xi,
       ghl_m1_closure_evaluation *restrict evaluation) {
   /* Every caller supplies an endpoint or a Brent iterate inside [0,1]. */
@@ -371,8 +401,7 @@ static ghl_error_codes_t evaluate_minerbo(
     }
   }
 
-  const bool scaled_energy
-        = energy_scale < sqrt(DBL_MIN) || energy_scale > sqrt(DBL_MAX);
+  const bool scaled_energy = ws->scaled_residual;
   double J = 0.0;
   double H2 = 0.0;
   double scale = 0.0;
@@ -499,21 +528,23 @@ static ghl_error_codes_t evaluate_minerbo(
     H2 = H2_over_E2_acc;
     scale = fmax(J * J, fabs(H2));
   }
+  if(!scaled_energy && (!isfinite(J) || !isfinite(H2) || !isfinite(scale))) {
+    ws->scaled_residual = true;
+    return ghl_error_m1_invalid_state;
+  }
   return ghl_m1_closure_private_finish_evaluation(
         ws->metric, PDD, energy_scale, ws->W, J, H2, scale, xi, chi, evaluation);
 }
 
 static ghl_error_codes_t build_eulerian_minerbo_pressure(
       const minerbo_workspace *restrict ws,
+      const double flux_factor,
       double P[3][3],
       double *restrict chi_out) {
   /* This is an admissibility fallback only. The primary closure remains the
-   * covariant four-dimensional Minerbo construction above. */
-  double flux_factor = 0.0;
-  /* The public closure entry validated this metric and realizability state.
-   * The scaled norm therefore succeeds and is bounded by the tolerated cone. */
-  (void)ghl_m1_scaled_covector_norm_ratio(
-        ws->metric->gammaUU, ws->rad_state->F, ws->rad_state->E, &flux_factor);
+   * covariant four-dimensional Minerbo construction above. The public closure
+   * entry validated this metric and realizability state and supplied that
+   * validation's flux factor, already bounded by the tolerated cone. */
 
   double direction[3] = { 0.0, 0.0, 0.0 };
   double F_scale = 0.0;
@@ -639,10 +670,11 @@ ghl_error_codes_t ghl_m1_closure_private_finalize_fallback(
 static ghl_error_codes_t publish_eulerian_minerbo_fallback(
       const ghl_m1_parameters *restrict m1_params,
       const minerbo_workspace *restrict ws,
+      const double flux_factor,
       ghl_m1_closure *restrict closure) {
   ghl_m1_closure candidate = { 0 };
   ghl_error_codes_t error
-        = build_eulerian_minerbo_pressure(ws, candidate.P, &candidate.chi);
+        = build_eulerian_minerbo_pressure(ws, flux_factor, candidate.P, &candidate.chi);
   if(error != ghl_success) {
     return error;
   }
@@ -691,6 +723,7 @@ ghl_error_codes_t ghl_m1_closure_private_check_residual_gate(
 static ghl_error_codes_t publish_minerbo(
       const ghl_m1_parameters *restrict m1_params,
       const minerbo_workspace *restrict ws,
+      const double flux_factor,
       const ghl_m1_closure_evaluation *restrict evaluation,
       const int iterations,
       const ghl_m1_closure_solve_status_t status,
@@ -715,11 +748,11 @@ static ghl_error_codes_t publish_minerbo(
   }
   error = ghl_m1_validate_closure_tensor_psd(ws->metric, &candidate);
   if(error != ghl_success) {
-    return publish_eulerian_minerbo_fallback(m1_params, ws, closure);
+    return publish_eulerian_minerbo_fallback(m1_params, ws, flux_factor, closure);
   }
   error = ghl_m1_validate_closure_covariance_psd(ws->metric, ws->rad_state, &candidate);
   if(error != ghl_success) {
-    return publish_eulerian_minerbo_fallback(m1_params, ws, closure);
+    return publish_eulerian_minerbo_fallback(m1_params, ws, flux_factor, closure);
   }
   error = ghl_m1_validate_closure_tensor(ws->metric, ws->rad_state, &candidate);
   if(error != ghl_success) {
@@ -730,7 +763,7 @@ static ghl_error_codes_t publish_minerbo(
      * exceptional state; no finite-flux cutoff belongs here. */
     if(ws->rad_state->F[0] == 0.0 && ws->rad_state->F[1] == 0.0
        && ws->rad_state->F[2] == 0.0) {
-      error = publish_eulerian_minerbo_fallback(m1_params, ws, closure);
+      error = publish_eulerian_minerbo_fallback(m1_params, ws, flux_factor, closure);
       if(error == ghl_success) {
         return ghl_success;
       }
@@ -889,7 +922,7 @@ static ghl_error_codes_t evaluate_workspace_minerbo(
       void *const context,
       const double xi,
       ghl_m1_closure_evaluation *const evaluation) {
-  return evaluate_minerbo((const minerbo_workspace *)context, xi, evaluation);
+  return evaluate_minerbo(context, xi, evaluation);
 }
 
 static ghl_error_codes_t ghl_m1_compute_closure_minerbo_internal(
@@ -897,35 +930,64 @@ static ghl_error_codes_t ghl_m1_compute_closure_minerbo_internal(
       const ghl_metric_quantities *restrict metric,
       const ghl_primitive_quantities *restrict prims,
       const ghl_m1_rad_state *restrict rad_state,
-      ghl_m1_closure *restrict closure) {
+      ghl_m1_closure *restrict closure,
+      ghl_m1_collision_geometry *geometry,
+      ghl_m1_collision_species_prepared *species) {
   if(m1_params == NULL || metric == NULL || prims == NULL || rad_state == NULL
      || closure == NULL) {
     return ghl_error_m1_null_pointer;
   }
-  ghl_error_codes_t error
-        = ghl_m1_validate_realizability_state(m1_params, metric, rad_state, 128.0, NULL);
+  double flux_factor = 0.0;
+  ghl_error_codes_t error = ghl_m1_validate_realizability_state_flux(
+        m1_params, metric, rad_state, 128.0, NULL, &flux_factor);
   if(error != ghl_success) {
     return error;
   }
 
   minerbo_workspace ws;
-  error = build_minerbo_workspace(metric, prims, rad_state, &ws);
+  error = build_minerbo_workspace(metric, prims, rad_state, &ws, geometry);
   if(error != ghl_success) {
     return error;
   }
 
+  const bool initially_scaled
+        = rad_state->E < sqrt(DBL_MIN) || rad_state->E > sqrt(DBL_MAX);
+  ws.scaled_residual = initially_scaled;
   ghl_m1_closure_root_result root;
   error = ghl_m1_closure_private_solve_root(
         m1_params, evaluate_workspace_minerbo, &ws, &root);
+  if(error != ghl_success && !initially_scaled && ws.scaled_residual) {
+    /* Restart at both endpoints so Brent compares residuals in one scale. */
+    error = ghl_m1_closure_private_solve_root(
+          m1_params, evaluate_workspace_minerbo, &ws, &root);
+  }
   if(error != ghl_success) {
     return error;
   }
 
   error = publish_minerbo(
-        m1_params, &ws, &root.evaluation, root.iterations, root.status,
+        m1_params, &ws, flux_factor, &root.evaluation, root.iterations, root.status,
         m1_params->closure_root_residual_tolerance, closure);
   if(error != ghl_success) {
     return error;
+  }
+  if(geometry && !geometry->valid) {
+    memcpy(geometry->VU, ws.VU, sizeof geometry->VU);
+    memcpy(geometry->VD, ws.VD, sizeof geometry->VD);
+    memcpy(geometry->gDD, ws.gDD, sizeof geometry->gDD);
+    memcpy(geometry->nD, ws.nD, sizeof geometry->nD);
+    memcpy(geometry->vD, ws.vD, sizeof geometry->vD);
+    geometry->W = ws.W;
+    geometry->W2 = ws.W * ws.W;
+    geometry->valid = true;
+  }
+  if(species) {
+    for(int i = 0; i < 3; ++i) {
+      for(int j = 0; j < 3; ++j) {
+        species->thinDD[i][j] = ws.PthinDD[i + 1][j + 1];
+        species->thickDD[i][j] = ws.PthickDD[i + 1][j + 1];
+      }
+    }
   }
   return ghl_success;
 }
@@ -937,7 +999,7 @@ ghl_error_codes_t ghl_m1_compute_closure_with_primitives(
       const ghl_m1_rad_state *restrict rad_state,
       ghl_m1_closure *restrict closure) {
   return ghl_m1_compute_closure_minerbo_internal(
-        m1_params, metric, prims, rad_state, closure);
+        m1_params, metric, prims, rad_state, closure, NULL, NULL);
 }
 
 ghl_error_codes_t ghl_m1_compute_closure_minerbo_validated(
@@ -947,5 +1009,286 @@ ghl_error_codes_t ghl_m1_compute_closure_minerbo_validated(
       const ghl_m1_rad_state *restrict rad_state,
       ghl_m1_closure *restrict closure) {
   return ghl_m1_compute_closure_minerbo_internal(
-        m1_params, metric, prims, rad_state, closure);
+        m1_params, metric, prims, rad_state, closure, NULL, NULL);
+}
+
+ghl_error_codes_t ghl_m1_closure_private_prepare(
+      const ghl_m1_parameters *params,
+      const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims,
+      const ghl_m1_rad_state *state,
+      ghl_m1_collision_geometry *geometry,
+      ghl_m1_collision_species_prepared *species) {
+  return ghl_m1_compute_closure_minerbo_internal(
+        params, metric, prims, state, &species->closure, geometry, species);
+}
+
+/* Linear comoving transform of a covariant spatial pressure variation. This
+ * uses W^2 from the root equation (the source transform has its own robust W2).
+ * E/F/P may equally be the state or a directional differential. */
+static void minerbo_differential_moments(
+      const minerbo_workspace *ws,
+      double E,
+      const double F[3],
+      const double P[3][3],
+      double *J,
+      double H[3],
+      double *Hn) {
+  double vF = 0.0, vvP = 0.0;
+  for(int i = 0; i < 3; ++i) {
+    vF += ws->VU[i] * F[i];
+    for(int j = 0; j < 3; ++j) {
+      vvP += P[i][j] * ws->VU[i] * ws->VU[j];
+    }
+  }
+  *J = ws->W * ws->W * (E - 2 * vF + vvP);
+  *Hn = 0.0;
+  for(int i = 0; i < 3; ++i) {
+    double fup = 0.0, pv = 0.0;
+    for(int j = 0; j < 3; ++j) {
+      fup += ws->metric->gammaUU[i][j] * F[j];
+      for(int k = 0; k < 3; ++k) {
+        pv += ws->metric->gammaUU[i][k] * P[k][j] * ws->VU[j];
+      }
+    }
+    H[i] = ws->W * (fup - pv - *J * ws->VU[i]);
+    *Hn -= ws->VD[i] * H[i];
+  }
+}
+
+/* Differential of (J^2*z-H^2)/J^2, with the normalization held fixed at the
+ * selected root. Normalization avoids forming J^2 at energy range extremes. */
+static double minerbo_root_differential(
+      const minerbo_workspace *ws,
+      double z,
+      double J,
+      const double H[3],
+      double Hn,
+      double dJ,
+      const double dH[3],
+      double dHn) {
+  double value = z * (dJ / J) + (Hn / J) * (dHn / J);
+  for(int i = 0; i < 3; ++i) {
+    for(int j = 0; j < 3; ++j) {
+      value -= ws->metric->gammaDD[i][j] * (H[i] / J) * (dH[j] / J);
+    }
+  }
+  return 2 * value;
+}
+
+/* Analytic derivative of the regular covariant Minerbo closure with respect
+ * to (E,F_i), at fixed geometry and fluid velocity. Differentiate in z=xi^2:
+ * w(z)=(3z-z*sqrt(z)+3z^2)/5, R=J(w)^2*z-H(w)^2=0.
+ * This avoids the removable 0/0 of dxi at an isotropic root. Branch-selected
+ * Eulerian fallbacks and unfinished roots do not have this derivative.
+ * Unsupported/nonrepresentable derivatives leave the output unchanged. */
+static bool radiation_derivatives(
+      const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims,
+      const ghl_m1_rad_state *state,
+      const ghl_m1_closure *closure,
+      double dP[4][3][3],
+      const ghl_m1_collision_geometry *geometry,
+      const ghl_m1_collision_species_prepared *species) {
+  if(!metric || !prims || !state || !closure || !dP || !closure->four_point_compatibility
+     || closure->solve_status != ghl_m1_closure_solve_converged || !isfinite(closure->xi)
+     || closure->xi < 0 || closure->xi > 1) {
+    return false;
+  }
+  minerbo_workspace ws;
+  if(geometry && species) {
+    ws.metric = metric;
+    ws.W = geometry->W;
+    memcpy(ws.VU, geometry->VU, sizeof ws.VU);
+    memcpy(ws.VD, geometry->VD, sizeof ws.VD);
+    for(int i = 0; i < 3; ++i) {
+      for(int j = 0; j < 3; ++j) {
+        ws.PthinDD[i + 1][j + 1] = species->thinDD[i][j];
+        ws.PthickDD[i + 1][j + 1] = species->thickDD[i][j];
+      }
+    }
+  }
+  else if(build_minerbo_workspace(metric, prims, state, &ws, NULL) != ghl_success) {
+    return false;
+  }
+  const double xi = closure->xi, z = xi * xi;
+  const double w = 0.5 * (3.0 * minerbo_chi(xi) - 1.0);
+  const double wz = (3 - 1.5 * xi + 6 * z) / 5;
+  double thin[3][3], thick[3][3], pressure[3][3], change[3][3];
+  double fscale = 0;
+  for(int i = 0; i < 3; ++i) {
+    fscale = fmax(fscale, fabs(state->F[i]));
+  }
+  if(fscale == 0 && w != 0) {
+    return false; /* Thin direction is undefined here. */
+  }
+  double f[3] = { 0 }, fup[3] = { 0 }, norm = 0;
+  if(fscale != 0) {
+    for(int i = 0; i < 3; ++i) {
+      f[i] = state->F[i] / fscale;
+    }
+    for(int i = 0; i < 3; ++i) {
+      for(int j = 0; j < 3; ++j) {
+        fup[i] += metric->gammaUU[i][j] * f[j];
+      }
+      norm += f[i] * fup[i];
+    }
+    if(!(norm > 0) || !isfinite(norm)) {
+      return false;
+    }
+  }
+  for(int i = 0; i < 3; ++i) {
+    for(int j = 0; j < 3; ++j) {
+      thin[i][j] = ws.PthinDD[i + 1][j + 1];
+      thick[i][j] = ws.PthickDD[i + 1][j + 1];
+      change[i][j] = thin[i][j] - thick[i][j];
+      pressure[i][j] = fma(w, thin[i][j], (1 - w) * thick[i][j]);
+    }
+  }
+  double J, H[3], Hn, Jw, Hw[3], Hnw;
+  const double zero[3] = { 0 };
+  minerbo_differential_moments(
+        &ws, state->E, state->F, (const double (*)[3])pressure, &J, H, &Hn);
+  minerbo_differential_moments(&ws, 0, zero, (const double (*)[3])change, &Jw, Hw, &Hnw);
+  if(!(J > 0) || !isfinite(J)) {
+    return false;
+  }
+  const double denominator
+        = 1 + wz * minerbo_root_differential(&ws, z, J, H, Hn, Jw, Hw, Hnw);
+  if(denominator == 0 || !isfinite(denominator)) {
+    return false;
+  }
+  double candidate[4][3][3];
+  const double W = ws.W, invW2 = 1 / (W * W);
+  for(int q = 0; q < 4; ++q) {
+    const double de = q == 0 ? 1 : 0;
+    double df[3] = { 0 };
+    if(q > 0) {
+      df[q - 1] = 1;
+    }
+    const double dvf = q > 0 ? ws.VU[q - 1] : 0;
+    const double dj3 = ((2 - invW2) * de - 2 * dvf) / (2 + invW2);
+    double dtH[3], partial[3][3];
+    for(int i = 0; i < 3; ++i) {
+      dtH[i] = df[i] / W - W * ws.VD[i] * (de - dvf + dj3);
+    }
+    for(int i = 0; i < 3; ++i) {
+      for(int j = 0; j < 3; ++j) {
+        const double dthick
+              = dj3 * (4 * W * W * ws.VD[i] * ws.VD[j] + metric->gammaDD[i][j])
+                + W * (dtH[i] * ws.VD[j] + dtH[j] * ws.VD[i]);
+        double dthin = 0;
+        if(fscale != 0) {
+          const double shape = f[i] * f[j] / norm;
+          dthin = q == 0 ? shape
+                         : (state->E / fscale)
+                                 * ((i == q - 1 ? f[j] : 0) + (j == q - 1 ? f[i] : 0)
+                                    - 2 * shape * fup[q - 1])
+                                 / norm;
+        }
+        partial[i][j] = (1 - w) * dthick + w * dthin;
+      }
+    }
+    double Jq, Hq[3], Hnq;
+    minerbo_differential_moments(
+          &ws, de, df, (const double (*)[3])partial, &Jq, Hq, &Hnq);
+    const double dw
+          = -wz * minerbo_root_differential(&ws, z, J, H, Hn, Jq, Hq, Hnq) / denominator;
+    double covariant[3][3];
+    for(int i = 0; i < 3; ++i) {
+      for(int j = 0; j < 3; ++j) {
+        covariant[i][j] = partial[i][j] + dw * change[i][j];
+      }
+    }
+    double trace = 0;
+    for(int i = 0; i < 3; ++i) {
+      for(int j = 0; j < 3; ++j) {
+        candidate[q][i][j] = 0;
+        for(int k = 0; k < 3; ++k) {
+          for(int l = 0; l < 3; ++l) {
+            candidate[q][i][j]
+                  += metric->gammaUU[i][k] * metric->gammaUU[j][l] * covariant[k][l];
+          }
+        }
+        trace += metric->gammaDD[i][j] * candidate[q][i][j];
+      }
+    }
+    /* The published pressure enforces its exact energy trace and symmetry. */
+    for(int i = 0; i < 3; ++i) {
+      for(int j = 0; j < 3; ++j) {
+        candidate[q][i][j] += (de - trace) * metric->gammaUU[i][j] / 3;
+        if(!isfinite(candidate[q][i][j])) {
+          return false;
+        }
+      }
+    }
+    for(int i = 0; i < 3; ++i) {
+      for(int j = i + 1; j < 3; ++j) {
+        const double symmetric = 0.5 * candidate[q][i][j] + 0.5 * candidate[q][j][i];
+        candidate[q][i][j] = candidate[q][j][i] = symmetric;
+      }
+    }
+  }
+  for(int q = 0; q < 4; ++q) {
+    for(int i = 0; i < 3; ++i) {
+      for(int j = 0; j < 3; ++j) {
+        dP[q][i][j] = candidate[q][i][j];
+      }
+    }
+  }
+  return true;
+}
+
+bool ghl_m1_closure_private_radiation_derivatives(
+      const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims,
+      const ghl_m1_rad_state *state,
+      const ghl_m1_closure *closure,
+      double dP[4][3][3]) {
+  return radiation_derivatives(metric, prims, state, closure, dP, NULL, NULL);
+}
+
+bool ghl_m1_closure_private_prepared_derivatives(
+      const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims,
+      const ghl_m1_rad_state *state,
+      const ghl_m1_collision_geometry *geometry,
+      const ghl_m1_collision_species_prepared *species,
+      double dP[4][3][3]) {
+  if(!geometry || !geometry->valid || !species) {
+    return false;
+  }
+  return radiation_derivatives(
+        metric, prims, state, &species->closure, dP, geometry, species);
+}
+
+ghl_error_codes_t ghl_m1_closure_private_covariant_basis(
+      const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims,
+      const ghl_m1_rad_state *rad_state,
+      const bool compatible,
+      double thin[3][3],
+      double thick[3][3]) {
+  /* The diagnostic caller has already computed the closure with these
+   * inputs. Preserve the covariant blocks and select the Eulerian thick
+   * basis on fallback. */
+  minerbo_workspace ws;
+  const ghl_error_codes_t error
+        = build_minerbo_workspace(metric, prims, rad_state, &ws, NULL);
+  if(error != ghl_success) {
+    return error;
+  }
+  for(int i = 0; i < 3; ++i) {
+    for(int j = 0; j < 3; ++j) {
+      thin[i][j] = ws.PthinDD[i + 1][j + 1];
+      thick[i][j]
+            = compatible
+                    ? ws.PthickDD[i + 1][j + 1]
+                    : (double)((long double)rad_state->E * metric->gammaDD[i][j] / 3.0L);
+      if(!isfinite(thick[i][j])) {
+        return ghl_error_m1_invalid_state;
+      }
+    }
+  }
+  return ghl_success;
 }

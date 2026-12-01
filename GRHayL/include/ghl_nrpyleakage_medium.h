@@ -3,19 +3,10 @@
 
 #include <stdbool.h>
 
-/** Explicit local charged-current medium inputs, in MeV. Zero initialization
- * disables this model. Missing enabled quantities are errors, never inferred
- * from chemical potentials. dU is U_n-U_p (vector/additive potential); dm_eff
- * is the FULL m*_n-m*_p, not its change from the vacuum gap. A nonrelativistic
- * potential already containing scalar-mass shifts must not be combined with
- * Dirac effective masses. The host owns EOS provenance and state matching. */
+/** Optional leakage decay and coherent scattering inputs. */
 typedef struct {
-  bool use_dU, use_dm_eff;
-  bool has_dU, has_dm_eff;
-  double dU_MeV, dm_eff_MeV;
   /** Add elastic decay/inverse decay using the same prepared q/populations.
-   * Independent of the medium switches: when both are off, retain the legacy
-   * inferred gap muhat-T*(eta_n-eta_p), rather than imposing a vacuum gap. */
+   * The gap is inferred from the EOS as muhat-T*(eta_n-eta_p). */
   bool use_decay;
   /** Opt-in coherent elastic heavy-nucleus scattering. The host owns EOS
    * provenance for the explicit nuclear composition below; values are never
@@ -28,18 +19,22 @@ typedef struct {
   bool use_coherent_scattering;
   bool has_X_h, has_Abar, has_Zbar;
   double X_h, Abar, Zbar;
-  /** Opt-in equal-momentum quasiparticle response. The host owns EOS
-   * provenance: effective masses are positive finite Dirac masses m*, the
-   * kinetic chemical potentials exclude effective rest mass and vector potential
-   * and satisfy
-   * mu_n_kin-mu_p_kin = muhat-q with q = (use_dm_eff?dm_eff:vacuum gap)+dU,
-   * and nb_fm3 is the explicit state packet baryon density validated against
-   * rho/amu. All values require has_quasiparticles
-   * whenever either medium switch resolves the response numerically. */
-  bool has_quasiparticles;
-  double m_n_eff_MeV, m_p_eff_MeV;
-  double mu_n_kin_MeV, mu_p_kin_MeV;
-  double nb_fm3;
+  /** Independent spin-zero alpha elastic scattering. X_a is an explicit
+   * alpha mass fraction, not an inferred light-cluster fraction. Appended
+   * fields change the public ABI: rebuild library and consumers together. */
+  bool use_alpha_scattering, has_X_a;
+  double X_a;
+  /** Veto recoil selected by the M1 provider or by the leakage config. */
+  bool disable_nc_recoil;
 } ghl_nrpyleakage_medium;
+
+/** Representative-energy vacancy corrections for the electron pair gain.
+ * unblocking[s] is the equilibrium blocking odds f_eq/(1-f_eq).
+ * energy_asymmetry is the fractional vacuum energy shift for nu_e.
+ * A zero-initialized value leaves the legacy gain at unity.
+ */
+typedef struct {
+  double unblocking[2], energy_asymmetry;
+} ghl_nrpyleakage_pair_vacuum;
 
 #endif

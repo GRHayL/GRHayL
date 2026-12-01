@@ -26,7 +26,15 @@ and
   `ghl_m1_neutrino_ye_from_signed_total_number` source option switching
   `dYe_matter` to signed total-number bookkeeping.
 - Provider channels: charged current, nucleon scattering, pair,
-  bremsstrahlung, plasmon.
+  bremsstrahlung, plasmon, and species-dependent electron/positron inelastic
+  scattering. The default M1 initializer selects the grouped heavy-lepton
+  channel. The explicit NRPyLeakage initializer leaves the scattering
+  channels off. Electron neutrinos and electron antineutrinos have independent
+  M1 opt-ins. [Interaction switches and limits](neutrino-interaction-closures.md#inelastic-neutrinoelectron-and-positron-scattering)
+
+[Provider implementation](../../../GRHayL/Radiation/Neutrinos/ghl_neutrino_rate_provider.c).
+
+Evidence (descriptive behavior): `ghl_neutrino_rate_provider.c::ghl_neutrino_rate_provider_initialize_default`.
 
 The scope page constrains what those quantities are allowed to mean.
 
@@ -35,19 +43,23 @@ The scope page constrains what those quantities are allowed to mean.
 - The model is permanently grey, one-group, three-species. A caller must not
   expect group-indexed transport. The opt-in transported-spectrum model assumes
   an FD spectral shape at fixed material degeneracy; it cannot resolve an
-  arbitrary spectrum or inelastic redistribution.
+  arbitrary spectrum or full spectral redistribution.
+- The inelastic scattering model independently matches an FD spectrum
+  to comoving energy and number, thermalizes at fixed number and exchanges
+  energy and momentum with matter. All four heavy flavors share a spectrum.
+  Each electron-flavor opt-in fits its own spectrum and uses its own weak
+  couplings. The kernel assumes relativistic electrons and retains the
+  zeroth angular moment. See the
+  [model contract](../../../docs/raw/Radiation_heavy_inelastic_scattering.md).
 - The provider supplies material-state, LTE Kirchhoff-consistent bundles.
   With transported-spectrum extinction enabled, absorption and scattering are
   recomputed for each radiation trial while material emission stays fixed;
   off-LTE effective coefficients need not satisfy the material LTE identity.
-- Optional charged-lepton mass and weak-magnetism corrections are build
-  selections. Mean-field/effective-mass inputs, elastic decay/inverse decay,
-  coherent heavy-nucleus scattering and quasiparticle response require explicit
-  model inputs. These are restricted response approximations, not a full
-  many-body or nuclear-reaction network. The host owns EOS provenance and
-  composition consistency; no medium quantities are inferred when missing.
+- Momentum-dependent neutral-current recoil and weak magnetism are a build
+  opt-in. Scalar nucleon decay and inverse decay use the scalar reaction gap.
+  Coherent nuclear scattering uses EOS composition and requires explicit opt-in.
   See the [rate-provider contract](rate-provider-contract.md) and
-  [neutrino physics/EOS contract](../neutrinos/physics-and-eos-contract.md).
+  [shared interaction microphysics](../neutrinos/interaction-microphysics.md).
 - Under the default `ghl_m1_neutrino_ye_from_charged_current` policy,
   `Y_e` bookkeeping follows the charged-current subset. Total
   radiation-number exchange remains a separate diagnostic and is not folded
@@ -68,14 +80,15 @@ Scope and capability summary (distilled, not copied):
 - Representable: grey energy, number, and flux per species; charged-current
   electron-lepton exchange; the interaction channels the provider exposes;
   equilibrium/relaxation behavior at the grey level.
-- Not representable: spectral (group) structure, flavor mixing, inelastic
+- Not representable: spectral (group) structure, flavor mixing, full spectral
   redistribution, full many-body corrections, heavy-nucleus composition effects
-  beyond the provider's model, and the non-equilibrium neutrino field that
-  processes like inelastic nu-e scattering require.
+  beyond the provider's model, and arbitrary nonthermal neutrino spectra.
+  The FD inelastic closure is a restricted approximation;
+  it does not resolve those missing spectral or angular degrees of freedom.
 - Optional response models do not establish physical qualification across an
-  EOS domain. Coherent scattering uses the documented weak-charge convention
-  in its [owning helper](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_scattering.h),
-  not an assertion of agreement with another rate library's normalization.
+  EOS domain. Comparisons of the coherent scattering kernels with NuLib and
+  nuX_WeakRates depend on matching the weak-charge and angular transport
+  conventions. See [shared interaction microphysics](../neutrinos/interaction-microphysics.md).
 - Emissivity/absorption asymmetry and the weak-equilibrium / `Y_e` sign rules are
   the load-bearing approximations a result inherits; a claim must state which
   of these it relies on.
@@ -88,6 +101,8 @@ Scope and capability summary (distilled, not copied):
 - [Neutrino M1 contract](neutrino-m1-contract.md) — local neutrino API contract.
 - [Rate-provider contract](rate-provider-contract.md) — the channel/physics
   inventory the scope page bounds.
+- [M1 interaction closures](neutrino-interaction-closures.md) — transported
+  opacity, pair and inelastic scattering comparisons.
 - [Radiation M1 gem](../radiation-m1.md) — hub.
 
 ## Ground Truth

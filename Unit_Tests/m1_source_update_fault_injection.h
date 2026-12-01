@@ -29,6 +29,7 @@ typedef enum {
   fault_none,
   fault_late_closure,
   fault_second_repair,
+  fault_changed_endpoint,
   fault_repair_delegate,
   fault_hn,
   fault_ruu,
@@ -41,11 +42,13 @@ typedef enum {
   fault_thick_lepton,
   fault_velocity,
   fault_pair_exchange_first,
-  fault_pair_exchange_second
+  fault_pair_exchange_second,
+  fault_implicit_endpoint_closure
 } fault_stage;
 
 static fault_stage stage;
 static bool route_thick;
+static int endpoint_repair_call, endpoint_component, closures_before_repair;
 static int closure_calls, moments_calls, repair_calls, realizability_calls, adm_calls;
 static int assemble_calls, current_calls, velocity_calls;
 
@@ -65,6 +68,10 @@ ghl_error_codes_t ghl_m1_compute_closure_with_primitives(
     return ghl_error_m1_invalid_state;
   }
   if(stage == fault_late_closure && closure_calls == (route_thick ? 2 : 3)) {
+    return ghl_error_m1_invalid_state;
+  }
+  if(stage == fault_implicit_endpoint_closure
+     && closure_calls == closures_before_repair) {
     return ghl_error_m1_invalid_state;
   }
   if(stage == fault_hn || stage == fault_ruu || stage == fault_candidate
@@ -143,7 +150,21 @@ ghl_error_codes_t ghl_m1_repair_neutrino_state(
   if(real == NULL) {
     abort();
   }
-  return real(m1_params, nu_params, metric, state, diagnostics);
+  const ghl_error_codes_t status
+        = real(m1_params, nu_params, metric, state, diagnostics);
+  if(status == ghl_success && stage == fault_changed_endpoint
+     && repair_calls == endpoint_repair_call) {
+    /* A successful repair can invalidate a previously computed pressure.
+     * Change exactly one E/F component so each cache-key comparison matters. */
+    closures_before_repair = closure_calls;
+    if(endpoint_component == 0) {
+      state->E += 0.25;
+    }
+    else {
+      state->F[endpoint_component - 1] += 0.125;
+    }
+  }
+  return status;
 }
 
 ghl_error_codes_t ghl_m1_realizability_repair(
@@ -486,6 +507,76 @@ static void run_pair_case(
           false);
   }
   stage = fault_none;
+}
+
+static void test_repaired_endpoint_closure(const ghl_m1_parameters *params) {
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+  const ghl_primitive_quantities prims = { .u0 = 1. };
+  const ghl_m1_neutrino_parameters nu = { .Gamma_N_floor = 1.e-12 };
+  const ghl_m1_neutrino_rates rates
+        = { .species = ghl_m1_neutrino_nux, .n_eq = 1., .J_eq = 1., .mean_energy = 1. };
+  const ghl_m1_neutrino_state input = { .E = 1., .N = 1., .F = { 0.1, 0., 0. } };
+  for(int implicit = 0; implicit <= 1; ++implicit) {
+    for(endpoint_component = 0; endpoint_component < 4; ++endpoint_component) {
+      repair_calls = closure_calls = 0;
+      closures_before_repair = -1;
+      endpoint_repair_call = implicit ? 1 : 2;
+      stage = fault_changed_endpoint;
+      ghl_m1_neutrino_state out;
+      ghl_m1_neutrino_exchange ex;
+      if(implicit) {
+        ghl_m1_neutrino_diagnostics diagnostics = { 0 };
+        ghl_m1_implicit_solve_diagnostics solve;
+        ghl_abort_if_error(
+              ghl_m1_solve_neutrino_implicit_homogeneous_update_with_number_policy(
+                    params, &nu, &metric, &prims, &rates, 0.1, 1., -1., &input, &out,
+                    &ex, &solve, &diagnostics));
+      }
+      else {
+        int admitted = 0;
+        ghl_abort_if_error(ghl_m1_try_neutrino_explicit_thin_update(
+              params, &nu, &metric, &prims, &rates, 0.1, 1., &input, &admitted, &out,
+              &ex));
+        if(!admitted) {
+          fail_case("thin test missed the explicit path", stage, false);
+        }
+      }
+      if(closures_before_repair < 0 || closure_calls <= closures_before_repair
+         || out.E != input.E + (endpoint_component == 0 ? 0.25 : 0.)
+         || ex.dE_rad != out.E - input.E || out.N != input.N) {
+        fail_case(
+              "changed endpoint reused its pre-repair closure or exchange", stage,
+              implicit);
+      }
+      for(int k = 0; k < 3; ++k) {
+        if(out.F[k] != input.F[k] + (endpoint_component == k + 1 ? 0.125 : 0.)
+           || ex.dF_rad[k] != out.F[k] - input.F[k]) {
+          fail_case("endpoint momentum exchange missed the repair", stage, implicit);
+        }
+      }
+      if(implicit && endpoint_component == 0) {
+        /* The control recorded the last pressure evaluation before repair.
+         * Fail that same call after the ordinary Newton solve converges. */
+        stage = fault_implicit_endpoint_closure;
+        closure_calls = repair_calls = 0;
+        ghl_m1_neutrino_diagnostics diagnostics = { 0 };
+        ghl_m1_implicit_solve_diagnostics solve;
+        require_error(
+              ghl_m1_solve_neutrino_implicit_homogeneous_update(
+                    params, &nu, &metric, &prims, &rates, .1, 1., &input, &out, &ex,
+                    &solve, &diagnostics),
+              ghl_error_m1_invalid_state, "implicit endpoint closure failure", 4909);
+        require_condition(
+              closure_calls == closures_before_repair && repair_calls == 0
+                    && diagnostics.source_failures == 1
+                    && !memcmp(&input, &out, sizeof out),
+              "implicit closure failure changed the endpoint or reached repair", 4909);
+        require_zero_exchange(&ex, "implicit endpoint closure exchange", 4909);
+      }
+      stage = fault_none;
+    }
+  }
 }
 
 static void

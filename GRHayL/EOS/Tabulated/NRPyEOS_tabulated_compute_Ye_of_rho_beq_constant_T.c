@@ -1,34 +1,24 @@
 #include "ghl_nrpyeos_tabulated.h"
 
-#define munu_index(ir, it, iy) \
-  (NRPyEOS_munu_key            \
-   + NRPyEOS_ntablekeys * ((ir) + eos->N_rho * ((it) + eos->N_T * (iy))))
+#include <string.h>
 
 static double find_Ye_st_munu_is_zero(
       const int n,
       const double *restrict Ye,
       const double *restrict munu) {
+  if(munu[0] == 0.0) return Ye[0];
 
-  int i0 = -1;
-  for(int i = 0; i < n - 1; i++) {
-    if(munu[i] * munu[i + 1] < 0) {
-      i0 = i;
-      break;
+  for(int i = 1; i < n; i++) {
+    const double lower = munu[i - 1];
+    const double upper = munu[i];
+    if(upper == 0.0) return Ye[i];
+    if(signbit(lower) != signbit(upper) && isfinite(lower) && isfinite(upper)) {
+      return Ye[i - 1] + (Ye[i] - Ye[i - 1]) * (lower / (lower - upper));
     }
   }
 
-  // If munu does not cross zero, return the minimum Ye
-  if(i0 == -1) {
-    return Ye[0];
-  }
-
-  const int i1 = i0 + 1;
-  const double x0 = Ye[i0];
-  const double x1 = Ye[i1];
-  const double y0 = munu[i0];
-  const double y1 = munu[i1];
-
-  return (y0 * x1 - y1 * x0) / (y0 - y1);
+  /* The tabulated interval does not contain a root. */
+  return Ye[0];
 }
 
 static int find_left_index_uniform_array(
@@ -131,6 +121,13 @@ static ghl_error_codes_t linterp(
   const double y0 = y_arr[i0];
   const double y1 = y_arr[i1];
 
+  // A constant interval must return its stored value exactly. The weighted
+  // expression can round a flat Y_e slice below the full table's lower bound.
+  if(y0 == y1 && isfinite(y0) && x >= x0 && x <= x1) {
+    *y = y0;
+    return ghl_success;
+  }
+
   // Perform the linear interpolation
   *y = (y0 * (x1 - x) + y1 * (x - x0)) / (x1 - x0);
   return ghl_success;
@@ -228,46 +225,84 @@ ghl_error_codes_t NRPyEOS_tabulated_compute_eps_from_rho(
   return err;
 }
 
-ghl_error_codes_t NRPyEOS_tabulated_compute_Ye_of_rho_beq_constant_T(
+static ghl_error_codes_t compute_beta_equilibrium_Ye(
       const double T,
-      ghl_eos_parameters *restrict eos) {
+      const ghl_eos_parameters *eos,
+      double **Ye_of_lr) {
 
-  const int it = ghl_tabulated_get_index_T(eos, T);
-  if(it < 0) {
-    return T < eos->table_T_min ? ghl_error_table_min_T : ghl_error_table_max_T;
-  }
+  const ghl_error_codes_t bounds_error = T < eos->table_T_min
+                                      ? ghl_error_table_min_T : ghl_error_table_max_T;
+  if(!isfinite(T) || T <= 0.0 || T < eos->table_T_min || T > eos->table_T_max)
+    return bounds_error;
+
+  const double *logT = eos->table_logT;
+  double lt = log(T);
+  if(T == eos->table_T_min) lt = logT[0];
+  if(T == eos->table_T_max) lt = logT[eos->N_T - 1];
+  int it;
+  if(find_left_index_bisection(eos->N_T, logT, lt, &it) != ghl_success) return bounds_error;
+
+  const double weight_T = lt == logT[it] ? 0.0
+                        : (lt - logT[it]) / (logT[it + 1] - logT[it]);
   const int nr = eos->N_rho;
   const int ny = eos->N_Ye;
+  const size_t plane = (size_t)NRPyEOS_ntablekeys * nr;
 
-  if(eos->Ye_of_lr == NULL) {
-    eos->Ye_of_lr = (double *)malloc(sizeof(double) * nr);
-    if(eos->Ye_of_lr == NULL) {
+  if(*Ye_of_lr == NULL) {
+    *Ye_of_lr = malloc(sizeof(double) * nr);
+    if(*Ye_of_lr == NULL) {
       return ghl_error_out_of_memory;
     }
   }
-  double *munu_of_Ye = (double *)malloc(sizeof(double) * ny);
+
+  double *munu_of_Ye = malloc(sizeof(double) * ny);
   if(munu_of_Ye == NULL) {
     return ghl_error_out_of_memory;
   }
 
+  const size_t Ye_stride = plane * eos->N_T;
+  const double *const first_plane = eos->table_all + plane * it;
   for(int ir = 0; ir < nr; ir++) {
-    for(int iy = 0; iy < ny; iy++) {
-      munu_of_Ye[iy] = eos->table_all[munu_index(ir, it, iy)];
+    const double *const first_point = first_plane + (size_t)NRPyEOS_ntablekeys * ir;
+    /* Some legacy LS tables have an offset in stored munu. Recover
+     * mu_nu from the same chemical potentials used by the rate provider. */
+    if(weight_T == 0.0) {
+      for(int iy = 0; iy < ny; iy++) {
+        const double *point = first_point + Ye_stride * iy;
+        munu_of_Ye[iy] = point[NRPyEOS_mu_e_key] - point[NRPyEOS_muhat_key];
+      }
+    } else {
+      for(int iy = 0; iy < ny; iy++) {
+        const double *point = first_point + Ye_stride * iy;
+        const double lower = point[NRPyEOS_mu_e_key] - point[NRPyEOS_muhat_key];
+        const double upper = point[plane + NRPyEOS_mu_e_key] - point[plane + NRPyEOS_muhat_key];
+        munu_of_Ye[iy] = lower + weight_T * (upper - lower);
+      }
     }
-    eos->Ye_of_lr[ir] = find_Ye_st_munu_is_zero(ny, eos->table_Y_e, munu_of_Ye);
+    (*Ye_of_lr)[ir] = find_Ye_st_munu_is_zero(ny, eos->table_Y_e, munu_of_Ye);
   }
   free(munu_of_Ye);
 
   return ghl_success;
 }
 
+ghl_error_codes_t NRPyEOS_tabulated_compute_Ye_of_rho_beq_constant_T(
+      const double T,
+      ghl_eos_parameters *restrict eos) {
+  return compute_beta_equilibrium_Ye(T, eos, &eos->Ye_of_lr);
+}
+
 ghl_error_codes_t NRPyEOS_tabulated_compute_Ye_P_eps_of_rho_beq_constant_T(
       const double T,
       ghl_eos_parameters *restrict eos) {
 
-  // Start by obtaining Ye(logrho)
-  ghl_error_codes_t err = NRPyEOS_tabulated_compute_Ye_of_rho_beq_constant_T(T, eos);
+  /* Keep an existing Ye map until the thermodynamic maps are also ready.
+   * On first construction the Ye map remains available on a later error. */
+  double *candidate_Ye = NULL;
+  double **Ye_of_lr = eos->Ye_of_lr ? &candidate_Ye : &eos->Ye_of_lr;
+  ghl_error_codes_t err = compute_beta_equilibrium_Ye(T, eos, Ye_of_lr);
   if(err != ghl_success) {
+    free(candidate_Ye);
     return err;
   }
 
@@ -279,19 +314,21 @@ ghl_error_codes_t NRPyEOS_tabulated_compute_Ye_P_eps_of_rho_beq_constant_T(
     free(lp_of_lr);
     free(le_of_lr);
     free(lh_of_lr);
+    free(candidate_Ye);
     return ghl_error_out_of_memory;
   }
 
   // Compute logP(logrho) and logeps(logrho) and logh(logrho)
   for(int ir = 0; ir < eos->N_rho; ir++) {
     const double rho = exp(eos->table_logrho[ir]);
-    const double Y_e = eos->Ye_of_lr[ir];
+    const double Y_e = (*Ye_of_lr)[ir];
     double P, eps;
     err = ghl_tabulated_compute_P_eps_from_T(eos, rho, Y_e, T, &P, &eps);
     if(err != ghl_success) {
       free(lp_of_lr);
       free(le_of_lr);
       free(lh_of_lr);
+      free(candidate_Ye);
       return err;
     }
     lp_of_lr[ir] = log(P);
@@ -299,6 +336,10 @@ ghl_error_codes_t NRPyEOS_tabulated_compute_Ye_P_eps_of_rho_beq_constant_T(
     lh_of_lr[ir] = log(1.0 + eps + P / rho);
   }
 
+  if(candidate_Ye != NULL) {
+    memcpy(eos->Ye_of_lr, candidate_Ye, sizeof(double) * eos->N_rho);
+    free(candidate_Ye);
+  }
   free(eos->lp_of_lr);
   free(eos->le_of_lr);
   free(eos->lh_of_lr);

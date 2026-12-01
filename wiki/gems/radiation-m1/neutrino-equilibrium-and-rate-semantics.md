@@ -27,7 +27,7 @@ eta_nu_x      = 0,
 
 using `muhat = mu_n - mu_p` as supplied by the EOS. These degeneracies match
 the retained grey equilibrium-neutrino degeneracies in the
-[leakage EOS chemical-potential convention](../neutrinos/physics-and-eos-contract.md).
+[leakage EOS chemical-potential convention](../neutrinos/eos-inputs-and-chemical-potentials.md).
 The provider consumes `muhat` directly rather than reconstructing it from
 separately referenced `mu_n` and `mu_p` fields.
 This is provider-side behavior in

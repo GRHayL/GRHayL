@@ -31,7 +31,6 @@ m1_fixture_members=(
   transport_four_point_varying_d0.bin
   transport_four_point_varying_d1.bin
   transport_four_point_varying_d2.bin
-  transport_four_point_varying_controls.bin
   jthick_thcm1.bin
 )
 

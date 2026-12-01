@@ -4,6 +4,53 @@
 #include <math.h>
 
 #include "ghl_nrpyleakage.h"
+#include "ghl_nrpyleakage_nc_recoil.h"
+
+/* Apply the direct NC factor for the species, moment, and free target.
+ * Disabled builds evaluate the original opacity expression as supplied. */
+#if NRPyLeakage_enable_nc_recoil_form_factors
+#define NRPYL_WM_SCATTER(value, s, m, t) ((value) * wm_sc[(s)][(m)][(t)])
+
+static inline ghl_error_codes_t nrpyl_nc_recoil_for_active_targets(
+      const bool has_targets,
+      const bool disable_recoil,
+      const double T,
+      const double eta_nue,
+      const double eta_anue,
+      double factors[3][2][2]) {
+  if(has_targets && !disable_recoil) {
+    return NRPyLeakage_compute_nc_recoil_factors(T, eta_nue, eta_anue, factors);
+  }
+
+  const double factor = has_targets ? 1.0 : 0.0;
+  for(int s = 0; s < 3; ++s) {
+    for(int m = 0; m < 2; ++m) {
+      for(int t = 0; t < 2; ++t) {
+        factors[s][m][t] = factor;
+      }
+    }
+  }
+  return ghl_success;
+}
+#else
+#define NRPYL_WM_SCATTER(value, s, m, t) (value)
+#endif
+
+/* Four-point Lagrange stencil for a uniform lookup coordinate. Shift the
+ * stencil at the endpoints so the enclosing cell always stays in the table. */
+static inline int nrpyl_cubic_weights(
+      const int cell,
+      const double fraction,
+      const int size,
+      double weights[4]) {
+  const int first = cell == 0 ? 0 : (cell < size - 2 ? cell - 1 : size - 4);
+  const double x = (cell - first) + fraction;
+  weights[0] = -(x - 1) * (x - 2) * (x - 3) / 6;
+  weights[1] = x * (x - 2) * (x - 3) / 2;
+  weights[2] = -x * (x - 1) * (x - 3) / 2;
+  weights[3] = x * (x - 1) * (x - 2) / 6;
+  return first;
+}
 
 /** Small positive fallback used by generated cgs leakage expressions. */
 static const double nrpyl_cgs_numerical_floor = 1.0e-15;

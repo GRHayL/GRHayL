@@ -94,9 +94,17 @@ ghl_error_codes_t ghl_m1_compute_diffusion_flux(
     }
   }
 
-  const double a = tanh(1.0 / tau_face);
-  /* tau_face is finite and nonnegative. Its reciprocal is positive
-   * (or +infinity at zero), so tanh cannot vanish or become negative. */
+  /* Blend law: a = exp(-tau_face). The thick-limit asymptotic flux dominates
+   * once tau_face is of order unity (a ~ 4.5e-5 at tau=10, ~2e-9 at tau=20),
+   * while a -> 1 exactly as tau_face -> 0 (thin regime, input flux kept).
+   * Rationale (Radice+2022 Sec. 4.2 diffusion-limit investigation, receipted in
+   * development_handoffs/diffusion-limit-benchmark-20261123/investigation):
+   * with the implicit scattering source active, the slower tanh(1/tau)
+   * decay leaves a residual hyperbolic energy-flux dissipation of order
+   * D_num = c/(2 chi_tr) that stalls grid convergence near kappa >= 1e3;
+   * exp(-tau) removes that floor and preserves both asymptotic ends.
+   * tau_face is finite and nonnegative, so exp(-tau_face) is in (0, 1]. */
+  const double a = exp(-tau_face);
   const int d = (int)direction;
   const double Jthick_face = 0.5 * (Jthick_L + Jthick_R);
   if(!isfinite(Jthick_face)) {

@@ -1,5 +1,6 @@
 #include "ghl_m1.h"
-#include "ghl_m1_utils.h"
+#include "ghl_m1_closure_private.h"
+#include <math.h>
 
 ghl_error_codes_t ghl_m1_compute_closure_decomposition_diagnostic(
       const ghl_m1_parameters *restrict m1_params,
@@ -19,43 +20,44 @@ ghl_error_codes_t ghl_m1_compute_closure_decomposition_diagnostic(
     return error;
   }
 
-  /* The public diagnostic field is explicitly H_mu H^mu / J^2. Minerbo's
-   * solved xi is the reduced-flux magnitude, so its square belongs in that
-   * field even though chi is evaluated from the unsquared magnitude. */
-  const double xi_squared = SQR(closure.xi);
   const double chi = closure.chi;
-
-  diagnostic->chi_minerbo_xi = chi;
-  diagnostic->xi_HaHa_over_J2 = xi_squared;
-  diagnostic->dthin_scalar = 0.5 * (3.0 * chi - 1.0);
-  diagnostic->dthick_scalar = 1.5 * (1.0 - chi);
-
-  double Pthin_UU[3][3], Pthick_UU[3][3];
-  /* The successful closure already validated these same inputs and built
-   * the same Minerbo workspace. Repeating its decomposition cannot fail. */
-  (void)ghl_m1_compute_minerbo_decomposition(
-        m1_params, metric, prims, rad_state, Pthin_UU, Pthick_UU);
-  double Pthin_DD[3][3], Pthick_DD[3][3];
-  ghl_m1_lower_spatial_tensor(metric, Pthin_UU, Pthin_DD);
-  ghl_m1_lower_spatial_tensor(metric, Pthick_UU, Pthick_DD);
-
-  for(int i = 0; i < 3; i++) {
-    for(int j = 0; j < 3; j++) {
-      diagnostic->Pthin_DD[i][j] = Pthin_DD[i][j];
-      diagnostic->Pthick_DD[i][j] = Pthick_DD[i][j];
-    }
-    diagnostic->Pthick_minus_Pthin_DD[i]
-          = diagnostic->Pthick_DD[i][i] - diagnostic->Pthin_DD[i][i];
+  ghl_m1_closure_decomposition_diagnostic candidate
+        = { .chi_minerbo_xi = chi,
+            .xi_HaHa_over_J2 = SQR(closure.xi),
+            .dthin_scalar = 0.5 * (3.0 * chi - 1.0),
+            .dthick_scalar = 1.5 * (1.0 - chi) };
+  error = ghl_m1_closure_private_covariant_basis(
+        metric, prims, rad_state, closure.four_point_compatibility, candidate.Pthin_DD,
+        candidate.Pthick_DD);
+  if(error != ghl_success) {
+    return error;
   }
 
-  double Pthick_UU_trace = 0.0;
-  for(int i = 0; i < 3; i++) {
-    for(int j = 0; j < 3; j++) {
-      Pthick_UU_trace += metric->gammaUU[i][j] * diagnostic->Pthick_DD[i][j];
+  double thick_trace = 0.0;
+  for(int i = 0; i < 3; ++i) {
+    candidate.Pthick_minus_Pthin_DD[i]
+          = candidate.Pthick_DD[i][i] - candidate.Pthin_DD[i][i];
+    if(!isfinite(candidate.Pthick_minus_Pthin_DD[i])) {
+      return ghl_error_m1_invalid_state;
+    }
+    for(int j = 0; j < 3; ++j) {
+      thick_trace += metric->gammaUU[i][j] * candidate.Pthick_DD[i][j];
     }
   }
-  diagnostic->Pthick_trace_over_3 = Pthick_UU_trace / 3.0;
-  diagnostic->Pthick_xx = diagnostic->Pthick_DD[0][0];
-
+  candidate.Pthick_trace_over_3 = thick_trace / 3.0;
+  if(!isfinite(thick_trace)) {
+    long double wide_trace = 0.0L;
+    for(int i = 0; i < 3; ++i) {
+      for(int j = 0; j < 3; ++j) {
+        wide_trace += (long double)metric->gammaUU[i][j] * candidate.Pthick_DD[i][j];
+      }
+    }
+    candidate.Pthick_trace_over_3 = (double)(wide_trace / 3.0L);
+    if(!isfinite(candidate.Pthick_trace_over_3)) {
+      return ghl_error_m1_invalid_state;
+    }
+  }
+  candidate.Pthick_xx = candidate.Pthick_DD[0][0];
+  *diagnostic = candidate;
   return ghl_success;
 }

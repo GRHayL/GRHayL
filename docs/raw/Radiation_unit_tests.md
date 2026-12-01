@@ -29,8 +29,9 @@ These owners provide local-only checks:
 - `unit_test_m1_charged_current_coefficients` (HDF5 physical backend)
 - `unit_test_m1_spectral_numerical`: independent adaptive Simpson FD moments,
   checked against exact zero-degeneracy identities, then used to validate the
-  heavy-nucleus elastic spectral average at dilute and degenerate witnesses.
-  This oracle does not call the production quadrature or the fitted FD helpers.
+  r² point-target elastic opacity closure at dilute and degenerate witnesses.
+  Integration exists in this independent test oracle only; production opacity
+  completion performs no quadrature.
 - `unit_test_m1_error_handling`
 - `unit_test_m1_fd_jacobian`
 - `unit_test_m1_neutrino_source_update`
@@ -270,8 +271,8 @@ interpolation corners, rather than assuming it lies in the first table cell.
 The M1 NRPyLeakage backend uses shared NRPyLeakage-owned inline helpers for
 local nucleon blocking, reaction-shifted beta moments, and bremsstrahlung moments:
 
-- `GRHayL/include/ghl_nrpyleakage_nucleon_blocking.h`
-- `GRHayL/include/ghl_nrpyleakage_rate_helpers.h`
+- `GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h`
+- `GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h`
 
 `GRHayL/include/make.code.defn` installs these headers. The adapter includes
 this public boundary; helper implementations remain owned by NRPyLeakage.
@@ -522,9 +523,21 @@ and are not production tolerances.
 
 ## Spectral opacity numerical range checks
 
-`unit_test_m1_spectral_opacity` covers active LTE coefficients that round to
-zero, absolute normalization recovery, missing custom normalization, correction
-ratios beyond double range, true final-opacity overflow, LTE anchoring,
-disabled channels, and transactional error handling. HDF5-enabled builds also
-exercise rate-backend assembly and its physical unit conversion. The test is
-discovered by `configure` and selected by the M1 runner.
+`unit_test_m1_spectral_opacity` covers the transported r² law, distinct grey
+number/energy baselines, inactive coefficients, exact LTE/empty anchors, final
+opacity overflow and transactional errors. Both values of the retained
+compatibility switch use r².
+Quadrature-tail reconstruction tests were retired with that removed treatment.
+The numerical and boundary tests cover the remaining E² model and public range
+contract; `configure` discovers these executables.
+
+## Optional heavy-flavor inelastic scattering
+
+`unit_test_m1_heavy_inelastic` checks fixed-number thermal equilibrium, heating
+and cooling signs, exact homogeneous number conservation, equal/opposite matter
+energy and momentum increments, unchanged solver residual acceptance, moving
+matter, domain rejection and transactional rollback. The separate
+[`neps_reference`](../../Unit_Tests/neps_reference/) harness supplies the
+independent microscopic oracle. See the
+[model contract](Radiation_heavy_inelastic_scattering.md) and
+[measured report](../../tasks/heavy-flavor-inelastic/report.md).

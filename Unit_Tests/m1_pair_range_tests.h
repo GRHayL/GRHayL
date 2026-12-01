@@ -1,7 +1,7 @@
 #ifndef M1_PAIR_RANGE_TESTS_H
 #define M1_PAIR_RANGE_TESTS_H
 
-/* Exercise range rejection through the real paired solver, after the public
+/* Exercise quadratic range handling through the real paired solver, after the public
  * rate and current validation boundaries. No private-helper substitution. */
 static void test_pair_quadratic_range_rejection(const ghl_m1_parameters *params) {
   const struct {
@@ -16,7 +16,8 @@ static void test_pair_quadratic_range_rejection(const ghl_m1_parameters *params)
   m1_setup_flat_metric(&metric);
   ghl_primitive_quantities prims = { .rho = 1.0, .u0 = 1.0 };
   for(size_t c = 0; c < sizeof(cases) / sizeof(cases[0]); ++c) {
-    ghl_m1_neutrino_parameters nu[2] = { { .N_floor = 0.0 }, { .N_floor = 0.0 } };
+    /* The plasmon number reaction obeys the occupancy-product quadratic. */
+    ghl_m1_neutrino_parameters nu[2] = { { 0 } };
     ghl_m1_neutrino_rates rates[2];
     ghl_m1_neutrino_state input[2], output[2];
     ghl_m1_neutrino_exchange exchange[2];
@@ -29,7 +30,7 @@ static void test_pair_quadratic_range_rejection(const ghl_m1_parameters *params)
                                           .mean_energy = 1.0,
                                           .n_eq = cases[c].n_eq,
                                           .J_eq = cases[c].n_eq };
-      rates[s].eta_N_pair[0] = cases[c].q;
+      rates[s].eta_N_pair[ghl_m1_neutrino_pair_process_plasmon] = cases[c].q;
       require_error(
             ghl_m1_validate_neutrino_rates(&rates[s], NULL), ghl_success,
             "range-test pair rates", 790 + (int)c);
@@ -39,9 +40,19 @@ static void test_pair_quadratic_range_rejection(const ghl_m1_parameters *params)
           ghl_m1_solve_neutrino_pair_source_update(
                 params, nu, &metric, &prims, rates, input, input, cases[c].dt, 1.0,
                 output, exchange, diagnostics, nd),
-          ghl_error_m1_implicit_terminal_fallback, "quadratic range rejection",
-          790 + (int)c);
+          c < 2 ? ghl_error_m1_implicit_terminal_fallback : ghl_success,
+          "pair quadratic range handling", 790 + (int)c);
     for(int s = 0; s < 2; ++s) {
+      if(c >= 2) {
+        const double expected = c == 2 ? 1.0 : 1.0e200 * (2.0 / (1.0 + sqrt(5.0)));
+        require_close(
+              output[s].N, expected, 2.0e-14, 0.0, "scaled pair quadratic endpoint",
+              790 + (int)c);
+        require_condition(
+              !diagnostics[s].terminal_no_update && nd[s].source_terminal_fallbacks == 0,
+              "scaled pair quadratic fallback", 790 + (int)c);
+        continue;
+      }
       require_condition(
             memcmp(&output[s], &input[s], sizeof(input[s])) == 0,
             "range rejection changed state", 790 + (int)c);
