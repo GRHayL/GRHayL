@@ -45,7 +45,7 @@ and carried forward by the [post-phase-1 roadmap](radiation-m1/post-phase1-roadm
   `GRHayL/TestData` `radiation/*.bin.gz` members
 - [`GRHayL/include/ghl_m1.h`](../../GRHayL/include/ghl_m1.h)
 - [`GRHayL/include/ghl_neutrino_rate_provider.h`](../../GRHayL/include/ghl_neutrino_rate_provider.h)
-- [Neutrinos hub](neutrinos.md) for the NRPyLeakage raw-rate bridge and
+- [Neutrinos hub](neutrinos/index.md) for the NRPyLeakage raw-rate bridge and
   radiation structs
 - [Evolution Equation Map](../physics/evolution-equation-map.md)
 
