@@ -28,6 +28,15 @@ More information about the details of the library functions are provided in the
 `GRHayL` includes a `configure` script which sets up a Makefile. For a full list of options,
 use the `-h` option for a list of all compilation flags.
 
+Neutral-current recoil and weak magnetism with momentum-dependent form factors
+are enabled by default. Use `--disable-nc-grey-recoil-form-factors` to omit the
+correction from the build. A caller can set `medium.disable_nc_recoil` to use
+uncorrected free-nucleon scattering in an enabled build.
+`configure` records the selection in
+`ghl_build_config.h`, which `make install` installs with the public headers.
+Direct source builds must use consistent feature macros across library and
+consumer translation units. [Neutrino build guidance](wiki/gems/neutrinos/implementation-flow.md#feature-configuration).
+
 ### Dependencies
 
 `GRHayL` contains an optional `HDF5` dependency, and the default configuration builds with `HDF5`

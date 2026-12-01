@@ -144,7 +144,12 @@ run_m1_tests() {
     "$test_executable" "$fixture_option" "$fixture_path"
   }
 
+  ./test/unit_test_m1_accuracy_operations
+  ./test/unit_test_m1_charged_current_coefficients
   ./test/unit_test_m1_closure_fallback
+  ./test/unit_test_m1_collision_rhs
+  ./test/unit_test_m1_coverage_gaps
+  ./test/unit_test_m1_heavy_inelastic
   run_m1_fixture_test ./test/unit_test_m1_diffusion_flux --fixture \
     "$m1_fixture_dir/jthick_thcm1.bin"
   ./test/unit_test_m1_error_handling
@@ -154,7 +159,19 @@ run_m1_tests() {
   run_m1_fixture_test ./test/unit_test_m1_neutrino_seeded_invariants --fixture-dir \
     "$m1_fixture_dir"
   ./test/unit_test_m1_neutrino_source_update
+  ./test/unit_test_m1_provider_snapshot_isolation
   ./test/unit_test_m1_rate_provider --generated-fixture
+  ./test/unit_test_m1_spectral_boundaries
+  ./test/unit_test_m1_spectral_numerical
+  if [[ -f "$m1_fixture_source/transported_r2_reference.bin" ]]; then
+    ./test/unit_test_m1_spectral_opacity "$m1_fixture_source/transported_r2_reference.bin"
+  else
+    ./test/unit_test_m1_spectral_opacity
+  fi
+  ./test/unit_test_m1_spectral_residual
+  ./test/unit_test_m1_spectral_solve
+  ./test/unit_test_m1_time_integrator
+  ./test/unit_test_m1_transport_solver_limits
   run_m1_fixture_test ./test/unit_test_m1_thcm1_blended_rusanov --fixture-dir \
     "$m1_fixture_dir"
   run_m1_fixture_test ./test/unit_test_rusanov_flux --fixture-dir \
@@ -283,7 +300,9 @@ download_test_data Neutrinos/nrpyleakage_luminosities_unperturbed.bin
 download_test_data Neutrinos/nrpyleakage_luminosities_perturbed.bin
 
 ./test/unit_test_nrpyleakage_physics
+./test/unit_test_nrpyleakage_interactions
 ./test/unit_test_nrpyleakage_classifier_fallback
+./test/unit_test_nrpyleakage_failure_propagation
 ./test/unit_test_nrpyleakage_optically_thin_gas SLy4_3335_rho391_temp163_ye66.h5 1
 ./test/unit_test_nrpyleakage_constant_density_sphere SLy4_3335_rho391_temp163_ye66.h5 1
 ./test/unit_test_nrpyleakage_luminosities SLy4_3335_rho391_temp163_ye66.h5 1

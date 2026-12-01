@@ -7,6 +7,32 @@
 #include "ghl.h"
 #include "ghl_radiation.h"
 
+/* Match the interpolation-roundoff envelope enforced by upstream's blocking
+ * evaluator. Keep this adapter-local: upstream no longer exports a separate
+ * fraction-normalization interface. */
+static inline ghl_error_codes_t ghl_m1_nrpyleakage_normalize_nucleon_fractions(
+      const double X_n,
+      const double X_p,
+      double *restrict normalized_X_n,
+      double *restrict normalized_X_p) {
+  /* The provider already normalized ordinary fractions before caching them.
+   * Keep the original clamp for endpoints and interpolation roundoff. */
+  if(X_n > 0.0 && X_n <= 1.0 && X_p > 0.0 && X_p <= 1.0) {
+    *normalized_X_n = X_n;
+    *normalized_X_p = X_p;
+    return ghl_success;
+  }
+  const double gamma_64 = 64.0 * DBL_EPSILON / (1.0 - 64.0 * DBL_EPSILON);
+  const double fraction_roundoff = 27.0 * gamma_64;
+  if(!isfinite(X_n) || X_n < -fraction_roundoff || X_n > 1.0 + fraction_roundoff
+     || !isfinite(X_p) || X_p < -fraction_roundoff || X_p > 1.0 + fraction_roundoff) {
+    return ghl_error_m1_microphysics_failure;
+  }
+  *normalized_X_n = fmin(1.0, fmax(0.0, X_n));
+  *normalized_X_p = fmin(1.0, fmax(0.0, X_p));
+  return ghl_success;
+}
+
 /*
  * Private M1 adapter types.  These intentionally do not extend the public
  * NRPyLeakage API: legacy leakage keeps its original source and header
@@ -32,6 +58,7 @@ typedef struct {
   double mu_n;
   double X_n;
   double X_p;
+  ghl_nrpyleakage_medium medium;
 } ghl_m1_nrpyleakage_thermo_state;
 
 typedef struct {
@@ -55,6 +82,13 @@ typedef struct {
   double eta_E_plasmon_mev_cgs;
   double eta_E_brems_mev_cgs;
 
+  /* Material beta emission before final-neutrino blocking. The older beta
+   * fields above retain the leakage representative-energy vacancy. These
+   * material fields are zero when charged current is disabled. */
+  double eta_N_beta_unblocked_cgs;
+  double eta_E_beta_unblocked_mev_cgs;
+
+  /* Ordinary (not stimulated/effective) leakage absorption diagnostics. */
   double kappa_a_N_cc_cgs;
   double kappa_a_E_cc_cgs;
 
@@ -62,11 +96,18 @@ typedef struct {
   double kappa_s_N_proton_cgs;
   double kappa_s_E_neutron_cgs;
   double kappa_s_E_proton_cgs;
+  /* Combined enabled point-heavy/alpha coherent moments. The historical
+   * heavy field names are retained; neither includes nucleon WM. */
+  double kappa_s_N_heavy_cgs;
+  double kappa_s_E_heavy_cgs;
+  /* Prepared material kernel for optional transported-spectrum averaging. */
+  ghl_m1_neutrino_spectral_data spectral;
 } ghl_m1_nrpyleakage_species_raw_rates;
 
 typedef struct {
   ghl_m1_nrpyleakage_species_raw_rates species[ghl_m1_nrpyleakage_species_count];
   int nux_single_species_multiplicity;
+  ghl_nrpyleakage_pair_vacuum annihilation_vacuum;
 } ghl_m1_nrpyleakage_raw_rates;
 
 ghl_error_codes_t ghl_m1_nrpyleakage_build_thermo_state_from_eos_quantities(

@@ -34,8 +34,18 @@ When electron pair channels are active, the host includes their
 partner-dependent absorption in the prepared opacity; scalar provider
 `kappa_tr` contains only independent absorption and scattering. See
 [the pair transport-opacity contract](Radiation_pair_source_model.md#opacity-supplied-to-transport).
+Use `ghl_m1_compute_neutrino_transport_opacities_from_states` to include
+annihilation at an occupied endpoint. It derives both species' number and
+energy moments from the supplied states. The host checks cache generations
+and selects the endpoint-to-face averaging rule.
 
 ## Fixed M1 method
+
+The optional [transported-spectrum opacity model](Radiation_transported_spectrum.md)
+scales the stored grey absorption and scattering coefficients by the squared
+transported-to-equilibrium mean-energy ratio, without spectral quadrature. Its state-aware endpoint opacity API and coupled number/energy
+source solve are required when `transported_spectrum` is enabled. The option is
+disabled by default.
 
 The neutrino M1 implementation has one primary numerical path. Realizability
 repair uses the linear `E^2(1-epsilon)/F^2` rescale. Closure is fully
@@ -95,6 +105,31 @@ reject electron-flavor pair fields and unsupported aggregate non-charged-current
 number rates. Hosts using the default production provider must select the
 paired operation for the electron flavors; the lumped heavy species retains
 its single-species source path.
+
+## Trial-state coupled collision RHS
+
+`ghl_m1_compute_neutrino_collision_rhs` evaluates all three species together
+for a host nonlinear trial. It reuses the same ordinary and grey pair physics
+as the endpoint APIs, but evaluates the simultaneous instantaneous operator;
+it does not perform their sequential backward-Euler subsolves. Each electron-flavor pair process contributes equally to the two species'
+number sources. Plasmon decay and bremsstrahlung use the product of number
+occupancies for the inverse reaction. Annihilation uses energy weighting
+and applies the forward blocking correction. The
+[pair source model](Radiation_pair_source_model.md#shared-number-reaction)
+gives the number, energy, and momentum equations. Charged-current lepton
+exchange remains separate from total number exchange, and nux carries no
+electron lepton number. All packets publish together or remain unchanged.
+
+These are undensitized local sources with no lapse, timestep, volume factor or
+baryon normalization. Matter energy, momentum and charged-current lepton
+sources are arithmetic negatives of their radiation partners. Hosts apply
+`alpha*sqrt_detgamma` once in a densitized coordinate-time RHS and convert
+lepton number to their matter variable using the provider's baryon normalization.
+They recover primitives and refresh rates for each nonlinear trial, supply
+coherent stage-time geometry, solve the coupled residual and validate the
+endpoint. Endpoint source APIs remain available for hosts using frozen-matter
+source splitting; applying both routes to the same contribution double counts
+collisions.
 
 ## Single-species source update
 
@@ -173,6 +208,7 @@ implement that boundary in their own projects; GRHayL remains host agnostic.
 The checkout ships these focused M1 unit-test sources under `Unit_Tests/`:
 
 - `unit_test_m1_closure_fallback.c`
+- `unit_test_m1_collision_rhs.c`
 - `unit_test_m1_diffusion_flux.c`
 - `unit_test_m1_error_handling.c`
 - `unit_test_m1_fd_jacobian.c`
@@ -206,3 +242,21 @@ The test sources provide local checks for closure and realizability, transport,
 source updates, error handling, finite-difference Jacobians, and the rate
 provider boundary. Those available source checks do not establish downstream
 integration or external physical validation.
+
+## Optional neutrino thermalization by electron and positron scattering
+
+The default M1 provider enables heavy-flavor inelastic scattering. Hosts can
+select either electron-flavor scattering channel through the provider mask.
+Each channel consumes its species’ transported comoving energy and number
+in each source trial. Its collision number source is zero.
+The fixed-number thermal target is distinct from beta-equilibrium number or
+energy. Use the conservative exchange packet for the matching matter energy
+and momentum increments. Hosts must not add an independent leakage cooling
+term for this scattering.
+
+See [the model contract](Radiation_heavy_inelastic_scattering.md) for the equal
+four-heavy-spectrum assumption, trial-dependent momentum drag, supported map
+domain, source routing and transactional failure behavior. Pass a persistent
+caller-owned provider cache to reuse material rates at identical inputs
+across stages. Hosts own EOS feedback and matter recovery for the local
+frozen-matter solve.

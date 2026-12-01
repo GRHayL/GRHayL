@@ -21,7 +21,7 @@ ghl_error_codes_t ghl_m1_compute_Jthick(
 
   double V_con[3];
   double W = 0.0;
-  error = ghl_m1_compute_eulerian_velocity(metric, prims, V_con, NULL, &W);
+  error = ghl_m1_compute_eulerian_velocity_validated(metric, prims, V_con, NULL, &W);
   if(error != ghl_success) {
     return error;
   }

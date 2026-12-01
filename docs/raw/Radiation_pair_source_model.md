@@ -6,6 +6,10 @@ operation: metric, matter primitives, and provider coefficients are frozen for
 the stage. The host supplies the transport-predicted states and owns matter
 recovery and final publication.
 
+Electron–positron annihilation uses energy weighting in the paired update,
+collision RHS and state-aware face opacity.
+Plasmon decay and bremsstrahlung retain number-occupancy weighting.
+
 ## Provider coefficients
 
 Electron-flavor `eta_N`, `eta_E`, `kappa_a_N`, `kappa_a_E`, and `kappa_s`
@@ -34,18 +38,37 @@ has zero electron-lepton weight; callers must not apply another multiplicity.
 For each process let `q_c` be its common number emissivity. At the beginning
 of a pair substep, compute each species' number-current normalization
 `Gamma_s` from its E/F state. During that substep use `n_s = N_s/Gamma_s`.
-The model's inverse number reaction is proportional to both occupancies:
+For plasmon decay and bremsstrahlung the inverse number reaction is proportional to
+both number occupancies.
 
 ```
 R_c = q_c * (1 - n_e*n_a/(n_eq_e*n_eq_a)).
 ```
 
-With `h = alpha*dt_sub`, backward Euler reduces to a scalar quadratic for a
-shared undensitized Eulerian number increment `d`:
+The default electron–positron reaction weights the inverse rate by the two
+relative energy densities and the material unblocking factor for hard spectra.
+The shared number step freezes the mean-energy and blocking factors over each
+substep. The instantaneous collision source evaluates them at the supplied
+state. [Inverse number-rate equation](NRPyLeakage_pair_rates.md#energy-weighted-inverse-annihilation)
+
+A host that knows an upper bound on the comoving spectral occupation may set
+`nu_params[s].pair_max_occupation` separately for either electron species.
+The bound must hold at every energy throughout the explicit or implicit
+source call. Use zero when only the grey moments are available. The source
+enforces the resulting minimum forward vacancy and uses each peak to limit
+final-state charged-lepton blocking of inverse number loss. With grey moments
+alone, the latter bound uses the universal occupation ceiling of one. The
+analytic Jacobian differentiates the active loss expression and delegates
+to numerical differentiation where the expressions meet. Rebuild GRHayL
+and consumers together for the extended rate packet layout.
+[Forward and inverse blocking equations](NRPyLeakage_pair_rates.md#energy-weighted-inverse-annihilation)
+
+Let `G` and `A` sum the forward number emissivities and inverse coefficients
+over the channels, including the frozen annihilation factors. With
+`h = alpha*dt_sub` the shared Eulerian number increment solves
 
 ```
-d = h * sum_c(q_c) *
-    (1 - (N_e+d)*(N_a+d)/(Gamma_e*Gamma_a*n_eq_e*n_eq_a)).
+d = h * (G - A*(N_e+d)*(N_a+d)/(Gamma_e*Gamma_a*n_eq_e*n_eq_a)).
 ```
 
 Use the admissible root continuous with `d=0` as `h` tends to zero. Both
@@ -63,11 +86,12 @@ larger initial population.
 
 After solving the number reaction, freeze the partner's updated comoving
 number density within the E/F solve. The energy-weighted absorption for
-species `s`, with partner `p`, is
+species `s`, with partner `p`, uses inverse weights `w_s[c]` and forward
+weights `g_s[c]`. Both weights equal one for plasmon decay and bremsstrahlung.
 
 ```
-K_s = sum_c(eta_E_pair_s[c]/J_eq_s) * (n_p_new/n_eq_p).
-Q_s = sum_c(eta_E_pair_s[c]) - K_s*J_s.
+K_s = sum_c(w_s[c]*eta_E_pair_s[c]/J_eq_s) * (n_p_new/n_eq_p).
+Q_s = sum_c(g_s[c]*eta_E_pair_s[c]) - K_s*J_s.
 S_E_s = W*Q_s + K_s*Hn_s.
 S_i_s = W*Q_s*V_i - K_s*HD_i_s.
 ```
@@ -88,6 +112,18 @@ The occupancy-product and time-splitting equations above specify this
 library's approximation; they are not a claim of exact equivalence to that
 paper's transport scheme.
 
+## Simultaneous trial-state RHS
+
+`ghl_m1_compute_neutrino_collision_rhs` evaluates the ordinary and pair
+operators together at one trial, without integrating either operator. It uses
+the shared number reaction above with the trial `n_s=N_s/Gamma_s` and the
+energy/momentum equations with the trial partner density. It returns no
+timestep or geometric factors. This is the reusable physics for a host's
+fully coupled nonlinear IMEX residual; the host must recover matter and refresh
+microphysics at each trial. It differs from the first-order split endpoint
+update above in time discretization, not in the instantaneous grey model.
+Do not apply an endpoint source solve in addition to this RHS in one stage.
+
 ## Opacity supplied to transport
 
 The host-prepared four-point face operation still receives a total transport
@@ -97,17 +133,24 @@ inverse-energy contribution when preparing the opacity:
 
 ```
 kappa_transport_s = rates_s.kappa_tr
-                  + sum_c(eta_E_pair_s[c]/J_eq_s) * (n_partner/n_eq_partner).
+                  + sum_c(w_s[c]*eta_E_pair_s[c]/J_eq_s) * (n_partner/n_eq_partner).
 ```
+
+Use `ghl_m1_compute_neutrino_transport_opacities_from_states` when an
+occupied partner can undergo electron–positron annihilation. This API obtains
+both mean energies from the supplied states. The number-only extinction and
+transport helpers accept plasmon decay, bremsstrahlung and exact partner
+vacuum. Occupied annihilation with active energy emissivity returns
+`ghl_error_m1_invalid_state` and preserves the output.
 
 Evaluate the partner density from the transport-stage state using
 `n_partner = N_partner/(W-Hn_partner/J_partner)` and the same closure/comoving
 moments as the number current. The host owns the existing cell-to-face opacity
 construction. Passing scalar `kappa_tr` alone when pair channels are active
-would omit their absorption from the thick-limit flux suppression. The lumped
-heavy-flavor scalar already contains its aggregate pair contribution. Supply
-the total as the face-operation operand; do not overwrite `kappa_tr` in the
-validated rate bundle.
+would omit electron-flavor pair absorption from the thick-limit flux
+suppression. The heavy-lepton scalar already contains its aggregate pair
+contribution. Supply the completed opacity to the face operation and keep
+the material `kappa_tr` in the validated rate bundle.
 
 ## Composition, exchange, and failure
 

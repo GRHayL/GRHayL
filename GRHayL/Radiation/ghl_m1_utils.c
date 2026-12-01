@@ -1,6 +1,46 @@
 #include "ghl_m1_utils.h"
 #include <float.h>
 
+ghl_error_codes_t ghl_m1_compute_eulerian_velocity(
+      const ghl_metric_quantities *restrict metric,
+      const ghl_primitive_quantities *restrict prims,
+      double V_con[3],
+      double V_cov[3],
+      double *restrict W_out) {
+  if(metric == NULL || prims == NULL || V_con == NULL || W_out == NULL) {
+    return ghl_error_m1_null_pointer;
+  }
+  double con[3], cov[3], W;
+  const ghl_error_codes_t error = ghl_m1_compute_eulerian_velocity_validated(
+        metric, prims, con, V_cov == NULL ? NULL : cov, &W);
+  if(error != ghl_success) {
+    return error;
+  }
+  for(int i = 0; i < 3; ++i) {
+    V_con[i] = con[i];
+    if(V_cov != NULL) {
+      V_cov[i] = cov[i];
+    }
+  }
+  *W_out = W;
+  return ghl_success;
+}
+
+ghl_error_codes_t ghl_m1_validate_realizability(
+      const ghl_m1_parameters *restrict m1_params,
+      const ghl_metric_quantities *restrict metric,
+      const ghl_m1_rad_state *restrict rad_state,
+      const double tolerance_factor) {
+  if(m1_params == NULL || metric == NULL || rad_state == NULL) {
+    return ghl_error_m1_null_pointer;
+  }
+  if(!isfinite(tolerance_factor) || tolerance_factor < 0.0) {
+    return ghl_error_m1_invalid_state;
+  }
+  return ghl_m1_validate_realizability_state(
+        m1_params, metric, rad_state, tolerance_factor, NULL);
+}
+
 ghl_error_codes_t ghl_m1_compute_face_normal_delta_l(
       const ghl_metric_quantities *restrict metric_face,
       const ghl_m1_direction_t direction,
@@ -130,10 +170,27 @@ ghl_error_codes_t ghl_m1_finish_scaled_norm_ratio(
     return ghl_error_m1_invalid_state;
   }
 
-  const double value = (x_scale / denom) * sqrt(A_scale) * scaled_norm;
-  if(!isfinite(value)) {
+  const double root_A = sqrt(A_scale);
+  const double x_over_denom = x_scale / denom;
+  const double metric_scaled_x = x_over_denom * root_A;
+  const double value = metric_scaled_x * scaled_norm;
+  if(isfinite(value) && isnormal(x_over_denom) && isnormal(metric_scaled_x)) {
+    *ratio = value;
+    return ghl_success;
+  }
+
+  if(!isfinite(x_scale) || x_scale <= 0.0 || !isfinite(A_scale) || A_scale <= 0.0
+     || !isfinite(denom) || denom <= 0.0) {
     return ghl_error_m1_invalid_state;
   }
-  *ratio = value;
+
+  /* Combine exponents separately so representable results survive an
+   * overflowing or underflowing intermediate. */
+  const double recovered
+        = ghl_m1_scaled_product_ratio(x_scale, root_A, scaled_norm, denom, false);
+  if(!isfinite(recovered)) {
+    return ghl_error_m1_invalid_state;
+  }
+  *ratio = recovered;
   return ghl_success;
 }

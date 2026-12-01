@@ -6,6 +6,12 @@ broader test inventory and legacy fixture conventions are routed through
 `wiki/test-map.md` and the repository `README.md`. Fixture-family documents for
 the stored THC_M1 package are in the `m1_thcm1/` directory beside this page.
 
+The opt-in complete local source integrator is described in
+[the source-integration contract](Radiation_source_integration.md).
+`unit_test_m1_time_integrator` covers its stage-consistent number and exchange
+evolution alongside the existing E/F-only API. Its continuous-time comparisons
+are distinct from raw corrected-THC agreement; neither changes ordinary defaults.
+
 ## Two M1 evidence layers
 
 ### Local analytic, invariant, and transactional tests
@@ -19,6 +25,13 @@ it is not an independent cross-code reference.
 These owners provide local-only checks:
 
 - `unit_test_m1_closure_fallback`
+- `unit_test_m1_collision_rhs`
+- `unit_test_m1_charged_current_coefficients` (HDF5 physical backend)
+- `unit_test_m1_spectral_numerical`: independent adaptive Simpson FD moments,
+  checked against exact zero-degeneracy identities, then used to validate the
+  r² point-target elastic opacity closure at dilute and degenerate witnesses.
+  Integration exists in this independent test oracle only; production opacity
+  completion performs no quadrature.
 - `unit_test_m1_error_handling`
 - `unit_test_m1_fd_jacobian`
 - `unit_test_m1_neutrino_source_update`
@@ -99,6 +112,15 @@ policy. The baseline/response comparator uses its own range fallback only when
 scaling would overflow or erase a nonzero value.
 
 ## Scoped inventory and local regressions
+
+`unit_test_m1_charged_current_coefficients` checks the physical backend's
+unblocked material beta emission and LTE-weighted effective extinction for both
+electron flavors and signed electron degeneracies. It covers amplitude-relaxation
+slopes, stiff positive number endpoints, and equal/opposite energy and signed
+electron-lepton collision exchange. See the
+[charged-current model](Radiation_charged_current_model.md) for assumptions;
+its FD-helper algebraic checks are distinct from independent spectral quadrature
+or a production-EOS accuracy assessment.
 
 The existing M1 test executables exercise shared Radiation kernels and grey
 three-species neutrino operations. Their randomized, analytic, invariant, and
@@ -249,8 +271,8 @@ interpolation corners, rather than assuming it lies in the first table cell.
 The M1 NRPyLeakage backend uses shared NRPyLeakage-owned inline helpers for
 local nucleon blocking, reaction-shifted beta moments, and bremsstrahlung moments:
 
-- `GRHayL/include/ghl_nrpyleakage_nucleon_blocking.h`
-- `GRHayL/include/ghl_nrpyleakage_rate_helpers.h`
+- `GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h`
+- `GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h`
 
 `GRHayL/include/make.code.defn` installs these headers. The adapter includes
 this public boundary; helper implementations remain owned by NRPyLeakage.
@@ -498,3 +520,24 @@ strings (such as `source_a1_a2_rate_normalized_v1` and
 constants are retained campaign metadata intentionally mirrored from the
 recorded producer policy. They document the stored fixture's policy identity
 and are not production tolerances.
+
+## Spectral opacity numerical range checks
+
+`unit_test_m1_spectral_opacity` covers the transported r² law, distinct grey
+number/energy baselines, inactive coefficients, exact LTE/empty anchors, final
+opacity overflow and transactional errors. Both values of the retained
+compatibility switch use r².
+Quadrature-tail reconstruction tests were retired with that removed treatment.
+The numerical and boundary tests cover the remaining E² model and public range
+contract; `configure` discovers these executables.
+
+## Optional heavy-flavor inelastic scattering
+
+`unit_test_m1_heavy_inelastic` checks fixed-number thermal equilibrium, heating
+and cooling signs, exact homogeneous number conservation, equal/opposite matter
+energy and momentum increments, unchanged solver residual acceptance, moving
+matter, domain rejection and transactional rollback. The separate
+[`neps_reference`](../../Unit_Tests/neps_reference/) harness supplies the
+independent microscopic oracle. See the
+[model contract](Radiation_heavy_inelastic_scattering.md) and
+[measured report](../../tasks/heavy-flavor-inelastic/report.md).

@@ -129,6 +129,43 @@ ghl_error_codes_t ghl_m1_validate_neutrino_rates(
     return ghl_error_m1_microphysics_failure;
   }
 
+  if(rates->inelastic_scattering && !rates->spectral.available) {
+    if(diagnostics != NULL) {
+      ++diagnostics->provider_validation_failures;
+    }
+    return ghl_error_m1_microphysics_failure;
+  }
+
+  if(rates->inelastic_scattering
+     && (!isfinite(rates->inelastic_number_scale) || rates->inelastic_number_scale < 0.0
+         || !isfinite(rates->inelastic_energy_scale)
+         || rates->inelastic_energy_scale < 0.0)) {
+    if(diagnostics != NULL) {
+      ++diagnostics->provider_validation_failures;
+    }
+    return ghl_error_m1_microphysics_failure;
+  }
+
+  /* Optional material metadata are independent of radiation. Grey opacity
+   * completion does not require a microscopic spectral kernel. */
+  if(rates->spectral.available) {
+    const ghl_m1_neutrino_spectral_data *const s = &rates->spectral;
+    const int sign = rates->species == ghl_m1_neutrino_nue
+                           ? 1
+                           : (rates->species == ghl_m1_neutrino_anue ? -1 : 0);
+    if(!isfinite(s->temperature_MeV) || s->temperature_MeV <= 0.0
+       || !isfinite(s->mu_e_MeV) || !isfinite(s->reaction_shift_MeV) || !isfinite(s->eta)
+       || s->sign != sign || !isfinite(s->target_absorption)
+       || s->target_absorption < 0.0 || !isfinite(s->target_emission)
+       || s->target_emission < 0.0
+       || (sign == 0 && (s->target_absorption != 0.0 || s->target_emission != 0.0))) {
+      if(diagnostics != NULL) {
+        ++diagnostics->provider_validation_failures;
+      }
+      return ghl_error_m1_microphysics_failure;
+    }
+  }
+
   for(int process = 0; process < ghl_m1_neutrino_pair_process_count; ++process) {
     const double eta_N = rates->eta_N_pair[process];
     const double eta_E = rates->eta_E_pair[process];

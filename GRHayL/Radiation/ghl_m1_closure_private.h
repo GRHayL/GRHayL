@@ -1,10 +1,54 @@
-#ifndef GHL_M1_CLOSURE_PRIVATE_H
-#define GHL_M1_CLOSURE_PRIVATE_H
+#ifndef GHL_M1_CLOSURE_PRIVATE_H_
+#define GHL_M1_CLOSURE_PRIVATE_H_
 
 #include "ghl_m1.h"
 
-/* These declarations are shared only with the closure unit test. They are not
- * installed and are not part of the public M1 API. */
+/* Private closure machinery shared with radiation kernels and focused tests.
+ * This header is not installed and is not part of the public M1 API. */
+/* Fixed-fluid derivatives used by the coupled collision linearization.
+ * false requests finite differences for a branch or unrepresentable result. */
+bool ghl_m1_closure_private_radiation_derivatives(
+      const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims,
+      const ghl_m1_rad_state *state,
+      const ghl_m1_closure *closure,
+      double dP[4][3][3]);
+
+ghl_error_codes_t ghl_m1_closure_private_prepare(
+      const ghl_m1_parameters *params,
+      const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims,
+      const ghl_m1_rad_state *state,
+      ghl_m1_collision_geometry *geometry,
+      ghl_m1_collision_species_prepared *species);
+
+/* Exact-trial preparation shared by the coupled grey source and Jacobian.
+ * Implemented in ghl_m1_comoving_moments.c; declared here so general M1
+ * kernels and the neutrino coupled source agree on its signature. */
+ghl_error_codes_t ghl_m1_compute_comoving_moments_prepared(
+      const ghl_m1_parameters *params,
+      const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims,
+      const ghl_m1_rad_state *state,
+      const ghl_m1_closure *closure,
+      const ghl_m1_collision_geometry *geometry,
+      ghl_m1_comoving *moments);
+bool ghl_m1_closure_private_prepared_derivatives(
+      const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims,
+      const ghl_m1_rad_state *state,
+      const ghl_m1_collision_geometry *geometry,
+      const ghl_m1_collision_species_prepared *species,
+      double dP[4][3][3]);
+
+ghl_error_codes_t ghl_m1_closure_private_covariant_basis(
+      const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims,
+      const ghl_m1_rad_state *rad_state,
+      bool compatible,
+      double thin[3][3],
+      double thick[3][3]);
+
 typedef struct {
   double P[3][3];
   double chi;
@@ -81,4 +125,4 @@ ghl_error_codes_t ghl_m1_closure_private_solve_root(
       void *context,
       ghl_m1_closure_root_result *root);
 
-#endif // GHL_M1_CLOSURE_PRIVATE_H
+#endif // GHL_M1_CLOSURE_PRIVATE_H_

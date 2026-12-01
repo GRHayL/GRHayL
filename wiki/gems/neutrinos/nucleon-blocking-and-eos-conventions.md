@@ -1,17 +1,17 @@
 # Nucleon Blocking And EOS Conventions
 
-> Density-derived free-nucleon blocking in `ghl_nrpyleakage_nucleon_blocking.h`, Kirchhoff reaction-energy pairing, dense-matter limitations, and BNS_NURATES/DD2 qualification. · Status: confirmed
+> Density-derived free-nucleon blocking in `NRPyLeakage_nucleon_blocking.h`, Kirchhoff reaction-energy pairing, dense-matter limitations, and BNS_NURATES/DD2 qualification. · Status: confirmed
 > Up: [Neutrinos](index.md)
 
 ## Summary
 
-`GRHayL/include/ghl_nrpyleakage_nucleon_blocking.h` reconstructs free-neutron and free-proton kinetic degeneracies $\eta_n, \eta_p$ from $(\rho_{\rm cgs}, T, X_n, X_p)$ using a common bare nucleon mass and evaluates scattering and charged-current transition overlaps with stable `expm1` algebra and analytic endpoint limits. This eliminates dependence on arbitrary chemical-potential energy zeros and removes the old equal-population pole without hot-path quadrature or root solves, while preserving the EOS thermodynamic $\widehat\mu$ in equilibrium degeneracies and the paired reaction shift $q = \widehat\mu - T(\eta_n - \eta_p)$. External qualification against BNS_NURATES establishes `2.0--4.0%` dilute emission agreement and exposes large dense-matter discrepancies on DD2 in a comparison that includes nucleon effective masses, mean fields, weak magnetism/recoil, and decay corrections, none of which GRHayL includes.
+`GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h` reconstructs free-neutron and free-proton kinetic degeneracies $\eta_n, \eta_p$ from $(\rho_{\rm cgs}, T, X_n, X_p)$ using a common bare nucleon mass and evaluates scattering and charged-current transition overlaps with stable `expm1` algebra and analytic endpoint limits. This eliminates dependence on arbitrary chemical-potential energy zeros and removes the old equal-population pole without hot-path quadrature or root solves, while preserving the EOS thermodynamic $\widehat\mu$ in equilibrium degeneracies and the paired reaction shift $q = \widehat\mu - T(\eta_n - \eta_p)$. The historical BNS_NURATES comparison found `2.0--4.0%` dilute emission differences with the extra reference corrections disabled. The DD2 comparison found large dense-matter discrepancies between the density-derived GRHayL model and the reference with effective masses, mean fields, weak magnetism and recoil, and decay enabled. Current GRHayL separately offers optional scalar nucleon decay and inverse decay and optional momentum-dependent neutral-current recoil and weak magnetism. The density-derived model still uses a common bare mass, and the charged-current response still uses a scalar gap. [Current interaction models](interaction-microphysics.md)
 
 ## Detail
 
 ### Installed Density-Derived Blocking Model
 
-Every EOS-dependent NRPyLeakage entry point includes the installed implementation header `GRHayL/include/ghl_nrpyleakage_nucleon_blocking.h`. For each free species $N \in \{n, p\}$, it inverts the nonrelativistic ideal-gas density relation with common bare mass $m_N = 938.91872\,\mathrm{MeV}$ (following ILEAS Appendix B, Eqs. (69)-(71)):
+Every EOS-dependent NRPyLeakage entry point includes the source-private header `GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h`. For each free species $N \in \{n, p\}$, it inverts the nonrelativistic ideal-gas density relation with common bare mass $m_N = 938.91872\,\mathrm{MeV}$ (following ILEAS Appendix B, Eqs. (69)-(71)):
 
 $$n_N = N_A \rho X_N = C(T) F_{1/2}(\eta_N), \qquad C(T) = \frac{4\pi(2 m_N T)^{3/2}}{(hc)^3}, \qquad B_N = \frac{X_N}{1 + \frac{2}{3}\max(\eta_N, 0)}.$$
 
@@ -23,7 +23,7 @@ using `expm1` and Sterbenz exact subtraction for close populations, plus the ana
 
 Scalar $F_{-1/2}$ and inverse-$F_{1/2}$ minimax rational fits are ported from FDINT / Fukushima under BSD-3 attribution, avoiding runtime quadrature, root iteration, or extra EOS lookups. GRHayL's density normalization, overlap algebra, endpoint handling, and reaction pairing are local adaptations.
 
-Evidence (descriptive behavior): `ghl_nrpyleakage_nucleon_blocking.h::nrpyl_compute_population`; corroboration: `unit_test_nrpyleakage_physics.c::main`.
+Evidence (descriptive behavior): `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_population`; corroboration: `unit_test_nrpyleakage_physics.c::main`.
 
 ### Equilibrium Pairing And Why Raw EOS `mu_n`/`mu_p` Fail
 
@@ -35,7 +35,7 @@ with opposite threshold orientations and algebraic shifted Fermi moments derived
 
 In a nonrelativistic quasiparticle EOS, $\mu_i^{\rm table} = \mu_i^{\rm full} - E_{\rm ref}$ and $\eta_i^{\rm kin} = (\mu_i^{\rm table} + E_{\rm ref} - m_i - U_i) / T$, where $E_{\rm ref}$ is a producer zero-point shift and $U_i$ is the interaction mean field. Because the six-output callback exposes neither $E_{\rm ref}$, $U_i$, nor effective masses (and the table's `energy_shift` is strictly for logarithmic internal-energy storage), absolute `mu_n / T` and `mu_p / T` cannot serve as kinetic degeneracies. The legacy implementation fed raw `mu_n`, `mu_p` to scattering and full `muhat / T` to a transition quotient, creating zero-point dependence and a pole near equal populations; subtracting a vacuum mass gap alone cannot fix that quotient because even a classical unequal-mass gas adds a temperature-dependent kinetic term.
 
-Evidence (descriptive behavior): `ghl_nrpyleakage_nucleon_blocking.h::nrpyl_compute_beta_emission_moments`; corroboration: `ghl_nrpyleakage_nucleon_blocking.h::nrpyl_compute_beta_absorption_moments_with_fermi`.
+Evidence (descriptive behavior): `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_beta_emission_moments`; corroboration: `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_beta_absorption_moments_with_fermi`.
 
 ### Free Populations And Dense-Matter Effective-Mass Limitation
 
@@ -68,13 +68,13 @@ With full BNS_NURATES DD2 physics enabled (mean fields, effective masses, weak m
 
 At Point A, the full-model comparison differs by factors of ~`58--356` ($\nu_e$) and `11--26` ($\bar\nu_e$). Common-bare-mass inversion gives `q = 117.10 MeV` vs. `20.22 MeV` from DD2 mean fields and effective masses (DD2 effective masses are about `280 MeV`); this ~`96.9 MeV` gap in $q$ is a likely contributor that the comparison does not isolate. Quadrature refinement from 96 to 128 nodes shifted reference channels by at most `6.4e-6` relative, so the disagreement is not reference quadrature error. Published M1 Eddington factors classify A-D as diffusion-like and E-F as transitioning without providing leakage optical depths, so optical-depth-aware evolution tests remain needed. Neither project policy, ILEAS, nor BNS_NURATES defines a formal per-kernel acceptance threshold; regenerated replay binaries serve as implementation-derived regression baselines for this approximate model.
 
-Whole-BNS runtime overhead is unmeasured: an alternating 500-invocation whole-process test of the optically thin generator vs. an `LD_PRELOAD` stub (`3.315 s` vs. `3.205 s`, `3.43%`) included loading an ~`879 MB` EOS table and cannot be scaled by a `35%` leakage share. Replacing common bare mass or adding coherent nuclear scattering requires an extended EOS interface exposing effective masses, mean-field shifts, or bound nuclear composition.
+Whole-BNS runtime overhead is unmeasured: an alternating 500-invocation whole-process test of the optically thin generator vs. an `LD_PRELOAD` stub (`3.315 s` vs. `3.205 s`, `3.43%`) included loading an ~`879 MB` EOS table and cannot be scaled by a `35%` leakage share. Replacing the common-bare-mass response with explicit interacting-nucleon dispersions requires EOS effective masses and mean-field shifts. The optional coherent scattering terms take bound nuclear composition through the medium input. [Composition inputs](runtime-interactions.md#alpha-composition-and-abi)
 
-Evidence (descriptive behavior): `unit_test_nrpyleakage_physics.c::main`; corroboration: `ghl_nrpyleakage_nucleon_blocking.h::nrpyl_compute_population`.
+Evidence (descriptive behavior): `unit_test_nrpyleakage_physics.c::main`; corroboration: `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_population`.
 
 ## Sources
 
-- [GRHayL/include/ghl_nrpyleakage_nucleon_blocking.h](../../../GRHayL/include/ghl_nrpyleakage_nucleon_blocking.h) - `nrpyl_compute_population`, `nrpyl_compute_beta_emission_moments`, `nrpyl_compute_beta_absorption_moments_with_fermi`, FDINT BSD-3 provenance
+- [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h) - `nrpyl_compute_population`, `nrpyl_compute_beta_emission_moments`, `nrpyl_compute_beta_absorption_moments_with_fermi`, FDINT BSD-3 provenance
 - [Unit_Tests/unit_test_nrpyleakage_physics.c](../../../Unit_Tests/unit_test_nrpyleakage_physics.c) - table-free blocking, endpoint, and Kirchhoff reference checks
 - [ILEAS (Ardevol-Pulpillo et al., arXiv:1808.00006v2)](https://arxiv.org/html/1808.00006v2) - Appendices B and C density-derived degeneracies and reaction pairing
 - [BNS_NURATES Repository](https://github.com/RelNucAs/bns_nurates) - independent beta-process reference kernels

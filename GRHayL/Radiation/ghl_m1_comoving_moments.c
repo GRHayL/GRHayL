@@ -1,5 +1,6 @@
 #include "ghl_m1.h"
 #include "ghl_m1_utils.h"
+#include "ghl_m1_closure_private.h"
 
 static ghl_error_codes_t ghl_m1_validate_inputs(
       const ghl_m1_parameters *restrict m1_params,
@@ -25,7 +26,8 @@ static ghl_error_codes_t ghl_m1_compute_comoving_moments_internal(
       ghl_m1_comoving *restrict comoving,
       double V_con[3],
       double V_cov[3],
-      double *restrict W_out) {
+      double *restrict W_out,
+      const ghl_m1_collision_geometry *geometry) {
   if(m1_params == NULL || metric == NULL || prims == NULL || rad_state == NULL
      || closure == NULL || comoving == NULL || V_con == NULL || V_cov == NULL
      || W_out == NULL) {
@@ -38,12 +40,20 @@ static ghl_error_codes_t ghl_m1_compute_comoving_moments_internal(
   }
 
   double W = 0.0;
-  error = ghl_m1_compute_eulerian_velocity(metric, prims, V_con, NULL, &W);
-  if(error != ghl_success) {
-    return error;
+  if(geometry && geometry->valid) {
+    W = geometry->W;
+    for(int i = 0; i < 3; ++i) {
+      V_con[i] = geometry->VU[i];
+      V_cov[i] = geometry->VD[i];
+    }
   }
-
-  ghl_raise_lower_vector_3D(metric->gammaDD, V_con, V_cov);
+  else {
+    error = ghl_m1_compute_eulerian_velocity_validated(metric, prims, V_con, NULL, &W);
+    if(error != ghl_success) {
+      return error;
+    }
+    ghl_raise_lower_vector_3D(metric->gammaDD, V_con, V_cov);
+  }
 
   double F_con[3];
   ghl_raise_lower_vector_3D(metric->gammaUU, rad_state->F, F_con);
@@ -124,7 +134,8 @@ ghl_error_codes_t ghl_m1_compute_comoving_moments_with_velocity(
       double V_cov[3],
       double *restrict W_out) {
   return ghl_m1_compute_comoving_moments_internal(
-        m1_params, metric, prims, rad_state, closure, comoving, V_con, V_cov, W_out);
+        m1_params, metric, prims, rad_state, closure, comoving, V_con, V_cov, W_out,
+        NULL);
 }
 
 ghl_error_codes_t ghl_m1_compute_comoving_moments_validated(
@@ -138,7 +149,8 @@ ghl_error_codes_t ghl_m1_compute_comoving_moments_validated(
       double V_cov[3],
       double *restrict W_out) {
   return ghl_m1_compute_comoving_moments_internal(
-        m1_params, metric, prims, rad_state, closure, comoving, V_con, V_cov, W_out);
+        m1_params, metric, prims, rad_state, closure, comoving, V_con, V_cov, W_out,
+        NULL);
 }
 
 ghl_error_codes_t ghl_m1_compute_comoving_moments(
@@ -151,4 +163,17 @@ ghl_error_codes_t ghl_m1_compute_comoving_moments(
   double V_con[3], V_cov[3], W;
   return ghl_m1_compute_comoving_moments_with_velocity(
         m1_params, metric, prims, rad_state, closure, comoving, V_con, V_cov, &W);
+}
+
+ghl_error_codes_t ghl_m1_compute_comoving_moments_prepared(
+      const ghl_m1_parameters *params,
+      const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims,
+      const ghl_m1_rad_state *state,
+      const ghl_m1_closure *closure,
+      const ghl_m1_collision_geometry *geometry,
+      ghl_m1_comoving *moments) {
+  double VU[3], VD[3], W;
+  return ghl_m1_compute_comoving_moments_internal(
+        params, metric, prims, state, closure, moments, VU, VD, &W, geometry);
 }

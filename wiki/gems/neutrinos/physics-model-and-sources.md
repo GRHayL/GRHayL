@@ -44,7 +44,7 @@ In cgs, $t_{\nu_i,j}^{\rm diff} = 6(\tau_j^{\nu_i})^2 / (c\,\kappa_{t,j}^{\nu_i}
 
 Both the matter-source and luminosity routines evaluate the single-species heavy-lepton free energy rate `Q_free_nux` once and use it both as the `nux` effective-energy numerator and in its inverse loss time $(t_{\nu_x,1}^{\rm loss})^{-1} = Q_{\nu_x}^{\rm free} / e_{\nu_x}$ paired with `nux` energy optical depth and opacity. Luminosity reference generation exercises nonzero optical depths in `[1, 1000]` across this suppression path, whereas the optically thin gas test sets all optical depths to zero. Electron-neutrino and antineutrino degeneracies interpolate between zero (transparent) and equilibrium using `exp(-tau.nue[0])` and `exp(-tau.anue[0])`; heavy-lepton degeneracy is zero.
 
-Evidence (descriptive behavior): `ghl_nrpyleakage_rate_helpers.h::nrpyl_effective_emission_rate`; corroboration: `unit_test_nrpyleakage_luminosities.c::generate_test_data`.
+Evidence (descriptive behavior): `NRPyLeakage_rate_helpers.h::nrpyl_effective_emission_rate`; corroboration: `unit_test_nrpyleakage_luminosities.c::generate_test_data`.
 
 ### Matter-Source Signs And Valencia Projections
 
@@ -70,13 +70,13 @@ The diffusion-to-loss-time ratio is built entirely in cgs using `6.0 / NRPyLeaka
 
 Model limits: grey energy-averaged rates only; no nonlocal heating or momentum deposition; four equal heavy-lepton species; limited reaction and opacity channels; focused blocking input checks rather than full thermodynamic validation; `EnsureFinite` guards are numerical fallbacks rather than EOS-convention checks; and six-face-neighbor path updates without built-in global convergence or outer boundaries.
 
-Evidence (descriptive behavior): `ghl_nrpyleakage_rate_helpers.h::NRPyLeakage_c_light`; corroboration: `ghl_nrpyleakage.h::NRPyLeakage_units_cgs_to_geom_T`.
+Evidence (descriptive behavior): `NRPyLeakage_rate_helpers.h::NRPyLeakage_c_light`; corroboration: `ghl_nrpyleakage.h::NRPyLeakage_units_cgs_to_geom_T`.
 
 ## Sources
 
 - [GRHayL/include/ghl_radiation.h](../../../GRHayL/include/ghl_radiation.h) - `ghl_neutrino_luminosities`, `ghl_neutrino_opacities`, `ghl_neutrino_optical_depths`
 - [GRHayL/include/ghl_nrpyleakage.h](../../../GRHayL/include/ghl_nrpyleakage.h) - `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms`, `NRPyLeakage_c_light`, `NRPyLeakage_units_cgs_to_geom_T`
-- [GRHayL/include/ghl_nrpyleakage_rate_helpers.h](../../../GRHayL/include/ghl_nrpyleakage_rate_helpers.h) - `nrpyl_effective_emission_rate`, cgs diffusion-time prefactor
+- [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h) - `nrpyl_effective_emission_rate`, cgs diffusion-time prefactor
 - [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c) - `R_source`, `Q_source`, `[0]`/`[1]` opacity writeback
 - [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_luminosities.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_luminosities.c) - pointwise luminosity scaling and suppression
 - [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_optical_depths_PathOfLeastResistance.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_optical_depths_PathOfLeastResistance.c) - six-face minimum optical-depth update

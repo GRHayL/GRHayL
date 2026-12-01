@@ -1,0 +1,118 @@
+name: Neutrino interaction integration
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  nc-direct-factor:
+    name: Direct-factor NC recoil and weak magnetism
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        nc: [disabled, form-factors]
+        hdf5: [false, true]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/OS_setup
+        with:
+          compiler: gcc
+      - name: Configure NC material-grey mode
+        run: |
+          feature_args=()
+          case "${{ matrix.nc }}" in
+            disabled) feature_args+=(--disable-nc-grey-recoil-form-factors) ;;
+            form-factors) feature_args+=(--enable-nc-grey-recoil-form-factors) ;;
+          esac
+          if [ "${{ matrix.hdf5 }}" = false ]; then feature_args+=(--disable-hdf5); fi
+          ./configure --noomp --buildtype=opt \
+            --builddir="$RUNNER_TEMP/nc-build" --prefix="$RUNNER_TEMP/nc-install" \
+            "${feature_args[@]}"
+      - name: Build and install focused NC consumers
+        run: |
+          make grhayl test/unit_test_nrpyleakage_nc_recoil \
+            test/unit_test_nrpyleakage_physics test/unit_test_nrpyleakage_interactions \
+            test/unit_test_nrpyleakage_failure_propagation \
+            test/unit_test_m1_rate_provider test/unit_test_m1_spectral_opacity \
+            test/unit_test_m1_collision_rhs test/unit_test_m1_charged_current_coefficients \
+            test/unit_test_m1_archived_interactions install
+      - name: Run NC and assembly regressions
+        run: |
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/nc-build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          ./test/unit_test_nrpyleakage_nc_recoil
+          ./test/unit_test_nrpyleakage_physics
+          ./test/unit_test_nrpyleakage_interactions
+          ./test/unit_test_nrpyleakage_failure_propagation
+          ./test/unit_test_m1_rate_provider
+          ./test/unit_test_m1_spectral_opacity
+          ./test/unit_test_m1_collision_rhs
+          ./test/unit_test_m1_charged_current_coefficients
+      - name: Replay independent neutrino references
+        run: |
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/nc-build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export NEPS_GHL_LIB="$RUNNER_TEMP/nc-build/lib"
+          bash .github/run_neutrino_reference_replays.sh \
+            "${{ matrix.hdf5 && 'enabled' || 'disabled' }}" \
+            "${{ matrix.nc == 'form-factors' && 'enabled' || 'disabled' }}"
+      - name: Check installed NC consumer
+        if: matrix.hdf5
+        run: |
+          install_prefix="$RUNNER_TEMP/nc-install"
+          gcc -std=c99 -I"$install_prefix/include/ghl" \
+            -DEXPECT_FEATURE_NC=${{ matrix.nc == 'form-factors' && 1 || 0 }} -DSMOKE_ALPHA=1 \
+            .github/tests/configured_consumer_smoke.c \
+            -L"$install_prefix/lib" -lghl -lm -o "$RUNNER_TEMP/nc-consumer"
+          LD_LIBRARY_PATH="$install_prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+            "$RUNNER_TEMP/nc-consumer"
+  leakage-feature-build:
+    name: Leakage features and installed consumer
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/OS_setup
+        with:
+          compiler: gcc
+      - name: Configure selected leakage features
+        run: |
+          ./configure --noomp --buildtype=opt \
+            --builddir="$RUNNER_TEMP/grhayl-feature-build" \
+            --prefix="$RUNNER_TEMP/grhayl-feature-install"
+      - name: Build focused feature consumers and install GRHayL
+        run: |
+          make grhayl \
+            test/unit_test_nrpyleakage_physics \
+            test/unit_test_m1_charged_current_coefficients \
+            test/unit_test_m1_collision_rhs \
+            test/unit_test_m1_heavy_inelastic \
+            test/unit_test_m1_spectral_opacity \
+            test/unit_test_m1_spectral_boundaries \
+            test/unit_test_m1_spectral_numerical \
+            test/unit_test_m1_accuracy_operations \
+            test/unit_test_m1_rate_provider \
+            install
+      - name: Run focused feature tests
+        run: |
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/grhayl-feature-build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          ./test/unit_test_nrpyleakage_physics
+          ./test/unit_test_m1_charged_current_coefficients
+          ./test/unit_test_m1_collision_rhs
+          ./test/unit_test_m1_heavy_inelastic
+          ./test/unit_test_m1_spectral_opacity
+          ./test/unit_test_m1_spectral_boundaries
+          ./test/unit_test_m1_spectral_numerical
+          ./test/unit_test_m1_accuracy_operations
+          ./test/unit_test_m1_rate_provider --alpha-regression
+          ./test/unit_test_m1_rate_provider --generated-fixture
+      - name: Compile and run installed-header consumer
+        run: |
+          install_prefix="$RUNNER_TEMP/grhayl-feature-install"
+          for alpha in 0 1; do
+            gcc -std=c99 -I"$install_prefix/include/ghl" -DEXPECT_FEATURE_NC=1 -DSMOKE_ALPHA="$alpha" \
+              .github/tests/configured_consumer_smoke.c \
+              -L"$install_prefix/lib" -lghl -lm \
+              -o "$RUNNER_TEMP/configured-consumer-smoke"
+            LD_LIBRARY_PATH="$install_prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+              "$RUNNER_TEMP/configured-consumer-smoke"
+          done

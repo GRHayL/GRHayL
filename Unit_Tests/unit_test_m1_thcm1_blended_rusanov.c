@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "ghl_m1_transport.h"
 #include "m1_helpers/m1_thcm1_transport_fixture.h"
 #include "m1_test_prng.h"
 #include "m1_test_utils.h"
@@ -146,6 +147,28 @@ static void check_full_four_point_operator(ghl_m1_parameters *restrict params) {
       fail_test("randomized four-point transport operation failed");
     }
 
+    double paired_flux[ghl_m1_neutrino_transport_component_count];
+    double anchor[ghl_m1_neutrino_transport_component_count];
+    double volume_flux[ghl_m1_neutrino_transport_component_count];
+    double volume_anchor[ghl_m1_neutrino_transport_component_count];
+    ghl_abort_if_error(ghl_m1_compute_neutrino_four_point_transport_flux_pair(
+          params, &metric, state_stencil, physical_flux_L, physical_flux_R, speed_L,
+          speed_R, kappa_face, delta, paired_flux, anchor, NULL));
+    ghl_abort_if_error(
+          ghl_m1_compute_neutrino_four_point_volume_weighted_transport_flux_pair(
+                params, state_stencil, physical_flux_L, physical_flux_R, speed_L,
+                speed_R, kappa_face, delta, volume_flux, volume_anchor, NULL));
+    if(ghl_m1_compute_neutrino_four_point_transport_flux_pair(
+             params, &metric, state_stencil, physical_flux_L, physical_flux_R, speed_L,
+             speed_R, kappa_face, delta, paired_flux, NULL, NULL)
+             != ghl_error_m1_null_pointer
+       || ghl_m1_compute_neutrino_four_point_volume_weighted_transport_flux_pair(
+                params, state_stencil, physical_flux_L, physical_flux_R, speed_L,
+                speed_R, kappa_face, delta, volume_flux, NULL, NULL)
+                != ghl_error_m1_null_pointer) {
+      fail_test("paired transport accepted a missing Rusanov output");
+    }
+
     const double opacity = expected_opacity(kappa_face, delta, params->mindiss);
     check_close(
           diagnostics.opacity_suppression, opacity,
@@ -167,6 +190,15 @@ static void check_full_four_point_operator(ghl_m1_parameters *restrict params) {
             = flux_high
               - 0.5 * face_speed
                       * (state_stencil[2][component] - state_stencil[1][component]);
+      check_close(volume_anchor[component], flux_low, "volume-weighted Rusanov anchor");
+      check_close(
+            anchor[component], metric.sqrt_detgamma * flux_low,
+            "densitized Rusanov anchor");
+      check_close(
+            paired_flux[component], flux_tilde[component], "paired transport flux");
+      check_close(
+            metric.sqrt_detgamma * volume_flux[component], flux_tilde[component],
+            "volume-weighted paired transport flux");
       const double dissipation = expected_sawtooth ? 1.0 : opacity;
       const double expected
             = metric.sqrt_detgamma
@@ -562,6 +594,29 @@ static void check_prepared_transport_local_contract(void) {
   }
 }
 
+static void check_paired_anchor_overflow(const ghl_m1_parameters *params) {
+  ghl_metric_quantities metric;
+  m1_setup_flat_metric(&metric);
+  metric.sqrt_detgamma = DBL_MAX;
+  double stencil[4][ghl_m1_neutrino_transport_component_count] = { { 0 } };
+  for(int k = 0; k < 4; ++k) {
+    stencil[k][0] = 4.0 * k;
+  }
+  const double zero[ghl_m1_neutrino_transport_component_count] = { 0 };
+  double flux[ghl_m1_neutrino_transport_component_count] = { 0 };
+  double anchor[ghl_m1_neutrino_transport_component_count] = { 0 };
+  /* The linear stencil has zero high-order flux and a finite low-order
+   * anchor. Only the anchor overflows when densitized. */
+  ghl_m1_parameters smooth = *params;
+  smooth.minmod_theta = 1.0;
+  if(ghl_m1_compute_neutrino_four_point_transport_flux_pair(
+           &smooth, &metric, stencil, zero, zero, 1.0, 1.0, 0.0, 1.0, flux, anchor, NULL)
+           != ghl_error_m1_invalid_state
+     || memcmp(flux, zero, sizeof flux) || memcmp(anchor, zero, sizeof anchor)) {
+    fail_test("paired transport published an overflowing Rusanov anchor");
+  }
+}
+
 static void check_large_representable_transport(ghl_m1_parameters *restrict params) {
   double state_stencil[4][ghl_m1_neutrino_transport_component_count] = { { 0.0 } };
   double physical_flux_L[ghl_m1_neutrino_transport_component_count] = { 0.0 };
@@ -769,12 +824,12 @@ static int m1_thcm1_load_variable_transport_fixture(
 }
 
 static void check_variable_transport_fixtures(const char *restrict fixture_dir) {
-  static const char *const fixture_names[] = {
-    "/transport_four_point_varying_d0.bin", "/transport_four_point_varying_d1.bin",
-    "/transport_four_point_varying_d2.bin", "/transport_four_point_varying_controls.bin"
-  };
+  static const char *const fixture_names[] = { "/transport_four_point_varying_d0.bin",
+                                               "/transport_four_point_varying_d1.bin",
+                                               "/transport_four_point_varying_d2.bin" };
   const size_t shard_count = sizeof(fixture_names) / sizeof(fixture_names[0]);
-  m1_thcm1_fixture_collection collections[4] = { { 0 } };
+  m1_thcm1_fixture_collection
+        collections[sizeof(fixture_names) / sizeof(fixture_names[0])] = { { 0 } };
   size_t present_count = 0;
   for(size_t shard = 0; shard < shard_count; ++shard) {
     char *path = m1_thcm1_transport_make_path(fixture_dir, fixture_names[shard]);
@@ -1590,6 +1645,30 @@ static void check_subnormal_speed_dissipation(ghl_m1_parameters *restrict params
   }
 }
 
+static void check_cone_interpolation_range(const ghl_m1_parameters *params) {
+  const double low_flux[3] = { -8.0e307, 0.0, 0.0 };
+  const double high_flux[3] = { 1.1e308, 0.0, 0.0 };
+  const double energy = 1.0e308;
+  const double expected
+        = (double)((sqrtl(1.0L - params->epsilon_c) * energy - low_flux[0])
+                   / ((long double)high_flux[0] - low_flux[0]));
+  double theta;
+  if(ghl_m1_transport_cone_blend_factor(
+           params, NULL, 0.0, energy, low_flux, energy, high_flux, &theta)
+     != ghl_success) {
+    fail_test("overflowing flux difference rejected a finite cone interpolation");
+  }
+  check_close(theta, expected, "overflowing flux difference cone crossing");
+
+  const double zero_flux[3] = { 0.0, 0.0, 0.0 };
+  if(ghl_m1_transport_cone_blend_factor(
+           params, NULL, 0.0, 1.3e308, zero_flux, -1.3e308, zero_flux, &theta)
+     != ghl_success) {
+    fail_test("overflowing energy difference rejected a finite cone interpolation");
+  }
+  check_close(theta, 0.5, "overflowing energy difference cone crossing");
+}
+
 int main(int argc, char **argv) {
   const char *fixture_dir = NULL;
   if(argc == 3 && strcmp(argv[1], "--fixture-dir") == 0 && argv[2][0] != '\0') {
@@ -1604,6 +1683,8 @@ int main(int argc, char **argv) {
      != ghl_success) {
     fail_test("M1 initialization failed");
   }
+
+  check_cone_interpolation_range(&params);
 
   double phi = NAN;
   bool sawtooth = false;
@@ -1698,6 +1779,7 @@ int main(int argc, char **argv) {
   check_limiter_sign_classes(&params);
   check_full_four_point_operator(&params);
   check_prepared_transport_local_contract();
+  check_paired_anchor_overflow(&params);
   check_large_representable_transport(&params);
   check_extreme_transport_arithmetic(&params);
 

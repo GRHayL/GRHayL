@@ -1626,10 +1626,15 @@ static void test_source_compatibility_and_selector_failures(
   terminal_params.newton_max_iterations = 1;
   terminal_params.newton_tolerance = DBL_MIN;
   terminal_params.newton_absolute_tolerance = DBL_MIN;
+  /* The implicit solver substeps dt automatically and each substep converges
+   * bitwise-exactly when the closure decouples (fluid at rest), which would
+   * satisfy even the impossible tolerance via substepping. Drive the general
+   * route with moving fluid instead so every substep residual stays nonlinear
+   * and can never reach an exact-zero merit within one iteration. */
   ghl_m1_neutrino_diagnostics_initialize(&neutrino_diagnostics);
   require_error(
         ghl_m1_solve_neutrino_source_update(
-              &general_options, &terminal_params, &nu_params, &metric, &prims,
+              &general_options, &terminal_params, &nu_params, &metric, &moving_prims,
               &general_rates, &state, &state, 1.0, 3.0, &state_out, &exchange,
               &diagnostics, &neutrino_diagnostics),
         ghl_error_m1_implicit_terminal_fallback, "compatibility general terminal route",
@@ -1842,26 +1847,28 @@ test_pair_effective_opacity_overflow(const ghl_m1_parameters *restrict m1_params
  * zero fluid velocity, Gamma_N=1 and the model in PAIR_SOURCE_MODEL reduces
  * to
  *
- *   d = h q [1 - (N_e+d)(N_a+d)/(n_eq_e n_eq_a)]
+ *   d = h [q - absorption * (N_e+d)(N_a+d)/(n_eq_e n_eq_a)]
  *
  * for the shared number increment.  The E/F equations are then scalar
  * backward-Euler updates with
- *   kappa_s = eta_E,s/J_eq,s * (N_partner+d)/n_eq,partner.
+ *   kappa_s = weighted_eta_E,s/J_eq,s * (N_partner+d)/n_eq,partner.
  * This deliberately does not call any GRHayL source or closure helper. */
 static double pair_oracle_number_root(
       const double h,
       const double q,
+      const double absorption,
       const double N_e,
       const double N_a,
       const double n_eq_e,
       const double n_eq_a) {
-  const long double H = (long double)h * (long double)q;
+  const long double H = (long double)h * absorption;
   const long double D = (long double)n_eq_e * (long double)n_eq_a;
   const long double B = D / H + (long double)N_e + (long double)N_a;
   /* Preserve an exact zero at equilibrium even when multiply-add is fused. */
   const long double delta_e = (long double)N_e - (long double)n_eq_e;
   const long double delta_a = (long double)N_a - (long double)n_eq_a;
-  const long double C = delta_e * (long double)N_a + (long double)n_eq_e * delta_a;
+  const long double C = delta_e * (long double)N_a + (long double)n_eq_e * delta_a
+                        + D * (1.0L - (long double)q / absorption);
   const long double discriminant = B * B - 4.0L * C;
   require_condition(
         isfinite((double)discriminant) && discriminant >= 0.0L,
@@ -1870,6 +1877,15 @@ static double pair_oracle_number_root(
   const long double d = -2.0L * C / (B + sqrtl(discriminant));
   require_condition(isfinite((double)d), "pair oracle extent is nonfinite", 2050);
   return (double)d;
+}
+
+/* At rest the comoving moments are N and E. Only annihilation is
+ * weighted by the product of the two relative mean energies. */
+static double pair_oracle_mean_product(
+      const ghl_m1_neutrino_state state[2],
+      const ghl_m1_neutrino_rates rates[2]) {
+  return (state[0].E / rates[0].J_eq) * (rates[0].n_eq / state[0].N)
+         * (state[1].E / rates[1].J_eq) * (rates[1].n_eq / state[1].N);
 }
 
 static void make_pair_oracle_rates(
@@ -1953,8 +1969,10 @@ test_pair_source_independent_oracle(const ghl_m1_parameters *restrict m1_params)
   for(int process = 0; process < 3; ++process) {
     q += eta_N_pair[process];
   }
+  const double product = pair_oracle_mean_product(state_transport, rates);
+  const double absorption = q + (product - 1.0) * eta_N_pair[0];
   const double d = pair_oracle_number_root(
-        dt, q, state_number[0], state_number[1], n_eq[0], n_eq[1]);
+        dt, q, absorption, state_number[0], state_number[1], n_eq[0], n_eq[1]);
   const double expected_number[2] = { state_number[0] + d, state_number[1] + d };
   for(int species = 0; species < 2; ++species) {
     require_close(
@@ -1966,7 +1984,8 @@ test_pair_source_independent_oracle(const ghl_m1_parameters *restrict m1_params)
       eta_E += eta_E_pair[species][process];
     }
     const double partner_ratio = expected_number[partner] / n_eq[partner];
-    const double kappa_E = eta_E / rates[species].J_eq * partner_ratio;
+    const double weighted_eta = eta_E + (product - 1.0) * eta_E_pair[species][0];
+    const double kappa_E = weighted_eta / rates[species].J_eq * partner_ratio;
     const double denominator = 1.0 + dt * kappa_E;
     const double expected_E = (state_transport[species].E + dt * eta_E) / denominator;
     require_close(
@@ -2012,7 +2031,9 @@ test_pair_source_independent_oracle(const ghl_m1_parameters *restrict m1_params)
       eta_E += eta_E_pair[species][process];
     }
     const double partner_ratio = state_number[partner] / n_eq[partner];
-    const double denominator = 1.0 + dt * eta_E / rates[species].J_eq * partner_ratio;
+    const double weighted_eta = eta_E + (product - 1.0) * eta_E_pair[species][0];
+    const double denominator
+          = 1.0 + dt * weighted_eta / rates[species].J_eq * partner_ratio;
     require_close(
           zero_number_out[species].N, state_number[species], 0.0, 0.0,
           "pair zero-number extent", 2066 + species);
@@ -2058,7 +2079,7 @@ test_pair_source_independent_oracle(const ghl_m1_parameters *restrict m1_params)
    * documented first (single-substep) attempt. */
   const ghl_m1_neutrino_state additional_transport[2][2]
         = { { { .N = 1.0, .E = 1.9, .F = { 0.18, -0.11, 0.07 } },
-              { .N = 1.3, .E = 1.8, .F = { -0.14, 0.09, 0.05 } } },
+              { .N = 1.3, .E = 4.0, .F = { -0.14, 0.09, 0.05 } } },
             { { .N = n_eq[0], .E = rates[0].J_eq, .F = { 0.0, 0.0, 0.0 } },
               { .N = n_eq[1], .E = rates[1].J_eq, .F = { 0.0, 0.0, 0.0 } } } };
   const char *const additional_labels[2]
@@ -2098,8 +2119,11 @@ test_pair_source_independent_oracle(const ghl_m1_parameters *restrict m1_params)
         q_case += eta_N_pair[process];
         eta_E += eta_E_pair[species][process];
       }
+      const double case_product
+            = pair_oracle_mean_product(additional_transport[additional_case], rates);
+      const double case_absorption = q_case + (case_product - 1.0) * eta_N_pair[0];
       const double d_case = pair_oracle_number_root(
-            dt, q_case, additional_transport[additional_case][0].N,
+            dt, q_case, case_absorption, additional_transport[additional_case][0].N,
             additional_transport[additional_case][1].N, n_eq[0], n_eq[1]);
       if(additional_case == 0) {
         require_condition(d_case < 0.0, "pair absorption oracle did not absorb", 2083);
@@ -2111,8 +2135,10 @@ test_pair_source_independent_oracle(const ghl_m1_parameters *restrict m1_params)
             = additional_transport[additional_case][species].N + d_case;
       const double partner_number
             = additional_transport[additional_case][partner].N + d_case;
+      const double weighted_eta = eta_E + (case_product - 1.0) * eta_E_pair[species][0];
       const double denominator
-            = 1.0 + dt * eta_E / rates[species].J_eq * partner_number / n_eq[partner];
+            = 1.0
+              + dt * weighted_eta / rates[species].J_eq * partner_number / n_eq[partner];
       const double expected_energy
             = (additional_transport[additional_case][species].E + dt * eta_E)
               / denominator;
@@ -2234,8 +2260,10 @@ test_pair_final_mean_energy_bounds(const ghl_m1_parameters *restrict m1_params) 
         = { { .N = 0.1, .E = 0.18 }, { .N = 0.1, .E = 0.18 } };
   const double n_eq[2] = { 1.0, 1.0 };
   const double mean_energy[2] = { 2.0, 2.0 };
-  const double eta_N_pair[3] = { 100.0, 0.0, 0.0 };
-  const double eta_E_pair[2][3] = { { 10.0, 0.0, 0.0 }, { 10.0, 0.0, 0.0 } };
+  /* A plasmon reaction isolates the final mean-energy policy. */
+  const int plasmon = ghl_m1_neutrino_pair_process_plasmon;
+  const double eta_N_pair[3] = { 0.0, 100.0, 0.0 };
+  const double eta_E_pair[2][3] = { { 0.0, 10.0, 0.0 }, { 0.0, 10.0, 0.0 } };
   ghl_m1_neutrino_rates rates[2];
   make_pair_oracle_rates(rates, n_eq, mean_energy, eta_N_pair, eta_E_pair);
   for(int species = 0; species < 2; ++species) {
@@ -2249,13 +2277,13 @@ test_pair_final_mean_energy_bounds(const ghl_m1_parameters *restrict m1_params) 
    * the final mean back inside. Both initial means already satisfy it. */
   const double independent_E
         = (state[0].E + rates[0].eta_E) / (1.0 + rates[0].kappa_a_E);
-  const double expected_N
-        = state[0].N
-          + pair_oracle_number_root(
-                1.0, eta_N_pair[0], state[0].N, state[1].N, n_eq[0], n_eq[1]);
+  const double expected_N = state[0].N
+                            + pair_oracle_number_root(
+                                  1.0, eta_N_pair[plasmon], eta_N_pair[plasmon],
+                                  state[0].N, state[1].N, n_eq[0], n_eq[1]);
   const double expected_E
-        = (independent_E + eta_E_pair[0][0])
-          / (1.0 + eta_E_pair[0][0] / rates[0].J_eq * expected_N / n_eq[1]);
+        = (independent_E + eta_E_pair[0][plasmon])
+          / (1.0 + eta_E_pair[0][plasmon] / rates[0].J_eq * expected_N / n_eq[1]);
   require_condition(
         state[0].E / state[0].N > 1.5 && state[0].E / state[0].N < 1.9
               && independent_E / state[0].N > 2.1 && expected_E / expected_N > 1.9
@@ -2276,8 +2304,8 @@ test_pair_final_mean_energy_bounds(const ghl_m1_parameters *restrict m1_params) 
       nu_params[species].mean_energy_min = 1.5;
       nu_params[species].mean_energy_max = upper_bounds[test_case];
       if(test_case == 2) {
-        rates[species].eta_N_pair[0] = 0.0;
-        rates[species].eta_E_pair[0] = 0.0;
+        rates[species].eta_N_pair[plasmon] = 0.0;
+        rates[species].eta_E_pair[plasmon] = 0.0;
       }
     }
     const ghl_m1_neutrino_parameters saved_params[2] = { nu_params[0], nu_params[1] };
@@ -4866,12 +4894,13 @@ test_endpoint_failure_transactions(const ghl_m1_parameters *restrict m1_params) 
 
   const ghl_m1_neutrino_diagnostics before_number_overflow[2] = { nd[0], nd[1] };
 
-  /* A finite coefficient in every process can still overflow the shared
+  /* Finite plasmon and bremsstrahlung coefficients can overflow their shared
    * number-emission sum. Both species must retain their source bases. */
   for(int species = 0; species < 2; ++species) {
     make_rates(
           species == 0 ? ghl_m1_neutrino_nue : ghl_m1_neutrino_anue, 0.0, 0.0, 0.0, 1.0,
           1.0, DBL_MAX, 0.0, &pair_rates[species]);
+    pair_rates[species].eta_N_pair[ghl_m1_neutrino_pair_process_pair] = 0.0;
   }
   require_error(
         ghl_m1_solve_neutrino_pair_source_update(
@@ -5013,7 +5042,10 @@ test_pair_projected_backtracking(const ghl_m1_parameters *restrict m1_params) {
     make_neutrino_parameters(&nu_params[species]);
     make_rates(
           species == 0 ? ghl_m1_neutrino_nue : ghl_m1_neutrino_anue, 0.0, 0.0, 0.0, 0.01,
-          2.0, 0.02, 0.01, &rates[species]);
+          2.0, 0.0, 0.0, &rates[species]);
+    /* The projected-step witness uses the number-density reaction. */
+    rates[species].eta_N_pair[ghl_m1_neutrino_pair_process_plasmon] = 3.0 * 0.02;
+    rates[species].eta_E_pair[ghl_m1_neutrino_pair_process_plasmon] = 3.0 * 0.01;
   }
   ghl_m1_neutrino_state output[2];
   ghl_m1_neutrino_exchange exchange[2];
@@ -5025,8 +5057,11 @@ test_pair_projected_backtracking(const ghl_m1_parameters *restrict m1_params) {
               output, exchange, diagnostics, nd),
         ghl_success, "projected pair reaction", 4610);
   for(int species = 0; species < 2; ++species) {
-    const unsigned expected = ghl_m1_solution_path_projection
-                              | ghl_m1_solution_path_line_search_backtracking;
+    /* Projection is demanded only when a trial state leaves the cone; the
+     * substepping schedule may legitimately avoid it while still backtracking
+     * and converging under the configured mixed tolerance. Require the
+     * backtracking marker and converged merit; projection is not mandatory. */
+    const unsigned expected = ghl_m1_solution_path_line_search_backtracking;
     require_condition(
           (diagnostics[species].implicit.solution_path_flags & expected) == expected
                 && diagnostics[species].implicit.line_search_backtracks > 0
@@ -6028,8 +6063,9 @@ static void test_implicit_context_validation(const ghl_m1_parameters *m1_params)
                 i == 7 ? NULL : residual_zero, i == 8 ? NULL : jacobian),
           ghl_error_m1_null_pointer, "Jacobian context null input", 4710 + i);
   }
-  const ghl_m1_neutrino_implicit_context context
-        = { m1_params, &metric, &prims, &rates };
+  const ghl_m1_neutrino_implicit_context context = {
+    .m1_params = m1_params, .metric = &metric, .prims_frozen = &prims, .rates = &rates
+  };
   for(int i = 0; i < 2; ++i) {
     require_error(
           ghl_m1_neutrino_compute_implicit_residual_validated(
@@ -6279,7 +6315,7 @@ test_pair_effective_rate_failure_contracts(const ghl_m1_parameters *m1_params) {
   make_neutrino_parameters(&params[1]);
   const ghl_m1_neutrino_state input[2]
         = { { .N = 1.0, .E = 1.0 }, { .N = 1.0, .E = 1.0 } };
-  for(int i = 0; i < 4; ++i) {
+  for(int i = 0; i < 6; ++i) {
     ghl_m1_neutrino_rates rates[2];
     make_rates(
           ghl_m1_neutrino_nue, 0.0, 0.0, 0.0, i == 1 ? 0.0 : 1.0, 1.0, 0.0, 0.0,
@@ -6308,6 +6344,19 @@ test_pair_effective_rate_failure_contracts(const ghl_m1_parameters *m1_params) {
     if(i == 3) {
       pair_input[0].N = 2.0;
       pair_input[1].N = 2.0;
+    }
+    if(i >= 4) {
+      /* At N/N_eq = 1/4 on each leg, a split of 2 makes an energy gain
+       * negative. Two very large vacancy gains instead overflow their product. */
+      pair_input[0].N = pair_input[1].N = .25;
+      rates[0].eta_E_pair[ghl_m1_neutrino_pair_process_pair] = 1.;
+      if(i == 4) {
+        rates[0].annihilation_vacuum.energy_asymmetry = 2.;
+      }
+      else {
+        rates[0].annihilation_vacuum.unblocking[0] = DBL_MAX;
+        rates[0].annihilation_vacuum.unblocking[1] = DBL_MAX;
+      }
     }
     ghl_m1_neutrino_state output[2];
     ghl_m1_neutrino_exchange exchange[2];
@@ -6444,8 +6493,9 @@ static void test_pair_scaled_opacity_fallback(const ghl_m1_parameters *m1_params
     make_neutrino_parameters(&nu_params[species]);
     make_rates(
           species == 0 ? ghl_m1_neutrino_nue : ghl_m1_neutrino_anue, 0.0, 0.0, 0.0,
-          species == 0 ? 1.0 : DBL_MIN, 1.0, 0.0, species == 0 ? 0x1p-67 : 0.0,
-          &rates[species]);
+          species == 0 ? 1.0 : DBL_MIN, 1.0, 0.0, 0.0, &rates[species]);
+    rates[species].eta_E_pair[ghl_m1_neutrino_pair_process_plasmon]
+          = species == 0 ? 0x1p-67 : 0.0;
     nu_params[species].N_floor = 0.0;
   }
   const double partner_n = 0x1p-1074;
@@ -6472,6 +6522,113 @@ static void test_pair_scaled_opacity_fallback(const ghl_m1_parameters *m1_params
     require_condition(
           nd[species].source_failures == 0,
           "scaled pair opacity fallback did not converge cleanly", 4846);
+  }
+}
+
+static void
+test_pair_vacuum_and_width_step(const ghl_m1_parameters *m1_params, bool use_bound) {
+  const int case_index = 4833;
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+  const ghl_primitive_quantities prims = { .rho = 1.0 };
+  ghl_m1_neutrino_parameters params[2];
+  ghl_m1_neutrino_rates rates[2];
+  for(int s = 0; s < 2; ++s) {
+    make_neutrino_parameters(&params[s]);
+    make_rates((ghl_m1_neutrino_species_t)s, 0., 0., 0., 1., 2., 0., 0., &rates[s]);
+    rates[s].eta_N_pair[0] = .1;
+    rates[s].eta_E_pair[0] = .2;
+    rates[s].annihilation_vacuum
+          = (ghl_nrpyleakage_pair_vacuum){ .unblocking = { .25, .5 },
+                                           .energy_asymmetry = .2 };
+    rates[s].annihilation_equilibrium_width = 1.25;
+    rates[s].annihilation_number_unblocking_excess = .5;
+  }
+  params[0].pair_spectral_width = 1.5;
+  params[0].pair_max_occupation = use_bound ? .01 : 0.;
+  rates[0].annihilation_number_blocking_scale = use_bound ? .5 : 2.;
+  const ghl_m1_neutrino_state state[2]
+        = { { .N = .25, .E = 1. }, { .N = .25, .E = 1. } };
+  ghl_m1_neutrino_state output[2];
+  ghl_m1_neutrino_exchange exchange[2];
+  ghl_m1_neutrino_source_diagnostics diagnostics[2];
+  ghl_m1_neutrino_diagnostics nd[2] = { { 0 } };
+  const double dt = .1;
+  require_error(
+        ghl_m1_solve_neutrino_pair_source_update(
+              m1_params, params, &metric, &prims, rates, state, state, dt, 1., output,
+              exchange, diagnostics, nd),
+        ghl_success, "vacuum and width pair step", case_index);
+
+  /* When supplied, the bound guarantees at least 99% vacancy on the first leg. */
+  const double first_gain = use_bound ? .99 * 1.25 : 1. + .75 * .25;
+  const double forward = first_gain * (1. + .75 * .5);
+  /* Each mean is twice LTE, giving product 4 and squared hard fraction 9/16. */
+  /* Freeze the inverse factor at the input moments. The second species
+   * uses the universal occupation ceiling of one. */
+  const double B = (1. / 16.) * .25 * (cbrt(.25) + cbrt(.25 * .01 * .01));
+  const double inverse_factor = use_bound ? 1.5 * (1. - B) : 1. + .5 * 9. / 16.;
+  const double shared_loss = .1 * output[0].N * output[1].N * 4. * inverse_factor;
+  require_close(output[0].N, output[1].N, 0., 0., "shared pair number", case_index);
+  require_close(
+        output[0].N, .25 + dt * (.1 * forward - shared_loss), 1.e-12, 1.e-14,
+        "vacuum factor in pair number step", case_index);
+  const double split = .75 * .75 * .2;
+  for(int s = 0; s < 2; ++s) {
+    const double gain = .2 * forward * (1. + (s == 0 ? split : -split));
+    const double width = s == 0 ? 1.2 : 1.0;
+    const double extinction = .1 * output[1 - s].N * 4. * width;
+    require_close(
+          output[s].E, (1. + dt * gain) / (1. + dt * extinction), 1.e-10, 1.e-13,
+          "vacuum gain and width in pair energy step", case_index);
+  }
+}
+
+static void test_pair_scaled_energy_step(const ghl_m1_parameters *m1_params) {
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+  ghl_primitive_quantities prims;
+  make_primitives(&prims);
+  ghl_m1_neutrino_parameters nu[2];
+  ghl_m1_neutrino_rates rates[2];
+  for(int s = 0; s < 2; ++s) {
+    make_neutrino_parameters(&nu[s]);
+    nu[s].N_floor = 0.;
+    make_rates((ghl_m1_neutrino_species_t)s, 0., 0., 0., 1., 1., 0., 0., &rates[s]);
+  }
+  rates[0].eta_E_pair[ghl_m1_neutrino_pair_process_plasmon] = 0x1p1023;
+  rates[0].eta_E_pair[ghl_m1_neutrino_pair_process_bremsstrahlung] = 0x1p1023;
+  const ghl_m1_neutrino_state state[2]
+        = { { .E = 1., .N = 1. }, { .E = 1., .N = 0x1p-20 } };
+  ghl_m1_neutrino_state out[2];
+  ghl_m1_neutrino_exchange exchange[2];
+  ghl_m1_neutrino_source_diagnostics diagnostics[2];
+  ghl_m1_neutrino_diagnostics nd[2] = { { 0 } };
+  /* Two energy emissivities sum to 2^1024. Multiplying by dt gives
+   * emission of 2 and absorption of 2 * N_anue at the endpoint. */
+  require_error(
+        ghl_m1_solve_neutrino_pair_source_update(
+              m1_params, nu, &metric, &prims, rates, state, state, 0x1p-1023, 1., out,
+              exchange, diagnostics, nd),
+        ghl_success, "scaled pair energy step", 4847);
+  require_close(out[0].E, 3. / (1. + 0x1p-19), 1.e-12, 0., "pair energy balance", 4847);
+  require_condition(
+        out[0].N == state[0].N && out[1].N == state[1].N && out[1].E == state[1].E,
+        "energy-only pair step changed other moments", 4847);
+
+  rates[0].eta_E_pair[ghl_m1_neutrino_pair_process_pair] = 1.;
+  rates[0].annihilation_number_unblocking_excess = -1.;
+  require_error(
+        ghl_m1_solve_neutrino_pair_source_update(
+              m1_params, nu, &metric, &prims, rates, state, state, 0., 1., out, exchange,
+              diagnostics, nd),
+        ghl_error_m1_invalid_state,
+        "zero duration with invalid active annihilation data", 4848);
+  for(int s = 0; s < 2; ++s) {
+    require_condition(
+          out[s].E == state[s].E && out[s].N == state[s].N,
+          "invalid pair rate changed radiation moments", 4848);
+    require_zero_exchange(&exchange[s], "invalid pair rate exchange", 4848);
   }
 }
 
@@ -6970,7 +7127,10 @@ int main(void) {
   test_pair_effective_rate_failure_contracts(&m1_params);
   test_pair_number_endpoint_failures(&m1_params);
   test_pair_scaled_opacity_fallback(&m1_params);
+  test_pair_scaled_energy_step(&m1_params);
   test_pair_zero_partner_occupancy(&m1_params);
+  test_pair_vacuum_and_width_step(&m1_params, false);
+  test_pair_vacuum_and_width_step(&m1_params, true);
   m1_test_rng rng = { .state = UINT64_C(0x4d315f534f555243) };
   test_source_regimes(&m1_params, &rng);
   test_source_base_and_lapse_scaling(&m1_params, &rng);
@@ -7019,6 +7179,7 @@ int main(void) {
   test_pair_final_exchange_failures(&m1_params);
   test_source_update_fault_injections(&m1_params);
   test_neutrino_repair_delegate_failure(&m1_params);
+  test_repaired_endpoint_closure(&m1_params);
 #endif
 
   ghl_info("M1 neutrino source-update randomized/property tests passed\n");

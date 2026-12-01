@@ -34,6 +34,15 @@ evolution equations.
 @grhayl includes a \c configure script which sets up a Makefile. For a full
 list of options, use the `-h` option for a list of all compilation flags.
 
+The build enables neutral-current recoil and weak magnetism with
+momentum-dependent form factors by default. Use
+`--disable-nc-grey-recoil-form-factors` to omit the correction.
+`configure` writes the selected value to the generated `ghl_build_config.h`. `make install`
+installs that header with the public headers so inline helpers in consumers
+share the library's feature selection. Direct builds that bypass `configure`
+must apply the equivalent `NRPyLeakage_enable_*` macros to all library and
+consumer translation units.
+
 ### Dependencies
 
 @grhayl contains an optional HDF5 dependency, and the default configuration

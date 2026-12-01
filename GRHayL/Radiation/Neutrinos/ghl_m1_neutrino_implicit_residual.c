@@ -96,6 +96,7 @@ static ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual_core(
       const double U[4],
       const bool validate_rates,
       bool *restrict closure_fallback_observed,
+      ghl_m1_closure *restrict closure_out,
       double residual[4]) {
 
   if(context == NULL || context->m1_params == NULL || context->metric == NULL
@@ -140,9 +141,9 @@ static ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual_core(
   /* The Newton projection is intentionally E/F-only: no number-current floor,
    * Gamma_N, or N_source is inspected here. */
   ghl_m1_sources EF_sources = { 0 };
-  error = ghl_m1_neutrino_compute_EF_interaction_sources_validated(
+  error = ghl_m1_neutrino_compute_EF_interaction_sources_with_closure_validated(
         m1_params, metric, prims_frozen, &rad_state, rates, closure_fallback_observed,
-        &EF_sources);
+        &EF_sources, closure_out, context->pair_emission);
   if(error != ghl_success) {
     return error;
   }
@@ -186,7 +187,22 @@ ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual_validated(
       bool *restrict closure_fallback_observed,
       double residual[4]) {
   return ghl_m1_neutrino_compute_implicit_residual_core(
-        context, dt, U_base, U, false, closure_fallback_observed, residual);
+        context, dt, U_base, U, false, closure_fallback_observed, NULL, residual);
+}
+
+/* Same computation, additionally publishing the trial closure that the source
+ * evaluation already solved. A Newton Jacobian callback for this exact trial
+ * state can reuse it instead of solving the identical closure again. */
+ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual_validated_with_closure(
+      const ghl_m1_neutrino_implicit_context *restrict context,
+      const double dt,
+      const double U_base[4],
+      const double U[4],
+      bool *restrict closure_fallback_observed,
+      ghl_m1_closure *restrict closure_out,
+      double residual[4]) {
+  return ghl_m1_neutrino_compute_implicit_residual_core(
+        context, dt, U_base, U, false, closure_fallback_observed, closure_out, residual);
 }
 
 ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual_with_base(
@@ -201,6 +217,11 @@ ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual_with_base(
 
   return ghl_m1_neutrino_compute_implicit_residual_with_base_diagnostics(
         m1_params, metric, prims_frozen, rates, dt, U_base, U, NULL, residual);
+}
+
+/* Check the volume before forming a densitized base state. */
+static bool residual_volume_is_valid(const ghl_metric_quantities *restrict metric) {
+  return isfinite(metric->sqrt_detgamma) && metric->sqrt_detgamma > 0.0;
 }
 
 ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual_with_base_diagnostics(
@@ -223,8 +244,8 @@ ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual_with_base_diagnostic
     return ghl_error_m1_invalid_state;
   }
 
-  if(!isfinite(metric->lapse) || metric->lapse <= 0.0 || !isfinite(metric->sqrt_detgamma)
-     || metric->sqrt_detgamma <= 0.0) {
+  if(!isfinite(metric->lapse) || metric->lapse <= 0.0
+     || !residual_volume_is_valid(metric)) {
     return ghl_error_m1_invalid_metric;
   }
 
@@ -238,7 +259,7 @@ ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual_with_base_diagnostic
                                                      .prims_frozen = prims_frozen,
                                                      .rates = rates };
   return ghl_m1_neutrino_compute_implicit_residual_core(
-        &context, dt, U_base, U, true, closure_fallback_observed, residual);
+        &context, dt, U_base, U, true, closure_fallback_observed, NULL, residual);
 }
 
 ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual(
@@ -256,7 +277,7 @@ ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual(
     return ghl_error_m1_null_pointer;
   }
 
-  if(!isfinite(metric->sqrt_detgamma) || metric->sqrt_detgamma <= 0.0) {
+  if(!residual_volume_is_valid(metric)) {
     return ghl_error_m1_invalid_metric;
   }
 

@@ -204,25 +204,20 @@ static void check_closure_decomposition_diagnostic(
                     2.0e-14),
         "decomposition trace identities failed", case_index, -1);
 
-  /* The normal production closure is the weighted lower-index decomposition.
-   * Exceptional admissibility fallbacks intentionally do not satisfy this
-   * identity, but their diagnostic fields above remain well-defined. */
-  if(closure->four_point_compatibility) {
-    for(int i = 0; i < 3; ++i) {
-      for(int j = 0; j < 3; ++j) {
-        double reconstructed = 0.0;
-        for(int k = 0; k < 3; ++k) {
-          for(int l = 0; l < 3; ++l) {
-            reconstructed
-                  += metric->gammaUU[i][k] * metric->gammaUU[j][l]
-                     * (diagnostic->dthin_scalar * diagnostic->Pthin_DD[k][l]
-                        + diagnostic->dthick_scalar * diagnostic->Pthick_DD[k][l]);
-          }
+  /* The published basis and weights reconstruct either closure path. */
+  for(int i = 0; i < 3; ++i) {
+    for(int j = 0; j < 3; ++j) {
+      double reconstructed = 0.0;
+      for(int k = 0; k < 3; ++k) {
+        for(int l = 0; l < 3; ++l) {
+          reconstructed += metric->gammaUU[i][k] * metric->gammaUU[j][l]
+                           * (diagnostic->dthin_scalar * diagnostic->Pthin_DD[k][l]
+                              + diagnostic->dthick_scalar * diagnostic->Pthick_DD[k][l]);
         }
-        require_condition(
-              m1_nearly_equal(reconstructed, closure->P[i][j], 3.0e-10, 3.0e-12),
-              "closure/decomposition reconstruction failed", case_index, -1);
       }
+      require_condition(
+            m1_nearly_equal(reconstructed, closure->P[i][j], 3.0e-10, 3.0e-12),
+            "closure/decomposition reconstruction failed", case_index, -1);
     }
   }
 
