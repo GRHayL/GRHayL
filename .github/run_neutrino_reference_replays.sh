@@ -46,18 +46,38 @@ else
     exit 1
   fi
   fixture_dir="$work_dir/radiation"
-  if [[ -n ${NEUTRINO_TESTDATA_REPO:-} ]]; then
-    paths=()
+  extract_members_from_repo() {
+    local source_repo=$1
+    local archive_paths=()
+    local member
     for member in "${members[@]}"; do
-      paths+=("radiation/$member")
+      archive_paths+=("radiation/$member")
     done
-    if ! git -C "$NEUTRINO_TESTDATA_REPO" archive "$ref" -- "${paths[@]}" \
-          | tar -xf - -C "$work_dir"; then
+    git -C "$source_repo" archive "$ref" -- "${archive_paths[@]}" \
+      | tar -xf - -C "$work_dir"
+  }
+  sibling_testdata=""
+  for candidate_sibling in "$repo/../TestData" "$repo/../testdata"; do
+    if git -C "$candidate_sibling" cat-file -e "$ref^{commit}" 2>/dev/null; then
+      sibling_testdata=$candidate_sibling
+      break
+    fi
+  done
+  if [[ -n ${NEUTRINO_TESTDATA_REPO:-} ]]; then
+    if ! extract_members_from_repo "$NEUTRINO_TESTDATA_REPO"; then
       echo "Cannot extract required neutrino reference fixtures at TestData $ref from $NEUTRINO_TESTDATA_REPO" >&2
       exit 1
     fi
+    echo "Neutrino reference fixtures: pinned TestData $ref extracted from $NEUTRINO_TESTDATA_REPO"
+  elif [[ -n $sibling_testdata ]]; then
+    if ! extract_members_from_repo "$sibling_testdata"; then
+      echo "Cannot extract required neutrino reference fixtures at TestData $ref from sibling checkout $sibling_testdata" >&2
+      exit 1
+    fi
+    echo "Neutrino reference fixtures: pinned TestData $ref extracted from sibling checkout $sibling_testdata"
   else
     mkdir "$fixture_dir"
+    echo "Neutrino reference fixtures: downloading pinned TestData $ref from GRHayL/TestData"
     for member in "${members[@]}"; do
       if ! curl --fail --location --silent --show-error --retry 5 \
             "https://raw.githubusercontent.com/GRHayL/TestData/$ref/radiation/$member" \
