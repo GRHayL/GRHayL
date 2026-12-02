@@ -11,7 +11,7 @@ NRPyLeakage verification combines table-free analytic/error checks (`unit_test_n
 
 ### Shared Driver And Binary Reference Pairs
 
-The table-backed NRPyLeakage tests include `Unit_Tests/nrpyleakage_main.h`, which provides the CLI `./test/unit_test_<name> <EOS table path> <test key>` (`0` calls `generate_test_data(&eos)` to write local binaries; `1` calls `run_unit_test(&eos)` to compare against existing binaries; any other key aborts). The driver zero-initializes `eos`, calls `ghl_initialize_tabulated_eos_functions_and_params` with StellarCollapse backend and sound-speed cleaning disabled, sets atmosphere `(rho_b, Y_e, T)`, and calls `ghl_tabulated_free_memory(&eos)` on exit. `unit_test_nrpyleakage_physics.c` and `unit_test_nrpyleakage_classifier_fallback.c` define their own argument-free `main(void)`.
+The table-backed NRPyLeakage tests include `Unit_Tests/nrpyleakage_main.h`, which provides the CLI `./test/unit_test_<name> <EOS table path> <test key>` (`0` calls `generate_test_data(&eos)` to write local binaries; `1` calls `run_unit_test(&eos)` to compare against existing binaries; any other key aborts). The driver zero-initializes `eos`, calls `ghl_initialize_tabulated_eos_functions_and_params` with StellarCollapse backend and sound-speed cleaning disabled, sets atmosphere `(rho_b, Y_e, T)`, and calls `ghl_tabulated_free_memory(&eos)` on exit. The physics test accepts an optional point-alpha fixture path. The classifier fallback test takes no arguments.
 
 Reference generators live inside the test translation units (no matching `Unit_Tests/data_gen/unit_test_data_nrpyleakage_*.c` files exist) and read or write hard-coded pairs:
 
@@ -58,8 +58,22 @@ Every compiler/OS workflow under `.github/workflows/` (Ubuntu GCC, Ubuntu Clang,
 
 Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::neutrinos`; corroboration: `et-legacy-testdata-ref`.
 
+For per-reaction switches, optional medium inputs and failure propagation,
+the integration workflow builds and runs `unit_test_nrpyleakage_interactions`,
+`unit_test_nrpyleakage_failure_propagation` and `unit_test_nrpyleakage_nc_recoil`.
+The interaction readers take each baseline and its perturbed physical state
+from the same raw `.bin` in `TestData/radiation/`. Each endpoint carries its
+own reference values. The changes exercise target density, reaction gap,
+material temperature, electron degeneracy or incident radiation moments.
+The default leakage panel compares against the historical pre-switch library.
+The older table-backed tests listed above keep their two-file convention.
+[Interaction reference replays](../radiation-m1/tests-and-fixtures.md#neutrino-interaction-reference-replays)
+
+Evidence (CI behavior): `neutrino-interactions.yml::unit_test_nrpyleakage_failure_propagation`.
+
 ## Sources
 
+- [.github/workflows/neutrino-interactions.yml](../../../.github/workflows/neutrino-interactions.yml) - leakage, pair and neutral-current tests across build modes
 - [Unit_Tests/nrpyleakage_main.h](../../../Unit_Tests/nrpyleakage_main.h) - `main`, key `0`/`1` dispatch, StellarCollapse setup
 - [Unit_Tests/unit_test_nrpyleakage_physics.c](../../../Unit_Tests/unit_test_nrpyleakage_physics.c) - table-free blocking, analytic, subnormal, and no-HDF5 tests
 - [Unit_Tests/unit_test_nrpyleakage_classifier_fallback.c](../../../Unit_Tests/unit_test_nrpyleakage_classifier_fallback.c) - fallback classifier checks

@@ -54,8 +54,9 @@ omit scattering for a radiation spectrum outside the table domain,
 including the exact zero-temperature Fermi limit, or for zero number with
 a positive numerical energy floor. The resulting
 coefficients carry `omitted_outside_radiation_domain`. Other interactions
-use their usual rates in that cell. Explicit scattering selections retain
-strict lookup and vacuum checks. Exact vacuum returns zero scattering
+use their usual rates in that cell. The explicit NRPyLeakage initializer uses strict lookup when scattering is
+enabled. Clear `omit_heavy_inelastic_outside_material_domain` on a default
+provider to select strict heavy-group lookup and vacuum checks. Exact vacuum returns zero scattering
 coefficients. Invalid states, including spectra below the Pauli minimum
 energy at fixed number, still return errors.
 
@@ -99,7 +100,7 @@ Use `ghl_m1_compute_neutrino_transport_opacities_from_states` to include the
 state-dependent drag. The legacy transport-opacity interface and private
 E/F-only source calls lack the moments needed to reconstruct this channel and
 reject active packets. `ghl_m1_compute_neutrino_spectral_opacities` describes
-only the existing grey absorption and elastic opacity dilation. Its
+the separate dilation of energy-squared opacity contributions. Its
 `transported_spectrum` activation remains independent of inelastic scattering;
 those two closures use different spectral assumptions.
 
@@ -111,14 +112,9 @@ together on success, with zero coefficients for each disabled flavor. Pass a
 persistent caller-owned provider cache to reuse material rates when the
 evaluated matter state and provider provenance match exactly. The call
 evaluates scattering at the supplied radiation moments even on a material
-cache hit. The collision term uses its own fixed-number FD target. Consequently any inherited fitted-FD
-normalization mismatch in the ordinary provider is retained rather than
-silently changing its other channels; pure scattering equilibrium and a
-synthetic common-equilibrium packet are validated separately. At the existing
-material witness recorded in the validation report, the fixed-number target
-is `1.8788e-5` below the provider target in relative energy. This is a
-retained fitted-FD normalization limitation, not a newly corrected common
-LTE equilibrium of every channel.
+cache hit. At the provider's equilibrium number and energy, the calibrated
+scattering source vanishes. Away from that state its energy target follows
+the supplied neutrino number at the matter temperature.
 
 ## Reference and physical limitations
 
@@ -143,9 +139,10 @@ The focused integration test is
 [`unit_test_m1_heavy_inelastic.c`](../../Unit_Tests/unit_test_m1_heavy_inelastic.c).
 The independent microscopic oracle and reproduction instructions live in
 [`neps_reference`](../../Unit_Tests/neps_reference/).
-The [delivery report](../../tasks/heavy-flavor-inelastic/report.md) records
-executed checks, domain/fallback behavior, complete matched public/branch
-cost comparisons, source iteration counts, uncertainty and missing costs.
+The timing comparison gives the increment for heavy-flavor scattering in
+units of a complete public NRPyLeakage call. The benchmark describes the EOS
+states and how to time rate evaluation and the implicit source update.
+[Heavy-flavor timings](../../wiki/gems/neutrinos/interaction-development-decisions.md#heavy-lepton-inelastic-scattering-on-electrons-and-positrons) · [Benchmark instructions](../../Unit_Tests/benchmarks/hf_inelastic/README.md#reproduce)
 No binary ABI compatibility is promised after extending the rate struct;
 rebuild the library and consumers together. No BNS simulation or observable
 improvement is demonstrated by these local tests or timings.

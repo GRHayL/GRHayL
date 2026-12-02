@@ -1,5 +1,5 @@
 #include "ghl_m1_neutrino_inelastic.h"
-#include "ghl_m1_neutrino_fd.h"
+#include "ghl_m1_neutrino_fermi_dirac.h"
 #include "ghl_m1_neutrino_inelastic_cold_table.h"
 #include "ghl_m1_neutrino_inelastic_direct_map.h"
 #include "ghl_m1_neutrino_inelastic_projected.h"
@@ -14,11 +14,11 @@
 #include <string.h>
 
 /* The table contains positive dimensionless rates. All expensive two-energy
- * kernel quadrature is offline. A moment-matched FD spectrum determines the
+ * kernel quadrature is offline. A moment-matched Fermi-Dirac spectrum determines the
  * lookup; neither weak-equilibrium degeneracy nor a leakage emissivity is
  * substituted for the transported number. */
-/* At most one polynomial per normalized coordinate, then Horner evaluation.
- * Return false outside the generated ranges and near exact-model checks. */
+
+/* Evaluate the degree-five fit at the normalized cell coordinate using Horner's rule. */
 static double direct_polynomial(const double p[6], const double u) {
   double value = p[5];
   for(int i = 4; i >= 0; --i) {
@@ -27,6 +27,7 @@ static double direct_polynomial(const double p[6], const double u) {
   return value;
 }
 
+/* Locate x on [low, high) and map its cell coordinate to [-1, 1). */
 static bool direct_location(
       const double x,
       const double low,
@@ -82,12 +83,6 @@ static bool direct_coordinates(
   const double abs_leq = fabs(leq);
   const double thermal_scale = abs_leq > 1.0 ? abs_leq : 1.0;
   const bool near_thermal = fabs(lj - leq) <= 256.0 * DBL_EPSILON * thermal_scale;
-  if(electron && near_thermal) {
-    *eta_eq = eta;
-    *j_eq = j;
-    *log_theta = 0.0;
-    return true;
-  }
   const double pauli_minimum
         = (4.0 / 3.0) * 1.0986122886681096914 - 2.0 * 0.69314718055994530942;
   const double excess = lj - (4.0 / 3.0) * ln - pauli_minimum;
@@ -106,10 +101,14 @@ static bool direct_coordinates(
                       / (GHL_NEPS_TAIL_TRANSPORT_HIGH - GHL_NEPS_TAIL_TRANSPORT_LOW);
     const double pos
           = (log_excess - GHL_NEPS_TAIL_TRANSPORT_LOW) * (transport_scale / 2);
+    /* The tail spans [-10,-6) with 256 cells. In binary arithmetic the
+     * offset from -10 and the scale by 64 are both exact. */
     tr_index = (int)pos;
+#if FLT_RADIX != 2
     if(tr_index >= GHL_NEPS_TAIL_COUNT) {
       return false;
     }
+#endif
     tr_u = 2.0 * (pos - tr_index) - 1.0;
     p = neps_tail_transport[tr_index][0];
   }
@@ -146,7 +145,7 @@ static bool direct_coordinates(
   if(near_thermal) {
     /* Use the same equilibrium solve as the complete fallback, preserving the
      * sign of J_eq-J. Only the transport temperature uses the direct map. */
-    if(ghl_m1_neutrino_fd_equilibrium(n, eta_eq, j_eq) != ghl_m1_neutrino_fd_success) {
+    if(ghl_m1_neutrino_fermi_dirac_equilibrium(n, eta_eq, j_eq) != ghl_m1_neutrino_fermi_dirac_success) {
       return false;
     }
   }
@@ -203,7 +202,8 @@ static void bracket_in_range(
   if(guess >= size - 1) {
     guess = size - 2;
   }
-  if(x < axis[guess] && guess > 0) {
+  /* x is at least axis[0], so the comparison can only move a positive guess. */
+  if(x < axis[guess]) {
     --guess;
   }
   if(x >= axis[guess + 1] && guess < size - 2) {
@@ -255,8 +255,10 @@ static inline bool bracket_electron_axis(double x, int *index, double *weight) {
     return bracket(ghl_neps_eta_e, GHL_NEPS_ELECTRON_COUNT, x, index, weight);
   }
   const int cell = electron_axis_cell(x);
-  if(cell >= GHL_NEPS_ELECTRON_COUNT - 1 || x < ghl_neps_eta_e[cell]
-     || x >= ghl_neps_eta_e[cell + 1]) {
+  /* The three cell maps are monotone and exact at grid nodes. The last
+   * segment's subtraction is exact near 30, so x < 30 selects a valid cell.
+   * Roundoff can promote x just below an interior node to that node. */
+  if(x < ghl_neps_eta_e[cell]) {
     return bracket(ghl_neps_eta_e, GHL_NEPS_ELECTRON_COUNT, x, index, weight);
   }
   *index = cell;
@@ -447,7 +449,7 @@ ghl_error_codes_t ghl_m1_neutrino_inelastic_equilibrium_moments(
     return ghl_error_m1_microphysics_failure;
   }
   double F2, F3;
-  if(ghl_m1_neutrino_fd_integrals(eta, &F2, &F3) != ghl_m1_neutrino_fd_success) {
+  if(ghl_m1_neutrino_fermi_dirac_integrals(eta, &F2, &F3) != ghl_m1_neutrino_fermi_dirac_success) {
     return ghl_error_m1_microphysics_failure;
   }
   const long double T = temperature_MeV;
@@ -457,8 +459,8 @@ ghl_error_codes_t ghl_m1_neutrino_inelastic_equilibrium_moments(
   const long double unit
         = multiplicity * GHL_NEPS_A_NM * T * T * T * length_nm * length_nm * length_nm;
   const long double n = unit * F2, J = unit * T * F3 * 1.602176634e-6L / E0;
-  if(!isfinite(n) || !isfinite(J) || n > DBL_MAX || J > DBL_MAX || (double)n <= 0.0
-     || (double)J <= 0.0) {
+  /* Check the upper bounds before narrowing and the lower bounds after rounding. */
+  if(!(n <= DBL_MAX && J <= DBL_MAX && (double)n > 0.0 && (double)J > 0.0)) {
     return ghl_error_m1_microphysics_failure;
   }
   *n_code = (double)n;
@@ -538,12 +540,8 @@ static ghl_error_codes_t evaluate_coefficients(
     for(unsigned i = 0; i < workspace->count; ++i) {
       if(workspace->species[i] == rates->species
          && memcmp(workspace->key[i], key, sizeof(key)) == 0) {
-        result = workspace->value[i];
-        /* Never reuse a source assembled with old radiation flux or velocity.
-         * J and n_com are exact keys; the fixed-number target is unchanged. */
-        result.energy_source = result.energy_relaxation * (result.J_eq_number - J);
         ++workspace->hits;
-        *coefficients = result;
+        *coefficients = workspace->value[i];
         return ghl_success;
       }
     }
@@ -603,28 +601,39 @@ static ghl_error_codes_t evaluate_coefficients(
     if(rates->inelastic_energy_scale != 0.0) {
       exact_energy_unit *= rates->inelastic_energy_scale;
     }
+    /* Validated scales are positive when present. The units use at most
+     * four powers of T and one scale. The fixed unit factors and their
+     * intermediate products lie between 2^-256 and 2^256. */
+#if FLT_RADIX != 2 || LDBL_MAX_EXP <= 5 * DBL_MAX_EXP + 256 \
+      || LDBL_MIN_EXP >= 5 * (DBL_MIN_EXP - DBL_MANT_DIG) - 256
+    if(!isfinite(n_unit) || !isfinite(exact_energy_unit) || n_unit <= 0.0L
+       || exact_energy_unit <= 0.0L) {
+      return ghl_error_m1_invalid_state;
+    }
+#endif
     const long double exact_n = n_com / n_unit, exact_j = J / exact_energy_unit;
+    if(!(exact_n <= DBL_MAX && exact_j <= DBL_MAX)) {
+      return ghl_error_m1_invalid_state;
+    }
     n = (double)exact_n;
     j = (double)exact_j;
-    if(!isfinite(n_unit) || !isfinite(exact_energy_unit) || n_unit <= 0.0L
-       || exact_energy_unit <= 0.0L || !isfinite(exact_n) || !isfinite(exact_j)
-       || exact_n > DBL_MAX || exact_j > DBL_MAX || n <= 0.0 || j <= 0.0) {
+    if(!(n > 0.0 && j > 0.0)) {
       return ghl_error_m1_invalid_state;
     }
     if(!direct_coordinates(n, j, electron, &eta_eq, &j_eq, &log_theta)) {
       double eta_nu;
-      if(ghl_m1_neutrino_fd_equilibrium(n, &eta_eq, &j_eq)
-         != ghl_m1_neutrino_fd_success) {
+      if(ghl_m1_neutrino_fermi_dirac_equilibrium(n, &eta_eq, &j_eq)
+         != ghl_m1_neutrino_fermi_dirac_success) {
         return ghl_error_m1_invalid_state;
       }
-      const ghl_m1_neutrino_fd_status reconstruction
-            = ghl_m1_neutrino_fd_reconstruct(n, j, &theta, &eta_nu);
-      /* The exact Pauli limit is a valid FD state below the lookup range. */
-      if(reconstruction == ghl_m1_neutrino_fd_success && theta == 0.0 && may_omit) {
+      const ghl_m1_neutrino_fermi_dirac_status_t reconstruction
+            = ghl_m1_neutrino_fermi_dirac_reconstruct(n, j, &theta, &eta_nu);
+      /* The exact Pauli limit is a valid Fermi-Dirac state below the lookup range. */
+      if(reconstruction == ghl_m1_neutrino_fermi_dirac_success && theta == 0.0 && may_omit) {
         return outside_radiation_domain(true, coefficients);
       }
-      if(reconstruction != ghl_m1_neutrino_fd_success || theta <= 0.0
-         || !isfinite(theta)) {
+      /* Successful reconstruction gives a finite temperature, including zero. */
+      if(reconstruction != ghl_m1_neutrino_fermi_dirac_success || theta <= 0.0) {
         return ghl_error_m1_invalid_state;
       }
       log_theta = log(theta);
@@ -692,11 +701,11 @@ static ghl_error_codes_t evaluate_coefficients(
             &weight[2]);
     }
     else {
-      if(!bracket(
-               ghl_neps_log_theta, GHL_NEPS_THETA_COUNT, log_theta, &index[2],
-               &weight[2])) {
-        return ghl_error_m1_microphysics_failure;
-      }
+      /* The temperature was bounded above. Within the seam tolerance,
+       * use the shared first plane of the warm and cold tables. */
+      bracket_in_range(
+            ghl_neps_log_theta, GHL_NEPS_THETA_COUNT, fmax(log_theta, seam),
+            &index[2], &weight[2]);
       index[2] += GHL_NEPS_COLD_COUNT - 1;
     }
     interpolate_electron_pair(rates->species, index, weight, &L, &D);
@@ -734,9 +743,9 @@ static ghl_error_codes_t evaluate_coefficients(
                               * NRPyLeakage_units_geom_to_cgs_T;
     const long double lambda = scale * L, drag = scale * D;
     const long double equilibrium = exact_energy_unit * j_eq;
-    if(!isfinite(lambda) || !isfinite(drag) || !isfinite(equilibrium) || lambda > DBL_MAX
-       || drag > DBL_MAX || equilibrium > DBL_MAX || lambda <= 0.0L || drag <= 0.0L
-       || equilibrium <= 0.0L) {
+    /* The range comparisons also reject nonfinite results before narrowing. */
+    if(!(lambda > 0.0L && lambda <= DBL_MAX && drag > 0.0L && drag <= DBL_MAX
+         && equilibrium > 0.0L && equilibrium <= DBL_MAX)) {
       return ghl_error_m1_microphysics_failure;
     }
     result.J_eq_number = electron && j_eq == j ? J : (double)equilibrium;

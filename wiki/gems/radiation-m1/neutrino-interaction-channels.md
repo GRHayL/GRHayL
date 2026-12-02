@@ -7,7 +7,7 @@ channel enum and ownership rule are in
 
 ## Channel boundary
 
-The current channel set is:
+Select a family in `channel_mask` or select its reactions individually. [Runtime switches and defaults](../neutrinos/runtime-interactions.md#selecting-individual-m1-reactions)
 
 | channel | current rate representation | source/composition consequence |
 | --- | --- | --- |
@@ -88,14 +88,12 @@ eta_N_pair[c], eta_E_pair[c],
 c in {pair, plasmon, bremsstrahlung}.
 ```
 
-The number emissivity for each process must match between `nu_e` and
-`anti-nu_e`; the energy emissivities may differ. Their inverse reaction depends
-on the partner occupancy, so the host must include the partner-dependent
-inverse-energy opacity when preparing an electron-flavor transport face. The
-scalar `kappa_tr` in the validated electron bundle is not overwritten with
-that partner-dependent quantity. These rules are specified in
-[`Radiation_pair_source_model.md`](../../../docs/raw/Radiation_pair_source_model.md#provider-coefficients)
-and have separate ownership. The pair kernel enforces the shared
+The number emissivity and inverse selection for each process must match between
+`nu_e` and `anti-nu_e`. The energy emissivities may differ. At a transport face,
+enabled inverse plasmon decay and bremsstrahlung add a partner-dependent opacity
+to the material `kappa_tr`. Electron–positron annihilation supplies only forward number and energy emission. [Pair opacity equation](../../../docs/raw/Radiation_pair_source_model.md#opacity-supplied-to-transport)
+
+The pair kernel enforces the shared
 number-emissivity equality while performing the coupled pair update. It calls
 the public `ghl_m1_validate_neutrino_rates` for each species and accepts valid
 electron-flavor pair fields. The

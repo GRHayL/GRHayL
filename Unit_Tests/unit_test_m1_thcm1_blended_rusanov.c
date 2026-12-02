@@ -1336,6 +1336,16 @@ static void check_four_point_branch_boundaries(ghl_m1_parameters *restrict param
      || !m1_nearly_equal(phi, 1.0, 0.0, 0.0) || sawtooth) {
     fail_test("positive limiter theta lost its saturated monotone branch");
   }
+  /* The slope ratio rounds down at the subnormal boundary before theta
+   * restores the exact result to the normal range. */
+  params->minmod_theta = 2.0;
+  const double small_slope = nextafter(DBL_MIN, 1.0);
+  if(ghl_m1_compute_four_point_flux_limiter(
+           params, small_slope, 2.0, 2.0, &phi, &sawtooth)
+           != ghl_success
+     || phi != small_slope || sawtooth) {
+    fail_test("limiter lost the low bit while restoring a subnormal slope ratio");
+  }
 
   params->minmod_theta = 1.0;
   if(ghl_m1_compute_four_point_flux_limiter(params, NAN, 1.0, 1.0, &phi, &sawtooth)

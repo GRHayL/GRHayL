@@ -11,6 +11,8 @@
 
 ### Installed Density-Derived Blocking Model
 
+The equations below describe the default medium. With `disable_nucleon_blocking`, each scattering or transition weight is the initial target's free fraction. The independent `disable_reaction_shift` switch sets the capture gap to zero. Scalar decay still uses the EOS gap. [Leakage and M1 controls](runtime-interactions.md#defaults-for-leakage-and-m1)
+
 Every EOS-dependent NRPyLeakage entry point includes the source-private header `GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h`. For each free species $N \in \{n, p\}$, it inverts the nonrelativistic ideal-gas density relation with common bare mass $m_N = 938.91872\,\mathrm{MeV}$ (following ILEAS Appendix B, Eqs. (69)-(71)):
 
 $$n_N = N_A \rho X_N = C(T) F_{1/2}(\eta_N), \qquad C(T) = \frac{4\pi(2 m_N T)^{3/2}}{(hc)^3}, \qquad B_N = \frac{X_N}{1 + \frac{2}{3}\max(\eta_N, 0)}.$$

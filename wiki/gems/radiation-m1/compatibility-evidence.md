@@ -74,8 +74,9 @@ reporting.
 The host must use the four-point transport operation for neutrino M1 faces and
 provide uncapped metric light-cone speeds. The operation does not provide a
 separate diffusion correction. The public diffusion helper is tested
-separately and is not selected by this canonical route. The existing
-finite-difference/Newton source solver remains the local implicit solver.
+separately and is not selected by this canonical route. See the
+[local implicit solver](m1-implicit-newton-and-failure-policy.md) for the
+Jacobian used by each source path.
 The public source policy can opt into branched compatibility updates, which
 select explicit thin, thick-equilibrium, or scattering-dominated source
 algorithms when their conditions hold. The default policy uses the implicit

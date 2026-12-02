@@ -1,25 +1,28 @@
 /*
  * Complete a number-density-only face opacity from each species' own rate
  * bundle and its partner's comoving and equilibrium number densities.
- * The shared extinction helper checks whether annihilation requires energy
- * moments. nux already includes its aggregate pair contribution in kappa_tr.
+ * Only inverse plasmon decay and bremsstrahlung add electron-flavor pair
+ * extinction. nux already includes its aggregate pair contribution in kappa_tr.
  */
 
-#include "ghl_m1_transport.h"
 #include "ghl_m1.h"
 
 #include <math.h>
 
 ghl_error_codes_t ghl_m1_compute_neutrino_transport_opacities(
-      const ghl_m1_neutrino_rates rates[3],
-      const double partner_n_com[3],
-      double opacity[3]) {
+      const ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count],
+      const double partner_n_com[ghl_m1_neutrino_species_count],
+      double opacity[ghl_m1_neutrino_species_count]) {
   if(rates == NULL || partner_n_com == NULL || opacity == NULL) {
     return ghl_error_m1_null_pointer;
   }
+  if((rates[0].pair_inverse ^ rates[1].pair_inverse)
+     & (ghl_pair_inverse_disable_plasmon | ghl_pair_inverse_disable_bremsstrahlung)) {
+    return ghl_error_m1_invalid_state;
+  }
 
-  double candidate[3] = { 0.0, 0.0, 0.0 };
-  for(int species = 0; species < 3; ++species) {
+  double candidate[ghl_m1_neutrino_species_count] = { 0.0 };
+  for(int species = 0; species < ghl_m1_neutrino_species_count; ++species) {
     if(rates[species].species != (ghl_m1_neutrino_species_t)species) {
       return ghl_error_m1_microphysics_failure;
     }
@@ -46,7 +49,7 @@ ghl_error_codes_t ghl_m1_compute_neutrino_transport_opacities(
     }
   }
 
-  for(int species = 0; species < 3; ++species) {
+  for(int species = 0; species < ghl_m1_neutrino_species_count; ++species) {
     opacity[species] = candidate[species];
   }
   return ghl_success;

@@ -27,6 +27,11 @@ jobs:
         with:
           compiler: 'gcc'
           hdf5: ${{ matrix.hdf5 }}
+      - name: Replay neutrino interaction references
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/build/lib
+          NEPS_GHL_LIB: ${{ github.workspace }}/build/lib
+        run: bash .github/run_neutrino_reference_replays.sh "${{ matrix.hdf5 }}" enabled
       - name: Generate Radiation M1 coverage report
         uses: ./.github/actions/m1-code-coverage
 

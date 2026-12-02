@@ -49,7 +49,9 @@ Search this table with `rg -n -i -F '<term>' wiki/catalog.md` when router titles
 | [Neutrinos Physics Model And Sources](gems/neutrinos/physics-model-and-sources.md) | Grey leakage rates, [0]/[1] slots, Valencia closure. | R_source, Q_source, nue, anue, nux, 6.0/NRPyLeakage_c_light |
 | [Neutrinos EOS Inputs And Chemical Potentials](gems/neutrinos/eos-inputs-and-chemical-potentials.md) | Six-output EOS callback, mu_e/muhat, munu, underflow. | muhat, mu_e, munu, NRPyLeakage_Q_npmass, gradual underflow |
 | [Nucleon Blocking And EOS Conventions](gems/neutrinos/nucleon-blocking-and-eos-conventions.md) | Density-derived blocking, expm1 overlaps, DD2 tests. | NRPyLeakage_nucleon_blocking.h, BNS_NURATES, DD2, ILEAS, FDINT |
+| [Neutrino Reference Agreement](gems/neutrinos/reference-agreement.md) | Discrepancies, retained models and low-cost corrections. | dense DD2, BRT06, cold irradiation, matched weak charge |
 | [Neutrino Interaction Decisions](gems/neutrinos/interaction-development-decisions.md) | Selection, cost and validation of added or excluded reactions. | reduced NC, quasiparticle response, spectral blocking |
+| [Neutrino Interaction Choices for Binary Neutron Star Mergers](gems/neutrinos/bns-interaction-selection.md) | Merger regimes and reasons to retain or defer each candidate. | BNS, modified Urca, muon capture, nuclear de-excitation |
 | [Shared Interaction Microphysics](gems/neutrinos/interaction-microphysics.md) | Nuclear scattering and scalar nucleon decay. | coherent alpha, point nucleus, NC recoil |
 | [Runtime Interaction Selection](gems/neutrinos/runtime-interactions.md) | Leakage configuration and medium flags. | ghl_nrpyleakage_config, alpha_scattering |
 | [M1 Interaction Closures](gems/radiation-m1/neutrino-interaction-closures.md) | Trial-state opacities, scattering, sources and solver limits. | transported_spectrum, NEPS, collision Jacobian |
@@ -58,7 +60,6 @@ Search this table with `rg -n -i -F '<term>' wiki/catalog.md` when router titles
 | [CompOSE EOS Conversion And Regularization](gems/neutrinos/compose-eos-conversion-and-regularization.md) | Offline SRO-141 converter, preflight, CompOSE decode. | compose_to_grhayl.py, sro-sly4-sna-141-regularized-v1, eoscompose.h5, Q3 |
 | [CompOSE EOS Leakage Callback](gems/neutrinos/compose-eos-leakage-callback.md) | Runtime (rho,Ye,T)->(T,nb,Yq) map, 6 outputs, checks. | m_ref, Y_q, index_thermo, index_yi, EOSmaker, mu_n, mu_p |
 | [Neutrinos Tests And Reference Data](gems/neutrinos/tests-and-reference-data.md) | nrpyleakage_main.h, SLy4 replays, table-free physics. | unit_test_nrpyleakage_physics, optically_thin_gas, constant_density_sphere |
-| [Radiation M1](gems/radiation-m1.md) | Grey neutrino state, closure, transport, source updates, the rate provider, and host integration. | ghl_m1.h, ghl_neutrino_rate_provider.h, M1, Minerbo, four-point Rusanov |
 | [Face And Stencil Conventions](gems/reconstruction/face-and-stencil-conventions.md) | Left-face vs centered two-face stencils, read-only dox. | Reconstruction.dox, Ur, Ul, var_datar, var_datal, stencil |
 | [PLM Limiters](gems/reconstruction/plm-limiters.md) | Minmod, MC, and superbee piecewise-linear limiters. | ghl_minmod, ghl_mc_reconstruction, ghl_superbee_reconstruction, PLM |
 | [PPM Flow](gems/reconstruction/ppm-flow.md) | Colella-Woodward PPM steepening, flattening, pressure. | ghl_ppm_reconstruction, steepen, flatten, ghl_compute_ftilde, ftilde, PPM |

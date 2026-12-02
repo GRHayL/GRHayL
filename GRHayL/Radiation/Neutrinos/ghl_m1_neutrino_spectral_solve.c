@@ -161,7 +161,8 @@ static double ghl_m1_spectral_compute_merit(
     if(denominator == 0.0 && r[i] == 0.0) {
       continue;
     }
-    if(!isfinite(denominator) || denominator <= 0.0 || !isfinite(r[i])) {
+    /* The residual evaluator already checked r[i]. */
+    if(!isfinite(denominator) || denominator <= 0.0) {
       return INFINITY;
     }
     value = fmax(value, fabs(r[i]) / denominator);
@@ -178,15 +179,14 @@ static double ghl_m1_spectral_compute_merit(
 /* Reuse GRHayL's pivoted dense solver; the nonlinear variables are already
  * nondimensionalized by fixed physical energy and number scales. */
 static bool ghl_m1_spectral_compute_newton_step(
-      const double jac[5][5],
+      double jac[5][5],
       const double r[5],
       double step[5]) {
-  double matrix[5][5], rhs[5];
-  memcpy(matrix, jac, sizeof(matrix));
+  double rhs[5];
   for(int i = 0; i < 5; ++i) {
     rhs[i] = -r[i];
   }
-  return ghl_m1_dense_linear_solve(5, matrix, rhs, step) != 0;
+  return ghl_m1_dense_linear_solve_checked(5, jac[0], rhs, step) == ghl_success;
 }
 
 ghl_error_codes_t ghl_m1_spectral_compute_jacobian(
@@ -253,42 +253,44 @@ ghl_error_codes_t ghl_m1_spectral_iterate_from_guess(
       ghl_m1_neutrino_state *endpoint,
       ghl_m1_implicit_solve_diagnostics *diag) {
   double jac[5][5];
-  for(int iteration = 0; iteration <= c->m1->newton_max_iterations; ++iteration) {
-    const double m = ghl_m1_spectral_compute_merit(c, x, r, &diag->residual_max_norm);
-    diag->residual_scaled_norm = m;
-    if(m <= 1.0) {
-      *endpoint = ghl_m1_spectral_unpack_state(c, x);
-      return ghl_success;
-    }
-    if(iteration == c->m1->newton_max_iterations) {
-      break;
-    }
-    double step[5], trial[5], trial_r[5], trial_norm;
-    ghl_error_codes_t error = ghl_m1_spectral_compute_jacobian(c, x, r, jac);
-    if(error != ghl_success) {
-      return error;
-    }
-    if(!ghl_m1_spectral_compute_newton_step(jac, r, step)) {
-      return ghl_error_m1_invalid_implicit_jacobian;
-    }
-    bool accepted = false;
-    for(double factor = 1.0; factor >= 1.0 / 1024.0; factor *= 0.5) {
-      for(int i = 0; i < 5; ++i) {
-        trial[i] = x[i] + factor * step[i];
+  const int max_iterations = c->m1->newton_max_iterations;
+  /* Evaluate the initial guess, then each accepted Newton step, including the last. */
+  for(int remaining = max_iterations; remaining >= 0; --remaining) {
+    if(remaining < max_iterations) {
+      double step[5], trial[5], trial_r[5], trial_norm;
+      ghl_error_codes_t error = ghl_m1_spectral_compute_jacobian(c, x, r, jac);
+      if(error != ghl_success) {
+        return error;
       }
-      error = ghl_m1_spectral_compute_residual(c, trial, trial_r);
-      if(error == ghl_success
-         && ghl_m1_spectral_compute_merit(c, trial, trial_r, &trial_norm) < m) {
-        memcpy(x, trial, sizeof(trial));
-        memcpy(r, trial_r, sizeof(trial_r));
-        accepted = true;
+      if(!ghl_m1_spectral_compute_newton_step(jac, r, step)) {
+        return ghl_error_m1_invalid_implicit_jacobian;
+      }
+      bool accepted = false;
+      for(double factor = 1.0; factor >= 1.0 / 1024.0; factor *= 0.5) {
+        for(int i = 0; i < 5; ++i) {
+          trial[i] = x[i] + factor * step[i];
+        }
+        error = ghl_m1_spectral_compute_residual(c, trial, trial_r);
+        if(error == ghl_success
+           && ghl_m1_spectral_compute_merit(c, trial, trial_r, &trial_norm)
+                    < diag->residual_scaled_norm) {
+          memcpy(x, trial, sizeof(trial));
+          memcpy(r, trial_r, sizeof(trial_r));
+          accepted = true;
+          break;
+        }
+        ++diag->line_search_backtracks;
+      }
+      ++diag->newton_iterations;
+      if(!accepted) {
         break;
       }
-      ++diag->line_search_backtracks;
     }
-    ++diag->newton_iterations;
-    if(!accepted) {
-      break;
+    diag->residual_scaled_norm
+          = ghl_m1_spectral_compute_merit(c, x, r, &diag->residual_max_norm);
+    if(diag->residual_scaled_norm <= 1.0) {
+      *endpoint = ghl_m1_spectral_unpack_state(c, x);
+      return ghl_success;
     }
   }
   return ghl_error_m1_implicit_solve_failure;
@@ -348,7 +350,7 @@ static ghl_error_codes_t ghl_m1_spectral_solve_step(
     ghl_m1_spectral_pack_state(c, &guess, candidate);
     if(ghl_m1_spectral_compute_residual(c, candidate, candidate_r) == ghl_success
        && ghl_m1_spectral_compute_merit(c, candidate, candidate_r, &ignored_norm)
-                < ghl_m1_spectral_compute_merit(c, x, r, &ignored_norm)) {
+                < diag->residual_scaled_norm) {
       memcpy(x, candidate, sizeof(x));
       memcpy(r, candidate_r, sizeof(r));
     }
@@ -368,14 +370,13 @@ static ghl_error_codes_t ghl_m1_spectral_solve_step(
   ghl_m1_neutrino_current current;
   ghl_m1_neutrino_inelastic_coefficients inelastic;
   double V[3], VD[3], W;
-  if(ghl_m1_neutrino_derive_current(c->m1, c->nu, c->metric, c->prims, initial, &current)
+  if(ghl_m1_neutrino_derive_current_with_velocity(
+           c->m1, c->nu, c->metric, c->prims, initial, NULL, &current, NULL, V, VD, &W)
            != ghl_success
      || ghl_m1_neutrino_inelastic_coefficients_validated(
               c->rates, current.J, current.n_com, &inelastic, &c->inelastic_workspace)
               != ghl_success
-     || inelastic.energy_source <= 0.0
-     || ghl_m1_compute_eulerian_velocity_validated(c->metric, c->prims, V, VD, &W)
-              != ghl_success) {
+     || inelastic.energy_source <= 0.0) {
     return error;
   }
   /* Boost an isotropic spectrum at the initial comoving thermal target.
@@ -451,8 +452,8 @@ ghl_error_codes_t ghl_m1_solve_neutrino_spectral_update(
   if(c.number_scale == 0.0) {
     c.number_scale = c.energy_scale / rates->mean_energy;
   }
-  if(!isfinite(c.energy_scale) || c.energy_scale <= 0.0 || !isfinite(c.number_scale)
-     || c.number_scale <= 0.0 || !isfinite(dt * metric->lapse)) {
+  /* Current validation requires finite positive E, so max(E, J_eq) is positive. */
+  if(!isfinite(c.number_scale) || c.number_scale <= 0.0 || !isfinite(dt * metric->lapse)) {
     error = ghl_error_m1_invalid_state;
     goto hard_failure;
   }

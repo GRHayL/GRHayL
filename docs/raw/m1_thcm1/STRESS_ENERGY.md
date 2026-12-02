@@ -33,9 +33,9 @@ propagates those endpoint bounds. It is a discrete stress-energy operation
 check, not a full evolution, host-integration, or continuum-equivalence claim.
 
 This payload is not present in the GRHayL checkout. The `.github/run_tests.sh m1`
-runner downloads `stress_energy.bin.gz` and the other M1 members from the
-TestData revision pinned in `.github/radiation-testdata-ref`, decompresses them
-into a private temporary directory, and replays them. Setting `M1_FIXTURE_DIR`
+runner downloads `stress_energy.bin` and the other M1 members from the
+TestData revision in `.github/radiation-testdata-ref` into a temporary directory
+and replays them directly. Setting `M1_FIXTURE_DIR`
 to a local raw or gzip package skips the download, and running the executable
 without fixture arguments runs local-only checks. The producer evidence's package
 manifest declares its digest purpose as fixture-payload integrity only; the

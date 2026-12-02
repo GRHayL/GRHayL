@@ -1,8 +1,7 @@
 # THC_M1 transport fixtures
 
 The published TestData package contains the three
-`transport_four_point_d*.bin.gz` constant-volume shards, which expand to the
-`transport_four_point_d*.bin` files the tests read. The values come from the
+raw `transport_four_point_d*.bin` constant-volume shards. The values come from the
 fresh transport THC_M1 campaign, whose completed receipt, source snapshot,
 command, raw inputs, and producer outputs are in the producer evidence outside
 this checkout. Unit tests do not invoke the producer. The
@@ -23,11 +22,9 @@ this checkout. Unit tests do not invoke the producer. The
 
 The campaign receipt reports 21,384 varying-volume agreements and 42,120
 differences. Those counts are the outcomes of the campaign's own audit; they do
-not select records. Both constant and varying corpora retain every unique input
-pair (6,120 and 1,512 exact duplicates are the only removals), and the
-variable-volume fixture stores the exact THC_M1 outputs from the separately
-transformed common-input stream. Current GRHayL outputs are not used to select
-or regenerate them.
+not select records. The original campaign retained every unique input pair after
+deduplication. The current replay uses all constant-volume pairs and the
+varying-volume pairs with changed inputs.
 
 ## Variable-volume prepared transport
 
@@ -35,18 +32,12 @@ The variable-volume corpus is a separate, versioned operation and file family:
 `neutrino_four_point_prepared_transport_flux` in
 `transport_four_point_varying_d*.bin`.  The three direction shards contain
 only unique `changed_input` pairs so the prepared-transport consumer can
-evaluate both current endpoints and compare the resulting response.  The unique
-`input_invariant_control` pairs are retained separately in
-`transport_four_point_varying_controls.bin`; they are fixed-consumed-input
-controls, not perturbation-sensitivity evidence. Current GRHayL is evaluated at
-both baseline and perturbed inputs; the stored THC output remains unchanged.
+evaluate both current endpoints and compare the resulting response.  The earlier TestData publication also supplied identical-input controls
+in a separate file. The current runner reads the three changed-input shards.
 
-- unique variable pairs: 61992
-- changed-input pairs: 38880
-- invariant-control pairs: 23112
-- exact duplicate variable input pairs removed: 1512
-- changed-input direction shards: {"0": 12960, "1": 12960, "2": 12960}
-- invariant-control file: `transport_four_point_varying_controls.bin`
+- Changed-input pairs in the three shards total 38,880, with 12,960 per direction.
+- The earlier campaign also retained 23,112 identical-input controls and removed
+  1,512 duplicate variable input pairs.
 - variable branch inventory: {"direction": {"d0": 12960, "d1": 12960, "d2": 12960}, "mindiss": {"md0.0": 19440, "md1.0": 19440}, "opacity": {"packet": 15120, "transition": 11880, "zero": 11880}, "profile": {"constant": 12960, "monotone": 12960, "sawtooth": 12960}, "resolution": {"r128": 9720, "r256": 9720, "r32": 9720, "r64": 9720}, "theta": {"th0.0": 12960, "th1.0": 12960, "th2.0": 12960}}
 - record schema: versioned `M1THCMB1` binary records, 50 complete transformed
   transport inputs, and five exact THC_M1 outputs per role

@@ -1,5 +1,6 @@
 #include "ghl_m1.h"
-#include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_fd.h"
+#include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_fermi_dirac.h"
+#include <fenv.h>
 #include <float.h>
 #include <math.h>
 #include <stdio.h>
@@ -67,13 +68,13 @@ static long double fd(int power, long double eta) {
  * when a caller accidentally supplies the same slot for both results. */
 static int check_fd_invalid_inputs(void) {
   double first = 17.0, second = 19.0;
-  const ghl_m1_neutrino_fd_status invalid = ghl_m1_neutrino_fd_invalid_moments;
+  const ghl_m1_neutrino_fermi_dirac_status_t invalid = ghl_m1_neutrino_fermi_dirac_invalid_moments;
   double *const slots[][2] = { { NULL, &second }, { &first, NULL }, { &first, &first } };
   for(size_t slot = 0; slot < sizeof slots / sizeof slots[0]; ++slot) {
     double *const left = slots[slot][0], *const right = slots[slot][1];
-    if(ghl_m1_neutrino_fd_integrals(0.0, left, right) != invalid
-       || ghl_m1_neutrino_fd_equilibrium(1.0, left, right) != invalid
-       || ghl_m1_neutrino_fd_reconstruct(1.0, 3.0, left, right) != invalid) {
+    if(ghl_m1_neutrino_fermi_dirac_integrals(0.0, left, right) != invalid
+       || ghl_m1_neutrino_fermi_dirac_equilibrium(1.0, left, right) != invalid
+       || ghl_m1_neutrino_fermi_dirac_reconstruct(1.0, 3.0, left, right) != invalid) {
       fprintf(stderr, "FD routines accepted invalid output slots %zu\n", slot);
       return 1;
     }
@@ -81,9 +82,9 @@ static int check_fd_invalid_inputs(void) {
 
   const double bad[] = { NAN, -INFINITY, -1.0 };
   for(size_t i = 0; i < sizeof bad / sizeof bad[0]; ++i) {
-    if(ghl_m1_neutrino_fd_equilibrium(bad[i], &first, &second) != invalid
-       || ghl_m1_neutrino_fd_reconstruct(bad[i], 3.0, &first, &second) != invalid
-       || ghl_m1_neutrino_fd_reconstruct(1.0, bad[i], &first, &second) != invalid) {
+    if(ghl_m1_neutrino_fermi_dirac_equilibrium(bad[i], &first, &second) != invalid
+       || ghl_m1_neutrino_fermi_dirac_reconstruct(bad[i], 3.0, &first, &second) != invalid
+       || ghl_m1_neutrino_fermi_dirac_reconstruct(1.0, bad[i], &first, &second) != invalid) {
       fprintf(stderr, "FD routines accepted invalid moment %g\n", bad[i]);
       return 1;
     }
@@ -92,12 +93,12 @@ static int check_fd_invalid_inputs(void) {
   /* eta^3 still fits at 1e80, while eta^4 overflows. At DBL_MAX both
    * moments overflow. A very dilute, energetic spectrum can also have
    * a temperature ratio too large to represent. */
-  if(ghl_m1_neutrino_fd_integrals(1.e80, &first, &second) != invalid
-     || ghl_m1_neutrino_fd_integrals(DBL_MAX, &first, &second) != invalid
-     || ghl_m1_neutrino_fd_equilibrium(DBL_MAX, &first, &second) != invalid
-     || ghl_m1_neutrino_fd_reconstruct(DBL_MIN, DBL_MAX, &first, &second) != invalid
-     || ghl_m1_neutrino_fd_reconstruct(1.0, 0.0, &first, &second)
-              != ghl_m1_neutrino_fd_below_pauli_bound
+  if(ghl_m1_neutrino_fermi_dirac_integrals(1.e80, &first, &second) != invalid
+     || ghl_m1_neutrino_fermi_dirac_integrals(DBL_MAX, &first, &second) != invalid
+     || ghl_m1_neutrino_fermi_dirac_equilibrium(DBL_MAX, &first, &second) != invalid
+     || ghl_m1_neutrino_fermi_dirac_reconstruct(DBL_MIN, DBL_MAX, &first, &second) != invalid
+     || ghl_m1_neutrino_fermi_dirac_reconstruct(1.0, 0.0, &first, &second)
+              != ghl_m1_neutrino_fermi_dirac_below_pauli_bound
      || first != 17.0 || second != 19.0) {
     fprintf(stderr, "FD routines failed the range or output-preservation checks\n");
     return 1;
@@ -105,36 +106,86 @@ static int check_fd_invalid_inputs(void) {
   return 0;
 }
 
+static int check_fd_energy_range(void) {
+#if FLT_RADIX == 2 && DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024
+  /* Here F2 ~ eta^3/3 and F3 ~ eta^4/4. The two inputs
+   * straddle overflow in F3 while F2 is representable in both. */
+  const double below = 1.4 * 0x1p256, above = 1.43 * 0x1p256;
+  const double above_number = (above / 3.0) * above * above;
+  double number = 0.0, energy = 0.0;
+  if(ghl_m1_neutrino_fermi_dirac_integrals(below, &number, &energy)
+           != ghl_m1_neutrino_fermi_dirac_success
+     || !(energy > 0.95 * DBL_MAX && isfinite(energy))) {
+    fprintf(stderr, "FD integral rejected representable F3 near overflow\n");
+    return 1;
+  }
+  double recovered_eta, recovered_energy;
+  if(ghl_m1_neutrino_fermi_dirac_equilibrium(number, &recovered_eta, &recovered_energy)
+           != ghl_m1_neutrino_fermi_dirac_success
+     || fabs(recovered_energy / energy - 1.0) > 1.e-12) {
+    fprintf(stderr, "FD equilibrium did not recover a representable F3 near overflow\n");
+    return 1;
+  }
+  const int saved_rounding = fegetround();
+  if(saved_rounding >= 0 && fesetround(FE_DOWNWARD) == 0) {
+    const ghl_m1_neutrino_fermi_dirac_status_t integral_status
+          = ghl_m1_neutrino_fermi_dirac_integrals(above, &number, &energy);
+    const double saved_energy = recovered_energy, saved_eta = recovered_eta;
+    const ghl_m1_neutrino_fermi_dirac_status_t equilibrium_status
+          = ghl_m1_neutrino_fermi_dirac_equilibrium(
+                above_number, &recovered_eta, &recovered_energy);
+    if(fesetround(saved_rounding) != 0
+       || integral_status != ghl_m1_neutrino_fermi_dirac_invalid_moments
+       || equilibrium_status != ghl_m1_neutrino_fermi_dirac_invalid_moments
+       || recovered_eta != saved_eta || recovered_energy != saved_energy) {
+      fprintf(stderr, "FD routines accepted overflow with downward rounding\n");
+      return 1;
+    }
+  }
+#endif
+  return 0;
+}
+
 static int check_fd_limits(void) {
   double eta = 7.0, J = 11.0, theta = 13.0;
-  if(ghl_m1_neutrino_fd_equilibrium(0.0, &eta, &J) != ghl_m1_neutrino_fd_success
+  if(ghl_m1_neutrino_fermi_dirac_equilibrium(0.0, &eta, &J) != ghl_m1_neutrino_fermi_dirac_success
      || eta != -INFINITY || J != 0.0) {
     fprintf(
           stderr, "Fermi–Dirac vacuum equilibrium must have zero energy and negative "
                   "infinite degeneracy\n");
     return 1;
   }
-  if(ghl_m1_neutrino_fd_reconstruct(0.0, 0.0, &theta, &eta) != ghl_m1_neutrino_fd_success
+  if(ghl_m1_neutrino_fermi_dirac_reconstruct(0.0, 0.0, &theta, &eta) != ghl_m1_neutrino_fermi_dirac_success
      || theta != 0.0 || eta != -INFINITY) {
     fprintf(stderr, "Fermi–Dirac vacuum reconstruction returned a nonvacuum spectrum\n");
     return 1;
   }
 
-  /* Near the degenerate boundary a Newton step can leave the bracket.
-   * Near zero degeneracy the next iterate can round to the current iterate.
-   * The recovered spectra must still reproduce both supplied moments. */
-  const double number = 1.0;
-  const double energies[] = { 1.09299, 0x1.c77ecc8555e1ep+0 };
-  for(size_t i = 0; i < sizeof energies / sizeof energies[0]; ++i) {
-    const double energy = energies[i];
+  /* Include Newton steps that leave either end of the bracket and steps
+   * that round back to the current iterate. Check the recovered moments
+   * across both large and small physical scales. */
+  const double moments[][2] = {
+    { 1., 1.09299 }, { 1., 0x1.c77ecc8555e1ep+0 }, { 1., 1.082 },
+#if FLT_RADIX == 2 && DBL_MAX_EXP >= 1024 && DBL_MIN_EXP <= -1021
+    { 0x1.9ef3c84f3028bp+169, 0x1.73cd60b0bf498p+226 },
+    { 0x1.8bd175175113fp-709, 0x1.5afde4fff04fbp-944 },
+    { 0x1.1993def4a6c8ep-559, 0x1.08af6fb3ef9e8p-745 },
+#endif
+  };
+  for(size_t i = 0; i < sizeof moments / sizeof moments[0]; ++i) {
+    const double number = moments[i][0], energy = moments[i][1];
+    /* Exponentiating the inverted logarithms converts absolute log
+     * roundoff into relative error in the moments. */
+    const double tolerance = DBL_EPSILON
+                             * fmax(128., 16. * fmax(fabs(log(number)), fabs(log(energy))));
     double F2, F3;
-    if(ghl_m1_neutrino_fd_reconstruct(number, energy, &theta, &eta)
-             != ghl_m1_neutrino_fd_success
-       || ghl_m1_neutrino_fd_integrals(eta, &F2, &F3) != ghl_m1_neutrino_fd_success
+    if(ghl_m1_neutrino_fermi_dirac_reconstruct(number, energy, &theta, &eta)
+             != ghl_m1_neutrino_fermi_dirac_success
+       || ghl_m1_neutrino_fermi_dirac_integrals(eta, &F2, &F3) != ghl_m1_neutrino_fermi_dirac_success
        || !(theta > 0.0 && isfinite(eta))
-       || fabs(F2 * theta * theta * theta - number) > 128.0 * DBL_EPSILON * number
+       || fabs(F2 * theta * theta * theta - number) > tolerance * number
        || fabs(F3 * theta * theta * theta * theta - energy)
-                > 128.0 * DBL_EPSILON * energy) {
+                > tolerance * energy) {
       fprintf(
             stderr,
             "Bracketed Fermi–Dirac inversion failed the moment round trip at J=%.17g\n",
@@ -143,12 +194,34 @@ static int check_fd_limits(void) {
     }
   }
 
+  /* Deep in the Boltzmann tail the inverse-map seed lands outside the
+   * tabulated range and must fall back to the analytic bracket. There
+   * n=2*exp(eta) and J=6*exp(eta), so eta=-80 reproduces n=2*exp(-80)
+   * with J/n=3. */
+  const double tail_number = 2.0 * exp(-80.0);
+  if(ghl_m1_neutrino_fermi_dirac_equilibrium(tail_number, &eta, &J)
+           != ghl_m1_neutrino_fermi_dirac_success
+     || fabs(eta + 80.0) > 128.0 * DBL_EPSILON * 80.0
+     || fabs(J / tail_number - 3.0) > 128.0 * DBL_EPSILON * 3.0) {
+    fprintf(stderr, "Boltzmann-tail equilibrium failed eta=-80 or J/n=3\n");
+    return 1;
+  }
+  /* Even the smallest positive number moment admits a finite-temperature
+   * Boltzmann spectrum. At J/n=3 its temperature ratio is one. */
+  const double smallest_number = nextafter(0.0, 1.0);
+  if(ghl_m1_neutrino_fermi_dirac_reconstruct(smallest_number, 3.0 * smallest_number, &theta, &eta)
+           != ghl_m1_neutrino_fermi_dirac_success
+     || fabs(theta - 1.0) > 512.0 * DBL_EPSILON || !(eta < -700.0)) {
+    fprintf(stderr, "Fermi–Dirac reconstruction failed at the smallest number moment\n");
+    return 1;
+  }
+
   /* A zero-temperature massless gas has n=x_F^3/3 and J=x_F^4/4. */
   const double fermi_edge = 2.0;
   const double n = fermi_edge * fermi_edge * fermi_edge / 3.0;
   const double minimum_J = fermi_edge * fermi_edge * fermi_edge * fermi_edge / 4.0;
-  if(ghl_m1_neutrino_fd_reconstruct(n, minimum_J, &theta, &eta)
-           != ghl_m1_neutrino_fd_success
+  if(ghl_m1_neutrino_fermi_dirac_reconstruct(n, minimum_J, &theta, &eta)
+           != ghl_m1_neutrino_fermi_dirac_success
      || theta != 0.0 || eta != INFINITY) {
     fprintf(
           stderr, "Fermi–Dirac Pauli endpoint failed zero-temperature reconstruction\n");
@@ -156,10 +229,10 @@ static int check_fd_limits(void) {
   }
   theta = 13.0;
   eta = 7.0;
-  if(ghl_m1_neutrino_fd_reconstruct(n, minimum_J * 0.99, &theta, &eta)
-           != ghl_m1_neutrino_fd_below_pauli_bound
-     || ghl_m1_neutrino_fd_reconstruct(0.0, 1.0, &theta, &eta)
-              != ghl_m1_neutrino_fd_invalid_moments
+  if(ghl_m1_neutrino_fermi_dirac_reconstruct(n, minimum_J * 0.99, &theta, &eta)
+           != ghl_m1_neutrino_fermi_dirac_below_pauli_bound
+     || ghl_m1_neutrino_fermi_dirac_reconstruct(0.0, 1.0, &theta, &eta)
+              != ghl_m1_neutrino_fermi_dirac_invalid_moments
      || theta != 13.0 || eta != 7.0) {
     fprintf(
           stderr, "Inconsistent Fermi–Dirac input was accepted or changed the output\n");
@@ -180,7 +253,7 @@ int main(void) {
    * in every microphysics configuration, making its normalized mean T^2 F5/F3. */
   const double eta[] = { -2.0, -50.0, 500.0 };
   const double temperatures[] = { 0.1, 0.2 };
-  int failures = check_fd_limits() + check_fd_invalid_inputs();
+  int failures = check_fd_limits() + check_fd_invalid_inputs() + check_fd_energy_range();
   for(unsigned j = 0; j < sizeof(eta) / sizeof(*eta); ++j) {
     const long double f2 = fd(2, eta[j]), f3 = fd(3, eta[j]), f5 = fd(5, eta[j]);
     if(!isfinite(f3) || !isfinite(f5) || f3 <= 0.0L || f5 <= 0.0L) {
@@ -189,6 +262,7 @@ int main(void) {
     const double baseline = (double)(temperatures[0] * temperatures[0] * f5 / f3);
     const double mean = (double)(temperatures[0] * f3 / f2);
     ghl_m1_neutrino_rates rates = { .species = ghl_m1_neutrino_nux,
+                                    .opacities_are_energy_squared = true,
                                     .n_eq = 1,
                                     .J_eq = mean,
                                     .mean_energy = mean,

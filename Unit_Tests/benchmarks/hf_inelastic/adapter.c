@@ -9,7 +9,7 @@
 #ifndef BENCH_PUBLIC
 #include "ghl_neutrino_rate_provider.h"
 #include "ghl_m1_neutrino_inelastic.h"
-#include "ghl_m1_neutrino_fd.h"
+#include "ghl_m1_neutrino_fermi_dirac.h"
 #endif
 #include <math.h>
 #include <stdint.h>
@@ -58,9 +58,9 @@ int hf_seed(double T,double eta_eq,double theta,double out[2]) {
   (void)T;(void)eta_eq;(void)theta;(void)out;return -1;
 #else
   double f2,f3,eta,j;
-  int e=ghl_m1_neutrino_fd_integrals(eta_eq,&f2,&f3);
+  int e=ghl_m1_neutrino_fermi_dirac_integrals(eta_eq,&f2,&f3);
   if(e || !isfinite(theta) || theta<=0) return -1;
-  e=ghl_m1_neutrino_fd_equilibrium(f2/(theta*theta*theta),&eta,&j);
+  e=ghl_m1_neutrino_fermi_dirac_equilibrium(f2/(theta*theta*theta),&eta,&j);
   if(e) return e;
   /* This helper only constructs prescribed initial moments. The actual
    * coefficient API reconstructs them again in every enabled timed call. */

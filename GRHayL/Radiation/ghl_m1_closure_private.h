@@ -41,14 +41,6 @@ bool ghl_m1_closure_private_prepared_derivatives(
       const ghl_m1_collision_species_prepared *species,
       double dP[4][3][3]);
 
-ghl_error_codes_t ghl_m1_closure_private_covariant_basis(
-      const ghl_metric_quantities *metric,
-      const ghl_primitive_quantities *prims,
-      const ghl_m1_rad_state *rad_state,
-      bool compatible,
-      double thin[3][3],
-      double thick[3][3]);
-
 typedef struct {
   double P[3][3];
   double chi;

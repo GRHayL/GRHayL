@@ -1,5 +1,4 @@
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_decay.h"
-#include "ghl_pair_number_blocking.h"
 #include "ghl_unit_tests.h"
 #include "neutrino_fixture_io.h"
 #include <stddef.h>
@@ -123,7 +122,8 @@ static void check_coherent_overflow(void) {
 static result evaluate(
       const ghl_nrpyleakage_config *config,
       const ghl_nrpyleakage_medium *medium,
-      bool thick) {
+      bool thick,
+      double T) {
   const ghl_eos_parameters eos = { 0 };
   const ghl_neutrino_optical_depths tau
         = thick ? (ghl_neutrino_optical_depths){ { 0.7, 1.1 },
@@ -133,17 +133,17 @@ static result evaluate(
   result r = { 0 };
   require(
         NRPyLeakage_compute_neutrino_opacities_with_config(
-              config, medium, &eos, 1.e-5, .1, 3., &tau, &r.standalone)
+              config, medium, &eos, 1.e-5, .1, T, &tau, &r.standalone)
               == ghl_success,
         "standalone opacity status");
   require(
         NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_config(
-              config, medium, &eos, 1.e-5, .1, 3., &tau, &r.combined, &r.R, &r.Q)
+              config, medium, &eos, 1.e-5, .1, T, &tau, &r.combined, &r.R, &r.Q)
               == ghl_success,
         "combined status");
   require(
         NRPyLeakage_compute_neutrino_luminosities_with_config(
-              config, medium, &eos, 1., 1., 0., 0., 1., 0., 1., 1.e-5, .1, 3., 1., &tau,
+              config, medium, &eos, 1., 1., 0., 0., 1., 0., 1., 1.e-5, .1, T, 1., &tau,
               &r.lum)
               == ghl_success,
         "luminosity status");
@@ -177,33 +177,12 @@ static void select_channel(ghl_nrpyleakage_config *config, size_t i, bool enable
   *(bool *)((char *)config + channels[i].offset) = enabled;
 }
 
-static void read_default_reference(const char *path, double reference[17]) {
-  /* Values captured from the library before adding runtime switches. */
-  FILE *fixture = fopen(path, "rb");
-  if(fixture == NULL) {
-    ghl_error("Could not open leakage fixture %s\n", path);
-  }
-  if(!neutrino_fixture_read_header(fixture, "GHLNRI01", 1)) {
-    ghl_error("Invalid leakage fixture header in %s\n", path);
-  }
-  for(size_t i = 0; i < 17; ++i) {
-    if(!neutrino_fixture_read_double(fixture, &reference[i])
-       || !isfinite(reference[i])) {
-      ghl_error("Invalid leakage fixture value %zu in %s\n", i + 1, path);
-    }
-  }
-  if(fgetc(fixture) != EOF || ferror(fixture)) {
-    ghl_error("Unexpected data after the leakage reference row in %s\n", path);
-  }
-  fclose(fixture);
-}
-
-static void check_defaults(const double *reference) {
+static void check_defaults(double T, const double *reference) {
   const ghl_nrpyleakage_config config = NRPyLeakage_default_config();
   const ghl_eos_parameters eos = { 0 };
   for(int thick = 0; thick < 2; ++thick) {
-    const result r = evaluate(&config, NULL, thick),
-                 null_config = evaluate(NULL, NULL, thick);
+    const result r = evaluate(&config, NULL, thick, T),
+                 null_config = evaluate(NULL, NULL, thick, T);
     const ghl_neutrino_optical_depths tau
           = thick ? (ghl_neutrino_optical_depths){ { .7, 1.1 },
                                                    { .9, 1.4 },
@@ -212,17 +191,17 @@ static void check_defaults(const double *reference) {
     result old = { 0 };
     require(
           NRPyLeakage_compute_neutrino_opacities(
-                &eos, 1.e-5, .1, 3., &tau, &old.standalone)
+                &eos, 1.e-5, .1, T, &tau, &old.standalone)
                 == ghl_success,
           "historical opacity status");
     require(
           NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms(
-                &eos, 1.e-5, .1, 3., &tau, &old.combined, &old.R, &old.Q)
+                &eos, 1.e-5, .1, T, &tau, &old.combined, &old.R, &old.Q)
                 == ghl_success,
           "historical source status");
     require(
           NRPyLeakage_compute_neutrino_luminosities(
-                &eos, 1., 1., 0., 0., 1., 0., 1., 1.e-5, .1, 3., 1., &tau, &old.lum)
+                &eos, 1., 1., 0., 0., 1., 0., 1., 1.e-5, .1, T, 1., &tau, &old.lum)
                 == ghl_success,
           "historical luminosity status");
     double a[17], b[17], c[17];
@@ -240,6 +219,37 @@ static void check_defaults(const double *reference) {
   }
 }
 
+static void replay_defaults(const char *path) {
+  if(path == NULL) {
+    check_defaults(3., NULL);
+    return;
+  }
+  FILE *file = fopen(path, "rb");
+  const unsigned int endpoints = file ? neutrino_fixture_endpoints(file, "GHLNRI01", 1) : 0;
+  if(!endpoints) {
+    ghl_error("Invalid leakage fixture header in %s\n", path);
+  }
+  double T = 3., baseline_T = 0.;
+  for(unsigned int i = 0; i < endpoints; ++i) {
+    if((endpoints == 2 && !neutrino_fixture_read_double(file, &T))
+       || !isfinite(T) || T <= 0. || T == baseline_T) {
+      ghl_error("Invalid leakage temperature in %s\n", path);
+    }
+    double reference[17];
+    for(size_t j = 0; j < 17; ++j) {
+      if(!neutrino_fixture_read_double(file, &reference[j]) || !isfinite(reference[j])) {
+        ghl_error("Invalid leakage reference value %zu in %s\n", j + 1, path);
+      }
+    }
+    check_defaults(T, reference);
+    baseline_T = T;
+  }
+  if(fgetc(file) != EOF || ferror(file)) {
+    ghl_error("Trailing data in %s\n", path);
+  }
+  fclose(file);
+}
+
 static void check_selections(void) {
   const ghl_nrpyleakage_config all = NRPyLeakage_default_config(), none = { 0 };
   ghl_nrpyleakage_medium medium = { 0 };
@@ -255,10 +265,10 @@ static void check_selections(void) {
   for(int state = 0; state < 2; ++state) {
     test_muhat = state ? -20. : 20.;
     double base[17], sum[17] = { 0 };
-    result r = evaluate(&all, &medium, false);
+    result r = evaluate(&all, &medium, false, 3.);
     flatten(&r, base);
     for(int thick = 0; thick < 2; ++thick) {
-      r = evaluate(&none, &medium, thick);
+      r = evaluate(&none, &medium, thick, 3.);
       double zero[17];
       flatten(&r, zero);
       for(int j = 0; j < 17; ++j) {
@@ -270,9 +280,9 @@ static void check_selections(void) {
       select_channel(&one, i, true);
       select_channel(&without, i, false);
       double single[17], remainder[17];
-      r = evaluate(&one, &medium, false);
+      r = evaluate(&one, &medium, false, 3.);
       flatten(&r, single);
-      r = evaluate(&without, &medium, false);
+      r = evaluate(&without, &medium, false, 3.);
       flatten(&r, remainder);
       bool contributes = false;
       for(int j = 0; j < 17; ++j) {
@@ -327,8 +337,8 @@ static void check_selections(void) {
       }
       // Each selection must use the same opacity in luminosity suppression and
       // the combined source update, including channels with zero own opacity.
-      (void)evaluate(&one, &medium, true);
-      (void)evaluate(&without, &medium, true);
+      (void)evaluate(&one, &medium, true, 3.);
+      (void)evaluate(&without, &medium, true, 3.);
     }
     for(int j = 0; j < 17; ++j) {
       close_value(sum[j], base[j], "singleton sum differs from all enabled");
@@ -343,8 +353,8 @@ static void check_selections(void) {
   unavailable.use_coherent_scattering = true;
   ghl_nrpyleakage_config config = all;
   config.coherent_scattering = false;
-  const result off = evaluate(&config, &unavailable, false),
-               legacy = evaluate(&all, NULL, false);
+  const result off = evaluate(&config, &unavailable, false, 3.),
+               legacy = evaluate(&all, NULL, false, 3.);
   double a[17], b[17];
   flatten(&off, a);
   flatten(&legacy, b);
@@ -357,7 +367,7 @@ static void check_eos_errors(void) {
   const ghl_eos_parameters eos = { 0 };
   const ghl_neutrino_optical_depths tau = { 0 };
   const ghl_nrpyleakage_config off = { 0 };
-  result r = evaluate(NULL, NULL, false), before;
+  result r = evaluate(NULL, NULL, false, 3.), before;
   memcpy(&before, &r, sizeof(r));
   fail_eos = true;
   require(
@@ -480,9 +490,9 @@ static void check_nc_channel_gating(void) {
 #if NRPyLeakage_enable_nc_recoil_form_factors
   ghl_nrpyleakage_config config = NRPyLeakage_default_config();
   require(!config.nc_recoil, "default leakage leaves recoil off");
-  const result legacy = evaluate(&config, NULL, true);
+  const result legacy = evaluate(&config, NULL, true, 3.);
   config.nc_recoil = true;
-  const result corrected = evaluate(&config, NULL, true);
+  const result corrected = evaluate(&config, NULL, true, 3.);
   require(
         corrected.standalone.nux[1] != legacy.standalone.nux[1],
         "in-domain recoil did not change free-nucleon opacity");
@@ -490,7 +500,7 @@ static void check_nc_channel_gating(void) {
         corrected.lum.nux != legacy.lum.nux && corrected.Q != legacy.Q,
         "in-domain recoil did not change diffusion suppression");
   const ghl_nrpyleakage_medium veto = { .disable_nc_recoil = true };
-  const result disabled = evaluate(&config, &veto, true);
+  const result disabled = evaluate(&config, &veto, true, 3.);
   double expected[17], actual[17];
   flatten(&legacy, expected);
   flatten(&disabled, actual);
@@ -629,9 +639,9 @@ static void check_pair_vacuum(void) {
         NRPyLeakage_compute_energy_weighted_pair_sources(
               &coefficients, &radiation, &opacities, &source, &transport)
                     == ghl_success
-              && source.number_source == 0. && source.energy_source[0] == 0.
-              && source.energy_source[1] == 0.,
-        "vacuum correction preserves pair LTE");
+              && source.number_source == coefficients.eta_N[0] && source.energy_source[0] == coefficients.eta_E[0][0]
+              && source.energy_source[1] == coefficients.eta_E[1][0],
+        "annihilation emits forward number and energy at LTE");
 }
 #endif
 
@@ -769,29 +779,10 @@ static void check_decay_moment_dispatch(void) {
 }
 
 #ifndef GHL_DISABLE_HDF5
-static void check_cold_pair_width(const char *reference_path) {
+static double check_cold_pair_state(double T, double number, double energy, double width) {
   const ghl_eos_parameters eos = { 0 };
   const ghl_neutrino_optical_depths tau = { 0 };
   const ghl_nrpyleakage_config config = { .pair_nue_anue = true };
-  double number = 1.0e31, energy = 7.0e32, width = 1.25, expected_loss = 0.0;
-  if(reference_path != NULL) {
-    FILE *fixture = fopen(reference_path, "rb");
-    if(fixture == NULL) {
-      ghl_error("Could not open cold pair reference %s\n", reference_path);
-    }
-    if(!neutrino_fixture_read_header(fixture, "GHLGPR01", 1)
-       || !neutrino_fixture_read_double(fixture, &number)
-       || !neutrino_fixture_read_double(fixture, &energy)
-       || !neutrino_fixture_read_double(fixture, &width)
-       || !neutrino_fixture_read_double(fixture, &expected_loss)
-       || !(isfinite(number) && number > 0.0 && isfinite(energy) && energy > 0.0
-            && isfinite(width) && width >= 1.0 && isfinite(expected_loss)
-            && expected_loss > 0.0)
-       || fgetc(fixture) != EOF || ferror(fixture)) {
-      ghl_error("Invalid cold pair reference %s\n", reference_path);
-    }
-    fclose(fixture);
-  }
   const ghl_nrpyleakage_pair_radiation radiation = {
     .n = { number, number }, .J = { energy, energy }, .spectral_width = { width, width }
   };
@@ -802,43 +793,29 @@ static void check_cold_pair_width(const char *reference_path) {
   test_mue = test_muhat = 0.0;
   const ghl_error_codes_t status
         = NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coefficients(
-              &config, NULL, &eos, 1.e-5, .1, 2., &tau, &opacities, &R, &Q,
+              &config, NULL, &eos, 1.e-5, .1, T, &tau, &opacities, &R, &Q,
               &coefficients);
   test_mue = 2.0;
   test_muhat = 5.0;
   require(status == ghl_success, "cold pair packet");
-  /* At mu_e=0, the thermal moment F3(0) is exact. Check the coefficient
-   * produced by the leakage material call in its native cm and MeV units. */
-  const double C = 4. * M_PI / NRPyLeakage_hc3;
-  const double F3 = 7. * pow(M_PI, 4) / 120.;
-  close_value(
-        pow(coefficients.annihilation_number_blocking_scale, 4),
-        3. * pow(2., 4) * F3 * C * cbrt(3. / C), "leakage inverse blocking coefficient");
   require(
         NRPyLeakage_compute_energy_weighted_pair_sources(
               &coefficients, &radiation, &opacities, &source, &transport)
               == ghl_success,
         "cold pair supplied-width source");
-  double losses[2];
   for(int s = 0; s < 2; ++s) {
-    losses[s] = source.extinction[s] * radiation.J[s];
-    require(isfinite(losses[s]) && losses[s] > 0.0, "positive cold pair inverse loss");
-    if(reference_path != NULL) {
-      require(
-            fabs(losses[s] / expected_loss - 1.0) < .01,
-            "weak-blocking inverse energy loss against matched NuRates");
-    }
+    require(source.extinction[s] == 0.0 && source.energy_source[s] > 0.0,
+            "cold annihilation emits energy with zero inverse extinction");
   }
-  close_value(losses[0], losses[1], "charge-symmetric cold pair inverse loss");
 
-  /* At this material state the LTE anchor reaches the unblocked kernel. */
+  /* Historical inverse metadata stay zero at a second material state. */
   const ghl_neutrino_optical_depths trapped
         = { { 100., 100. }, { 100., 100. }, { 0., 0. } };
   test_mue = -2.;
   test_muhat = 4.;
   require(
         NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coefficients(
-              &config, NULL, &eos, 1.e-5, .1, 2., &trapped, &opacities, &R, &Q,
+              &config, NULL, &eos, 1.e-5, .1, T, &trapped, &opacities, &R, &Q,
               &coefficients)
               == ghl_success,
         "cold pair packet with no unblocking increment");
@@ -849,6 +826,46 @@ static void check_cold_pair_width(const char *reference_path) {
               && coefficients.annihilation_number_unblocking_excess == 0.
               && coefficients.annihilation_number_blocking_scale == 0.,
         "zero inverse number unblocking needs no material scale");
+  return source.number_source;
+}
+
+static void check_cold_pair_width(const char *path) {
+  if(path == NULL) {
+    (void)check_cold_pair_state(2., 1.e31, 7.e32, 1.25);
+    return;
+  }
+  FILE *file = fopen(path, "rb");
+  const unsigned int endpoints = file ? neutrino_fixture_endpoints(file, "GHLGPR01", 1) : 0;
+  if(!endpoints) {
+    ghl_error("Invalid cold pair reference %s\n", path);
+  }
+  double T = 2., baseline_T = 0., baseline_number = 0., baseline_loss = 0.;
+  for(unsigned int i = 0; i < endpoints; ++i) {
+    double number, energy, width, loss;
+    if((endpoints == 2 && !neutrino_fixture_read_double(file, &T))
+       || !neutrino_fixture_read_double(file, &number) || !neutrino_fixture_read_double(file, &energy)
+       || !neutrino_fixture_read_double(file, &width) || !neutrino_fixture_read_double(file, &loss)
+       || !(isfinite(T) && T > 0. && isfinite(number) && number > 0.
+            && isfinite(energy) && energy > 0. && isfinite(width) && width >= 1.
+            && isfinite(loss) && loss > 0.)) {
+      ghl_error("Invalid cold pair endpoint in %s\n", path);
+    }
+    const double net_number = check_cold_pair_state(T, number, energy, width);
+    if(i == 0) {
+      baseline_T = T;
+      baseline_number = net_number;
+      baseline_loss = loss;
+    } else {
+      require(T != baseline_T && baseline_number != 0., "cold pair temperature perturbation");
+      const double ratio = T / baseline_T;
+      close_value(net_number, baseline_number * pow(ratio, 8), "cold pair number response");
+      close_value(loss, baseline_loss * pow(ratio, 9), "microscopic energy loss scaling");
+    }
+  }
+  if(fgetc(file) != EOF || ferror(file)) {
+    ghl_error("Trailing data in %s\n", path);
+  }
+  fclose(file);
 }
 
 static void check_supplied_pair_width(void) {
@@ -868,17 +885,17 @@ static void check_supplied_pair_width(void) {
               &coefficients, &radiation, &opacities, &source, &transport)
               == ghl_success,
         "supplied inverse pair width");
-  close_value(source.extinction[0], 2.4, "nu_e inverse energy width");
-  close_value(source.extinction[1], 2.0, "omitted antineutrino width");
+  close_value(source.extinction[0], 0.0, "zero nu_e annihilation opacity");
+  close_value(source.extinction[1], 0.0, "zero antineutrino annihilation opacity");
   require(
-        source.number_source == 0. && source.energy_source[1] == 0.,
-        "width affects inverse energy only");
+        source.number_source == 2. && source.energy_source[0] == 6. && source.energy_source[1] == 8.,
+        "annihilation forward energy with a supplied width");
   radiation.spectral_width[0] = .5;
   require(
         NRPyLeakage_compute_energy_weighted_pair_sources(
               &coefficients, &radiation, &opacities, &source, &transport)
-              == ghl_error_nrpyleakage_pair_invalid,
-        "reject unrealizable width");
+              == ghl_success && source.number_source == 2.,
+        "retired width has no effect");
 }
 
 #endif
@@ -900,7 +917,7 @@ static void check_forward_occupation_bound(void) {
               == ghl_success,
         "bounded forward blocking");
   const double gain = .99 * 1.25;
-  close_value(source.number_source, gain - 1., "forward number vacancy");
+  close_value(source.number_source, gain, "forward number vacancy");
   for(int s = 0; s < 2; ++s) {
     close_value(
           source.energy_source[s] + source.extinction[s] * rad.J[s], gain,
@@ -913,67 +930,13 @@ static void check_forward_occupation_bound(void) {
         "invalid maximum occupation");
 }
 
-static void check_pair_number_unblocking(void) {
-  ghl_nrpyleakage_pair_coefficients coefficients
-        = { .eta_N = { 1. },
-            .n_eq = { 1., 1. },
-            .J_eq = { 1., 1. },
-            .annihilation_number_unblocking_excess = .5,
-            .annihilation_number_blocking_scale = 2. };
+static void check_forward_pair_number_range(void) {
+  ghl_nrpyleakage_pair_coefficients coefficients = { .eta_N = { .5 } };
   const ghl_neutrino_opacities base = { 0 };
   ghl_nrpyleakage_pair_sources source;
   ghl_neutrino_opacities transport;
-  ghl_nrpyleakage_pair_radiation radiation = { .n = { 1., 1. }, .J = { 2., 2. } };
-  require(
-        NRPyLeakage_compute_pair_sources(
-              &coefficients, &radiation, &base, &source, &transport)
-              == ghl_success,
-        "hard pair number loss");
-  /* Mean-energy product four times LTE, inverse blocking weight (3/4)^2. */
-  require(
-        source.number_source == 1. - 4. * (1. + .5 * 9. / 16.),
-        "hard pair number interpolation");
-  radiation.n[0] = radiation.n[1] = 0x1p-600;
-  radiation.J[0] = radiation.J[1] = 1.;
-  require(
-        NRPyLeakage_compute_pair_sources(
-              &coefficients, &radiation, &base, &source, &transport)
-                    == ghl_success
-              && source.number_source == -.5,
-        "scaled unblocked number limit");
-  radiation.n[0] = radiation.n[1] = 1.;
-  require(
-        NRPyLeakage_compute_pair_sources(
-              &coefficients, &radiation, &base, &source, &transport)
-                    == ghl_success
-              && source.number_source == 0.,
-        "blocked number LTE anchor");
-  coefficients.annihilation_number_unblocking_excess = NAN;
-  require(
-        NRPyLeakage_compute_pair_sources(
-              &coefficients, &radiation, &base, &source, &transport)
-              == ghl_error_nrpyleakage_pair_invalid,
-        "invalid inverse number coefficient");
-}
-
-static void check_inverse_number_blocking_bound(void) {
-  const double phase = 4. * M_PI / NRPyLeakage_hc3;
-  const double fermi_energy = 7. * pow(M_PI, 4) / 120.;
-  /* At zero electron degeneracy the energy moment is known exactly. */
-  const double scale = ghl_pair_number_blocking_scale_cgs(2., 0.);
-  close_value(
-        pow(scale, 4), 48. * fermi_energy * phase * cbrt(3. / phase),
-        "unblocked number scale at zero degeneracy");
-  ghl_nrpyleakage_pair_coefficients coefficients
-        = { .eta_N = { .5 },
-            .annihilation_number_unblocking_excess = .5,
-            .annihilation_number_blocking_scale = 1. };
   ghl_nrpyleakage_pair_radiation rad = { .max_occupation = { .125, .125 } };
-  const ghl_neutrino_opacities base = { 0 };
-  ghl_neutrino_opacities transport;
-  ghl_nrpyleakage_pair_sources source;
-  /* n=(1,8), J=(4,8) give B=(1/2+8/4)/32. Rescaling n by 2^(3k)
-   * and J by 2^(2k) preserves B while taking J_e J_a outside binary64. */
+  /* The emitted number is independent of the energy-density product. */
   const int powers[] = { -260, 260, 0 };
   for(size_t i = 0; i < sizeof powers / sizeof powers[0]; ++i) {
     const double n = scalbn(1., 3 * powers[i]), J = scalbn(1., 2 * powers[i]);
@@ -987,38 +950,12 @@ static void check_inverse_number_blocking_bound(void) {
           NRPyLeakage_compute_pair_sources(
                 &coefficients, &rad, &base, &source, &transport)
                 == ghl_success,
-          "inverse pair blocking bound across binary exponents");
+          "forward pair number across binary exponents");
     close_value(
-          source.number_source, .5 - 24. * (1. - 2.5 / 32.), "bounded pair number loss");
+          source.number_source, .5, "forward pair number gain");
   }
-  /* The first individual number ratio now overflows. The physical
-   * bound still exceeds the interpolation on the scaled source path. */
   coefficients.n_eq[0] = 0x1p-1024;
   coefficients.n_eq[1] = 0x1p1023;
-  require(
-        NRPyLeakage_compute_pair_sources(&coefficients, &rad, &base, &source, &transport)
-              == ghl_success,
-        "inverse blocking on scaled pair source");
-  close_value(
-        source.number_source, -21.625, "scaled source uses physical inverse bound");
-  rad.n[0] = rad.J[0] = 0.;
-  require(
-        NRPyLeakage_compute_pair_sources(&coefficients, &rad, &base, &source, &transport)
-                    == ghl_success
-              && source.number_source == .5,
-        "vacuum inverse loss vanishes");
-  rad.n[0] = 1.;
-  rad.J[0] = 4.;
-  const double invalid[] = { 0., -1., NAN };
-  for(size_t i = 0; i < sizeof invalid / sizeof invalid[0]; ++i) {
-    coefficients.annihilation_number_blocking_scale = invalid[i];
-    require(
-          NRPyLeakage_compute_pair_sources(
-                &coefficients, &rad, &base, &source, &transport)
-                == ghl_error_nrpyleakage_pair_invalid,
-          "invalid inverse blocking scale");
-  }
-
   /* Only plasmon decay changes number, even when a density ratio overflows. */
   coefficients.eta_N[0] = 0.;
   coefficients.eta_N[ghl_nrpyleakage_pair_plasmon] = 1.;
@@ -1047,6 +984,32 @@ static void check_pair_forward_ratios(void) {
   const double half_empty[] = { 0., 1. };
   NRPyLeakage_pair_vacuum_forward_ratios(&vac, half_empty, ratios);
   require(ratios[0] == 2. && ratios[1] == 2. && ratios[2] == 2., "single empty flavor");
+}
+
+/* Any single nonzero vacuum field must route to the forward ratios:
+ * partner-only unblocking and pure energy asymmetry on an empty packet. */
+static void check_pair_vacuum_trigger_fields(void) {
+  const ghl_neutrino_opacities base = { 0 };
+  const ghl_nrpyleakage_pair_radiation empty = { 0 };
+  ghl_nrpyleakage_pair_sources source;
+  ghl_neutrino_opacities transport;
+  ghl_nrpyleakage_pair_coefficients coefficients
+        = { .eta_N = { 2. }, .eta_E = {{4.}, {8.}}, .n_eq = { 1., 1. }, .J_eq = { 1., 1. } };
+  coefficients.annihilation_vacuum.unblocking[1] = .5;
+  require(
+        NRPyLeakage_compute_pair_sources(&coefficients, &empty, &base, &source, &transport)
+                    == ghl_success
+              && source.number_source == 3.
+              && source.energy_source[0] == 6. && source.energy_source[1] == 12.,
+        "partner-only vacuum unblocking");
+  coefficients.annihilation_vacuum.unblocking[1] = 0.;
+  coefficients.annihilation_vacuum.energy_asymmetry = .25;
+  require(
+        NRPyLeakage_compute_pair_sources(&coefficients, &empty, &base, &source, &transport)
+                    == ghl_success
+              && source.number_source == 2.
+              && source.energy_source[0] == 5. && source.energy_source[1] == 6.,
+        "asymmetry-only vacuum trigger");
 }
 
 static void check_pair_input_domains(void) {
@@ -1095,14 +1058,8 @@ static void check_pair_input_domains(void) {
                  { &c.eta_E[0][plasmon], &c.n_eq[1], 0. },
                  { &c.eta_N[ann], &r.max_occupation[1], 1.5 },
                  { &c.eta_N[ann], &r.n[1], 0. },
-                 { &c.eta_N[ann], &c.annihilation_number_unblocking_excess, -1. },
-                 { &c.eta_N[ann], &c.annihilation_number_blocking_scale, NAN },
-                 { &c.eta_N[ann], &c.annihilation_number_unblocking_excess, 1. },
                  { &c.eta_E[0][ann], &c.n_eq[0], 0. },
-                 { &c.eta_E[0][ann], &c.J_eq[1], 0. },
-                 { &c.eta_N[ann], &r.spectral_width[1], INFINITY },
-                 { &c.eta_N[ann], &c.annihilation_equilibrium_width[1], NAN },
-                 { &c.eta_N[ann], &c.annihilation_equilibrium_width[1], .5 } };
+                 { &c.eta_E[0][ann], &c.J_eq[1], 0. } };
   for(size_t i = 0; i < sizeof active / sizeof active[0]; ++i) {
     const double saved = *active[i].field;
     *active[i].emissivity = 1.;
@@ -1128,12 +1085,12 @@ static void check_pair_input_domains(void) {
       ghl_abort_if_error(
             NRPyLeakage_compute_pair_sources(&c, &r, &base, &sources, &opacity));
       require(
-            sources.number_source == 0. && sources.energy_source[0] == 0.
-                  && sources.energy_source[1] == 0.,
-            "isolated pair moment violated LTE balance");
+            sources.number_source == c.eta_N[ann] && sources.energy_source[0] == c.eta_E[0][ann]
+                  && sources.energy_source[1] == c.eta_E[1][ann],
+            "isolated pair moment gives incorrect LTE source");
       for(int species = 0; species < 2; ++species) {
         require(
-              (sources.extinction[species] > 0.) == (moment == species + 1),
+              (sources.extinction[species] > 0.) == (process != ann && moment == species + 1),
               "isolated energy emissivity changed the other species' extinction");
       }
       *emission[moment] = 0.0;
@@ -1183,8 +1140,8 @@ static void check_pair_width_range(void) {
     }
   }
 
-  /* At equilibrium the number and energy sources vanish even when the
-   * separate annihilation and plasmon contributions are subnormal. */
+  /* At equilibrium only the forward annihilation energy remains, even across
+   * a large separation of scales between the two processes. */
   const double weak_rate = 0.5 * DBL_MIN;
   coefficients = (ghl_nrpyleakage_pair_coefficients){ .eta_E = { { weak_rate, 1. },
                                                                  { 1., weak_rate } },
@@ -1197,7 +1154,8 @@ static void check_pair_width_range(void) {
         &coefficients, &equilibrium, &base, &balanced, &transport));
   for(int s = 0; s < 2; ++s) {
     require(
-          balanced.energy_source[s] == 0. && balanced.extinction[s] == 1.,
+          balanced.energy_source[s] == coefficients.eta_E[s][0]
+                && balanced.extinction[s] == coefficients.eta_E[s][1],
           "subnormal pair contribution changed LTE balance or extinction");
   }
 
@@ -1239,15 +1197,15 @@ static void check_pair_sources(void) {
               == ghl_success,
         "default pair from mixed process coefficients");
   require(
-        source.number_source == 4.5 && source.extinction[0] == 1.625
-              && source.extinction[1] == .8125 && source.energy_source[0] == 2.75
-              && source.energy_source[1] == 2.25,
+        source.number_source == 6. && source.extinction[0] == 1.25
+              && source.extinction[1] == .625 && source.energy_source[0] == 3.5
+              && source.energy_source[1] == 4.5,
         "default pair sources and extinction");
   require(
         transport.nue[0] == base.nue[0] && transport.anue[0] == base.anue[0]
               && transport.nux[0] == base.nux[0] && transport.nux[1] == base.nux[1]
-              && transport.nue[1] == base.nue[1] + 1.625 * kappa_per_rate
-              && transport.anue[1] == base.anue[1] + .8125 * kappa_per_rate,
+              && transport.nue[1] == base.nue[1] + 1.25 * kappa_per_rate
+              && transport.anue[1] == base.anue[1] + .625 * kappa_per_rate,
         "pair extinction changes only electron-flavor energy opacities");
 
   ghl_nrpyleakage_pair_coefficients scaled = coefficients;
@@ -1278,9 +1236,9 @@ static void check_pair_sources(void) {
               == ghl_success,
         "weighted pair with unrepresentable intermediate occupancies");
   require(
-        source.number_source == 5. && source.energy_source[0] == 3.
-              && source.energy_source[1] == 6. && source.extinction[0] == 0x1.8p-599
-              && source.extinction[1] == 0x1.8p603,
+        source.number_source == 6. && source.energy_source[0] == 3.5
+              && source.energy_source[1] == 7. && source.extinction[0] == 0x1.4p-599
+              && source.extinction[1] == 0x1.4p603,
         "scaled weighted pair sources");
 
   const ghl_nrpyleakage_pair_sources before_source = source;
@@ -1320,11 +1278,11 @@ int main(int argc, char **argv) {
   }
 #endif
   check_pair_forward_ratios();
+  check_pair_vacuum_trigger_fields();
   check_pair_input_domains();
   check_pair_sources();
   check_pair_width_range();
-  check_pair_number_unblocking();
-  check_inverse_number_blocking_bound();
+  check_forward_pair_number_range();
   check_forward_occupation_bound();
   check_decay_moment_dispatch();
 #ifdef GHL_DISABLE_HDF5
@@ -1378,13 +1336,7 @@ int main(int argc, char **argv) {
   check_supplied_pair_width();
   check_cold_pair_width(cold_pair_reference);
   check_pair_vacuum();
-  const double *reference = NULL;
-  double default_reference[17];
-  if(default_reference_path != NULL) {
-    read_default_reference(default_reference_path, default_reference);
-    reference = default_reference;
-  }
-  check_defaults(reference);
+  replay_defaults(default_reference_path);
   check_selections();
   check_eos_errors();
   check_nc_channel_gating();

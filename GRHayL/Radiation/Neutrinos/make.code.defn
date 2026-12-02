@@ -2,8 +2,8 @@
 # This is a SUBDIR of the Radiation gem, not a separate build subsystem: the
 # neutrino code reuses the shared M1 transport kernels in place (no duplication),
 # shares the Radiation build unit, and shares the ghl_m1.h public header.
-#! INCS = ghl_m1_neutrino_fd.h \
-          ghl_m1_neutrino_fd_seed.h \
+#! INCS = ghl_m1_neutrino_fermi_dirac.h \
+          ghl_m1_neutrino_fermi_dirac_seed.h \
           ghl_m1_neutrino_implicit.h \
           ghl_m1_neutrino_inelastic.h \
           ghl_m1_neutrino_inelastic_cold_table.h \
@@ -24,7 +24,7 @@ SRCS = ghl_m1_nrpyleakage_kernel.c \
        ghl_m1_neutrino_rate_backend.c \
        ghl_neutrino_rate_provider.c \
        ghl_m1_neutrino_rates.c \
-       ghl_m1_neutrino_fd.c \
+       ghl_m1_neutrino_fermi_dirac.c \
        ghl_m1_neutrino_inelastic.c \
        ghl_m1_neutrino_spectral_opacity.c \
        ghl_m1_neutrino_spectral_solve.c \

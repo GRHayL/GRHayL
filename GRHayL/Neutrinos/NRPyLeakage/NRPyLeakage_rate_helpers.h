@@ -9,31 +9,10 @@
 /* Apply the direct NC factor for the species, moment, and free target.
  * Disabled builds evaluate the original opacity expression as supplied. */
 #if NRPyLeakage_enable_nc_recoil_form_factors
-#define NRPYL_WM_SCATTER(value, s, m, t) ((value) * wm_sc[(s)][(m)][(t)])
-
-static inline ghl_error_codes_t nrpyl_nc_recoil_for_active_targets(
-      const bool has_targets,
-      const bool disable_recoil,
-      const double T,
-      const double eta_nue,
-      const double eta_anue,
-      double factors[3][2][2]) {
-  if(has_targets && !disable_recoil) {
-    return NRPyLeakage_compute_nc_recoil_factors(T, eta_nue, eta_anue, factors);
-  }
-
-  const double factor = has_targets ? 1.0 : 0.0;
-  for(int s = 0; s < 3; ++s) {
-    for(int m = 0; m < 2; ++m) {
-      for(int t = 0; t < 2; ++t) {
-        factors[s][m][t] = factor;
-      }
-    }
-  }
-  return ghl_success;
-}
+#define NRPYL_WM_SCATTER(factors, value, species, moment, target) \
+  ((value) * (factors)[(species)][(moment)][(target)])
 #else
-#define NRPYL_WM_SCATTER(value, s, m, t) (value)
+#define NRPYL_WM_SCATTER(factors, value, species, moment, target) (value)
 #endif
 
 /* Four-point Lagrange stencil for a uniform lookup coordinate. Shift the

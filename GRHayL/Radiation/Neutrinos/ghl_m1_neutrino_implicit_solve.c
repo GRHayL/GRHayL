@@ -24,11 +24,11 @@ static ghl_error_codes_t ghl_m1_neutrino_publish_hard_failure(
 
 bool ghl_m1_scaled_positive_from_double(
       const double value,
-      ghl_m1_scaled_positive *restrict scaled) {
+      ghl_scaled_positive *restrict scaled) {
   if(scaled == NULL || !isfinite(value) || value < 0.0) {
     return false;
   }
-  ghl_m1_scaled_positive_from_validated_double(value, scaled);
+  *scaled = ghl_scaled_positive_from_double(value);
   return true;
 }
 
@@ -79,7 +79,7 @@ ghl_error_codes_t ghl_m1_try_neutrino_explicit_thin_update_with_diagnostics(
 
   /* Preserve the public input guards even when this branch is not selected.
    * Spectrum-dependent number and energy must be solved together. */
-  if(nu_params->transported_spectrum || rates->inelastic_scattering) {
+  if(ghl_m1_uses_transported_opacity(nu_params, rates) || rates->inelastic_scattering) {
     return ghl_success;
   }
 
@@ -217,21 +217,12 @@ ghl_error_codes_t ghl_m1_try_neutrino_explicit_thin_update(
         thin_inequalities_hold, state_out, exchange, NULL);
 }
 
-/* The residual evaluation already solves the trial Minerbo closure. Retain it
- * with the state it belongs to so the following Jacobian callback can reuse
- * the identical closure instead of solving it again for the same state. */
-typedef struct {
-  ghl_m1_closure closure;
-  double U[4];
-  bool valid;
-} ghl_m1_neutrino_closure_cache;
-
 typedef struct {
   ghl_m1_neutrino_implicit_context validated;
   double dt_sub;
   double U_base[4];
   bool *closure_fallback_observed;
-  ghl_m1_neutrino_closure_cache *closure_cache;
+  ghl_m1_closure *trial_closure;
 } ghl_m1_neutrino_newton_context;
 
 static ghl_error_codes_t ghl_m1_neutrino_newton_residual(
@@ -240,18 +231,10 @@ static ghl_error_codes_t ghl_m1_neutrino_newton_residual(
       double residual[4]) {
 
   const ghl_m1_neutrino_newton_context *restrict solve_context = context;
-  ghl_m1_neutrino_closure_cache *const cache = solve_context->closure_cache;
-  const ghl_error_codes_t status
-        = ghl_m1_neutrino_compute_implicit_residual_validated_with_closure(
-              &solve_context->validated, solve_context->dt_sub, solve_context->U_base, U,
-              solve_context->closure_fallback_observed, &cache->closure, residual);
-  cache->valid = status == ghl_success;
-  if(cache->valid) {
-    for(int i = 0; i < 4; ++i) {
-      cache->U[i] = U[i];
-    }
-  }
-  return status;
+  return ghl_m1_neutrino_compute_implicit_residual_validated_with_closure(
+        &solve_context->validated, solve_context->dt_sub, solve_context->U_base, U,
+        solve_context->closure_fallback_observed, solve_context->trial_closure,
+        residual);
 }
 
 static ghl_error_codes_t ghl_m1_neutrino_newton_jacobian(
@@ -270,16 +253,14 @@ static ghl_error_codes_t ghl_m1_neutrino_newton_jacobian(
    * derivative assembly on a non-regular state. The flag is sticky within an
    * attempt, so a rejected line-search trial may also route to FD; that is
    * conservative and correct in both directions. */
-  /* Reuse the closure the residual callback just solved when it belongs to
-   * this exact trial state (bitwise compare rejects NaN states as well). */
-  const ghl_m1_neutrino_closure_cache *const cache = solve_context->closure_cache;
-  const bool reuse = cache->valid && cache->U[0] == U[0] && cache->U[1] == U[1]
-                     && cache->U[2] == U[2] && cache->U[3] == U[3];
+  /* The driver calls the Jacobian after a successful residual at U, or
+   * after promoting the last accepted line-search trial to U. In both cases
+   * the most recent residual supplied the closure for this iterate. */
   if(solve_context->validated.use_analytic_jacobian
      && !*solve_context->closure_fallback_observed
      && ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure(
            &solve_context->validated, solve_context->dt_sub, U,
-           reuse ? &cache->closure : NULL, jacobian)) {
+           solve_context->trial_closure, jacobian)) {
     return ghl_success;
   }
   return ghl_m1_neutrino_compute_implicit_jacobian_validated(
@@ -357,13 +338,13 @@ static ghl_error_codes_t ghl_m1_neutrino_attempt_newton_step_with_initial_guess(
       ghl_m1_newton_diagnostics *restrict diagnostics,
       bool *restrict closure_fallback_observed) {
   bool solve_closure_fallback_observed = false;
-  ghl_m1_neutrino_closure_cache closure_cache = { .valid = false };
+  ghl_m1_closure trial_closure;
   ghl_m1_neutrino_newton_context solve_context
         = { .validated = *validated_context,
             .dt_sub = dt_sub,
             .U_base = { U_in[0], U_in[1], U_in[2], U_in[3] },
             .closure_fallback_observed = &solve_closure_fallback_observed,
-            .closure_cache = &closure_cache };
+            .trial_closure = &trial_closure };
   const ghl_m1_newton_callbacks callbacks
         = { .residual = ghl_m1_neutrino_newton_residual,
             .jacobian = ghl_m1_neutrino_newton_jacobian };
@@ -648,7 +629,7 @@ static ghl_error_codes_t solve_neutrino_implicit_homogeneous_update(
     return ghl_error_m1_null_pointer;
   }
 
-  if(nu_params->transported_spectrum || rates->inelastic_scattering) {
+  if(ghl_m1_uses_transported_opacity(nu_params, rates) || rates->inelastic_scattering) {
     if(thermalized_number_threshold >= 0.0 || !isfinite(thermalized_number_threshold)) {
       *state_out = *state_in;
       *exchange = (ghl_m1_neutrino_exchange){ 0 };

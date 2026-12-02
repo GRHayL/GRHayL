@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Analyze matched M1 source/implicit-update benchmark results.
 
-Reads root's source_checks.csv / source_timing.csv (default dir
-tasks/heavy-flavor-inelastic/results). Variants: 0 branch-disabled,
+Reads source_checks.csv and source_timing.csv from the directory
+argument (required). Variants: 0 branch-disabled,
 1 branch-enabled. The per-probe timestep is identical across variants
-(dt = one shortest initial collision time, chosen by root's driver from
+(dt = one shortest initial collision time, chosen by source_driver.py from
 the actual initial opacities, recorded as dt_code / collision_scale).
 Timed scope = ghl_m1_solve_neutrino_source_update only; source context
 setup (EOS/provider init, rates assembly) is excluded, matching the
@@ -37,8 +37,9 @@ def stats(samples):
 
 
 def main():
-    d = sys.argv[1] if len(sys.argv) > 1 else \
-        '/work/GRHayL-m1-radiation-pr/neutrino-interactions/tasks/heavy-flavor-inelastic/results'
+    if len(sys.argv) < 2:
+        raise SystemExit('usage: analyze_source.py <results dir>')
+    d = sys.argv[1]
     checks = list(csv.DictReader(open(d + '/source_checks.csv')))
     timing = list(csv.DictReader(open(d + '/source_timing.csv')))
     for seq in (checks, timing):
@@ -48,8 +49,6 @@ def main():
 
     unsupported = sorted({(r['probe'], r['variant']) for r in checks
                           if int(r['rate_status']) != 0 or int(r['source_status']) != 0})
-    supported = sorted({(r['probe'], r['variant']) for r in checks} - set(unsupported),
-                       key=lambda t: (t[0], t[1]))
 
     # invariants / diagnostics from checks
     cons = defaultdict(dict)
@@ -92,7 +91,7 @@ def main():
         agg_cpu[v].extend(x['cpu_us_per_call'] for x in rs)
 
     # Ratio of aggregate means and the per-repeat observed band, matching
-    # root's source-summary convention (equal probe x repeat weights).
+    # Give each probe and repeat equal weight.
     def agg(v, col, rep=None):
         xs = [x[col] for x in timing if x['variant'] == v
               and (rep is None or x['repeat'] == rep)]

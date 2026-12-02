@@ -317,12 +317,12 @@ static ghl_error_codes_t m1_test_reference_recover(
   return original_error;
 }
 
-ghl_error_codes_t ghl_neutrino_rate_provider_initialize_reference(
-      ghl_neutrino_rate_provider_context *restrict provider) {
+ghl_error_codes_t m1_test_reference_provider_initialize(
+      m1_test_reference_provider_context *restrict provider) {
   if(provider == NULL) {
     return ghl_error_m1_null_pointer;
   }
-  *provider = (ghl_neutrino_rate_provider_context){ 0 };
+  *provider = (m1_test_reference_provider_context){ 0 };
   provider->channel_mask = ghl_neutrino_rate_channel_charged_current
                            | ghl_neutrino_rate_channel_nucleon_scattering;
   provider->failure_policy = ghl_neutrino_rate_failure_return_error;
@@ -340,16 +340,16 @@ ghl_error_codes_t ghl_neutrino_rate_provider_initialize_reference(
   return ghl_success;
 }
 
-void ghl_neutrino_rate_provider_cache_initialize(
-      ghl_neutrino_rate_provider_cache *restrict cache) {
+void m1_test_reference_provider_cache_initialize(
+      m1_test_reference_provider_cache *restrict cache) {
   if(cache != NULL) {
-    *cache = (ghl_neutrino_rate_provider_cache){ 0 };
+    *cache = (m1_test_reference_provider_cache){ 0 };
   }
 }
 
-ghl_error_codes_t ghl_neutrino_rate_provider_compute_cell(
-      const ghl_neutrino_rate_provider_context *restrict provider,
-      ghl_neutrino_rate_provider_cache *restrict cache,
+ghl_error_codes_t m1_test_reference_provider_compute_cell(
+      const m1_test_reference_provider_context *restrict provider,
+      m1_test_reference_provider_cache *restrict cache,
       ghl_neutrino_rate_provider_diagnostics *restrict diagnostics,
       const ghl_eos_parameters *restrict unused_eos,
       const ghl_primitive_quantities *restrict prims,

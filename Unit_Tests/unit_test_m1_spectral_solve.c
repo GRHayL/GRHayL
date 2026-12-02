@@ -28,8 +28,8 @@ static int failures;
 static ghl_m1_parameters make_params(void) {
   ghl_m1_parameters p;
   memset(&p, 0, sizeof(p));
-  CHECK(ghl_m1_initialize(1.e-10, 1.e-12, 1.e-6, 1.e-7, 1.e-12, 40, 1.e-10, &p)
-        == ghl_success);
+  ghl_abort_if_error(
+        ghl_m1_initialize(1.e-10, 1.e-12, 1.e-6, 1.e-7, 1.e-12, 40, 1.e-10, &p));
   p.epsilon_c = 0.1;
   p.E_floor = 1.e-12;
   p.closure_root_tolerance = 1e-12;
@@ -50,6 +50,125 @@ static ghl_m1_neutrino_parameters make_nu_params(void) {
                                        .J_floor = 1.0e-14,
                                        .Gamma_N_floor = 1.0e-12,
                                        .transported_spectrum = true };
+}
+
+static void check_stiff_spectral_failure(void) {
+  const ghl_m1_parameters m1 = make_params();
+  const ghl_m1_neutrino_parameters nu = make_nu_params();
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+  /* The range-safe elastic shortcut applies only at rest, with zero
+   * absorption and representable transport opacity. Each case violates
+   * one of those conditions while keeping the frozen packet valid. */
+  for(int mode = 0; mode < 7; ++mode) {
+    ghl_primitive_quantities fluid = { .u0 = 1. };
+    ghl_m1_neutrino_state initial = { .E = 2., .F = { .2, .2, .2 }, .N = 1. };
+    ghl_m1_neutrino_rates packet = {
+      .species = ghl_m1_neutrino_nux, .opacities_are_energy_squared = true,
+      .n_eq = 1., .J_eq = 1., .mean_energy = 1.
+    };
+    if(mode < 3) {
+      fluid.vU[mode] = -.2;
+      fluid.u0 = 1. / sqrt(1. - .2 * .2);
+      packet.kappa_s = packet.kappa_tr = 1024.;
+    }
+    else if(mode == 3) {
+      packet.eta_E = packet.kappa_a_E = packet.kappa_tr = 32.;
+    }
+    else if(mode == 4) {
+      packet.eta_N = packet.kappa_a_N = 32.;
+    }
+    else if(mode == 5) {
+      packet.kappa_s = packet.kappa_tr = DBL_MAX / 2.;
+    }
+    else {
+      packet.opacities_are_energy_squared = false;
+      packet.inelastic_scattering = true;
+      packet.spectral = (ghl_m1_neutrino_spectral_data){ .available = true,
+                                                       .temperature_MeV = 3. };
+      ghl_abort_if_error(ghl_m1_neutrino_inelastic_equilibrium_moments(
+            3., 0., 4., &packet.n_eq, &packet.J_eq));
+      packet.mean_energy = packet.J_eq / packet.n_eq;
+      packet.kappa_a_E = packet.kappa_tr = 32.;
+      packet.eta_E = packet.kappa_a_E * packet.J_eq;
+      initial = (ghl_m1_neutrino_state){ .E = packet.J_eq, .N = packet.n_eq };
+    }
+    ghl_m1_neutrino_state output;
+    ghl_m1_neutrino_exchange exchange;
+    ghl_m1_implicit_solve_diagnostics solve_diagnostics;
+    ghl_m1_neutrino_diagnostics nu_diagnostics = { 0 };
+    CHECK(ghl_m1_solve_neutrino_spectral_update(
+                &m1, &nu, &metric, &fluid, &packet, DBL_MAX, 1., &initial, &output,
+                &exchange, &solve_diagnostics, &nu_diagnostics)
+          == ghl_error_m1_implicit_terminal_fallback);
+    CHECK(memcmp(&output, &initial, sizeof output) == 0);
+    CHECK(exchange.dE_rad == 0. && exchange.dN_rad_total == 0.);
+    CHECK(nu_diagnostics.source_terminal_fallbacks == 1
+          && solve_diagnostics.fallback_substeps == 16);
+  }
+
+  /* In a stretched coordinate, the covariant flux divided by E can
+   * exceed one. A finite damping coefficient can then overflow the
+   * full-step residual without qualifying for the elastic shortcut. */
+  ghl_initialize_metric(1., 0., 0., 0., 16., 0., 0., 1., 0., 1., &metric);
+  const ghl_m1_neutrino_state beam = { .E = 1., .F = { 3.5 }, .N = 1. };
+  const ghl_m1_neutrino_rates scattering = {
+    .species = ghl_m1_neutrino_nux, .opacities_are_energy_squared = true,
+    .n_eq = 1., .J_eq = 1., .mean_energy = 1.,
+    .kappa_s = DBL_MAX / 4., .kappa_tr = DBL_MAX / 4.
+  };
+  const ghl_primitive_quantities rest = { .u0 = 1. };
+  ghl_m1_neutrino_state endpoint;
+  ghl_m1_neutrino_exchange exchange;
+  ghl_m1_implicit_solve_diagnostics solve_diagnostics;
+  ghl_m1_neutrino_diagnostics nu_diagnostics = { 0 };
+  ghl_abort_if_error(ghl_m1_solve_neutrino_spectral_update(
+        &m1, &nu, &metric, &rest, &scattering, 2., 1., &beam, &endpoint,
+        &exchange, &solve_diagnostics, &nu_diagnostics));
+  CHECK(solve_diagnostics.used_fallback_substepping);
+  CHECK(endpoint.E == beam.E && endpoint.N == beam.N);
+  CHECK(endpoint.F[0] >= 0. && endpoint.F[0] < DBL_MIN);
+  CHECK(exchange.dE_rad == 0. && exchange.dN_rad_total == 0.);
+}
+
+static void check_frozen_predictor_range(void) {
+  const ghl_m1_parameters params = make_params();
+  const ghl_m1_neutrino_parameters nu = make_nu_params();
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+  const ghl_primitive_quantities rest = { .u0 = 1. };
+  const ghl_m1_neutrino_rates rates = {
+    .species = ghl_m1_neutrino_nux, .opacities_are_energy_squared = true,
+    .J_eq = 1., .n_eq = 1., .mean_energy = 1.,
+    .eta_E = 100., .kappa_a_E = 100.,
+    .kappa_s = .6 * DBL_MAX, .kappa_tr = .6 * DBL_MAX
+  };
+  const ghl_m1_neutrino_state initial = { .E = .5, .N = .5 };
+  const double dt = .25;
+  ghl_m1_neutrino_state guess;
+  /* A grey BE predictor heats to (.5 + 25)/26. At the conserved N=.5
+   * the transported scattering opacity there exceeds DBL_MAX. */
+  ghl_abort_if_error(ghl_m1_neutrino_frozen_spectral_predictor(
+        &params, &nu, &metric, &rest, &rates, dt, &initial, &guess));
+  ghl_m1_neutrino_opacities unused;
+  CHECK(fabs(guess.E - 25.5 / 26.) < 1.e-9);
+  CHECK(ghl_m1_compute_neutrino_spectral_opacities(
+              &nu, &rates, guess.E, guess.N, &unused)
+        == ghl_error_m1_invalid_state);
+
+  ghl_m1_neutrino_state endpoint;
+  ghl_m1_neutrino_exchange exchange;
+  ghl_m1_implicit_solve_diagnostics solve_diagnostics;
+  ghl_m1_neutrino_diagnostics diagnostics = { 0 };
+  ghl_abort_if_error(ghl_m1_solve_neutrino_spectral_update(
+        &params, &nu, &metric, &rest, &rates, dt, 1., &initial, &endpoint,
+        &exchange, &solve_diagnostics, &diagnostics));
+  CHECK(endpoint.E > .5 && endpoint.E < .64 && endpoint.N == initial.N);
+  const double energy_balance = endpoint.E - initial.E
+                                - dt * 100. * (1. - 4. * endpoint.E * endpoint.E * endpoint.E);
+  CHECK(fabs(energy_balance) < 1.e-9);
+  CHECK(exchange.dE_rad == endpoint.E - initial.E && exchange.dN_rad_total == 0.);
+  CHECK(diagnostics.source_converged == 1);
 }
 
 static ghl_metric_quantities identity_metric(void) {
@@ -76,12 +195,10 @@ static ghl_primitive_quantities make_prims(void) {
   return p;
 }
 
-/* Charged-current rates with a spectral kernel present but opacities not yet
- * resolved. Cold degenerate gas: the dilute-recovery closure remains finite
- * and Newton converge with backward Euler in one step for dt below the
- * linearization floor. */
-static ghl_m1_neutrino_rates make_spectral_rates(double eta, double T) {
+/* Manufactured E^2 absorption for testing the coupled backward-Euler solve. */
+static ghl_m1_neutrino_rates make_spectral_rates(void) {
   ghl_m1_neutrino_rates r = { 0 };
+  r.opacities_are_energy_squared = true;
   r.species = ghl_m1_neutrino_nue;
   r.lepton_weight = 1.0;
   const double mean_energy = 20.0;
@@ -100,14 +217,6 @@ static ghl_m1_neutrino_rates make_spectral_rates(double eta, double T) {
   r.kappa_tr = kappa_a_E + kappa_s;
   r.eta_N = r.eta_N_cc = kappa_a_N * n_eq;
   r.eta_E = kappa_a_E * J_eq;
-  r.spectral = (ghl_m1_neutrino_spectral_data){ .available = true,
-                                                .temperature_MeV = T,
-                                                .mu_e_MeV = 0.0,
-                                                .reaction_shift_MeV = -80.0,
-                                                .eta = eta,
-                                                .target_absorption = 1.0,
-                                                .sign = 1,
-                                                .use_decay = true };
   return r;
 }
 
@@ -137,11 +246,13 @@ static ghl_error_codes_t dispatch_spectral(
 }
 
 int main(void) {
+  check_stiff_spectral_failure();
+  check_frozen_predictor_range();
   const ghl_m1_parameters m1 = make_params();
   const ghl_m1_neutrino_parameters nu = make_nu_params();
   const ghl_metric_quantities metric = identity_metric();
   const ghl_primitive_quantities prims = make_prims();
-  const ghl_m1_neutrino_rates rates = make_spectral_rates(500.0, 0.1);
+  const ghl_m1_neutrino_rates rates = make_spectral_rates();
 
   const ghl_m1_neutrino_state state_in
         = { .E = 1.5 * rates.J_eq, .F = { 0, 0, 0 }, .N = 1.5 * rates.n_eq };
@@ -252,7 +363,7 @@ int main(void) {
     const ghl_error_codes_t flags = dispatch_spectral(
           &m1, &nu, &metric, &prims, &rates, 1.5, 1.0, -1.0, &state_in, &state_out,
           &exchange, &sd, &nd);
-    CHECK(flags == ghl_success);
+    ghl_abort_if_error(flags);
     CHECK(nd.source_converged == 1);
     CHECK(fabs(state_out.N
                - (state_in.N + 1.5 * rates.eta_N) / (1 + 1.5 * rates.kappa_a_N))
@@ -260,7 +371,6 @@ int main(void) {
     CHECK(fabs(state_out.E
                - (state_in.E + 1.5 * rates.eta_E) / (1 + 1.5 * rates.kappa_a_E))
           < 1.e-8);
-    (void)flags;
   }
 
   /* Repeat the independent BE endpoint at a larger dt. Do not assert
@@ -378,8 +488,7 @@ int main(void) {
    * residual can still converge when its absolute tolerance rounds to zero. */
   {
     ghl_m1_parameters tight = m1;
-    CHECK(ghl_m1_set_newton_tolerances(1.e-10, nextafter(0., 1.), &tight)
-          == ghl_success);
+    ghl_abort_if_error(ghl_m1_set_newton_tolerances(1.e-10, nextafter(0., 1.), &tight));
     const ghl_m1_neutrino_parameters grey = { 0 };
     const ghl_m1_neutrino_rates heavy
           = { .species = ghl_m1_neutrino_nux,
@@ -401,6 +510,40 @@ int main(void) {
     CHECK(!memcmp(&state_out, &depleted, sizeof state_out));
   }
 
+  /* The thermal retry is reserved for radiation that is being heated.
+   * With Newton iterations disabled, a cooling spectrum must roll back. */
+  {
+    ghl_m1_parameters limited = m1;
+    ghl_abort_if_error(ghl_m1_set_newton_tolerances(1.e-12, 1.e-30, &limited));
+    limited.newton_max_iterations = 0;
+    const ghl_m1_neutrino_parameters grey = { .Gamma_N_floor = 1.e-14 };
+    ghl_m1_neutrino_rates heavy
+          = { .species = ghl_m1_neutrino_nux,
+              .inelastic_scattering = true,
+              .spectral = { .available = true, .temperature_MeV = 3., .mu_e_MeV = 6. } };
+    ghl_abort_if_error(ghl_m1_neutrino_inelastic_equilibrium_moments(
+          heavy.spectral.temperature_MeV, 0., 4, &heavy.n_eq, &heavy.J_eq));
+    heavy.mean_energy = heavy.J_eq / heavy.n_eq;
+    const ghl_m1_neutrino_state hot = { .E = 1.2 * heavy.J_eq, .N = heavy.n_eq };
+    ghl_m1_neutrino_inelastic_coefficients coefficients = { 0 };
+    ghl_abort_if_error(ghl_m1_compute_neutrino_inelastic_coefficients(
+          &heavy, hot.E, hot.N, &coefficients));
+    CHECK(coefficients.energy_source < 0.0 && coefficients.energy_relaxation > 0.0);
+    ghl_m1_neutrino_state state_out;
+    ghl_m1_neutrino_exchange exchange;
+    ghl_m1_implicit_solve_diagnostics sd;
+    ghl_m1_neutrino_diagnostics nd = { 0 };
+    CHECK(dispatch_spectral(
+                &limited, &grey, &metric, &prims, &heavy,
+                1. / coefficients.energy_relaxation, 1., -1., &hot, &state_out,
+                &exchange, &sd, &nd)
+          == ghl_error_m1_implicit_terminal_fallback);
+    CHECK(nd.source_terminal_fallbacks == 1);
+    CHECK((sd.solution_path_flags & ghl_m1_solution_path_terminal_failure) != 0);
+    CHECK(!memcmp(&state_out, &hot, sizeof state_out));
+    CHECK(exchange.dE_rad == 0.0 && exchange.dN_rad_total == 0.0);
+  }
+
   /* Elastic scattering at rest conserves E and N. The backward-Euler
    * flux remains representable even when dt times opacity overflows. */
   {
@@ -413,6 +556,7 @@ int main(void) {
         ++i_case) {
       const ghl_m1_neutrino_rates elastic
             = { .species = ghl_m1_neutrino_nux,
+                .opacities_are_energy_squared = true,
                 .n_eq = 1.0,
                 .J_eq = 1.0,
                 .mean_energy = 1.0,

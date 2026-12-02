@@ -27,13 +27,11 @@ The transport angular weight gives the cross section
 a ratio lookup with dilute and degenerate limits. Its maximum sampled
 relative error against exact FD ratios was 0.000205%. The EOS provides the heavy fraction, mean
 mass number, and mean charge. An enabled zero heavy fraction requires no
-meaningful mean mass or charge. With matched charges and transport
-normalization, the comparison to nuX_WeakRates gives a relative opacity
-difference of about `2.7e-15`. Native nuX_WeakRates uses the neutron-only
+meaningful mean mass or charge. Native nuX_WeakRates uses the neutron-only
 charge `A-Z` and the total-cross-section denominator 16. Comparison of
 native results must retain those convention differences. The conversion
 to GRHayL's transport convention is `(2/3) [Q_w/(A-Z)]²` when `A>Z`.
-[GRHayL kernel](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_scattering.h)
+[Matched and native comparisons](reference-agreement.md#coherent-heavy-nucleus-scattering) · [GRHayL kernel](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_scattering.h)
 · [nuX_WeakRates](https://github.com/jaykalinani/nuX/tree/odesolvers/nuX_WeakRates)
 
 The separate point-alpha population uses `A=4`, `Z=2`,
@@ -84,17 +82,23 @@ See the [development decision on charged-current weak magnetism and recoil](inte
 The optional momentum-dependent neutral-current correction evaluates the
 Horowitz Dirac, Pauli and axial
 form factors at the momentum transferred at each scattering angle. The
-transport average includes recoil and sign-dependent interference. The lookup
-uses bicubic interpolation in log temperature and degeneracy for each free
-target and grey moment. The grouped heavy flavor averages the neutrino and
-antineutrino factors at zero degeneracy. The domain is `T=0.1–50 MeV` and
-`eta=-40–40`. A lookup outside the domain returns an error. The table
-covers stationary free-nucleon transport and has no energy-redistribution
-operator. The lookup runs only when an enabled free-nucleon target contributes.
-Coherent opacity remains evaluable in cold matter with only bound targets. The earlier reduced and fixed-form-factor options are described
+transport average includes recoil and sign-dependent interference. The grouped
+heavy flavor averages the neutrino and antineutrino factors at zero degeneracy.
+
+The public `NRPyLeakage_compute_nc_recoil_factors` query covers
+`0.1 ≤ T ≤ 50 MeV` using a cubic interpolant along log temperature and
+degeneracy for each free target and grey moment. Configured leakage and the
+M1 material provider also cover `0.01 ≤ T < 0.1 MeV` using a table spaced
+uniformly in temperature. Both evaluations require `−40 ≤ eta ≤ 40` and
+return an error outside their respective domains.
+
+Evidence (descriptive behavior): `NRPyLeakage_nc_recoil.c::nrpyl_nc_recoil_factors_extended`; corroboration: `NC_RECOIL.md`.
+
+The correction applies to stationary free-nucleon transport. Leakage and M1
+evaluate it only when an enabled free-nucleon target contributes. Coherent
+opacity remains evaluable in cold matter with only bound targets. The earlier reduced and fixed-form-factor options are described
 in the [development decisions](interaction-development-decisions.md#reduced-neutral-current-weak-magnetism).
 [NC implementation](../../../GRHayL/Neutrinos/NRPyLeakage/NC_RECOIL.md)
-
 
 ## Sources
 
@@ -102,6 +106,7 @@ in the [development decisions](interaction-development-decisions.md#reduced-neut
 - [Alpha scattering model](../../../docs/raw/Radiation_alpha_scattering.md) for EOS requirements and conventions.
 - [Scalar decay model](../../../GRHayL/Neutrinos/NRPyLeakage/NUCLEON_DECAY.md) for phase space, reference checks, and dispatch.
 - [Momentum-dependent neutral-current model](../../../GRHayL/Neutrinos/NRPyLeakage/NC_RECOIL.md) for interpolation bounds and transport weights.
+- [Neutral-current recoil evaluator](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil.c) for the public query and the material temperature extension.
 
 ## See Also
 

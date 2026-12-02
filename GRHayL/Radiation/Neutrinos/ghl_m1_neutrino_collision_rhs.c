@@ -1,98 +1,8 @@
+#include "ghl_pair_number_source.h"
 #include "../ghl_m1_utils.h"
 #include "ghl_m1_neutrino_pair_extinction.h"
 
 #include <math.h>
-
-/* q*(1-R), R=n_e*n_a/(n_eq_e*n_eq_a), evaluated without materializing
- * range-limited q, R or q*R. The caller has validated the emissivities and
- * positive equilibrium targets and derived finite nonnegative currents.
- * Scaled products retain ordinary double rounding, not extra precision.
- * Align before subtraction so representable cancellation survives even when
- * q or absorption is outside double range. Final underflow may round to zero. */
-static ghl_error_codes_t ghl_m1_collision_pair_number_source(
-      const ghl_m1_neutrino_current current[2],
-      const ghl_m1_neutrino_rates rates[2],
-      const ghl_m1_pair_weight *dilation,
-      const double forward,
-      double *restrict source) {
-  const double *eta_number = rates[0].eta_N_pair;
-  const double nue_n_com = current[0].n_com, anue_n_com = current[1].n_com;
-  const double nue_n_eq = rates[0].n_eq, anue_n_eq = rates[1].n_eq;
-  /* For normal products, power-of-two normalization gives the same
-   * arithmetic. Use scaled evaluation when a factor or result loses range. */
-  const double inverse_anchor = dilation->separate_inverse
-                                      ? dilation->inverse_emissivity
-                                      : eta_number[ghl_m1_neutrino_pair_process_pair];
-  const double weight = dilation->normal;
-  if(weight != 0.0) {
-    const double ann = eta_number[ghl_m1_neutrino_pair_process_pair];
-    const double plasmon = eta_number[ghl_m1_neutrino_pair_process_plasmon];
-    const double bremsstrahlung
-          = eta_number[ghl_m1_neutrino_pair_process_bremsstrahlung];
-    const double forward_ann = ann * forward, inverse_ann = inverse_anchor * weight;
-    const double q = (forward_ann + plasmon) + bremsstrahlung;
-    if(isnormal(q) && (ann == 0.0 || isnormal(forward_ann))
-       && (inverse_anchor == 0.0 || isnormal(inverse_ann))) {
-      if(nue_n_com == 0.0 || anue_n_com == 0.0) {
-        *source = q;
-        return ghl_success;
-      }
-      const double numerator = nue_n_com * anue_n_com;
-      const double denominator = nue_n_eq * anue_n_eq;
-      if(isnormal(numerator) && isnormal(denominator)) {
-        const double ratio = numerator / denominator;
-        const double inverse = (inverse_ann + plasmon) + bremsstrahlung;
-        const double absorbed = inverse * ratio;
-        const double net = q - absorbed;
-        if(isnormal(ratio) && isnormal(absorbed) && (net == 0.0 || isnormal(net))) {
-          *source = net;
-          return ghl_success;
-        }
-      }
-    }
-  }
-  const int ann = ghl_m1_neutrino_pair_process_pair;
-  ghl_m1_scaled_positive annihilation, q;
-  ghl_m1_scaled_positive_from_validated_double(eta_number[ann], &annihilation);
-  q = annihilation;
-  if(forward != 1.0) {
-    ghl_m1_scaled_positive weight;
-    ghl_m1_scaled_positive_from_validated_double(forward, &weight);
-    ghl_m1_scaled_positive_multiply(&annihilation, &weight, &q);
-  }
-  for(int process = ghl_m1_neutrino_pair_process_plasmon;
-      process < ghl_m1_neutrino_pair_process_count; ++process) {
-    ghl_m1_scaled_positive term, sum;
-    ghl_m1_scaled_positive_from_validated_double(eta_number[process], &term);
-    ghl_m1_scaled_positive_add(&q, &term, &sum);
-    q = sum;
-  }
-  const double numbers[2] = { nue_n_com, anue_n_com };
-  const double equilibria[2] = { nue_n_eq, anue_n_eq };
-  ghl_m1_scaled_positive numerator, denominator, absorption;
-  ghl_m1_scaled_positive_product(numbers, 2, &numerator);
-  ghl_m1_scaled_positive_product(equilibria, 2, &denominator);
-  const ghl_m1_scaled_positive ratio = ghl_scaled_positive_ratio(numerator, denominator);
-  ghl_m1_scaled_positive inverse = q;
-  if(dilation->normal != forward || inverse_anchor != eta_number[ann]) {
-    inverse = ghl_scaled_positive_multiply(
-          ghl_scaled_positive_from_double(inverse_anchor),
-          ghl_m1_pair_weight_scaled(dilation));
-    for(int process = ghl_m1_neutrino_pair_process_plasmon;
-        process < ghl_m1_neutrino_pair_process_count; ++process) {
-      const ghl_m1_scaled_positive term
-            = ghl_scaled_positive_from_double(eta_number[process]);
-      inverse = ghl_scaled_positive_add(inverse, term);
-    }
-  }
-  ghl_m1_scaled_positive_multiply(&inverse, &ratio, &absorption);
-  const double value = ghl_scaled_positive_difference(q, absorption);
-  if(!isfinite(value)) {
-    return ghl_error_m1_invalid_state;
-  }
-  *source = value;
-  return ghl_success;
-}
 
 ghl_error_codes_t ghl_m1_neutrino_validate_collision_rates(
       const ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count]) {
@@ -129,14 +39,18 @@ static ghl_error_codes_t ghl_m1_neutrino_collision_rhs_core(
     return rates_error;
   }
 
-  bool pair_number_active = rates[0].inverse_annihilation.unblocked_number != 0.0;
-  bool pair_energy_active = pair_number_active;
+  bool pair_number_active = false;
+  bool pair_energy_active = false;
   for(int process = 0; process < ghl_m1_neutrino_pair_process_count; ++process) {
     pair_number_active |= rates[ghl_m1_neutrino_nue].eta_N_pair[process] != 0.0;
     pair_energy_active |= rates[ghl_m1_neutrino_nue].eta_E_pair[process] != 0.0
                           || rates[ghl_m1_neutrino_anue].eta_E_pair[process] != 0.0;
   }
 
+  ghl_m1_collision_geometry pair_geometry;
+  if(!prepared && (pair_number_active || pair_energy_active)) {
+    pair_geometry = (ghl_m1_collision_geometry){ 0 };
+  }
   ghl_m1_neutrino_current current[ghl_m1_neutrino_species_count];
   ghl_m1_neutrino_collision_rhs candidate[ghl_m1_neutrino_species_count] = { { 0 } };
   for(int species = 0; species < ghl_m1_neutrino_species_count; ++species) {
@@ -150,26 +64,22 @@ static ghl_error_codes_t ghl_m1_neutrino_collision_rhs_core(
     }
     const bool pair_current
           = (pair_number_active || pair_energy_active) && species != ghl_m1_neutrino_nux;
-    if(!prepared && pair_current) {
-      const ghl_error_codes_t error = ghl_m1_neutrino_derive_current(
-            m1_params, &nu_params[species], metric, prims, &state[species],
-            &current[species]);
-      if(error != ghl_success) {
-        return error;
-      }
-    }
     ghl_m1_sources ordinary_EF = { 0 };
     double ordinary_N = 0.0;
-    const ghl_error_codes_t error
-          = prepared
-                  ? ghl_m1_neutrino_prepare_species_sources(
-                          m1_params, &nu_params[species], metric, prims, &state[species],
-                          &ordinary_rates, pair_current, &prepared->geometry,
-                          &prepared->species[species], &current[species], &ordinary_EF,
-                          &ordinary_N)
-                  : ghl_m1_compute_neutrino_interaction_sources(
-                          m1_params, &nu_params[species], metric, prims, &state[species],
-                          &ordinary_rates, &ordinary_EF, &ordinary_N);
+    ghl_error_codes_t error;
+    if(prepared || pair_current) {
+      ghl_m1_collision_species_prepared pair_species;
+      error = ghl_m1_neutrino_prepare_species_sources(
+            m1_params, &nu_params[species], metric, prims, &state[species],
+            &ordinary_rates, pair_current, prepared ? &prepared->geometry : &pair_geometry,
+            prepared ? &prepared->species[species] : &pair_species, &current[species],
+            &ordinary_EF, &ordinary_N);
+    }
+    else {
+      error = ghl_m1_compute_neutrino_interaction_sources(
+            m1_params, &nu_params[species], metric, prims, &state[species],
+            &ordinary_rates, &ordinary_EF, &ordinary_N);
+    }
     if(error != ghl_success) {
       return error;
     }
@@ -189,27 +99,22 @@ static ghl_error_codes_t ghl_m1_neutrino_collision_rhs_core(
     }
   }
 
-  ghl_m1_pair_weight dilation[3];
   double forward[3];
   if(pair_number_active || pair_energy_active) {
-    const ghl_error_codes_t error = ghl_m1_pair_annihilation_dilation(
-          nu_params, current, rates, dilation, forward, NULL);
+    const ghl_error_codes_t error = ghl_m1_pair_forward_factors(nu_params, current, rates, forward);
     if(error != ghl_success) {
       return error;
     }
   }
 
-  /* One shared pair production/annihilation number reaction is applied to both
-   * electron flavors.  The scaled mantissa/exponent evaluation keeps q, its
-   * ratio product, and the absorption scaled while recovering the representable
-   * signed equilibrium source q * (1 - ratio). */
+  /* Pair emission and the reciprocal plasmon/brems reactions add the same
+   * signed number source to both electron flavors. */
   if(pair_number_active) {
-    ghl_m1_pair_unblock_number(nu_params, current, rates, &dilation[0]);
-    double pair_number_source = 0.0;
-    const ghl_error_codes_t error = ghl_m1_collision_pair_number_source(
-          current, rates, &dilation[0], forward[0], &pair_number_source);
-    if(error != ghl_success) {
-      return error;
+    const double pair_number_source = ghl_pair_number_source(
+          rates[0].pair_inverse, rates[0].eta_N_pair, forward[0], current[0].n_com,
+          current[1].n_com, rates[0].n_eq, rates[1].n_eq);
+    if(!isfinite(pair_number_source)) {
+      return ghl_error_m1_invalid_state;
     }
     const double nue_number
           = candidate[ghl_m1_neutrino_nue].N_rad_rhs + pair_number_source;
@@ -233,7 +138,7 @@ static ghl_error_codes_t ghl_m1_neutrino_collision_rhs_core(
       ghl_scaled_positive scaled_emission;
       const ghl_error_codes_t error = ghl_m1_pair_make_effective_rates(
             &rates[species], current[partner].n_com, rates[partner].n_eq,
-            &dilation[species + 1], forward[species + 1], &effective_rates,
+            forward[species + 1], &effective_rates,
             &scaled_emission);
       if(error != ghl_success) {
         return error;

@@ -45,7 +45,7 @@ that floor check, only `N == 0` skips the ratio calculation. Any other
 accepted nonzero `N`, including `N == N_floor`, is checked against the enabled
 bounds. The separate mean-energy diagnostic may mark `N <= N_floor` invalid.
 
-In the branched source policy, the endpoint-number projection applies to the
+With fixed grey coefficients in the branched source policy, the endpoint-number projection applies to the
 thin, thick, scattering, and general implicit endpoints. A
 `thermalized_number_threshold < 0` disables the equilibrium mean-energy
 projection for the number update. A nonnegative threshold selects it when
@@ -73,9 +73,8 @@ Canonical neutrino transport calls use the same primary numerical method:
 tested separately; it is not selected by the canonical four-point transport
 operation and does not define an alternative neutrino transport route.
 
-The existing finite-difference Jacobian and Newton source solver remains in
-use for the local implicit source update, including its line search and
-fallback substepping.
+The [local implicit solver](m1-implicit-newton-and-failure-policy.md)
+selects its residual and Jacobian according to the active interactions.
 
 The realizability margin, energy floor, closure root and residual tolerances,
 closure iteration limits, finite-difference step sizes, Newton iteration limits
@@ -124,9 +123,8 @@ they do not select a different paired collision model.
 
 The source-policy dispatcher is transactional and uses the transport-predicted
 state as its source base. Homogeneous and thin wrappers are transactional
-around their single `state_in` source base. The existing finite-difference /
-Newton machinery handles the local implicit solve, with line search and
-fallback substepping. Any thin, thick, or scattering-regime reductions are
+around their single `state_in` source base. Newton uses a line search and
+can retry with substeps. Any thin, thick, or scattering-regime reductions are
 internal source handling; they do not expose a second M1 transport or closure
 method.
 

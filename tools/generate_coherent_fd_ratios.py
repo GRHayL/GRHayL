@@ -45,7 +45,7 @@ def main():
                   "static const float nrpyl_coherent_exact_ratio[2049][2] = {\n")
         for number, energy in ratios():
             out.write(f"  {{{float(number).hex()}f, {float(energy).hex()}f}},\n")
-        out.write("};\n\n#endif\n")
+        out.write("};\n\n#endif // GHL_NRPYLEAKAGE_COHERENT_REFERENCE_RATIO_H_\n")
 
 
 if __name__ == "__main__":

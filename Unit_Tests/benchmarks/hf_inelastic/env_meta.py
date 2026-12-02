@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Record benchmark environment metadata (stdlib only, stdlib-contract facts).
-Usage: env_meta.py <out_json> [driver_pid]
+Usage: env_meta.py <out_json> <build_dir> [driver_pid]
 No source digests/hashes anywhere (repo policy); public provenance is the
 immutable commit URL only.
 """
 import json, os, platform, subprocess, sys, time, timeit
 
-out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/hfbench/env.json'
-pid = sys.argv[2] if len(sys.argv) > 2 else None
+if len(sys.argv) < 3:
+    raise SystemExit('usage: env_meta.py <out_json> <build_dir> [driver_pid]')
+out = sys.argv[1]
+build = sys.argv[2]
+pid = sys.argv[3] if len(sys.argv) > 3 else None
 
 
 def cpu_model():
@@ -53,11 +56,13 @@ for clk in ('process_time', 'monotonic'):
         monotonic=ci.monotonic, resolution=ci.resolution)
 meta['public_source_url'] = ('https://github.com/GRHayL/GRHayL/tree/'
                              '862200fcdd659f74b806c2e3d9bf1fc64efdb34d')
-eos = os.environ.get('HF_EOS_TABLE',
-    '/work/neutrino_interactions/references/eos/LS220_234r_136t_50y_analmu_20091212_SVNr26.h5')
+eos = os.environ.get('HF_EOS_TABLE', '')
+if not eos or not os.path.exists(eos):
+    raise SystemExit('set HF_EOS_TABLE to the run\'s LS220 stellar-collapse table '
+                     '(LS220_234r_136t_50y_analmu_20091212_SVNr26.h5)')
 meta['eos_table'] = dict(path=eos, bytes=os.path.getsize(eos))
-for name, path in (('public_dso', '/tmp/hfbench/build/public.so'),
-                   ('branch_dso', '/tmp/hfbench/build/branch.so')):
+for name, path in (('public_dso', os.path.join(build, 'public.so')),
+                   ('branch_dso', os.path.join(build, 'branch.so'))):
     meta[name] = dict(path=path, bytes=os.path.getsize(path))
 json.dump(meta, open(out, 'w'), indent=1)
 print(json.dumps(meta, indent=1))

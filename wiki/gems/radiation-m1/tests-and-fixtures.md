@@ -51,36 +51,63 @@ Stored-reference consumers accept `--fixture-dir PATH`; the diffusion owner
 accepts `--fixture PATH` for Jthick. The provider's `--generated-fixture` creates
 local EOS input and does not generate trusted expected M1 outputs.
 
-The TestData storage form is individual `.bin.gz` members. The
-[preparation helper](../../../.github/prepare_m1_fixtures.sh) restores the
-original `.bin` layout into an empty caller-owned directory before replay;
-raw members can also be copied through that interface. The ordinary runner
-with unset `M1_FIXTURE_DIR` downloads every named `radiation/*.bin.gz` file
-from raw.githubusercontent.com at the full commit in
-`.github/radiation-testdata-ref` through its existing shared download
-machinery, prepares the raw members in a private `${TMPDIR:-/tmp}` directory
-registered with its EXIT cleanup, and replays them by default. Setting
-`M1_FIXTURE_DIR` to a supplied raw or gzip package bypasses downloads, leaves
-caller inputs unchanged, and retains replay: a complete raw directory is
-replayed directly, while compressed members are prepared in a temporary
-directory. For a sibling local TestData checkout, set
-`M1_FIXTURE_DIR="$(pwd)/../TestData/radiation"` when invoking the existing
-`run_tests.sh m1` runner from the GRHayL root. This local path requires no
-publication or external revision pin.
+The runner downloads the raw `radiation/*.bin` files named by its preparation
+script at the revision in `.github/radiation-testdata-ref` and replays them
+from a temporary directory. Set `M1_FIXTURE_DIR` to use a local radiation
+directory. The preparation helper also accepts older gzip files supplied
+locally. [Runner](../../../.github/run_tests.sh) · [Fixture preparation](../../../.github/prepare_m1_fixtures.sh)
+The readers check each shard's policy and record inventory, so a directory
+with matching filenames from another revision can fail replay.
 The [standalone instructions](../../../docs/raw/Radiation_unit_tests.md#build-and-run)
 show preparation, executable arguments, and temporary-directory cleanup.
 
-### Evidence vocabulary
+## Neutrino interaction reference replays
+
+The neutrino interaction suite reads **raw** binaries from the TestData
+revision in `.github/neutrino-replay-testdata-ref`. Each file pairs the baseline
+and perturbed physical inputs with the corresponding reference values. The
+readers evaluate both endpoints and check that the varied input changes.
+The suite covers
+coherent heavy-nucleus and alpha scattering, nucleon decay, electron-pair
+annihilation, transported opacity and neutrino–electron/positron scattering
+for each grey species. HDF5 builds also replay stimulated charged-current
+rates, pair occupation, cold irradiation and default leakage rates. Builds
+with the recoil tables enabled also replay the independent recoil factors.
+The [neutrino interaction workflow](../../../.github/workflows/neutrino-interactions.yml)
+selects the inputs for each build.
+
+For a fresh Linux build with HDF5 and neutral-current recoil enabled, run
+these commands from the GRHayL root.
+
+```sh
+./configure --noomp --enable-nc-grey-recoil-form-factors
+make grhayl test/unit_test_m1_archived_interactions test/unit_test_m1_spectral_opacity \
+  test/unit_test_nrpyleakage_physics test/unit_test_nrpyleakage_interactions test/unit_test_nrpyleakage_nc_recoil
+export LD_LIBRARY_PATH="$PWD/build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+bash .github/run_neutrino_reference_replays.sh enabled enabled
+```
+
+Pass the actual HDF5 mode first and the recoil-table mode second, each as
+`enabled` or `disabled`. The script extracts the pinned files from an available TestData checkout
+or downloads them from GitHub. To replay a local copy, set `NEUTRINO_FIXTURE_DIR` to the matching
+raw directory. For a custom build directory, set `NEPS_GHL_LIB` and the
+runtime library path to its `lib/` directory. The scattering replays read
+stored independent values with `NEPS_REGENERATE=0`.
+
+Evidence (CI behavior): `neutrino-interactions.yml::run_neutrino_reference_replays.sh`; corroboration: `github-actions-Ubuntu-gcc.yml::NEPS_GHL_LIB`.
+
+### THC_M1 reference data
 
 The [fresh fixture production record](../../../docs/raw/Radiation_fresh_fixture_production.md)
 describes new THC_M1 runs, receipts, consumed inputs, raw outputs, source
 snapshots, and exporters for every payload. The accepted package is published
-as individual `radiation/*.bin.gz` members in `GRHayL/TestData` and is
-downloaded and replayed by default; the `radiation/PROVENANCE.md` at the pinned
+as individual `radiation/*.bin` members in `GRHayL/TestData` and is
+downloaded and replayed by default; the `docs/radiation/PROVENANCE.md` at the pinned
 revision describes the published fixture families, producer, regeneration
 route, and binary layout. The imported
 [TestData revision file](../../../.github/radiation-testdata-ref)
-is the pinned acquisition source for every default runner and action replay.
+selects the THC_M1 fixtures consumed by the four-point transport, stress-energy,
+pointwise, Rusanov and diffusion tests.
 An explicitly
 supplied older package remains historical replay only. Neither fixture replay
 nor the fresh producer run proves host-level evolution or continuum validation.
@@ -97,14 +124,12 @@ package replay:
 | `unit_test_m1_thcm1_blended_rusanov` | Constant-volume and prepared variable-volume transport | The corresponding discrete four-point transport calls and their input/volume conventions. |
 | `unit_test_rusanov_flux` | Generic Rusanov | The generic Rusanov call for its serialized E/F operands. |
 
-The other scoped owners run local analytic, invariant, transactional, solver,
-or provider checks: `unit_test_m1_closure_fallback`,
-`unit_test_m1_collision_rhs`, `unit_test_m1_diffusion_flux`, `unit_test_m1_error_handling`,
-`unit_test_m1_fd_jacobian`, `unit_test_m1_neutrino_source_update`, and
-`unit_test_m1_rate_provider`. The diffusion owner additionally replays the
-standalone `Jthick` fixture described below; its optional Fick flux helper
-remains local-only.
-The provider's generated EOS table is test input. The configured Makefile registers the discovered test targets.
+The ordinary runner also exercises the collision RHS, charged-current and
+inelastic coefficients, spectral residual and solve, local time integration,
+provider cache and policy, transport limiter and dense solves. The diffusion
+test additionally replays the standalone `Jthick` fixture. The provider's
+`--generated-fixture` creates an EOS table for local checks. For the exact
+executables and arguments, see [`run_m1_tests`](../../../.github/run_tests.sh).
 
 ## Standalone test coverage
 
@@ -119,14 +144,13 @@ The provider's generated EOS table is test input. The configured Makefile regist
 | [`unit_test_m1_neutrino_seeded_invariants.c`](../../../Unit_Tests/unit_test_m1_neutrino_seeded_invariants.c) | Pointwise closure, comoving moments, stress-energy, geometry sources, wave speeds, source exchange, species and transactional invariants, plus the retained instantaneous source corpus and covariant stress-energy fixtures. This owner holds the exact-zero and seeded-state cases; binary64 provider arithmetic underflow/overflow rejection belongs to the rate-provider owner below. Local checks cover `ghl_m1_compute_neutrino_explicit_rhs_sources` geometry-only and interaction-enabled composition, optional number output, and unchanged outputs on failure. | `pointwise_closure_moments.bin`, `stress_energy.bin`, and `m1_thcm1_instantaneous_sources.bin`. The retained pointwise, stress-energy, and source corpus formats and record extents are defined by the adapter schemas and the [fixture-family documents](../../../docs/raw/m1_thcm1/README.md), including the named fallback-policy classifications (the covariance-rejected reference record and its derived instantaneous-source species records among them). The explicit RHS checks are local, not retained THC_M1 endpoint comparisons. |
 | [`unit_test_m1_neutrino_source_update.c`](../../../Unit_Tests/unit_test_m1_neutrino_source_update.c) | Deterministic property cases for explicit thin updates, frozen-rate source updates, diagnostics, mean-energy policy, pair-source updates, terminal/no-update publication, lepton exchange, and invalid inputs. | No stored fixture. The test creates admissible states and rate bundles locally. |
 | [`unit_test_m1_rate_provider.c`](../../../Unit_Tests/unit_test_m1_rate_provider.c) | Test-local synthetic reference checks plus independent production-provider cache, channel, bounds, physical recovery, diagnostics and raw-kernel checks, including binary64 provider arithmetic underflow/overflow rejection. | `--generated-fixture` creates and removes a deterministic StellarCollapse-compatible HDF5 table whose grid extents the executable defines. An external table path is also accepted by the executable. In no-HDF5 mode the table-backed block is unavailable and test-local reference checks and production disabled-HDF5 transactions remain. |
-| [`unit_test_m1_thcm1_blended_rusanov.c`](../../../Unit_Tests/unit_test_m1_thcm1_blended_rusanov.c) | Canonical pointwise four-point blended transport, variable-volume prepared transport, limiter/sawtooth and opacity branches, metric densitization, policy rejection, and transactional validation. | Constant-volume shards `transport_four_point_d0.bin`, `transport_four_point_d1.bin`, and `transport_four_point_d2.bin`; variable-volume shards `transport_four_point_varying_d0.bin`, `transport_four_point_varying_d1.bin`, `transport_four_point_varying_d2.bin`, and `transport_four_point_varying_controls.bin`. The retained corpus payload sizes are defined by the
-[transport fixture document](../../../docs/raw/m1_thcm1/TRANSPORT.md). |
+| [`unit_test_m1_thcm1_blended_rusanov.c`](../../../Unit_Tests/unit_test_m1_thcm1_blended_rusanov.c) | Pointwise and variable-volume four-point transport, limiter and opacity branches, densitization and publication on success. | Directional shards `transport_four_point_d{0,1,2}.bin` and `transport_four_point_varying_d{0,1,2}.bin`. The [preparation script](../../../.github/prepare_m1_fixtures.sh) lists the files the runner consumes. |
 | [`unit_test_rusanov_flux.c`](../../../Unit_Tests/unit_test_rusanov_flux.c) | Shared component-wise Rusanov arithmetic, M1 physical/Rusanov boundary validation, typed M1 flux cases, and stored generic Rusanov comparisons. | `rusanov_generic.bin`; `--fixture-dir PATH` selects the fixture directory. |
 
 The fixture consumers validate the versioned binary layout, record counts, policies,
 finiteness, IDs, and the operation-specific checks defined by each adapter.
-The shared reader also accepts the original text layout for the repository-local
-Jthick fixture and parser rejection checks.
+The shared reader also accepts the legacy Jthick text layout. The diffusion
+replay uses the binary member from the transport fixture directory.
 Case and pair ID uniqueness is checked through sorted borrowed IDs without
 changing replay order. The Rusanov consumers evaluate both input roles, retain
 the baseline-envelope gate, and additionally enforce the named strict paired
@@ -140,12 +164,12 @@ values from current GRHayL outputs.
 The large retained payload archive is no longer part of this repository. A
 replacement set with all pointwise, instantaneous-source, stress-energy,
 Rusanov, constant-volume transport, variable-volume transport, and Jthick
-families has been generated from fresh THC_M1 executions; its gzip
-payloads are published as `radiation/*.bin.gz` members in `GRHayL/TestData`,
+families has been generated from fresh THC_M1 executions; its binary
+payloads are stored as `radiation/*.bin` members in `GRHayL/TestData`,
 and its producer-evidence
 archive is retained outside the repository. The published fixture families,
 producer, regeneration route, and binary layout are described by
-`radiation/PROVENANCE.md` at the pinned TestData revision,
+`docs/radiation/PROVENANCE.md` at the pinned TestData revision,
 and the operation formats and claim boundaries are documented in:
 
 - [Fixture overview](../../../docs/raw/m1_thcm1/README.md)
@@ -187,4 +211,6 @@ maintenance tools, never normal test dependencies.
 - [`docs/raw/Radiation.dox`](../../../docs/raw/Radiation.dox)
 - [`docs/raw/Radiation_unit_tests.md`](../../../docs/raw/Radiation_unit_tests.md)
 - [`.github/run_tests.sh`](../../../.github/run_tests.sh)
+- [Neutrino interaction workflow](../../../.github/workflows/neutrino-interactions.yml)
+- [Ubuntu GCC workflow](../../../.github/workflows/github-actions-Ubuntu-gcc.yml)
 - [Test index](../../tests/index.md)

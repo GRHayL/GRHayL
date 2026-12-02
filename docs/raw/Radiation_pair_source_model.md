@@ -6,9 +6,7 @@ operation: metric, matter primitives, and provider coefficients are frozen for
 the stage. The host supplies the transport-predicted states and owns matter
 recovery and final publication.
 
-Electron–positron annihilation uses energy weighting in the paired update,
-collision RHS and state-aware face opacity.
-Plasmon decay and bremsstrahlung retain number-occupancy weighting.
+Electron–positron annihilation emits one νₑ and one ν̄ₑ. Inverse plasmon decay and bremsstrahlung can remove pairs, absorb energy and damp comoving flux. Set `provider.medium.pair_inverse` before obtaining rates. Their separate veto flags suppress the corresponding losses. `ghl_pair_inverse_off` selects forward emission alone. [Runtime selections](../../wiki/gems/neutrinos/runtime-interactions.md#selecting-electron-flavor-pair-losses-and-corrections)
 
 ## Provider coefficients
 
@@ -38,38 +36,15 @@ has zero electron-lepton weight; callers must not apply another multiplicity.
 For each process let `q_c` be its common number emissivity. At the beginning
 of a pair substep, compute each species' number-current normalization
 `Gamma_s` from its E/F state. During that substep use `n_s = N_s/Gamma_s`.
-For plasmon decay and bremsstrahlung the inverse number reaction is proportional to
-both number occupancies.
+For plasmon decay or bremsstrahlung with its inverse enabled, the net source is
 
 ```
 R_c = q_c * (1 - n_e*n_a/(n_eq_e*n_eq_a)).
 ```
 
-The default electron–positron reaction weights the inverse rate by the two
-relative energy densities and the material unblocking factor for hard spectra.
-In degenerate matter the provider stores the absolute unblocked inverse rate.
-The instantaneous source, face extinction, and frozen substep all use the
-same charged-lepton vacancy for number and its energy-weighted moments.
-[Degenerate pair model](NRPyLeakage_pair_rates.md#degenerate-electrons-and-positrons)
+When the inverse is disabled the channel contributes `q_c`. Electron–positron annihilation always contributes `g_N*q_pair`, with `g_N` the product of the two final-state neutrino vacancy factors relative to LTE. The instantaneous source evaluates these factors at the trial state. The paired update freezes them for a substep. A host can supply `nu_params[s].pair_max_occupation`, an upper bound on the occupation at every energy throughout the call. Zero selects the density-based vacancy estimate. [Forward vacancy equations](NRPyLeakage_pair_rates.md#forward-annihilation-and-neutrino-vacancy)
 
-The shared number step freezes the mean-energy and blocking factors over each
-substep. The instantaneous collision source evaluates them at the supplied
-state. [Inverse number-rate equation](NRPyLeakage_pair_rates.md#energy-weighted-inverse-annihilation)
-
-A host that knows an upper bound on the comoving spectral occupation may set
-`nu_params[s].pair_max_occupation` separately for either electron species.
-The bound must hold at every energy throughout the explicit or implicit
-source call. Use zero when only the grey moments are available. The source
-enforces the resulting minimum forward vacancy and uses each peak to limit
-final-state charged-lepton blocking of inverse number loss. With grey moments
-alone, the latter bound uses the universal occupation ceiling of one. The
-analytic Jacobian differentiates the active loss expression and delegates
-to numerical differentiation where the expressions meet. Rebuild GRHayL
-and consumers together for the extended rate packet layout.
-[Forward and inverse blocking equations](NRPyLeakage_pair_rates.md#energy-weighted-inverse-annihilation)
-
-Let `G` and `A` sum the forward number emissivities and inverse coefficients
-over the channels, including the frozen annihilation factors. With
+Let `G = g_N*q_pair + q_plasmon + q_brems` and let `A` sum only the plasmon and bremsstrahlung number emissivities whose inverse reactions are enabled. With
 `h = alpha*dt_sub` the shared Eulerian number increment solves
 
 ```
@@ -84,20 +59,16 @@ is rejected. Pair processes produce no matter electron-fraction increment.
 
 Numerically, solve the equivalent quadratic for the smaller surviving
 population and recover the larger one from the original number difference.
-This avoids subtracting a nearly complete annihilation increment from a much
+This avoids subtracting a nearly complete pair absorption increment from a much
 larger initial population.
 
 ## Energy and momentum
 
 After solving the number reaction, freeze the partner's updated comoving
-number density within the E/F solve. The energy-weighted absorption for
-species `s`, with partner `p`, uses inverse coefficients `A_s[c]` and forward
-weights `g_s[c]`. For plasmon decay and bremsstrahlung, `A_s[c]=eta_E_pair_s[c]`
-and `g_s[c]=1`. For annihilation, `A_s[c]` includes the mean-energy and blocking
-factors. It can be finite when the forward emissivity rounds to zero.
+number density within the E/F solve. The forward factor `g_s[c]` applies the selected vacancy and energy split to annihilation and equals one for the other channels. Only enabled inverse plasmon and bremsstrahlung coefficients enter the energy extinction.
 
 ```
-K_s = sum_c(A_s[c]/J_eq_s) * (n_p_new/n_eq_p).
+K_s = (n_p_new/n_eq_p) * sum_enabled_plasmon_brems(eta_E_pair_s[c]/J_eq_s).
 Q_s = sum_c(g_s[c]*eta_E_pair_s[c]) - K_s*J_s.
 S_E_s = W*Q_s + K_s*Hn_s.
 S_i_s = W*Q_s*V_i - K_s*HD_i_s.
@@ -106,7 +77,7 @@ S_i_s = W*Q_s*V_i - K_s*HD_i_s.
 These use the same comoving moments and Eulerian source projections as the
 existing M1 collision operator. Both species' E/F candidates use the same
 pair substep schedule. At comoving equilibrium (`n=n_eq`, `J=J_eq`, `H=0`),
-the number and energy/momentum sources vanish.
+enabled reciprocal plasmon and bremsstrahlung terms balance. Annihilation contributes forward number and energy emissivities even there. Its inverse supplies zero comoving energy loss and drag. [Physics and validation](../../wiki/gems/neutrinos/reference-agreement.md#electron-flavor-inverse-annihilation)
 
 This is an isotropic grey emission and absorption approximation with separate
 number and energy weighting. It freezes the number-current normalizations
@@ -136,24 +107,20 @@ Do not apply an endpoint source solve in addition to this RHS in one stage.
 The host-prepared four-point face operation still receives a total transport
 opacity. For an electron species, the provider's scalar `kappa_tr` now contains
 only the independent absorption and scattering contribution. Add the pair
-inverse-energy contribution when preparing the opacity:
+extinction from the enabled inverse plasmon and bremsstrahlung processes when preparing the opacity.
 
 ```
-kappa_transport_s = rates_s.kappa_tr
-                  + sum_c(A_s[c]/J_eq_s) * (n_partner/n_eq_partner).
+kappa_transport_s = effective_kappa_tr
+                  + sum_enabled_plasmon_brems(eta_E_pair_s[c]/J_eq_s) * (n_partner/n_eq_partner).
 ```
 
-Use `ghl_m1_compute_neutrino_transport_opacities_from_states` when an
-occupied partner can undergo electron–positron annihilation. This API obtains
-both mean energies from the supplied states. The number-only extinction and
-transport helpers accept plasmon decay, bremsstrahlung and exact partner
-vacuum. Occupied annihilation with an active inverse energy coefficient returns
-`ghl_error_m1_invalid_state` and preserves the output.
+The density-only helper accepts occupied partners with annihilation enabled. Use
+`ghl_m1_compute_neutrino_transport_opacities_from_states` for transported-spectrum opacities or inelastic scattering. Both interfaces give zero pair extinction for annihilation alone.
 
 Evaluate the partner density from the transport-stage state using
 `n_partner = N_partner/(W-Hn_partner/J_partner)` and the same closure/comoving
 moments as the number current. The host owns the existing cell-to-face opacity
-construction. Passing scalar `kappa_tr` alone when pair channels are active
+construction. Passing scalar `kappa_tr` alone when inverse plasmon or bremsstrahlung is active
 would omit electron-flavor pair absorption from the thick-limit flux
 suppression. The heavy-lepton scalar already contains its aggregate pair
 contribution. Supply the completed opacity to the face operation and keep

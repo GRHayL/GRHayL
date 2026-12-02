@@ -474,14 +474,14 @@ ghl_error_codes_t ghl_m1_validate_realizability(
 
 /** @ingroup m1_closure
  * Convert coordinate velocity to Eulerian V^i, optional V_i, and Lorentz W.
- * V_cov may be NULL; all other pointers are required. Outputs are unchanged
+ * VD may be NULL; all other pointers are required. Outputs are unchanged
  * on error. The metric follows the runtime contract above.
  */
 ghl_error_codes_t ghl_m1_compute_eulerian_velocity(
       const ghl_metric_quantities *restrict metric,
       const ghl_primitive_quantities *restrict prims,
-      double V_con[3],
-      double V_cov[3],
+      double VU[3],
+      double VD[3],
       double *restrict W_out);
 
 /** @ingroup m1_closure
@@ -1088,9 +1088,7 @@ typedef struct ghl_m1_neutrino_parameters {
    * Zero preserves the stored grey coefficients. No spectral quadrature is
    * evaluated; all stage/trial calls must carry the same setting. */
   bool transported_spectrum;
-  /** Optional comoving width n*M2/J^2 for this species, held fixed during
-   * a source call. Zero uses the built-in width. M2 is the second energy
-   * moment of the number spectrum. Applies to energy-weighted pairs. */
+  /** Reserved for compatibility with earlier inverse-annihilation packets. */
   double pair_spectral_width;
   /** Optional upper bound on this species' occupation over energy, in (0,1].
    * It must apply throughout the source call. Zero means unavailable. */
@@ -1120,7 +1118,7 @@ typedef struct ghl_m1_neutrino_spectral_data {
  * The provider computes this bundle from EOS state, composition, blocking,
  * degeneracy, weak equilibrium, and channel-specific microphysics. Radiation
  * consumes the bundle without performing EOS lookup. Optional transported
- * opacity completion scales the stored grey coefficients by r^2.
+ * opacity completion scales contributions with a known energy-squared kernel.
  * Field semantics:
  *   - eta_N, eta_E     : scalar grey number and energy emissivities (>= 0);
  *                        electron flavors contain charged-current-only
@@ -1131,7 +1129,8 @@ typedef struct ghl_m1_neutrino_spectral_data {
  *     kappa_a_E        : scalar grey number and energy effective extinction
  *                        coefficients (>= 0), in inverse code-time units;
  *                        electron flavors contain charged-current-only
- *                        stimulated absorption, not ordinary leakage opacity.
+ *                        extinction. The physical provider defaults to stimulated
+ *                        absorption and can select ordinary absorption.
  *                        For nu_x, the scalar
  *                        coefficients include enabled pair, plasmon, and
  *                        bremsstrahlung contributions.
@@ -1194,20 +1193,28 @@ typedef struct ghl_m1_neutrino_rates {
   bool inelastic_scattering;
   /** Material vacuum correction for weighted electron pair emission. */
   ghl_nrpyleakage_pair_vacuum annihilation_vacuum;
+  /** Reserved fields from the retired inverse-annihilation energy closure. */
   double annihilation_equilibrium_width;
   double annihilation_unblocked_energy_ratio;
-  /** Positive fractional increase from the LTE anchor to unblocked inverse number loss.
-   */
+  /** Reserved for compatibility with earlier inverse-annihilation packets. */
   double annihilation_number_unblocking_excess;
   /** Scale FD lookup units to the provider LTE moments. Zero uses unity. */
   double inelastic_number_scale, inelastic_energy_scale;
   /** Omit heavy scattering for a radiation state outside the lookup domain. */
   bool omit_inelastic_outside_radiation_domain;
-  /** Fourth root of the material coefficient bounding inverse number blocking,
-   * in the same number and energy units as the radiation moments. An active
-   * inverse number reaction with positive unblocking excess requires a positive
-   * scale. */
+  /** Reserved for compatibility with earlier inverse-annihilation packets. */
   double annihilation_number_blocking_scale;
+  /** The inverse plasmon and bremsstrahlung selections must match for both electron flavors. */
+  unsigned int pair_inverse;
+  /** For caller-supplied rates with an E^2 kernel for every nonzero scalar
+   * opacity. In this case both scattering components below must be zero. */
+  bool opacities_are_energy_squared;
+  /** Material scattering split for transported-spectrum weighting. Their
+   * sum must equal kappa_s when either component is supplied. Two zeros
+   * leave kappa_s at its material value. Keeping both components preserves
+   * small targets when the rounded total is dominated by the other one. */
+  double kappa_s_energy_squared, kappa_s_fixed;
+  /** Reserved for compatibility with earlier inverse-annihilation packets. */
   ghl_pair_inverse_material inverse_annihilation;
 } ghl_m1_neutrino_rates;
 
@@ -1244,21 +1251,20 @@ typedef struct ghl_m1_neutrino_opacities {
   double kappa_a_N, kappa_a_E, kappa_s, kappa_tr;
   /** Transported-to-equilibrium mean-energy ratio (diagnostic only). */
   double mean_energy_ratio;
-  /** Diagnostic r^2 factors (unit factor for an inactive coefficient).
+  /** Effective-to-material opacity ratios (one for a fixed or absent coefficient).
    * Factors saturate at DBL_MAX when needed; physical opacities are evaluated
    * independently of the diagnostic factors. */
   double absorption_number_factor, absorption_energy_factor, scattering_factor;
 } ghl_m1_neutrino_opacities;
 
 /** Apply the transported grey opacity closure using comoving J and n_com.
- * With transported_spectrum=false,
- * return stored coefficients. Otherwise multiply kappa_a_N, kappa_a_E and
- * kappa_s once by r^2, r=(J/n_com)/mean_energy, and rebuild kappa_tr.
- * The stored coefficients include the enabled material interaction corrections.
+ * With transported_spectrum enabled, multiply the declared E^2 contributions
+ * by r^2, r=(J/n_com)/mean_energy, and rebuild kappa_tr. The physical provider
+ * identifies coherent targets and recoil-free elastic nucleons. Capture,
+ * heavy thermal absorption and recoil-corrected nucleons use material rates.
  * NEPS drag is separate: use the transport-from-states helper to include it.
  * No spectral quadrature, microscopic-response fallback or extra EOS call is
- * performed. The closure approximates energy-dependent thresholds/blocking;
- * it is not an exact average of a general material kernel.
+ * performed. The scaling assumes a dilation at fixed spectral shape.
  * Emissivities and equilibrium targets stay unchanged. Exact LTE anchors and
  * the empty spectrum retain baseline coefficients; mismatched zero moments
  * and unrepresentable final opacities fail without publishing outputs.
@@ -1270,29 +1276,58 @@ ghl_error_codes_t ghl_m1_compute_neutrino_spectral_opacities(
       double n_com,
       ghl_m1_neutrino_opacities *restrict opacities);
 
-/** State-aware transport opacity at a cell/face endpoint. Recompute from
+/** @ingroup m1_transport
+ * State-aware transport opacity at a cell/face endpoint. Recompute from
  * each current IMEX stage endpoint; never cache this result with a matter-only
  * key. Includes the existing partner-dependent pair extinction. */
 ghl_error_codes_t ghl_m1_compute_neutrino_transport_opacities_from_states(
       const ghl_m1_parameters *restrict m1_params,
-      const ghl_m1_neutrino_parameters nu_params[3],
+      const ghl_m1_neutrino_parameters nu_params[ghl_m1_neutrino_species_count],
       const ghl_metric_quantities *restrict metric,
       const ghl_primitive_quantities *restrict prims,
-      const ghl_m1_neutrino_state state[3],
-      const ghl_m1_neutrino_rates rates[3],
-      double opacity[3]);
+      const ghl_m1_neutrino_state state[ghl_m1_neutrino_species_count],
+      const ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count],
+      double opacity[ghl_m1_neutrino_species_count]);
 
-/** State-aware endpoint opacity using closures computed from the same
+/** @ingroup m1_transport
+ * State-aware endpoint opacity using closures computed from the same
  * metric, fluid primitives and radiation states passed here. */
 ghl_error_codes_t ghl_m1_compute_neutrino_transport_opacities_from_closures(
       const ghl_m1_parameters *restrict m1_params,
-      const ghl_m1_neutrino_parameters nu_params[3],
+      const ghl_m1_neutrino_parameters nu_params[ghl_m1_neutrino_species_count],
       const ghl_metric_quantities *restrict metric,
       const ghl_primitive_quantities *restrict prims,
-      const ghl_m1_neutrino_state state[3],
-      const ghl_m1_closure closure[3],
-      const ghl_m1_neutrino_rates rates[3],
-      double opacity[3]);
+      const ghl_m1_neutrino_state state[ghl_m1_neutrino_species_count],
+      const ghl_m1_closure closure[ghl_m1_neutrino_species_count],
+      const ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count],
+      double opacity[ghl_m1_neutrino_species_count]);
+
+/** @ingroup m1_transport
+ * Transport opacities for one face endpoint over the three M1 species.
+ *
+ * Each opacity[s] is the endpoint's scalar kappa_tr plus the electron
+ * flavor's plasmon and bremsstrahlung extinction. partner_n_com[s] is the
+ * endpoint comoving density of the partner of transported species s.
+ * nux uses its aggregate kappa_tr. Annihilation adds zero extinction,
+ * including for an occupied partner. Use the state-aware interface for
+ * transported-spectrum opacities or inelastic scattering.
+ *
+ * This is the per-endpoint pointwise completion only: the caller combines
+ * face endpoints, chooses any nonzero requirement, and manages rate
+ * freshness and caching.
+ *
+ * Returns:
+ *   - ghl_success with opacity[s] published on success;
+ *   - ghl_error_m1_null_pointer if rates, partner_n_com, or opacity is NULL;
+ *   - ghl_error_m1_microphysics_failure if species identity tags mismatch or
+ *     if inelastic scattering is active or the completed opacity is invalid.
+ *   - ghl_error_m1_invalid_state for invalid pair inputs or incompatible inverse selections.
+ * opacity[] is unchanged on every error return.
+ */
+ghl_error_codes_t ghl_m1_compute_neutrino_transport_opacities(
+      const ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count],
+      const double partner_n_com[ghl_m1_neutrino_species_count],
+      double opacity[ghl_m1_neutrino_species_count]);
 
 /** @ingroup m1_sources
  *
@@ -1302,7 +1337,7 @@ ghl_error_codes_t ghl_m1_compute_neutrino_transport_opacities_from_closures(
  * charged-current lepton source; pair reactions do not change electron lepton
  * number. Matter entries are arithmetic negatives of the radiation entries.
  */
-typedef struct {
+typedef struct ghl_m1_neutrino_collision_rhs {
   double N_rad_rhs;
   double E_rad_rhs;
   double F_rad_rhs[3];
@@ -1670,12 +1705,8 @@ ghl_error_codes_t ghl_m1_compute_neutrino_comoving_number_density_from_closure(
  * (eta_E_pair[c]/J_eq) * (partner_n_com/partner_n_eq) each. A vacant
  * partner gives zero extinction for every channel.
  *
- * Electron-positron annihilation with an occupied partner requires both
- * species' energy and number moments. In that case this function returns
- * ghl_error_m1_invalid_state. Use
- * ghl_m1_compute_neutrino_transport_opacities_from_states() for the full face opacity.
- * Active processes require finite positive equilibrium targets. On error, the output is
- * preserved. */
+ * Each disabled inverse process contributes zero. Electron-positron
+ * annihilation contributes zero for every selection. Errors preserve the output. */
 ghl_error_codes_t ghl_m1_neutrino_pair_energy_extinction(
       const ghl_m1_neutrino_rates *restrict rates,
       const double partner_n_com,
@@ -1687,9 +1718,11 @@ ghl_error_codes_t ghl_m1_neutrino_pair_energy_extinction(
  * Evaluate ordinary and coupled electron-flavor pair collision sources for
  * a trial state of all three species, ordered {nue, anue, nux}.
  *
- * Both electron flavors receive the same pair number source
- * q*(1 - n_com_nue/n_eq_nue * n_com_anue/n_eq_anue); their energy and momentum
- * sources use their own spectra. Charged-current lepton exchange uses only
+ * Both electron flavors receive the same pair number source. Inverse plasmon
+ * and bremsstrahlung losses scale with the product of the two number occupancies.
+ * Electron-positron annihilation emits both members with optional final-state
+ * vacancy factors and an energy split. pair_inverse controls the inverse plasmon
+ * and bremsstrahlung reactions. Charged-current lepton exchange uses only
  * eta_N_cc and kappa_a_N_cc with the trial number current. The nux lepton
  * source is zero. Radiation and equal-and-opposite matter sources are
  * evaluated together and published only after every species succeeds.
@@ -1714,20 +1747,20 @@ ghl_error_codes_t ghl_m1_compute_neutrino_collision_rhs(
 /* Value-owned preparation for ONE admitted collision trial. Never retain
  * across changed metric, primitives, state, parameters or rates. Fields are
  * library-produced numerical data; callers must not edit them. */
-typedef struct {
+typedef struct ghl_m1_collision_geometry {
   bool valid, moments_valid;
   double VU[3], VD[3], W, W2;
   double gDD[4][4], nD[4], vD[4];
 } ghl_m1_collision_geometry;
 
-typedef struct {
+typedef struct ghl_m1_collision_species_prepared {
   ghl_m1_closure closure;
   ghl_m1_comoving comoving;
   double Gamma_N, n_com;
   double thinDD[3][3], thickDD[3][3];
 } ghl_m1_collision_species_prepared;
 
-typedef struct {
+typedef struct ghl_m1_neutrino_collision_prepared {
   ghl_m1_collision_geometry geometry;
   ghl_m1_collision_species_prepared species[ghl_m1_neutrino_species_count];
 } ghl_m1_neutrino_collision_prepared;

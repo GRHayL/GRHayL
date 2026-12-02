@@ -85,7 +85,7 @@ ghl_error_codes_t ghl_m1_neutrino_build_current_from_moments(
   return ghl_success;
 }
 
-static ghl_error_codes_t derive_current(
+ghl_error_codes_t ghl_m1_neutrino_derive_current_with_velocity(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_m1_neutrino_parameters *restrict nu_params,
       const ghl_metric_quantities *restrict metric,
@@ -93,7 +93,8 @@ static ghl_error_codes_t derive_current(
       const ghl_m1_neutrino_state *restrict state,
       const ghl_m1_closure *restrict closure_in,
       ghl_m1_neutrino_current *restrict current,
-      ghl_m1_closure *restrict closure_out) {
+      ghl_m1_closure *restrict closure_out,
+      double VU[3], double VD[3], double *restrict W) {
 
   if(m1_params == NULL || nu_params == NULL || metric == NULL || prims == NULL
      || state == NULL || current == NULL) {
@@ -125,18 +126,31 @@ static ghl_error_codes_t derive_current(
   }
 
   ghl_m1_comoving comoving;
-  double VU[3], VD[3], W;
   error = ghl_m1_compute_comoving_moments_with_velocity(
-        m1_params, metric, prims, &rad, closure, &comoving, VU, VD, &W);
+        m1_params, metric, prims, &rad, closure, &comoving, VU, VD, W);
   if(error != ghl_success) {
     return error;
   }
   error = ghl_m1_neutrino_build_current_from_moments(
-        metric, nu_params, state, &comoving, VU, W, current);
+        metric, nu_params, state, &comoving, VU, *W, current);
   if(error == ghl_success && closure_out != NULL) {
     *closure_out = *closure;
   }
   return error;
+}
+
+static ghl_error_codes_t derive_current(
+      const ghl_m1_parameters *restrict m1_params,
+      const ghl_m1_neutrino_parameters *restrict nu_params,
+      const ghl_metric_quantities *restrict metric,
+      const ghl_primitive_quantities *restrict prims,
+      const ghl_m1_neutrino_state *restrict state,
+      const ghl_m1_closure *restrict closure_in,
+      ghl_m1_neutrino_current *restrict current) {
+  double VU[3], VD[3], W;
+  return ghl_m1_neutrino_derive_current_with_velocity(
+        m1_params, nu_params, metric, prims, state, closure_in, current, NULL,
+        VU, VD, &W);
 }
 
 ghl_error_codes_t ghl_m1_compute_neutrino_comoving_number_density(
@@ -151,7 +165,7 @@ ghl_error_codes_t ghl_m1_compute_neutrino_comoving_number_density(
   }
   ghl_m1_neutrino_current current;
   const ghl_error_codes_t error = derive_current(
-        m1_params, nu_params, metric, prims, state, NULL, &current, NULL);
+        m1_params, nu_params, metric, prims, state, NULL, &current);
   if(error != ghl_success) {
     return error;
   }
@@ -166,19 +180,7 @@ ghl_error_codes_t ghl_m1_neutrino_derive_current(
       const ghl_primitive_quantities *restrict prims,
       const ghl_m1_neutrino_state *restrict state,
       ghl_m1_neutrino_current *restrict current) {
-  return derive_current(m1_params, nu_params, metric, prims, state, NULL, current, NULL);
-}
-
-ghl_error_codes_t ghl_m1_neutrino_derive_current_with_closure(
-      const ghl_m1_parameters *restrict m1_params,
-      const ghl_m1_neutrino_parameters *restrict nu_params,
-      const ghl_metric_quantities *restrict metric,
-      const ghl_primitive_quantities *restrict prims,
-      const ghl_m1_neutrino_state *restrict state,
-      ghl_m1_neutrino_current *restrict current,
-      ghl_m1_closure *restrict closure) {
-  return derive_current(
-        m1_params, nu_params, metric, prims, state, NULL, current, closure);
+  return derive_current(m1_params, nu_params, metric, prims, state, NULL, current);
 }
 
 ghl_error_codes_t ghl_m1_neutrino_derive_current_from_closure(
@@ -193,7 +195,7 @@ ghl_error_codes_t ghl_m1_neutrino_derive_current_from_closure(
     return ghl_error_m1_null_pointer;
   }
   return derive_current(
-        m1_params, nu_params, metric, prims, state, closure, current, NULL);
+        m1_params, nu_params, metric, prims, state, closure, current);
 }
 
 ghl_error_codes_t ghl_m1_compute_neutrino_comoving_number_density_from_closure(

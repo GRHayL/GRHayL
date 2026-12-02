@@ -11,8 +11,8 @@ bool ghl_m1_neutrino_scaled_product_meets_threshold(
       const double *restrict right_values,
       const int right_count,
       const bool inclusive) {
-  ghl_m1_scaled_positive left;
-  ghl_m1_scaled_positive right;
+  ghl_scaled_positive left;
+  ghl_scaled_positive right;
   if(!ghl_m1_scaled_positive_product(left_values, left_count, &left)
      || !ghl_m1_scaled_positive_product(right_values, right_count, &right)) {
     return false;
@@ -41,26 +41,19 @@ static bool ghl_m1_neutrino_compute_be_ratio(
     return true; /* Nonnegative numerator and denominator >= 1. */
   }
 
-  ghl_m1_scaled_positive initial_scaled;
-  ghl_m1_scaled_positive source_scaled;
-  ghl_m1_scaled_positive dtau_scaled;
-  ghl_m1_scaled_positive opacity_scaled;
-  ghl_m1_scaled_positive one_scaled;
-  ghl_m1_scaled_positive source_product_scaled;
-  ghl_m1_scaled_positive opacity_product_scaled;
-  ghl_m1_scaled_positive numerator_scaled;
-  ghl_m1_scaled_positive denominator_scaled;
-  /* Validated scalar inputs and local outputs make these operations infallible. */
-  ghl_m1_scaled_positive_from_validated_double(initial, &initial_scaled);
-  ghl_m1_scaled_positive_from_validated_double(source, &source_scaled);
-  ghl_m1_scaled_positive_from_validated_double(dtau, &dtau_scaled);
-  ghl_m1_scaled_positive_from_validated_double(opacity, &opacity_scaled);
-  ghl_m1_scaled_positive_from_validated_double(1.0, &one_scaled);
-  ghl_m1_scaled_positive_multiply(&dtau_scaled, &source_scaled, &source_product_scaled);
-  ghl_m1_scaled_positive_multiply(
-        &dtau_scaled, &opacity_scaled, &opacity_product_scaled);
-  ghl_m1_scaled_positive_add(&initial_scaled, &source_product_scaled, &numerator_scaled);
-  ghl_m1_scaled_positive_add(&one_scaled, &opacity_product_scaled, &denominator_scaled);
+  const ghl_scaled_positive initial_scaled = ghl_scaled_positive_from_double(initial);
+  const ghl_scaled_positive source_scaled = ghl_scaled_positive_from_double(source);
+  const ghl_scaled_positive dtau_scaled = ghl_scaled_positive_from_double(dtau);
+  const ghl_scaled_positive opacity_scaled = ghl_scaled_positive_from_double(opacity);
+  const ghl_scaled_positive one_scaled = ghl_scaled_positive_from_double(1.0);
+  const ghl_scaled_positive source_product_scaled
+        = ghl_scaled_positive_multiply(dtau_scaled, source_scaled);
+  const ghl_scaled_positive opacity_product_scaled
+        = ghl_scaled_positive_multiply(dtau_scaled, opacity_scaled);
+  const ghl_scaled_positive numerator_scaled
+        = ghl_scaled_positive_add(initial_scaled, source_product_scaled);
+  const ghl_scaled_positive denominator_scaled
+        = ghl_scaled_positive_add(one_scaled, opacity_product_scaled);
   return ghl_m1_scaled_positive_divide(&numerator_scaled, &denominator_scaled, ratio);
 }
 
@@ -78,20 +71,15 @@ void ghl_m1_neutrino_compute_be_damping(
     return;
   }
 
-  ghl_m1_scaled_positive initial_scaled;
-  ghl_m1_scaled_positive dtau_scaled;
-  ghl_m1_scaled_positive opacity_scaled;
-  ghl_m1_scaled_positive one_scaled;
-  ghl_m1_scaled_positive opacity_product_scaled;
-  ghl_m1_scaled_positive denominator_scaled;
-  /* Validated scalar inputs and local outputs make these operations infallible. */
-  ghl_m1_scaled_positive_from_validated_double(fabs(initial), &initial_scaled);
-  ghl_m1_scaled_positive_from_validated_double(dtau, &dtau_scaled);
-  ghl_m1_scaled_positive_from_validated_double(opacity, &opacity_scaled);
-  ghl_m1_scaled_positive_from_validated_double(1.0, &one_scaled);
-  ghl_m1_scaled_positive_multiply(
-        &dtau_scaled, &opacity_scaled, &opacity_product_scaled);
-  ghl_m1_scaled_positive_add(&one_scaled, &opacity_product_scaled, &denominator_scaled);
+  const ghl_scaled_positive initial_scaled
+        = ghl_scaled_positive_from_double(fabs(initial));
+  const ghl_scaled_positive dtau_scaled = ghl_scaled_positive_from_double(dtau);
+  const ghl_scaled_positive opacity_scaled = ghl_scaled_positive_from_double(opacity);
+  const ghl_scaled_positive one_scaled = ghl_scaled_positive_from_double(1.0);
+  const ghl_scaled_positive opacity_product_scaled
+        = ghl_scaled_positive_multiply(dtau_scaled, opacity_scaled);
+  const ghl_scaled_positive denominator_scaled
+        = ghl_scaled_positive_add(one_scaled, opacity_product_scaled);
   double magnitude = 0.0;
   /* Here the direct denominator overflowed: division only reduces magnitude. */
   ghl_m1_scaled_positive_divide(&initial_scaled, &denominator_scaled, &magnitude);
@@ -638,7 +626,7 @@ static bool ghl_m1_neutrino_thick_limit_selected(
   }
 
   const double opacity_factors[2] = { rates->kappa_a_E, rates->kappa_tr };
-  ghl_m1_scaled_positive opacity_product;
+  ghl_scaled_positive opacity_product;
   /* The dispatcher has validated both finite nonnegative opacities. The
    * scaled product has no binary64 exponent-range failure. */
   (void)ghl_m1_scaled_positive_product(opacity_factors, 2, &opacity_product);
@@ -646,15 +634,13 @@ static bool ghl_m1_neutrino_thick_limit_selected(
     return false;
   }
 
-  ghl_m1_scaled_positive opacity_root;
-  ghl_m1_scaled_positive dt_alpha_scaled;
-  ghl_m1_scaled_positive threshold_scaled;
-  ghl_m1_scaled_positive stiffness;
-  /* Validated scalars and local outputs make these operations infallible. */
+  ghl_scaled_positive opacity_root;
   ghl_m1_scaled_positive_sqrt(&opacity_product, &opacity_root);
-  ghl_m1_scaled_positive_from_validated_double(dt_alpha, &dt_alpha_scaled);
-  ghl_m1_scaled_positive_from_validated_double(threshold, &threshold_scaled);
-  ghl_m1_scaled_positive_multiply(&dt_alpha_scaled, &opacity_root, &stiffness);
+  const ghl_scaled_positive dt_alpha_scaled = ghl_scaled_positive_from_double(dt_alpha);
+  const ghl_scaled_positive threshold_scaled
+        = ghl_scaled_positive_from_double(threshold);
+  const ghl_scaled_positive stiffness
+        = ghl_scaled_positive_multiply(dt_alpha_scaled, opacity_root);
   return ghl_m1_scaled_positive_compare(&stiffness, &threshold_scaled) > 0;
 }
 
@@ -783,7 +769,7 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
   /* Frozen-coefficient shortcuts and number projection do not solve the
    * radiation-dependent equations. Opt-in spectra use the coupled solve. */
   const bool trial_dependent
-        = nu_params->transported_spectrum || rates->inelastic_scattering;
+        = ghl_m1_uses_transported_opacity(nu_params, rates) || rates->inelastic_scattering;
   if(trial_dependent && selected.policy == ghl_m1_neutrino_source_branched_compatibility
      && selected.thermalized_number_threshold >= 0.0) {
     return ghl_m1_neutrino_publish_dispatch_failure(

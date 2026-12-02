@@ -32,12 +32,13 @@ The practical sequence is:
 3. repair E/F states before closure and physical-flux evaluation;
 4. compute cell closures, comoving moments, number currents, and physical
    E/F/N fluxes;
-5. build coherent face geometry, speed inputs, and transport opacity;
+5. assemble face geometry and speeds, and evaluate the [endpoint transport opacities](neutrino-interaction-closures.md#state-based-transport-and-collision-interfaces) using the current stage states;
 6. call the canonical four-point face operation;
 7. apply face fluxes and geometry terms through the host's finite-volume/RK
    update to form `state_transport`;
-8. call the local source update for each species, using the transport state as
-   its source base; and
+8. use the transport state as the source base. Advance `nue` and `anue`
+   together when their pair fields are active, and advance the grouped `nux`
+   with its single-species update;
 9. aggregate exchange packets, apply the common admissibility interval, recover
    matter, and publish only a fully accepted stage.
 
@@ -99,12 +100,7 @@ When electron-flavor pair processes are active, call the paired
 packets private until both species succeed. The heavy-flavor species uses the
 single-species path.
 
-For electron-flavor transport faces, the host must add the partner-dependent
-inverse pair energy opacity on top of scalar `kappa_tr` before constructing
-the face opacity, per
-[`Radiation_pair_source_model.md#opacity-supplied-to-transport`](../../../docs/raw/Radiation_pair_source_model.md#opacity-supplied-to-transport);
-scalar `kappa_tr` excludes the separated pair channels by the
-[rate-provider contract](rate-provider-contract.md#channels).
+At electron-flavor transport faces, the host adds any inverse plasmon and bremsstrahlung extinction to scalar `kappa_tr`. Annihilation contributes zero face opacity. [Pair transport opacity](../../../docs/raw/Radiation_pair_source_model.md#opacity-supplied-to-transport) · [Provider rates](rate-provider-contract.md#channels)
 
 After local success, aggregate the three radiation increments and all matter
 and lepton packets. Intersect the radiation realizability/positivity interval

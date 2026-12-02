@@ -85,6 +85,22 @@ obtained by raising the stored covariant flux. The
 realizability cone and its repair are documented separately in
 [realizability repair](m1-realizability-repair.md).
 
+## Stress-energy for spacetime coupling
+
+`ghl_m1_compute_neutrino_species_stress_energy` computes the closure and
+contravariant tensor for one species from undensitized E/F. When a matching
+closure is already available and the host needs lower indices,
+`ghl_m1_compute_stress_energy_covariant` builds the covariant tensor directly.
+Both single-state routines populate the two symmetric entries of `T4`.
+
+For the combined neutrino contribution use
+`ghl_m1_compute_neutrino_species_tmunu_lowered`. It sums the three grey
+states and skips a species with exactly zero E and flux regardless of its
+number density. Read the sum through `T4[min(mu,nu)][max(mu,nu)]`. The host
+adds matter stress-energy and packs the result for its spacetime solver.
+
+Evidence (scientific/interface requirement): `ghl_m1_stress_energy.h::ghl_m1_compute_stress_energy_covariant`; corroboration: `ghl_m1_covariant_stress_energy.c::ghl_m1_compute_neutrino_species_tmunu_lowered`.
+
 ## Conservative variables and coordinate fluxes
 
 The local state is undensitized. The conservative quantities in the coordinate
@@ -194,7 +210,10 @@ Rusanov; generic HLL helpers do not define that path. The canonical face
 operation is listed in the production-surface table of
 [the traceability map](../../../docs/raw/Radiation_traceability.md#production-boundary).
 
-## Focused evidence
+## Sources
+
+- [Radiation stress-energy declarations and index conventions](../../../GRHayL/include/ghl_m1_stress_energy.h)
+- [Single-species composition and three-species sum](../../../GRHayL/Radiation/Neutrinos/ghl_m1_covariant_stress_energy.c)
 
 - [Seeded M1 invariants](../../../Unit_Tests/unit_test_m1_neutrino_seeded_invariants.c)
   exercises closure, moments, stress-energy, geometry sources, and exchange.

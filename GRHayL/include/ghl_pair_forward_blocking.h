@@ -1,5 +1,5 @@
-#ifndef GHL_PAIR_FORWARD_BLOCKING_H
-#define GHL_PAIR_FORWARD_BLOCKING_H
+#ifndef GHL_PAIR_FORWARD_BLOCKING_H_
+#define GHL_PAIR_FORWARD_BLOCKING_H_
 
 #include <math.h>
 #include "ghl_nrpyleakage_medium.h"
@@ -42,4 +42,4 @@ static inline void ghl_pair_forward_ratios(
   forward[2] = number * (1.0 - split);
 }
 
-#endif
+#endif // GHL_PAIR_FORWARD_BLOCKING_H_

@@ -35,6 +35,7 @@ ghl_error_codes_t ghl_m1_spectral_compute_jacobian(
       const double residual[5],
       double jacobian[5][5]);
 
+/* residual comes from a successful residual evaluation at x. */
 ghl_error_codes_t ghl_m1_spectral_iterate_from_guess(
       ghl_m1_spectral_context *context,
       double x[5],

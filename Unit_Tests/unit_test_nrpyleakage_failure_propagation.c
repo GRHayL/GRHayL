@@ -159,26 +159,34 @@ static void check_decay_selection(void) {
   const ghl_nrpyleakage_medium medium = { .use_decay = true };
   for(int sign = -1; sign <= 1; sign += 2) {
     const double q = -4.0 * sign;
+    const int species = sign > 0 ? 0 : 1;
     ghl_nrpyleakage_config config = { 0 };
-    nrpyl_beta_moments decay, capture, both;
-    ghl_abort_if_error(nrpyl_selected_emission_moments(
-          &config, &medium, 1.0, 0.0, 0.0, sign, q, &decay));
+    nrpyl_beta_moments decay[2], capture[2], both[2], absorption[2];
+    ghl_abort_if_error(nrpyl_selected_beta_source_moments(
+          &config, &medium, 1.0, 0.0, 0.0, 0.0, q, NULL, NULL, &decay[0], &decay[1],
+          &absorption[0], &absorption[1]));
     config.beta_nue = config.beta_anue = true;
-    ghl_abort_if_error(nrpyl_selected_emission_moments(
-          &config, NULL, 1.0, 0.0, 0.0, sign, q, &capture));
-    ghl_abort_if_error(nrpyl_selected_emission_moments(
-          &config, &medium, 1.0, 0.0, 0.0, sign, q, &both));
-    if(!(decay.number > 0.0 && decay.energy > 0.0)
-       || both.number != capture.number + decay.number
-       || both.energy != capture.energy + decay.energy) {
+    ghl_abort_if_error(nrpyl_selected_beta_source_moments(
+          &config, NULL, 1.0, 0.0, 0.0, 0.0, q, NULL, NULL, &capture[0], &capture[1],
+          &absorption[0], &absorption[1]));
+    ghl_abort_if_error(nrpyl_selected_beta_source_moments(
+          &config, &medium, 1.0, 0.0, 0.0, 0.0, q, NULL, NULL, &both[0], &both[1],
+          &absorption[0], &absorption[1]));
+    if(!(decay[species].number > 0.0 && decay[species].energy > 0.0)
+       || both[species].number != capture[species].number + decay[species].number
+       || both[species].energy != capture[species].energy + decay[species].energy) {
       ghl_error("Scalar decay and capture emission did not add for sign %d\n", sign);
     }
-    if(nrpyl_selected_emission_moments(&config, &medium, NAN, 0.0, 0.0, sign, q, &both)
+    if(nrpyl_selected_beta_source_moments(
+             &config, &medium, NAN, 0.0, 0.0, 0.0, q, NULL, NULL, &both[0], &both[1],
+             &absorption[0], &absorption[1])
        == ghl_success) {
       ghl_error("Invalid capture temperature accepted\n");
     }
     config.beta_nue = config.beta_anue = false;
-    if(nrpyl_selected_emission_moments(&config, &medium, NAN, 0.0, 0.0, sign, q, &both)
+    if(nrpyl_selected_beta_source_moments(
+             &config, &medium, NAN, 0.0, 0.0, 0.0, q, NULL, NULL, &both[0], &both[1],
+             &absorption[0], &absorption[1])
        != ghl_error_nrpyleakage_medium_invalid) {
       ghl_error("Scalar decay did not propagate invalid temperature\n");
     }

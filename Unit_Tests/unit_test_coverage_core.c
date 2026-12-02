@@ -2,6 +2,7 @@
 #include "ghl_unit_tests.h"
 #include <errno.h>
 #include <float.h>
+#include <limits.h>
 #include <signal.h>
 #include <sys/resource.h>
 #include <sys/wait.h>
@@ -180,7 +181,7 @@ int main(void) {
   ghl_abort_if_error(ghl_success);
   /* The legacy switch returned for unrecognized codes; preserve that contract. */
   ghl_abort_if_error((ghl_error_codes_t)-1);
-  ghl_abort_if_error((ghl_error_codes_t)(ghl_error_m1_source_double_application + 1));
+  ghl_abort_if_error((ghl_error_codes_t)INT_MAX);
   ghl_info("Core coverage boundary tests passed.\n");
   return 0;
 }

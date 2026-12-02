@@ -18,6 +18,7 @@
 | `-h`, `--help`, `-u`, `--usage`, `-l`, `--license` | Print flag help, basic/host usage (`ubuntu`, `mac`, `falcon`, `sawtooth`, `lemhi`), or `LICENSE`. (Ev: `configure::--help`) |
 | `-r`, `--reconfigure`, `-s`, `--silent` | Allow reconfiguration without restoring prior flags or cleaning old objects; reduce command echo. (Ev: `configure::--reconfigure`) |
 | `--noomp`, `--disable-hdf5` | Disable OpenMP for tests/generators; disable HDF5 and filter tabulated sources/tests. (Ev: `configure::--disable-hdf5`) |
+| `--enable-nc-grey-recoil-form-factors`, `--disable-nc-grey-recoil-form-factors` | Include or omit the neutral-current recoil table. The build enables it by default. [Leakage's per-call selection](../gems/neutrinos/runtime-interactions.md#interaction-contributions) determines when the leakage drivers evaluate it. (Ev: `configure::--enable-nc-grey-recoil-form-factors`) |
 | `--prefix=<dir>`, `--builddir=<dir>` | Set install prefix and build directory (default `build`). (Ev: `configure::--builddir`) |
 | `--buildtype=<type>`, `--cflags="<flags>"`, `--clibs="<libs>"` | Select compiler flag preset and append extra safe compile/link flags. (Ev: `configure::--buildtype`) |
 | `--hdf5dir=<dir>`, `--hdf5inc=<dir>`, `--hdf5lib=<dir>` | Set custom HDF5 root (`--hdf5dir` takes precedence) or paired include/lib paths. (Ev: `configure::--hdf5dir`) |
@@ -32,11 +33,13 @@ Evidence (descriptive behavior): `configure::--buildtype`; corroboration: `confi
 
 `configure` starts at `GRHayL/make.code.defn`, parses `subdirs`, `sources`, `headers`, and `install_headers` via `scripts/parser` and `scripts/match_all.awk`, and writes `Makefile` rules; `make` (`make grhayl`) then compiles the listed C files into `<builddir>` and links `<builddir>/lib/libghl.so` (or host shared-library extension).
 
-- During `configure`, every `GRHayL/include/*.h` is symlinked into `<builddir>/include/ghl`.
-- During `make install`, only headers listed in `GRHayL/include/make.code.defn` (`install_headers`) are copied into `<prefix>/include/ghl`, excluding `ghl_unit_tests.h` and internal storage companion `ghl_eos_functions_declaration.h`.
+- `configure` links the source headers into `<builddir>/include/ghl`, then replaces the `ghl_build_config.h` link with a generated header recording the selected recoil setting. Direct source builds use the fallback header.
+- `make install` copies the public headers from `install_headers` into `<prefix>/include/ghl` and installs the generated `ghl_build_config.h` there. The generated header rejects a conflicting consumer definition of `NRPyLeakage_enable_nc_recoil_form_factors` at compile time.
 - `make install` also copies the versioned shared library and symlink into `<prefix>/lib` and installs `THIRD_PARTY_NOTICES` (FDINT BSD-3 notice) into `<prefix>/share/doc/grhayl`.
 
 Evidence (descriptive behavior): `GRHayL/include/make.code.defn::install_headers`; corroboration: `parser` and `configure::THIRD_PARTY_NOTICES`.
+
+Evidence (descriptive behavior): `configure::GHL_BUILD_CONFIG_CONFIGURED`; corroboration: `ghl_build_config.h::NRPyLeakage_enable_nc_recoil_form_factors`.
 
 ### HDF5 Detection And `--disable-hdf5` Filtering
 
@@ -71,6 +74,7 @@ Evidence (descriptive behavior): `generate_makefile.sh::libgrhayl.a`; corroborat
 
 ## Sources
 
+- [Source-tree feature defaults](../../GRHayL/include/ghl_build_config.h) - direct-build fallback for recoil form factors
 - [configure](../../configure) - options, `--buildtype`, floating-point probes, HDF5 filtering, and `Makefile` generation
 - [generate_makefile.sh](../../generate_makefile.sh) - broken legacy static `Makefile` generator
 - [scripts/parser](../../scripts/parser) - manifest parser wrapper invoking `scripts/match_all.awk`

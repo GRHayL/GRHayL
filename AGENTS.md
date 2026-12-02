@@ -23,7 +23,7 @@ Review deltas, open findings, and dependencies ([Change Impact](wiki/architectur
 | Build, configure, CI, headers, generated boundaries, change impact | [Architecture](wiki/architecture/index.md) |
 | GRMHD variables, magnetic rescaling, evolution equations | [Physics](wiki/physics/index.md) |
 | Core/chalice structs, metrics, `u0`, stress-energy, EOS dispatch, errors/IO | [Core](wiki/core/index.md) |
-| Physics modules (gems) | [Gems](wiki/gems/index.md) ([Atmosphere](wiki/gems/atmosphere.md), [Con2Prim](wiki/gems/con2prim/index.md), [EOS](wiki/gems/eos/index.md), [Flux_Source](wiki/gems/flux-source/index.md), [Induction](wiki/gems/induction/index.md), [Neutrinos](wiki/gems/neutrinos/index.md), [Radiation M1](wiki/gems/radiation-m1.md), [Reconstruction](wiki/gems/reconstruction/index.md)) |
+| Physics modules (gems) | [Gems](wiki/gems/index.md) ([Atmosphere](wiki/gems/atmosphere.md), [Con2Prim](wiki/gems/con2prim/index.md), [EOS](wiki/gems/eos/index.md), [Flux_Source](wiki/gems/flux-source/index.md), [Induction](wiki/gems/induction/index.md), [Neutrinos](wiki/gems/neutrinos/index.md), [Reconstruction](wiki/gems/reconstruction/index.md)) |
 | Cactus / Einstein Toolkit thorn | [Implementations](wiki/implementations/index.md) |
 | Unit tests, generators, reference data, HDF5 tables, error keys | [Tests](wiki/tests/index.md) |
 | Physics prose | [Language For Computational Physicists](wiki/computational-physics-language.md) |

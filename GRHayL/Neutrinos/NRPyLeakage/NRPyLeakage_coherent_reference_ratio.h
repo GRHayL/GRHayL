@@ -2054,4 +2054,4 @@ static const float nrpyl_coherent_exact_ratio[2049][2] = {
   {0x1.90deaa0000000p+6f, 0x1.cfcf400000000p+6f},
 };
 
-#endif
+#endif // GHL_NRPYLEAKAGE_COHERENT_REFERENCE_RATIO_H_

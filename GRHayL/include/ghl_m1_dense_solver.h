@@ -1,6 +1,7 @@
 #ifndef GHL_M1_DENSE_SOLVER_H_
 #define GHL_M1_DENSE_SOLVER_H_
 
+#include "ghl.h"
 #include <stddef.h>
 
 #ifdef __cplusplus
@@ -36,12 +37,11 @@ extern "C" {
  *
  * On entry the buffer holds the coefficient matrix and b the right-hand
  * side; both are modified in place (LU factors and pivoted right-hand side).
- * On success result holds the solution and the function returns 1. The solve
- * fails, returning 0 with result and the post-call buffer contents
- * unspecified, when any pivot candidate column has no finite entry larger
- * than DBL_MIN, when an elimination factor is not finite, or when a
- * back-substitution component is not finite; no singularity tolerance beyond
- * those checks is applied.
+ * On success result holds the solution and the function returns ghl_success. On failure,
+ * the result and post-call buffer contents are unspecified. The solve fails when any
+ * pivot candidate column has no finite entry larger than DBL_MIN, when an elimination
+ * factor is not finite, or when a back-substitution component is not finite; no
+ * singularity tolerance beyond those checks is applied.
  *
  * All pointer arguments must be non-NULL.
  *
@@ -49,9 +49,13 @@ extern "C" {
  * @param matrix In/out contiguous row-major n x n coefficient buffer.
  * @param b In/out right-hand side of length n.
  * @param result Output solution of length n.
- * @return 1 on success, 0 on failure.
+ * @return ghl_success or a specific M1 dense-solver error code.
  */
-int ghl_m1_dense_linear_solve(size_t n, void *matrix, double b[], double result[]);
+ghl_error_codes_t ghl_m1_dense_linear_solve_checked(
+      size_t n,
+      double matrix[],
+      double b[],
+      double result[]);
 
 /** @ingroup m1_solver
  * Factor a contiguous row-major n x n matrix for repeated right-hand sides.
@@ -59,21 +63,22 @@ int ghl_m1_dense_linear_solve(size_t n, void *matrix, double b[], double result[
  * entries. Partial pivoting and pivot/factor failure checks are the same as
  * the one-shot solve. On success matrix stores unit-lower/upper LU factors
  * (the lower diagonal is implicit), and pivots stores the row swap at each
- * elimination step. Return 1 on success; 0 leaves buffers unspecified.
- * No scaling or new singularity tolerance is introduced.
+ * elimination step. Returns ghl_success on success. The buffers are unspecified on
+ * failure. No scaling or new singularity tolerance is introduced.
  */
-int ghl_m1_dense_lu_factor(size_t n, void *matrix, size_t pivots[]);
+ghl_error_codes_t
+ghl_m1_dense_lu_factor_checked(size_t n, double matrix[], size_t pivots[]);
 
 /** @ingroup m1_solver
- * Solve using a successful ghl_m1_dense_lu_factor result at the SAME n.
+ * Solve using a successful ghl_m1_dense_lu_factor_checked result at the SAME n.
  * matrix and pivots are retained unchanged; b is replaced with the solution.
  * All pointers must be non-NULL; b must not overlap the factor/pivot buffers.
- * Return 1 on success, 0 on invalid arguments or a nonfinite solution.
- * b is unspecified on failure. Factors may be reused for subsequent solves.
+ * Returns ghl_success on success or an error code for invalid arguments or a non-finite
+ * solution. b is unspecified on failure. Factors may be reused for subsequent solves.
  */
-int ghl_m1_dense_lu_solve(
+ghl_error_codes_t ghl_m1_dense_lu_solve_checked(
       size_t n,
-      const void *matrix,
+      const double matrix[],
       const size_t pivots[],
       double b[]);
 
@@ -86,16 +91,15 @@ int ghl_m1_dense_lu_solve(
  * which changes linear-system units only, never the system being solved.
  *
  * Every scale entry must be finite and positive, otherwise the function
- * returns 0 without modifying the buffer, b, or result. Row scaling of b and
- * the combined row/column scaling of a are performed before elimination,
- * with extended-range intermediates for the a conversion to avoid avoidable
- * overflow; the elimination itself is ghl_m1_dense_linear_solve unchanged.
- * The matrix buffer and right-hand side are modified in place as for the raw
- * solve, result's pre-scaling is undone by scale on success, and failure
- * returns 0 at the same points as the raw solve plus any non-finite scaled
- * entry.
+ * returns ghl_error_m1_dense_invalid_scale and leaves the buffer, b, and result
+ * unchanged. Row scaling of b and the combined row/column scaling of a are performed
+ * before elimination, with extended-range intermediates for the a conversion to avoid
+ * avoidable overflow; the elimination itself uses ghl_m1_dense_linear_solve_checked. The
+ * matrix buffer and right-hand side are modified in place as for the raw solve, result's
+ * pre-scaling is undone by scale on success, and failure also occurs if a scaled entry
+ * is non-finite.
  *
- * The same layout and argument requirements as ghl_m1_dense_linear_solve
+ * The same layout and argument requirements as ghl_m1_dense_linear_solve_checked
  * apply.
  *
  * @param n Dimension of the system (n > 0).
@@ -103,8 +107,27 @@ int ghl_m1_dense_lu_solve(
  * @param b In/out right-hand side of length n.
  * @param result Output solution of length n.
  * @param scale Positive finite equilibration scales of length n.
- * @return 1 on success, 0 on failure.
+ * @return ghl_success or a specific M1 dense-solver error code.
  */
+ghl_error_codes_t ghl_m1_dense_linear_solve_equilibrated_checked(
+      size_t n,
+      double matrix[],
+      double b[],
+      double result[],
+      const double scale[]);
+
+/** Legacy dense-solver entry points retaining the 1/0 success convention.
+ * Argument layout and buffer mutation match the corresponding checked calls. */
+int ghl_m1_dense_linear_solve(size_t n, void *matrix, double b[], double result[]);
+
+int ghl_m1_dense_lu_factor(size_t n, void *matrix, size_t pivots[]);
+
+int ghl_m1_dense_lu_solve(
+      size_t n,
+      const void *matrix,
+      const size_t pivots[],
+      double b[]);
+
 int ghl_m1_dense_linear_solve_equilibrated(
       size_t n,
       void *matrix,

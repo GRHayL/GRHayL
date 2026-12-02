@@ -1,85 +1,122 @@
 #!/usr/bin/env python3
-"""Build hf_inelastic benchmark DSOs out-of-tree (never touches repo Makefile).
+"""Build the heavy-flavor benchmark against public GRHayL and the current checkout.
 
-public.so : root's adapter.c with -DBENCH_PUBLIC against the unchanged pinned
-            upstream snapshot (see README for immutable source URLs).
-branch.so : root's adapter.c against a snapshot copy of the current worktree
-            GRHayL (recorded for provenance; no source digests per policy).
-Flags are identical for translation units of both sides.
+Both shared libraries use the same adapter and compiler flags. Each run saves
+the branch sources and compiler commands in the output directory.
 """
-import json, shutil, subprocess, sys
+import argparse
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-WORKTREE = Path('/work/GRHayL-m1-radiation-pr/neutrino-interactions')
-PUBLIC = Path('/work/neutrino_interactions/transported_opacity_cost_validation/sources/public')
-args = [arg for arg in sys.argv[1:] if arg != '--unseeded']
-UNSEEDED = '--unseeded' in sys.argv[1:]
-OUT = Path(args[0] if args else '/tmp/hfbench/build')
-SNAP = OUT/'snapshot'
-records = []
+from common import PUBLIC_URL
 
-def run(cmd):
-    p = subprocess.run(cmd, text=True, capture_output=True)
-    records.append(dict(command=[str(c) for c in cmd], returncode=p.returncode,
-                        diagnostics=p.stdout + p.stderr))
-    (OUT/'build.json').write_text(json.dumps(records, indent=2) + '\n')
-    if p.returncode:
-        print(p.stdout + p.stderr[-3000:]); raise SystemExit(p.returncode)
+
+HERE = Path(__file__).resolve().parent
+WORKTREE = HERE.parents[2]
+
 
 def git(*args):
     return subprocess.check_output(['git', '-C', str(WORKTREE), *args], text=True)
 
-OUT.mkdir(parents=True, exist_ok=True)
-if not SNAP.exists():
-    shutil.copytree(WORKTREE/'GRHayL', SNAP/'GRHayL')
-    shutil.copytree(HERE, SNAP/'bench', ignore=shutil.ignore_patterns('results'))
-    (OUT/'evidence').mkdir(exist_ok=True)
-    # Source-identity policy: branch name + status/diffstat + the snapshot copy
-    # itself; no bare stored source hashes. Root byte-compares this snapshot
-    # against the measured worktree once (no digests) to certify identity.
-    (OUT/'evidence/worktree-branch.txt').write_text(git('rev-parse', '--abbrev-ref', 'HEAD'))
-    (OUT/'evidence/worktree-status.txt').write_text(git('status', '--porcelain'))
-    (OUT/'evidence/worktree-diffstat.txt').write_text(git('diff', '--stat'))
 
-if UNSEEDED:
-    # Recreate the control used in the optimization experiment. Only the
-    # two initial guesses differ. Keep all solver and acceptance code intact.
-    fd = SNAP/'GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_fd.c'
-    source = fd.read_text()
-    edits = {
-        '#include "ghl_m1_neutrino_fd_seed.h"\n': '',
-        'mid=inverse_seed(target,seed_l2,0,target<1.0 ? lo : hi);':
-            'mid=target<1.0 ? lo : hi;',
-        'mid=inverse_seed(target,seed_excess,1,target>1.0 ? lo+2.0 : 0.5*hi);':
-            'mid=target>1.0 ? lo+2.0 : 0.5*hi;',
-    }
-    if all(source.count(line) == 1 for line in edits):
-        for before, after in edits.items():
-            source = source.replace(before, after)
-        fd.write_text(source)
-    elif 'inverse_seed' in source or not all(line in source for line in edits.values()):
-        raise SystemExit(f'Cannot reconstruct the unseeded control from {fd}')
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        '--public', metavar='DIR',
+        default=os.environ.get('HF_PUBLIC_SRC'),
+        help=f'public GRHayL sources from {PUBLIC_URL} (defaults to HF_PUBLIC_SRC)')
+    parser.add_argument(
+        '--unseeded', action='store_true',
+        help='start the Fermi-Dirac solver from its analytic guesses')
+    parser.add_argument(
+        'out', nargs='?', type=Path,
+        help='build directory (default: a fresh temporary directory)')
+    args = parser.parse_args()
+    if not args.public:
+        parser.error('pass the public GRHayL source directory with --public or HF_PUBLIC_SRC')
+    public = Path(args.public).resolve()
+    public_sources = public / 'GRHayL' if (public / 'GRHayL').is_dir() else public
+    if not (public_sources / 'Neutrinos/NRPyLeakage').is_dir():
+        parser.error(f'{public} must contain the GRHayL NRPyLeakage sources')
+    out = args.out or Path(tempfile.mkdtemp(prefix='hfbench-build-'))
+    out.mkdir(parents=True, exist_ok=True)
+    snap = out / 'snapshot'
+    if snap.exists():
+        snap = Path(tempfile.mkdtemp(prefix='snapshot-', dir=out))
+    print(f'Copying benchmark sources to {snap}', flush=True)
 
-hdf = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'hdf5'], text=True).split()
-FLAGS = ['gcc', '-std=c99', '-O3', '-fno-fast-math', '-fno-lto', '-fPIC']
+    shutil.copytree(WORKTREE / 'GRHayL', snap / 'GRHayL')
+    (snap / 'bench').mkdir()
+    for source in HERE.iterdir():
+        if source.is_file() and source.suffix in ('.c', '.py', '.md'):
+            shutil.copy2(source, snap / 'bench' / source.name)
+    evidence = out / 'evidence'
+    evidence.mkdir(exist_ok=True)
+    (evidence / 'worktree-branch.txt').write_text(git('rev-parse', '--abbrev-ref', 'HEAD'))
+    (evidence / 'worktree-status.txt').write_text(git('status', '--porcelain'))
+    (evidence / 'worktree-diffstat.txt').write_text(git('diff', '--stat'))
+    (evidence / 'public-source.txt').write_text(
+        f'public comparison source: {public}\npinned upstream: {PUBLIC_URL}\n')
 
-PS = PUBLIC/'GRHayL'
-public_src = [HERE/'adapter.c']
-public_src += sorted((PS/'Neutrinos/NRPyLeakage').glob('*.c'))
-public_src += [PS/'GRHayL_Core/info_warn_error.c', PS/'GRHayL_Core/min_max_clamp.c',
-               HERE/'eos_dispatch_public.c',
-               PS/'Con2Prim/Tabulated/neural_network_guess/c2p_nn_free.c']
-public_src += sorted((PS/'EOS/Tabulated').rglob('*.c'))
-run(FLAGS + ['-DBENCH_PUBLIC', '-I'+str(PS/'include'), '-I'+str(PS/'Neutrinos/NRPyLeakage')]
-    + list(map(str, public_src)) + hdf + ['-shared', '-Wl,-Bsymbolic', '-Wl,--no-undefined', '-lm', '-o', str(OUT/'public.so')])
+    if args.unseeded:
+        # Start the Fermi-Dirac inversions from their analytic fallback guesses.
+        solver = snap / 'GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_fermi_dirac.c'
+        source = solver.read_text()
+        include = '#include "ghl_m1_neutrino_fermi_dirac_seed.h"\n'
+        define = '#define inverse_seed(target, axis, descending, fallback) (fallback)\n'
+        if source.count(include) != 1:
+            raise SystemExit(f'Cannot reconstruct the unseeded control from {solver}')
+        solver.write_text(source.replace(include, define))
 
-BS = SNAP/'GRHayL'
-branch_src = [p for gem in ('EOS', 'GRHayL_Core', 'Neutrinos', 'Radiation')
-              for p in (BS/gem).rglob('*.c') if p.name != 'initialize_eos.c']
-branch_src += [HERE/'eos_dispatch_public.c',
-               BS/'Con2Prim/Tabulated/neural_network_guess/c2p_nn_free.c']
-run(FLAGS + ['-I'+str(BS/'include'), '-I'+str(BS/'Radiation/Neutrinos'), '-I'+str(BS/'Neutrinos/NRPyLeakage'),
-             str(HERE/'adapter.c')] + list(map(str, sorted(branch_src)))
-    + hdf + ['-shared', '-Wl,-Bsymbolic', '-Wl,--no-undefined', '-lm', '-o', str(OUT/'branch.so')])
-print('built', OUT/'public.so', 'and', OUT/'branch.so')
+    records = []
+
+    def run(cmd):
+        result = subprocess.run(cmd, text=True, capture_output=True)
+        records.append(dict(command=[str(c) for c in cmd], returncode=result.returncode,
+                            diagnostics=result.stdout + result.stderr, snapshot=str(snap),
+                            public=str(public), unseeded=args.unseeded))
+        (out / 'build.json').write_text(json.dumps(records, indent=2) + '\n')
+        if result.returncode:
+            print(result.stdout + result.stderr)
+            raise SystemExit(result.returncode)
+
+    adapter = snap / 'bench/adapter.c'
+    dispatch = snap / 'bench/eos_dispatch_public.c'
+    hdf_flags = shlex.split(subprocess.check_output(
+        ['pkg-config', '--cflags', '--libs', 'hdf5'], text=True))
+    compiler = ['gcc', '-std=c99', '-O3', '-fno-fast-math', '-fno-lto', '-fPIC']
+    link_flags = [*hdf_flags, '-shared', '-Wl,-Bsymbolic', '-Wl,--no-undefined', '-lm']
+    nn_free = 'Con2Prim/Tabulated/neural_network_guess/c2p_nn_free.c'
+
+    leakage = public_sources / 'Neutrinos/NRPyLeakage'
+    public_files = [
+        adapter,
+        *sorted(leakage.glob('*.c')),
+        public_sources / 'GRHayL_Core/info_warn_error.c',
+        public_sources / 'GRHayL_Core/min_max_clamp.c',
+        dispatch,
+        public_sources / nn_free,
+        *sorted((public_sources / 'EOS/Tabulated').rglob('*.c')),
+    ]
+    run([*compiler, '-DBENCH_PUBLIC', '-I', public_sources / 'include', '-I', leakage,
+         *public_files, *link_flags, '-o', out / 'public.so'])
+
+    branch_sources = snap / 'GRHayL'
+    branch_files = [
+        path for gem in ('EOS', 'GRHayL_Core', 'Neutrinos', 'Radiation')
+        for path in (branch_sources / gem).rglob('*.c') if path.name != 'initialize_eos.c'
+    ]
+    branch_files.extend([dispatch, branch_sources / nn_free])
+    run([*compiler, '-I', branch_sources / 'include',
+         '-I', branch_sources / 'Radiation/Neutrinos', '-I', branch_sources / 'Neutrinos/NRPyLeakage',
+         adapter, *sorted(branch_files), *link_flags, '-o', out / 'branch.so'])
+    print('Built', out / 'public.so', 'and', out / 'branch.so')
+
+
+if __name__ == '__main__':
+    main()

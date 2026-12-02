@@ -11,11 +11,21 @@ truth.
 
 | Header | Role |
 | --- | --- |
-| `GRHayL/include/ghl_m1.h` | Shared M1 data, closure/repair/moment/flux/source helpers, and neutrino state, rates, exchange, number, lepton, and local implicit APIs. |
-| `GRHayL/include/ghl_m1_dense_solver.h` | Dimension-independent dense linear algebra for caller-owned nonlinear solves. |
+| [ghl_m1.h](../../../GRHayL/include/ghl_m1.h) | M1 states, rates, closure, repair, moments, fluxes, number and lepton exchange, sources and local implicit solves. Declares endpoint transport opacities from partner densities, states or closures. |
+| [ghl_m1_transport.h](../../../GRHayL/include/ghl_m1_transport.h) | Bounds a conservative flux correction from an admissible low-order state and checks the retained factor at the actual face. |
+| [ghl_m1_stress_energy.h](../../../GRHayL/include/ghl_m1_stress_energy.h) | Computes one species' contravariant tensor, one state's covariant tensor from its closure, or the covariant sum over species. |
+| [ghl_m1_time_integrator.h](../../../GRHayL/include/ghl_m1_time_integrator.h) | Optional single-species, frozen-grey E/F integration and complete number, E/F and exchange updates. |
+| [ghl_m1_dense_solver.h](../../../GRHayL/include/ghl_m1_dense_solver.h) | Dense linear solves on caller-owned row-major buffers. The `_checked` functions return `ghl_error_codes_t`. The legacy wrappers return one on success and zero on failure. |
 | `GRHayL/include/ghl_neutrino_rate_provider.h` | Production provider context, channel and failure policies, cache, diagnostics, initialization, and frozen cell-rate computation. |
 | `GRHayL/include/ghl_radiation.h` | Aggregate header for core, M1, provider, and legacy NRPyLeakage radiation declarations. |
-| `GRHayL/include/ghl_nrpyleakage.h` | Legacy leakage data and public leakage routines. The M1 raw-rate adapter and its fraction normalizer are private to Radiation. |
+| `GRHayL/include/ghl_nrpyleakage.h` | Leakage rates, per-call interaction selection and instantaneous electron-pair sources. |
+| [ghl_nrpyleakage_medium.h](../../../GRHayL/include/ghl_nrpyleakage_medium.h) and [ghl_nrpyleakage_nc_recoil.h](../../../GRHayL/include/ghl_nrpyleakage_nc_recoil.h) | Optional medium inputs and direct evaluation of neutral-current recoil factors. The [configured feature header](../../architecture/build-and-configure.md#recursive-makecodedefn-parsing-and-installation) records table availability. |
+
+Include the transport, stress-energy, dense-solver or time-integrator header
+directly when calling its functions. The radiation aggregate includes
+`ghl_m1.h`, the rate provider and NRPyLeakage.
+
+Evidence (scientific/interface requirement): `GRHayL/include/make.code.defn::install_headers`; corroboration: `ghl_radiation.h`.
 
 `ghl_m1_closure_private.h`, `ghl_m1_rusanov_private.h`, `ghl_m1_utils.h`,
 `ghl_m1_neutrino_implicit.h`, `ghl_m1_nrpyleakage_kernel.h`,
@@ -38,10 +48,9 @@ neutrino path.
 The nested manifest `GRHayL/Radiation/Neutrinos/make.code.defn` contains the
 provider, rate validation, repair, number flux, pointwise five-component
 Rusanov wrapper, source, lepton-exchange, and local implicit-solve files.
-The endpoint opacity composition in
-`GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_transport_opacity.c` combines the
-scalar transport coefficient with partner-dependent pair extinction; cache
-generation and face-averaging policy belong to the host.
+For endpoint opacity, choose the call by the radiation moments it needs.
+The [interaction closures](neutrino-interaction-closures.md#state-based-transport-and-collision-interfaces)
+describe the number-density and full-state interfaces and when to use each.
 
 The canonical four-point/prepared-face transport implementation, including
 both four-point APIs and its private five-component low-flux wrapper, is
@@ -104,10 +113,10 @@ helpers and are not selected by that canonical transport operation. A finite
 full-four-dimensional closure candidate that fails the
 pressure or Eulerian covariance positivity check is replaced by the built-in Eulerian Minerbo admissibility
 fallback and marked in the returned closure; this is not a user-selectable
-alternative. Its local implicit source update uses the existing
-finite-difference/Newton solver. Host mesh loops, reconstruction, boundaries,
-schedules, AMR, matter recovery, and the coupled limiter are intentionally
-outside these manifests. Callback and
+alternative. The [local implicit solver](m1-implicit-newton-and-failure-policy.md)
+handles source integration. The host owns mesh traversal, reconstruction,
+boundaries, scheduling, AMR, matter recovery and final application of the
+coupled increments. Callback and
 opacity experiments, discrete-operator artifacts, downstream host
 implementations, and unit-test content are not silently promoted by this
 boundary.

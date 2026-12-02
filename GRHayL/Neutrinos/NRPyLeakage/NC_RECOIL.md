@@ -14,9 +14,11 @@ free-nucleon scattering rates. An explicit request with active free targets
 returns `ghl_error_nrpyleakage_blocking` if the table is unavailable or the
 requested state lies outside its domain.
 
-The M1 rate provider retains recoil by default in recoil-enabled builds.
-Set `ghl_nrpyleakage_medium.disable_nc_recoil` to veto recoil in the provider
-or in a configurable leakage call.
+The default M1 initializer selects ordinary free-nucleon scattering. Clear
+`provider.medium.disable_nc_recoil` to enable recoil for supported states in
+a recoil-enabled build. The explicit NRPyLeakage M1 initializer selects recoil
+when build support is enabled. Set `medium.disable_nc_recoil` to veto it in
+that provider or in a configurable leakage call.
 
 ## Momentum-dependent form factors
 
@@ -39,6 +41,8 @@ heavy-lepton species uses the arithmetic sign average at zero degeneracy.
 ```sh
 python tools/generate_nc_recoil_table.py \
   --output GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_form_factors_table.h
+python tools/generate_nc_recoil_table.py --cold \
+  --output GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_cold_table.h
 ```
 
 ## Evaluation and supported inputs
@@ -50,7 +54,14 @@ inward. The evaluator checks the interpolated factors for positivity and
 finiteness before returning them. It uses one temperature logarithm and
 requires neither runtime spectral quadrature nor a mutable rate cache.
 
-The domain is `0.1 <= T <= 50 MeV` and `-40 <= eta <= 40`. The API guards
+The public factor query covers `0.1 <= T <= 50 MeV` and `|eta| <= 40`.
+Configured leakage and the M1 material provider use four uniformly spaced
+temperature nodes for `0.01 <= T <= 0.1 MeV`. This cold table reaches
+`|eta| = 42` on the same one-third degeneracy spacing. Both tables use
+the same free-nucleon cross sections and quadrature. At 0.1 MeV their
+common nodes have identical stored factors. Above 0.1 MeV the material
+domain extends to `|eta| = 40`.
+The API guards
 the supported GRHayL baseline configuration
 (`NRPyLeakage_WM_ga=1.25`, `NRPyLeakage_WM_sinthw2=0.23`,
 `NRPyLeakage_WM_mass_MeV=939.0`). Unsupported overrides, invalid or nonfinite
@@ -66,9 +77,10 @@ Per-call leakage neutron/proton switches and the M1 scattering-channel mask
 suppress evaluation when there are no enabled free-nucleon targets.
 M1 raw material rates reject a nonzero heavy-group degeneracy when applying
 the free-nucleon correction.
-The M1 transported closure scales the stored recoil-corrected material
-scattering opacity by `r^2`, with `r=(J/n)/mean_energy`. The recoil table
-is evaluated at the material temperature.
+The M1 provider evaluates the recoil table at the material temperature.
+The transported closure keeps that contribution at its material value.
+The energy-dependent recoil and form factors break the pure energy-squared
+law used for the separate point targets.
 
 ## Momentum-dependent validation and cost
 

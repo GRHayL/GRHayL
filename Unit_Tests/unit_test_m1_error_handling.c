@@ -75,7 +75,21 @@ static const fatal_error_case m1_error_cases[] = {
   { ghl_error_flux_source_invalid_input,
     "Flux/source operation received invalid input" },
   { ghl_error_m1_source_double_application,
-    "M1 source update was applied more than once to the same state" }
+    "M1 source update was applied more than once to the same state" },
+  { ghl_error_m1_dense_invalid_dimension,
+    "M1 dense solve requires a positive matrix dimension" },
+  { ghl_error_m1_dense_singular_pivot,
+    "M1 dense solve found no finite pivot larger than DBL_MIN" },
+  { ghl_error_m1_dense_nonfinite_factor,
+    "M1 dense elimination produced a non-finite factor" },
+  { ghl_error_m1_dense_nonfinite_solution,
+    "M1 dense solve produced a non-finite solution component" },
+  { ghl_error_m1_dense_invalid_pivot,
+    "M1 dense factorization contains an out-of-range pivot row" },
+  { ghl_error_m1_dense_invalid_scale,
+    "M1 dense equilibration requires finite positive scales" },
+  { ghl_error_m1_dense_nonfinite_scaled_entry,
+    "M1 dense equilibration produced a non-finite matrix or right-hand-side entry" }
 };
 
 /* The scoped M1 coverage upload also includes the shared Core error mapper. */
@@ -229,7 +243,7 @@ static void check_nonfatal_codes_return(void) {
   /* Unknown codes retain the original switch's no-op behavior. Exercise both
    * sides of the diagnostic table's index range without indexing outside it. */
   ghl_abort_if_error((ghl_error_codes_t)-1);
-  ghl_abort_if_error((ghl_error_codes_t)(ghl_error_m1_source_double_application + 1));
+  ghl_abort_if_error((ghl_error_codes_t)INT_MAX);
 }
 
 static void check_nearly_equal_rejects_nonfinite(void) {
@@ -933,6 +947,18 @@ static void check_shared_null_and_state_contracts(void) {
   ghl_extrinsic_curvature curv = { 0 };
   double E_out = -1.0;
   bool floor_applied = false;
+
+  double norm = -1.0;
+  for(int missing = 0; missing < 3; ++missing) {
+    require_error_code(
+          ghl_m1_compute_covariant_flux_norm(
+                missing == 0 ? NULL : &metric, missing == 1 ? NULL : rad.F,
+                missing == 2 ? NULL : &norm),
+          ghl_error_m1_null_pointer, "flux norm accepted a missing argument");
+    if(norm != -1.0) {
+      fail_test("invalid flux norm call changed its output");
+    }
+  }
 
   require_error_code(
         ghl_m1_apply_energy_floor(NULL, 1.0, &E_out, &floor_applied),
@@ -2610,7 +2636,6 @@ static void check_initialize_implicit_solve_diagnostics(void) {
                                                     .residual_scaled_norm = -31.0,
                                                     .solution_path_flags = 0xdeadbeefu };
 
-  ghl_m1_initialize_implicit_solve_diagnostics(NULL);
   ghl_m1_initialize_implicit_solve_diagnostics(&diagnostics);
 
   if(diagnostics.fallback_substeps != 1 || diagnostics.residual_max_norm != INFINITY
@@ -2861,6 +2886,21 @@ static void check_closure_decomposition_basis(void) {
         ghl_success, "decomposition initialize");
   ghl_metric_quantities metric;
   m1_setup_flat_metric(&metric);
+  const ghl_primitive_quantities rest = { .u0 = 1.0 };
+  const ghl_m1_rad_state beam = { .E = 1.0, .F = { 0.3, 0.4, 0.0 } };
+  const double direction[3] = { 0.6, 0.8, 0.0 };
+  double thin[3][3], thick[3][3];
+  require_error_code(
+        ghl_m1_compute_minerbo_decomposition(&params, &metric, &rest, &beam, thin, thick),
+        ghl_success, "flat-space pressure decomposition");
+  for(int i = 0; i < 3; ++i) {
+    for(int j = 0; j < 3; ++j) {
+      if(!m1_nearly_equal(thin[i][j], direction[i] * direction[j], 1.0e-13, 0.0)
+         || !m1_nearly_equal(thick[i][j], i == j ? 1.0 / 3.0 : 0.0, 1.0e-13, 0.0)) {
+        fail_test("flat-space pressure decomposition returned an incorrect basis");
+      }
+    }
+  }
   const ghl_primitive_quantities moving = { .vU = { 0.3, 0.1, -0.2 } };
   const ghl_m1_rad_state isotropic = { .E = 1.0 };
   ghl_m1_closure_decomposition_diagnostic diagnostic;
@@ -2875,7 +2915,6 @@ static void check_closure_decomposition_basis(void) {
   }
 
   ghl_initialize_metric(1.0, 0.0, 0.0, 0.0, 1.0e-155, 0.0, 0.0, 1.0, 0.0, 1.0, &metric);
-  const ghl_primitive_quantities rest = { .u0 = 1.0 };
   const ghl_m1_rad_state streaming = { .E = 1.0, .F = { 0.5 / sqrt(1.0e155) } };
   require_error_code(
         ghl_m1_compute_closure_decomposition_diagnostic(
@@ -2884,6 +2923,56 @@ static void check_closure_decomposition_basis(void) {
   if(!m1_nearly_equal(diagnostic.Pthin_DD[0][0], 1.0e-155, 1.0e-13, 0.0)
      || !m1_nearly_equal(diagnostic.Pthick_trace_over_3, 1.0 / 3.0, 1.0e-13, 0.0)) {
     fail_test("decomposition lost the native covariant basis at extreme metric scale");
+  }
+
+  /* Both covariant bases fit at E=2^1022, but their xx difference does
+   * not. Use pressure homogeneity to check the range at unit energy. */
+  ghl_initialize_metric(1, 0, 0, 0, 4, 0, 0, 1, 0, 1, &metric);
+  const ghl_primitive_quantities boosted
+        = { .vU = { 0.475 }, .u0 = 1.0 / sqrt(1.0 - 0.95 * 0.95) };
+  ghl_m1_rad_state angled = { .E = 1.0, .F = { 0.2, 0.075 } };
+  require_error_code(
+        ghl_m1_compute_closure_decomposition_diagnostic(
+              &params, &metric, &boosted, &angled, &diagnostic),
+        ghl_success, "oblique unit-energy pressure decomposition");
+  const double limit = DBL_MAX / 0x1p1022;
+  if(fabs(diagnostic.Pthick_xx) > limit || fabs(diagnostic.Pthin_DD[0][0]) > limit
+     || fabs(diagnostic.Pthick_minus_Pthin_DD[0]) <= limit) {
+    fail_test("unit-energy bases did not isolate overflow in their difference");
+  }
+  unsigned char saved[sizeof diagnostic];
+  memcpy(saved, &diagnostic, sizeof diagnostic);
+  angled.E = 0x1p1022;
+  angled.F[0] *= angled.E;
+  angled.F[1] *= angled.E;
+  require_error_code(
+        ghl_m1_compute_closure_decomposition_diagnostic(
+              &params, &metric, &boosted, &angled, &diagnostic),
+        ghl_error_m1_invalid_state, "unrepresentable pressure difference");
+  if(memcmp(saved, &diagnostic, sizeof diagnostic) != 0) {
+    fail_test("unrepresentable pressure difference changed the diagnostic");
+  }
+
+  /* The Eulerian fallback can publish finite contravariant pressure while
+   * its covariant isotropic basis E*gamma_xx/3 exceeds double range. */
+  const ghl_primitive_quantities slow
+        = { .vU = { 0., .05 }, .u0 = 1. / sqrt(1. - .05 * .05) };
+  const double energy = .8 * DBL_MAX;
+  const ghl_m1_rad_state streaming_fallback = { .E = energy, .F = { 0., .75 * energy } };
+  ghl_m1_closure closure;
+  require_error_code(
+        ghl_m1_compute_closure_with_primitives(
+              &params, &metric, &slow, &streaming_fallback, &closure),
+        ghl_success, "finite contravariant fallback pressure");
+  if(closure.four_point_compatibility) {
+    fail_test("unrepresentable isotropic basis case did not enter the Eulerian fallback");
+  }
+  require_error_code(
+        ghl_m1_compute_closure_decomposition_diagnostic(
+              &params, &metric, &slow, &streaming_fallback, &diagnostic),
+        ghl_error_m1_invalid_state, "unrepresentable fallback pressure basis");
+  if(memcmp(saved, &diagnostic, sizeof diagnostic) != 0) {
+    fail_test("unrepresentable fallback pressure basis changed the diagnostic");
   }
 }
 

@@ -13,6 +13,13 @@ from scipy.special import expit
 ptr = ctypes.POINTER(ctypes.c_double)
 PIN = "80dbfa9a819a21bd217c6c1ab250346947e921d6"
 
+# Heavy-only mu_e/T tail above the common grid. The first coordinate shares
+# the last plane of the common grid; only the higher coordinates add planes.
+HEAVY_ETA_E_TAIL = np.array(
+    [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 42, 44, 46, 48, 52, 56, 60, 64],
+    dtype=float,
+)
+
 
 def open_kernel(path):
     library = ctypes.CDLL(str(path.resolve()))
@@ -136,13 +143,16 @@ def generate_table(library, output):
     log_theta = np.linspace(np.log(0.25), np.log(4), 49)
     reference = KernelQuadrature(library)
     temperatures = np.exp(log_theta)
-    values = np.empty((len(electron), len(number), len(log_theta), 2))
-    for i, eta_e in enumerate(electron):
+    if electron[-1] != HEAVY_ETA_E_TAIL[0]:
+        raise ValueError("common grid does not end at the shared tail plane")
+    planes = np.concatenate((electron, HEAVY_ETA_E_TAIL[1:]))
+    values = np.empty((len(planes), len(number), len(log_theta), 2))
+    for i, eta_e in enumerate(planes):
         for j, eta_eq in enumerate(number):
             for k, theta in enumerate(temperatures):
                 rates = reference.value(eta_e, eta_eq, theta)
                 values[i, j, k] = (rates[2], rates[5])
-        print(f"Integrated electron plane {i + 1}/{len(electron)}", flush=True)
+        print(f"Integrated electron plane {i + 1}/{len(planes)}", flush=True)
     if not np.isfinite(values).all() or (values <= 0).any():
         raise ValueError("NEPS table contains nonfinite or nonpositive rates")
 
@@ -172,6 +182,18 @@ def generate_table(library, output):
         ):
             data = ",".join(format(value, ".17g") for value in axis)
             print(f"static const double ghl_neps_{name}[] = {{{data}}};", file=stream)
+        print(
+            "/* Additional heavy-only planes. The first coordinate shares the last",
+            file=stream,
+        )
+        print(
+            " * plane of the original grid. The projected electron tables keep that grid. */",
+            file=stream,
+        )
+        data = ",".join(format(value, ".17g") for value in HEAVY_ETA_E_TAIL)
+        print("static const double ghl_neps_heavy_eta_e_tail[] = {", file=stream)
+        print(f"  {data}", file=stream)
+        print("};", file=stream)
         print(
             "/* Order per node: log energy relaxation, log momentum relaxation. */",
             file=stream,

@@ -23,20 +23,20 @@ additive overcounting above a total mass fraction of `1 + 1e-9` to allow
 roundoff in tabulated composition such as LS220. The individual fractions
 retain their physical bounds and are used as supplied.
 
-The table-backed M1 provider obtains the EOS alpha fraction at its evaluated
-coordinates when that quantity is available. Its scattering-channel selection,
-medium opt-in and abundance availability jointly select the alpha contribution.
-This fixed-key table backend requires a separately defined alpha fraction;
-unavailable table data or invalid composition return an error. No alpha
-abundance is inferred. The
+The table-backed M1 provider uses the alpha fraction supplied by the medium
+adapter when it sets `has_X_a`. Otherwise, the provider interpolates the
+EOS alpha fraction at its evaluated coordinates. The scattering-channel
+selection, medium opt-in and abundance availability jointly select the alpha
+contribution. Unavailable composition or an invalid fraction returns an
+error. The
 kernel bridge carries the selected medium state; plane-parallel evaluation
 retains the provider's decision. Alpha abundance and selection participate in
 provider and spectral-opacity cache identity; EOS mutation still follows the
 host-owned `eos_generation` contract.
 
 Point-alpha and heavy-nucleus scattering both use energy-squared kernels.
-The transported closure scales their contributions with the stored grey
-scattering opacity.
+The transported closure scales their combined contribution independently
+of the recoil-corrected free-nucleon opacity.
 Finite-size form factors, correlations, recoil, breakup, other light clusters
 and multilinear alpha-fraction interpolation are outside this model.
 

@@ -1,6 +1,7 @@
 #include "ghl_m1.h"
 #include "ghl_m1_closure_private.h"
 #include <math.h>
+#include <string.h>
 
 ghl_error_codes_t ghl_m1_compute_closure_decomposition_diagnostic(
       const ghl_m1_parameters *restrict m1_params,
@@ -13,24 +14,35 @@ ghl_error_codes_t ghl_m1_compute_closure_decomposition_diagnostic(
     return ghl_error_m1_null_pointer;
   }
 
-  ghl_m1_closure closure = { 0 };
-  ghl_error_codes_t error = ghl_m1_compute_closure_with_primitives(
-        m1_params, metric, prims, rad_state, &closure);
+  ghl_m1_collision_species_prepared prepared;
+  const ghl_error_codes_t error = ghl_m1_closure_private_prepare(
+        m1_params, metric, prims, rad_state, NULL, &prepared);
   if(error != ghl_success) {
     return error;
   }
 
-  const double chi = closure.chi;
+  const ghl_m1_closure *const closure = &prepared.closure;
+  const double chi = closure->chi;
   ghl_m1_closure_decomposition_diagnostic candidate
         = { .chi_minerbo_xi = chi,
-            .xi_HaHa_over_J2 = SQR(closure.xi),
+            .xi_HaHa_over_J2 = SQR(closure->xi),
             .dthin_scalar = 0.5 * (3.0 * chi - 1.0),
             .dthick_scalar = 1.5 * (1.0 - chi) };
-  error = ghl_m1_closure_private_covariant_basis(
-        metric, prims, rad_state, closure.four_point_compatibility, candidate.Pthin_DD,
-        candidate.Pthick_DD);
-  if(error != ghl_success) {
-    return error;
+  memcpy(candidate.Pthin_DD, prepared.thinDD, sizeof candidate.Pthin_DD);
+  if(closure->four_point_compatibility) {
+    memcpy(candidate.Pthick_DD, prepared.thickDD, sizeof candidate.Pthick_DD);
+  }
+  else {
+    /* The Eulerian fallback uses isotropic thick pressure. */
+    for(int i = 0; i < 3; ++i) {
+      for(int j = 0; j < 3; ++j) {
+        candidate.Pthick_DD[i][j]
+              = (double)((long double)rad_state->E * metric->gammaDD[i][j] / 3.0L);
+        if(!isfinite(candidate.Pthick_DD[i][j])) {
+          return ghl_error_m1_invalid_state;
+        }
+      }
+    }
   }
 
   double thick_trace = 0.0;

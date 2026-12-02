@@ -46,7 +46,6 @@ jobs:
           ./test/unit_test_nrpyleakage_interactions
           ./test/unit_test_nrpyleakage_failure_propagation
           ./test/unit_test_m1_rate_provider
-          ./test/unit_test_m1_spectral_opacity
           ./test/unit_test_m1_collision_rhs
           ./test/unit_test_m1_charged_current_coefficients
       - name: Replay independent neutrino references

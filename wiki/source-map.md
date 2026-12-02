@@ -15,6 +15,7 @@ This table maps the multi-file source trees registered in [raw/SOURCES.md](../ra
 | `grhayl-atmosphere-con2prim-eos` | `GRHayL/Atmosphere/**`, `GRHayL/Con2Prim/**`, `GRHayL/EOS/**` | primary-code | Minor solver-internal iteration constants and individual interpolator line-level branches beyond the tabulated catalog. |
 | `grhayl-flux-induction-reconstruction` | `GRHayL/Flux_Source/**`, `GRHayL/Induction/**`, `GRHayL/Reconstruction/**` | primary-code | Generated NRPy expression temporaries inside `GRHayL/Flux_Source/**/ghl_calculate_*.c` beyond the documented generator boundary. |
 | `grhayl-neutrinos-and-compose` | `GRHayL/Neutrinos/**`, `tools/compose/**` | primary-code | Generated `tmp_*` common-subexpression sequences inside `GRHayL/Neutrinos/NRPyLeakage/*.c` and internal regularizer helper constants. |
+| `grhayl-radiation` | `GRHayL/Radiation/**` | primary-code | Downstream mesh evolution and spacetime integration. |
 | `grhaylib-cactus-implementation` | `implementations/GRHayLib/**` | primary-code; primary-doc | External Cactus/CarpetX build and runtime execution outside static CCL/C inspection in this repository. |
 | `unit-tests-and-sample-tables` | `Unit_Tests/**` | primary-test | Individual per-row random seeds inside `Unit_Tests/data_gen/*.c` beyond [Data Generators And Helpers](tests/data-generators-and-helpers.md). |
 | `doxygen-raw-docs` | `docs/raw/**` | primary-doc | Styling stylesheets (`docs/raw/custom.css`, `docs/raw/doxygen-awesome.css`) and verbatim `@defgroup` Doxygen blocks linked rather than copied. |

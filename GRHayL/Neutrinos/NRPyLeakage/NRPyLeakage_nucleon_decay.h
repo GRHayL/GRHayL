@@ -493,4 +493,4 @@ static inline ghl_error_codes_t nrpyl_add_decay_pair(
   return ghl_success;
 }
 
-#endif
+#endif // NRPYLEAKAGE_NUCLEON_DECAY_H_

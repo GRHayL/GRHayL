@@ -6,21 +6,30 @@
 #include <float.h>
 #include <math.h>
 
-/* Only the coherent number and energy ratios use this table. The arguments
- * retain the generic ratio for other callers and nonfinite inputs. */
-static inline double nrpyl_coherent_moment_ratio(
+/* Use the dilute limit when the fugacity is below DBL_MIN. */
+static inline double nrpyl_moment_ratio(
       const double eta,
       const double numerator,
       const double denominator,
       const double dilute_ratio) {
-  if((dilute_ratio != 12.0 && dilute_ratio != 20.0) || !robust_isfinite(eta)) {
-    return eta < log(DBL_MIN) ? dilute_ratio : numerator / denominator;
+  return eta < log(DBL_MIN) ? dilute_ratio : numerator / denominator;
+}
+
+/* Coherent scattering weights number by F4/F2 and energy by F5/F3.
+ * Their dilute limits are 12 and 20, respectively. */
+static inline double nrpyl_coherent_moment_ratio(
+      const double eta,
+      const double numerator,
+      const double denominator,
+      const bool energy) {
+  const double dilute_ratio = energy ? 20.0 : 12.0;
+  if(!robust_isfinite(eta)) {
+    return nrpyl_moment_ratio(eta, numerator, denominator, dilute_ratio);
   }
   if(eta < -20.0) {
     return dilute_ratio;
   }
 
-  const int energy = dilute_ratio == 20.0;
   if(eta <= 12.0) {
     const double u = (eta + 20.0) * 64.0;
     const int i = u < 2048.0 ? (int)u : 2047;
@@ -51,8 +60,7 @@ static inline double nrpyl_coherent_opacity(
       const double denominator,
       const bool energy) {
   return coefficient_T_squared
-         * nrpyl_coherent_moment_ratio(
-               eta, numerator, denominator, energy ? 20.0 : 12.0);
+         * nrpyl_coherent_moment_ratio(eta, numerator, denominator, energy);
 }
 
 /* Coherent elastic vector scattering on a representative heavy nucleus.
@@ -122,4 +130,4 @@ static inline ghl_error_codes_t nrpyl_coherent_scattering_coefficient(
   *coefficient_cgs = result;
   return ghl_success;
 }
-#endif
+#endif // NRPYLEAKAGE_COHERENT_SCATTERING_H_

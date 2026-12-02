@@ -29,6 +29,7 @@ Use this page after editing source, header, documentation, test, or CI files to 
 | `GRHayL/Flux_Source/` | [Flux_Source](../gems/flux-source/index.md), `docs/raw/Flux_Source.dox`, `docs/raw/derivation.md`, [Generated Boundaries](generated-boundaries.md) | `unit_test_hybrid_flux`, `unit_test_tabulated_flux`, `unit_test_ET_Legacy_flux_source` (HDF5 enabled for tabulated variants). (Ev: `GRHayL/Flux_Source/make.code.defn`) |
 | `GRHayL/Induction/` | [Induction](../gems/induction/index.md), `docs/raw/Induction.dox`, `docs/raw/derivation.md` | `unit_test_HLL_flux`, `unit_test_ET_Legacy_HLL_flux`, `unit_test_induction_{ccc_ADM,ccc_BSSN,vvv_ADM}`, `unit_test_ET_Legacy_induction_gauge_rhs`. (Ev: `GRHayL/Induction/make.code.defn`) |
 | `GRHayL/Neutrinos/` | [Neutrinos](../gems/neutrinos/index.md), `GRHayL/include/ghl_radiation.h`, [Generated Boundaries](generated-boundaries.md) | `unit_test_nrpyleakage_{physics,classifier_fallback,optically_thin_gas,constant_density_sphere,luminosities}`, `unit_test_code_error`. (Ev: `GRHayL/Neutrinos/make.code.defn`) |
+| `GRHayL/Radiation/` | [Radiation M1](../gems/radiation-m1.md), [installed headers](../gems/radiation-m1/api-build-boundary.md) | [M1 test and replay selection](../gems/radiation-m1/tests-and-fixtures.md) for transport, collision sources, local solves and the tabulated rate provider. (Ev: `GRHayL/Radiation/Neutrinos/make.code.defn::SRCS`) |
 | `GRHayL/Reconstruction/` | [Reconstruction](../gems/reconstruction/index.md); keep `docs/raw/Reconstruction.dox` read-only | `unit_test_PLM_reconstruction`, `unit_test_WENOZ_reconstruction`, `unit_test_ET_Legacy_reconstruction` (PPM tested via ET_Legacy only). (Ev: `GRHayL/Reconstruction/make.code.defn`) |
 
 ### Tests, CompOSE Tooling, And GRHayLib Implementation
@@ -49,6 +50,7 @@ Use this page after editing source, header, documentation, test, or CI files to 
 - [GRHayL/Flux_Source/make.code.defn](../../GRHayL/Flux_Source/make.code.defn) - Flux_Source manifest
 - [GRHayL/Induction/make.code.defn](../../GRHayL/Induction/make.code.defn) - Induction manifest
 - [GRHayL/Neutrinos/make.code.defn](../../GRHayL/Neutrinos/make.code.defn) - Neutrinos manifest
+- [GRHayL/Radiation/Neutrinos/make.code.defn](../../GRHayL/Radiation/Neutrinos/make.code.defn) - M1 neutrino sources and provider
 - [GRHayL/Reconstruction/make.code.defn](../../GRHayL/Reconstruction/make.code.defn) - Reconstruction manifest
 - [configure](../../configure) - build and HDF5 selection script
 - [Doxyfile](../../Doxyfile) - Doxygen configuration

@@ -15,6 +15,7 @@ static int failures;
 int main(void) {
   const ghl_m1_neutrino_parameters nu = { .transported_spectrum = true };
   ghl_m1_neutrino_rates r = { .species = ghl_m1_neutrino_nux,
+                              .opacities_are_energy_squared = true,
                               .n_eq = 1,
                               .J_eq = 3,
                               .mean_energy = 3,
@@ -26,11 +27,11 @@ int main(void) {
         == ghl_error_m1_invalid_state);
   CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0);
   /* A tiny final opacity may round to zero; no physical floor is imposed. */
-  CHECK(ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, DBL_MIN, DBL_MAX, &out)
-        == ghl_success);
+  ghl_abort_if_error(
+        ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, DBL_MIN, DBL_MAX, &out));
   CHECK(out.kappa_s == 0.0 && out.kappa_tr == 0.0);
   /* Stored grey coefficients suffice; no spectral weights are required. */
-  CHECK(ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, 6, 1, &out) == ghl_success);
+  ghl_abort_if_error(ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, 6, 1, &out));
   CHECK(fabs(out.kappa_s / 1.6 - 1.0) < 2.e-12);
   r.kappa_s = r.kappa_tr = DBL_MAX / 4;
   out = sentinel;

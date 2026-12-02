@@ -8,7 +8,7 @@ Active source discrepancies and unreconciled drift are tracked below. Recording 
 
 - Follow [KB Rules](SCHEMA.md#contradiction-rules): keep only `contested` and `stale` claims in `## Register`, paired with `### CONTR-XXXX` subsections and literal inline markers (`Claim status: contested; contradiction: CONTR-0001.` or `stale`) on every affected leaf.
 - Look up one entry with `rg -n -F '| CONTR-0001 |' wiki/contradictions.md` and read its `### CONTR-XXXX` subsection.
-- Retire resolved entries in the resolving commit once affected leaves are reconciled and all `#contr-*` links are removed. Retired IDs: none.
+- Retire resolved entries in the resolving commit once affected leaves are reconciled and all `#contr-*` links are removed. Retired IDs: CONTR-0013.
 
 ## Register
 
@@ -26,6 +26,7 @@ Active source discrepancies and unreconciled drift are tracked below. Recording 
 | CONTR-0010 | contested | [TabLayout](gems/eos/tabulated-table-layout.md); [Errors](tests/expected-failure-and-error-keys.md) | `unit_test_code_error.c` reinitializes one live `tab_eos` without freeing table memory. |
 | CONTR-0011 | contested | [Metric ADM](core/metric-adm.md) | `ghl_initialize_metric` divides by `fabs(detgamma)`; determinant-enforced init warns (`void`) on negative det. |
 | CONTR-0012 | contested | [Recon](gems/reconstruction/tests-and-reference-data.md); [ET](tests/et-legacy-comparison.md) | ET_Legacy reconstruction generator writes perturbed input unused by replay; outputs external. |
+| CONTR-0014 | stale | [Leakage build inputs](gems/neutrinos/implementation-flow.md) | The recoil evaluator includes the cold table, but the build manifest omits its header dependency. |
 
 ### CONTR-0001
 
@@ -122,3 +123,12 @@ Evidence (descriptive behavior): `initialize_metric.c::ghl_initialize_metric`; c
 - Resolution check: inspect both files and verify either that replay consumes the generated perturbed input or that unused generation code is removed and output provenance is documented.
 
 Evidence (descriptive behavior): `unit_test_ET_Legacy_reconstruction.c`; corroboration: `unit_test_data_ET_Legacy_reconstruction.c`.
+
+### CONTR-0014
+
+The [recoil evaluator](../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil.c) includes `NRPyLeakage_nc_recoil_cold_table.h` in builds with recoil enabled. The [leakage manifest](../GRHayL/Neutrinos/NRPyLeakage/make.code.defn) lists only the main recoil table in `INCS`. The object rules written by [configure](../configure) use these header prerequisites. A clean build incorporates both tables. An incremental build after editing the cold table alone can reuse the old recoil object.
+
+Evidence (descriptive behavior): `NRPyLeakage_nc_recoil.c::NRPYL_NC_RECOIL_COLD_T_MIN`; corroboration: `GRHayL/Neutrinos/NRPyLeakage/make.code.defn::INCS` and `configure::INCS`.
+
+- Recheck when the recoil includes, leakage manifest or object dependency rules change.
+- Resolution check: in a configured and built tree with recoil enabled, `make -n -W GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_cold_table.h grhayl` schedules recompilation of the recoil evaluator and relinking of the library.

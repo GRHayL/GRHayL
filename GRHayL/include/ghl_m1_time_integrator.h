@@ -14,7 +14,7 @@ typedef enum {
 typedef ghl_m1_time_integrator_method_t ghl_m1_time_integrator_method;
 
 /** Explicit caller controls; no defaults or changes to the existing BE API. */
-typedef struct {
+typedef struct ghl_m1_time_integrator_controls {
   ghl_m1_time_integrator_method_t method;
   double relative_tolerance;   /**< Finite and positive. */
   double absolute_tolerance;   /**< Finite, nonnegative; densitized E/F units. */
@@ -24,7 +24,7 @@ typedef struct {
   unsigned int max_step_attempts;
 } ghl_m1_time_integrator_controls;
 
-typedef struct {
+typedef struct ghl_m1_time_integrator_diagnostics {
   unsigned int attempted_steps, accepted_steps, rejected_steps;
   unsigned long long newton_iterations;
   double largest_accepted_error;  /**< Max accepted normalized local estimate. */
@@ -33,7 +33,8 @@ typedef struct {
   bool projection_observed;       /**< Newton trials only, not endpoint repair. */
 } ghl_m1_time_integrator_diagnostics;
 
-/** Optional frozen-background, constant-grey-rate E/F-only integration.
+/** @ingroup m1_solver
+ * Optional frozen-background, constant-grey-rate E/F-only integration.
  * U={sqrt(gamma)*E,sqrt(gamma)*F_i}; dt is coordinate time. BE or L-stable
  * Alexander SDIRK2 (gamma=1-1/sqrt(2)) advances with step doubling. Accept the
  * TWO-HALF-STEP solution, not extrapolation. Estimate |fine-coarse|/(2^p-1),
@@ -79,13 +80,14 @@ ghl_error_codes_t ghl_m1_time_integrator_evolve_EF(
 /** Complete-source controls. All components use time.relative_tolerance;
  * E/F absolute scales are densitized, number/lepton scales undensitized.
  * Absolute tolerances must be finite and nonnegative. No implicit defaults. */
-typedef struct {
+typedef struct ghl_m1_source_integrator_controls {
   ghl_m1_time_integrator_controls time;
   double number_absolute_tolerance;
   double lepton_absolute_tolerance;
 } ghl_m1_source_integrator_controls;
 
-/** Optional complete frozen-background, constant-grey-rate source integration.
+/** @ingroup m1_solver
+ * Optional complete frozen-background, constant-grey-rate source integration.
  * Advances undensitized {E,F_i,N}, using BE or SDIRK2 stages and step doubling
  * for ALL state components and the signed charged-current lepton increment.
  * N uses each E/F stage's Gamma_N, not a final full-step BE correction.
@@ -125,7 +127,8 @@ ghl_error_codes_t ghl_m1_time_integrator_evolve_source(
       ghl_m1_neutrino_exchange *exchange,
       const ghl_m1_source_integrator_controls *controls,
       ghl_m1_time_integrator_diagnostics *diagnostics);
-/** Fixed-work alternative to evolve_source: exactly two ROS2-W half-steps.
+/** @ingroup m1_solver
+ * Fixed-work alternative to evolve_source: exactly two ROS2-W half-steps.
  * Each substep freezes an analytic approximate source Jacobian, factors
  * I-c*h*A once and solves two stages (c=1+1/sqrt(2)). Closure and number-current
  * normalization are refreshed at actual stages and endpoints. No Newton,

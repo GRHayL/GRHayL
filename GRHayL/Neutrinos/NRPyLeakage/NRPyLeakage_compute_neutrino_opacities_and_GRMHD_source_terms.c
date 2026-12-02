@@ -1,4 +1,3 @@
-#include "ghl_pair_number_blocking.h"
 #include "ghl_radiation.h"
 
 #include "NRPyLeakage_rate_helpers.h"
@@ -41,7 +40,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   const bool enable_anue_cc = config->beta_anue || (medium != NULL && medium->use_decay);
 
   nrpyl_material_state material;
-  ghl_error_codes_t error = nrpyl_prepare_material(eos, rho, Y_e, T, &material);
+  ghl_error_codes_t error = nrpyl_prepare_material(medium, eos, rho, Y_e, T, &material);
   if(error != ghl_success) {
     return error;
   }
@@ -51,9 +50,6 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   const double rho_cgs = material.rho_cgs;
   const double B_n = material.B_n, B_p = material.B_p;
   const double Y_np = material.Y_np, Y_pn = material.Y_pn;
-  const double eta_n_minus_eta_p = material.eta_n_minus_eta_p;
-  const double reaction_shift
-        = nrpyl_compute_reaction_shift(T, muhat, eta_n_minus_eta_p);
 
   double coherent_prefactor_cgs;
   error = nrpyl_coherent_scattering_coefficient(
@@ -79,9 +75,15 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   const double tmp_10 = 8 * NRPyLeakage_N_A * NRPyLeakage_beta
                         * ((T) * (T) * (T) * (T) * (T)) * rho_cgs * tmp_8
                         * ((3.0 / 8.0) * tmp_7 + 1.0 / 8.0);
-  const double tmp_12 = NRPYL_ENABLED(
-        config, brems_nui_anui,
-        EnsureFinite(nrpyl_bremsstrahlung_number_rate(T, rho_cgs, X_n, X_p)));
+  const bool electron_brems = config->brems_nui_anui || config->brems_nue_anue;
+  const bool heavy_brems = config->brems_nui_anui || config->brems_nux_anux;
+  double brems_number = 0.0, brems_energy = 0.0;
+  if(electron_brems || heavy_brems) {
+    brems_number = EnsureFinite(nrpyl_bremsstrahlung_number_rate(T, rho_cgs, X_n, X_p));
+    brems_energy = EnsureFinite(nrpyl_bremsstrahlung_energy_rate(T, brems_number));
+  }
+  const double electron_brems_number = electron_brems ? brems_number : 0.0;
+  const double electron_brems_energy = electron_brems ? brems_energy : 0.0;
   const double tmp_13 = exp(-tau->anue[0]);
   const double tmp_15
         = NRPyLeakage_eta_anue_0 * tmp_13 + (1 - tmp_13) * (muhat * tmp_0 - tmp_1);
@@ -108,13 +110,13 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   NRPYLEAKAGE_FD_OR_RETURN(tmp_63_fd, 5, tmp_15);
   NRPYLEAKAGE_FD_OR_RETURN(tmp_78_fd, 3, tmp_6);
   NRPYLEAKAGE_FD_OR_RETURN(tmp_83_fd, 3, tmp_15);
-  if((X_n > 0.0 && X_p > 0.0)) {
+  if(nrpyl_evaluate_beta_targets(medium, X_n, X_p)) {
     const nrpyl_fermi_integrals nue_fermi
           = { .F2 = tmp_43_fd, .F3 = tmp_78_fd, .F4 = tmp_44_fd, .F5 = tmp_51_fd };
     const nrpyl_fermi_integrals anue_fermi
           = { .F2 = tmp_60_fd, .F3 = tmp_83_fd, .F4 = tmp_61_fd, .F5 = tmp_63_fd };
     error = nrpyl_selected_beta_source_moments(
-          config, medium, T, mu_e, tmp_6, tmp_15, reaction_shift, &nue_fermi,
+          config, medium, T, mu_e, tmp_6, tmp_15, material.reaction_gap, &nue_fermi,
           &anue_fermi, &beta_nue_emission, &beta_anue_emission, &beta_nue_absorption,
           &beta_anue_absorption);
     if(error != ghl_success) {
@@ -156,10 +158,9 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
         EnsureFinite(
               ((NRPyLeakage_C_V) * (NRPyLeakage_C_V)) * tmp_36
               / ((exp(tmp_15 + tmp_35) + 1) * (exp(tmp_35 + tmp_6) + 1))));
-  const double tmp_38 = tmp_12 + tmp_29 + tmp_37;
-  const double tmp_41 = B_n * ((5.0 / 24.0) * tmp_7 + 1.0 / 24.0);
-  const double tmp_42 = NRPyLeakage_N_A * NRPyLeakage_sigma_0 * ((T) * (T)) * rho_cgs
-                        / ((NRPyLeakage_m_e_c2) * (NRPyLeakage_m_e_c2));
+  const double tmp_38 = electron_brems_number + tmp_29 + tmp_37;
+  const double tmp_41 = nrpyl_free_neutron_strength(B_n);
+  const double tmp_42 = nrpyl_nucleon_opacity_scale(T, rho_cgs);
   double tmp_70_fd, tmp_71_fd, tmp_87_fd4, tmp_87_fd2;
   NRPYLEAKAGE_FD_OR_RETURN(tmp_70_fd, 3, 0);
   NRPYLEAKAGE_FD_OR_RETURN(tmp_71_fd, 5, 0);
@@ -183,19 +184,18 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   const double tmp_44 = tmp_44_fd;
   const double tmp_45 = tmp_44 / tmp_43;
   const double tmp_47 = ((NRPyLeakage_C_V - 1) * (NRPyLeakage_C_V - 1));
-  const double tmp_48 = B_p * ((1.0 / 6.0) * tmp_47 + (5.0 / 24.0) * tmp_7);
+  const double tmp_48 = nrpyl_free_proton_strength(B_p);
   const double tmp_49 = tmp_42 * tmp_48;
-  const double tmp_50 = (3.0 / 4.0) * tmp_7 + 1.0 / 4.0;
   const double tmp_51 = tmp_51_fd;
   double tmp_53
         = NRPYL_ENABLED(
                 config, scatter_protons,
-                EnsureFinite(NRPYL_WM_SCATTER(tmp_45 * tmp_49, 0, 0, 0)))
+                EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_45 * tmp_49, 0, 0, 0)))
           + NRPYL_ENABLED(
                 config, scatter_neutrons,
-                EnsureFinite(NRPYL_WM_SCATTER(tmp_41 * tmp_42 * tmp_45, 0, 0, 1)))
+                EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_41 * tmp_42 * tmp_45, 0, 0, 1)))
           + (enable_nue_cc
-                   ? EnsureFinite(tmp_42 * Y_np * tmp_50 * beta_nue_absorption.number)
+                   ? EnsureFinite(nrpyl_cc_opacity(tmp_42, Y_np, beta_nue_absorption.number))
                    : 0.0);
   const double tmp_55 = 4 * ((T) * (T) * (T)) * tmp_8;
   const double tmp_58
@@ -208,16 +208,13 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   double tmp_65
         = NRPYL_ENABLED(
                 config, scatter_neutrons,
-                EnsureFinite(NRPYL_WM_SCATTER(tmp_41 * tmp_62, 1, 0, 1)))
+                EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_41 * tmp_62, 1, 0, 1)))
           + NRPYL_ENABLED(
                 config, scatter_protons,
-                EnsureFinite(NRPYL_WM_SCATTER(tmp_48 * tmp_62, 1, 0, 0)))
+                EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_48 * tmp_62, 1, 0, 0)))
           + (enable_anue_cc
-                   ? EnsureFinite(tmp_42 * Y_pn * tmp_50 * beta_anue_absorption.number)
+                   ? EnsureFinite(nrpyl_cc_opacity(tmp_42, Y_pn, beta_anue_absorption.number))
                    : 0.0);
-  const double tmp_66 = NRPYL_ENABLED(
-        config, brems_nui_anui,
-        EnsureFinite(nrpyl_bremsstrahlung_energy_rate(T, tmp_12)));
   const double tmp_67 = 32 * pow(T, 9);
   const double tmp_68
         = (1.0 / 64.0) * ((NRPyLeakage_hc3) * (NRPyLeakage_hc3)) * tmp_17 * tmp_20
@@ -226,19 +223,19 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   const double tmp_69 = (1.0 / 2.0) * T * (tmp_34 + 2);
   const double tmp_70 = tmp_70_fd;
   const double tmp_71 = tmp_71_fd / tmp_70;
-  double tmp_73
-        = NRPYL_ENABLED(
-                config, scatter_protons,
-                EnsureFinite(NRPYL_WM_SCATTER(tmp_49 * tmp_71, 2, 1, 0)))
-          + NRPYL_ENABLED(
-                config, scatter_neutrons,
-                EnsureFinite(NRPYL_WM_SCATTER(tmp_41 * tmp_42 * tmp_71, 2, 1, 1)));
+  double tmp_73 = NRPYL_ENABLED(
+                        config, scatter_protons,
+                        EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_49 * tmp_71, 2, 1, 0)))
+                  + NRPYL_ENABLED(
+                        config, scatter_neutrons,
+                        EnsureFinite(NRPYL_WM_SCATTER(
+                              wm_sc, tmp_41 * tmp_42 * tmp_71, 2, 1, 1)));
   const double tmp_74 = 4 * ((T) * (T) * (T) * (T)) * tmp_8;
   const double pair_energy_nue_anue
         = NRPYL_ENABLED(config, pair_nue_anue, EnsureFinite(tmp_29 * tmp_68));
   const double plasmon_energy_nue_anue
         = NRPYL_ENABLED(config, plasmon_nue_anue, EnsureFinite(tmp_37 * tmp_69));
-  const double tmp_75 = tmp_66 + pair_energy_nue_anue + plasmon_energy_nue_anue;
+  const double tmp_75 = electron_brems_energy + pair_energy_nue_anue + plasmon_energy_nue_anue;
   const double tmp_76
         = tmp_75
           + (enable_nue_cc ? EnsureFinite(T * Y_pn * tmp_10 * beta_nue_emission.energy)
@@ -248,12 +245,12 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   double tmp_81
         = NRPYL_ENABLED(
                 config, scatter_protons,
-                EnsureFinite(NRPYL_WM_SCATTER(tmp_49 * tmp_79, 0, 1, 0)))
+                EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_49 * tmp_79, 0, 1, 0)))
           + NRPYL_ENABLED(
                 config, scatter_neutrons,
-                EnsureFinite(NRPYL_WM_SCATTER(tmp_41 * tmp_42 * tmp_79, 0, 1, 1)))
+                EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_41 * tmp_42 * tmp_79, 0, 1, 1)))
           + (enable_nue_cc
-                   ? EnsureFinite(tmp_42 * Y_np * tmp_50 * beta_nue_absorption.energy)
+                   ? EnsureFinite(nrpyl_cc_opacity(tmp_42, Y_np, beta_nue_absorption.energy))
                    : 0.0);
   const double tmp_82
         = tmp_75
@@ -264,18 +261,18 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   double tmp_86
         = NRPYL_ENABLED(
                 config, scatter_protons,
-                EnsureFinite(NRPYL_WM_SCATTER(tmp_49 * tmp_84, 1, 1, 0)))
+                EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_49 * tmp_84, 1, 1, 0)))
           + NRPYL_ENABLED(
                 config, scatter_neutrons,
-                EnsureFinite(NRPYL_WM_SCATTER(tmp_41 * tmp_42 * tmp_84, 1, 1, 1)))
+                EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_41 * tmp_42 * tmp_84, 1, 1, 1)))
           + (enable_anue_cc
-                   ? EnsureFinite(tmp_42 * Y_pn * tmp_50 * beta_anue_absorption.energy)
+                   ? EnsureFinite(nrpyl_cc_opacity(tmp_42, Y_pn, beta_anue_absorption.energy))
                    : 0.0);
   const double tmp_87 = tmp_87_fd4 / tmp_87_fd2;
   // Free energy emission rate of a single heavy-lepton species. It is both the
   // numerator and the free-emission timescale of the tau->nux[1] suppression.
   const double Q_free_nux
-        = tmp_66
+        = (heavy_brems ? brems_energy : 0.0)
           + NRPYL_ENABLED(
                 config, pair_nux_anux,
                 EnsureFinite(
@@ -319,10 +316,11 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
         = NRPyLeakage_units_geom_to_cgs_L
           * (NRPYL_ENABLED(
                    config, scatter_protons,
-                   EnsureFinite(NRPYL_WM_SCATTER(tmp_49 * tmp_87, 2, 0, 0)))
+                   EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_49 * tmp_87, 2, 0, 0)))
              + NRPYL_ENABLED(
                    config, scatter_neutrons,
-                   EnsureFinite(NRPYL_WM_SCATTER(tmp_41 * tmp_42 * tmp_87, 2, 0, 1))));
+                   EnsureFinite(
+                         NRPYL_WM_SCATTER(wm_sc, tmp_41 * tmp_42 * tmp_87, 2, 0, 1))));
   kappa->nux[1] = NRPyLeakage_units_geom_to_cgs_L * tmp_73;
   if(coherent_prefactor_cgs > 0.0) {
     kappa->nux[0] += NRPyLeakage_units_geom_to_cgs_L * heavy[2][0];
@@ -337,11 +335,15 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
      * disabled-channel guards: zero times an invalid spectral mean must not
      * manufacture a positive numerical floor for an inactive process. */
     ghl_nrpyleakage_pair_coefficients packet
-          = { .eta_N = { tmp_29, tmp_37, tmp_12 },
+          = { .eta_N = { tmp_29, tmp_37, electron_brems_number },
               .n_eq = { tmp_43 * tmp_55, tmp_55 * tmp_60 },
-              .J_eq = { tmp_74 * tmp_78, tmp_74 * tmp_83 } };
+              .J_eq = { tmp_74 * tmp_78, tmp_74 * tmp_83 },
+              .pair_inverse = medium ? medium->pair_inverse : ghl_pair_inverse_default };
+    if(!ghl_pair_inverse_valid(packet.pair_inverse)) {
+      return ghl_error_nrpyleakage_pair_invalid;
+    }
     const double energy[ghl_nrpyleakage_pair_process_count]
-          = { pair_energy_nue_anue, plasmon_energy_nue_anue, tmp_66 };
+          = { pair_energy_nue_anue, plasmon_energy_nue_anue, electron_brems_energy };
     bool active = false;
     for(int c = 0; c < ghl_nrpyleakage_pair_process_count; ++c) {
       if(!robust_isfinite(packet.eta_N[c]) || packet.eta_N[c] < 0.0
@@ -360,42 +362,15 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
     }
     if(config->pair_nue_anue) {
       const double asymmetry
-            = NRPyLeakage_pair_vacuum_energy_asymmetry(tmp_2 * tmp_17, tmp_18 * tmp_20);
+            = medium && medium->disable_pair_energy_asymmetry ? 0.0
+                  : NRPyLeakage_pair_vacuum_energy_asymmetry(tmp_2 * tmp_17, tmp_18 * tmp_20);
       if(robust_isfinite(asymmetry)
          && robust_isfinite((1.0 + pair_odds[0]) * (1.0 + pair_odds[1]))) {
         packet.annihilation_vacuum = (ghl_nrpyleakage_pair_vacuum){
-          .unblocking = { pair_odds[0], pair_odds[1] }, .energy_asymmetry = asymmetry
+          .unblocking = { medium && medium->disable_pair_vacancy ? 0.0 : pair_odds[0],
+                          medium && medium->disable_pair_vacancy ? 0.0 : pair_odds[1] },
+          .energy_asymmetry = asymmetry
         };
-      }
-      packet.annihilation_equilibrium_width[0]
-            = (tmp_43 / tmp_78) * (tmp_44_fd / tmp_78);
-      packet.annihilation_equilibrium_width[1]
-            = (tmp_60 / tmp_83) * (tmp_61_fd / tmp_83);
-      const double unblocked_number
-            = (NRPyLeakage_beta * NRPyLeakage_C1pC2_nue_anue / 9.0) * packet.J_eq[0]
-              * packet.J_eq[1];
-      packet.inverse_annihilation = ghl_pair_prepare_inverse_material(
-            T, mu_e, unblocked_number, packet.eta_N[0]);
-      if(packet.inverse_annihilation.unblocked_number == 0.0 && packet.eta_N[0] > 0.0) {
-        packet.annihilation_number_unblocking_excess
-              = ghl_pair_number_unblocking_excess(unblocked_number, packet.eta_N[0]);
-      }
-      if(packet.inverse_annihilation.unblocked_number > 0.0
-         || packet.annihilation_number_unblocking_excess > 0.0) {
-        packet.annihilation_number_blocking_scale
-              = ghl_pair_number_blocking_scale_cgs(T, mu_e);
-      }
-      for(int s = 0; s < 2; ++s) {
-        if(packet.inverse_annihilation.unblocked_number > 0.0
-           || packet.eta_E[s][0] == 0.0) {
-          continue;
-        }
-        const double reaction_mean = (packet.J_eq[s] / packet.n_eq[s])
-                                     * packet.annihilation_equilibrium_width[s];
-        const double ratio = unblocked_number * reaction_mean / packet.eta_E[s][0];
-        if(robust_isfinite(ratio) && ratio > 0.0) {
-          packet.annihilation_unblocked_energy_ratio[s] = ratio;
-        }
       }
     }
     *coefficients = packet;
@@ -470,7 +445,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms(
         NULL, eos, rho, Y_e, T, tau, kappa, R_source, Q_source);
 }
 
-/* Compatibility entry point: all implemented interactions selected. */
+/* Evaluate rates and sources with the default leakage selection and the supplied medium. */
 ghl_error_codes_t
 NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_medium(
       const ghl_nrpyleakage_medium *restrict medium,

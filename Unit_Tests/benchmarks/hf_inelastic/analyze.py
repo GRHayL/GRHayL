@@ -2,8 +2,8 @@
 """Analyze matched rate benchmark results.
 
 Reads <stem>_checks.csv and <stem>_timing.csv produced by driver.py
-(stem defaults /tmp/hfbench/rate). Writes <stem>_summary.json (atomic)
-and prints the verdict block.
+(same stem argument passed to driver.py; required). Writes
+<stem>_summary.json (atomic) and prints the verdict block.
 
 Variants: 0 public NRPyLeakage / 1 branch inelastic-disabled /
 2 branch inelastic-enabled. Statistics:
@@ -51,7 +51,9 @@ def stats(samples):
 
 
 def main():
-    stem = sys.argv[1] if len(sys.argv) > 1 else '/tmp/hfbench/rate'
+    if len(sys.argv) < 2:
+        raise SystemExit('usage: analyze.py <results stem>')
+    stem = sys.argv[1]
     checks = {}
     with open(stem + '_checks.csv') as fh:
         for row in csv.DictReader(fh):

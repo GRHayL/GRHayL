@@ -1,6 +1,8 @@
 #ifndef M1_PAIR_RANGE_TESTS_H
 #define M1_PAIR_RANGE_TESTS_H
 
+#include "m1_test_utils.h"
+
 /* Exercise quadratic range handling through the real paired solver, after the public
  * rate and current validation boundaries. No private-helper substitution. */
 static void test_pair_quadratic_range_rejection(const ghl_m1_parameters *params) {
@@ -31,12 +33,12 @@ static void test_pair_quadratic_range_rejection(const ghl_m1_parameters *params)
                                           .n_eq = cases[c].n_eq,
                                           .J_eq = cases[c].n_eq };
       rates[s].eta_N_pair[ghl_m1_neutrino_pair_process_plasmon] = cases[c].q;
-      require_error(
+      M1_TEST_REQUIRE_ERROR(
             ghl_m1_validate_neutrino_rates(&rates[s], NULL), ghl_success,
             "range-test pair rates", 790 + (int)c);
       input[s] = (ghl_m1_neutrino_state){ .E = 1.0, .N = cases[c].N };
     }
-    require_error(
+    M1_TEST_REQUIRE_ERROR(
           ghl_m1_solve_neutrino_pair_source_update(
                 params, nu, &metric, &prims, rates, input, input, cases[c].dt, 1.0,
                 output, exchange, diagnostics, nd),
@@ -45,30 +47,30 @@ static void test_pair_quadratic_range_rejection(const ghl_m1_parameters *params)
     for(int s = 0; s < 2; ++s) {
       if(c >= 2) {
         const double expected = c == 2 ? 1.0 : 1.0e200 * (2.0 / (1.0 + sqrt(5.0)));
-        require_close(
+        M1_TEST_REQUIRE_CLOSE(
               output[s].N, expected, 2.0e-14, 0.0, "scaled pair quadratic endpoint",
               790 + (int)c);
-        require_condition(
+        M1_TEST_REQUIRE(
               !diagnostics[s].terminal_no_update && nd[s].source_terminal_fallbacks == 0,
               "scaled pair quadratic fallback", 790 + (int)c);
         continue;
       }
-      require_condition(
+      M1_TEST_REQUIRE(
             memcmp(&output[s], &input[s], sizeof(input[s])) == 0,
             "range rejection changed state", 790 + (int)c);
-      require_condition(
+      M1_TEST_REQUIRE(
             diagnostics[s].terminal_no_update
                   && diagnostics[s].path
                            == ghl_m1_neutrino_source_path_terminal_no_update
                   && nd[s].source_terminal_fallbacks == 1,
             "range rejection lost terminal diagnostics", 790 + (int)c);
-      require_condition(
+      M1_TEST_REQUIRE(
             exchange[s].dN_rad_total == 0.0 && exchange[s].dL_rad_cc == 0.0
                   && exchange[s].dE_rad == 0.0 && exchange[s].dTau_matter == 0.0
                   && exchange[s].dYe_matter == 0.0,
             "range rejection published exchange", 790 + (int)c);
       for(int i = 0; i < 3; ++i) {
-        require_condition(
+        M1_TEST_REQUIRE(
               exchange[s].dF_rad[i] == 0.0 && exchange[s].dS_matter[i] == 0.0,
               "range rejection published momentum", 790 + (int)c);
       }
@@ -84,14 +86,14 @@ static void test_projected_number_range_rejection(void) {
   const ghl_m1_neutrino_current current = { .Gamma_N = 1.0, .J = DBL_MAX };
   double N = -7.0;
   bool projected = false;
-  require_error(
+  M1_TEST_REQUIRE_ERROR(
         ghl_m1_validate_neutrino_rates(&rates, NULL), ghl_success,
         "projection overflow rates", 794);
-  require_error(
+  M1_TEST_REQUIRE_ERROR(
         ghl_m1_neutrino_update_endpoint_number_with_policy(
               &params, &rates, 1.0, 1.0, 0.0, &input, &current, &N, &projected),
         ghl_error_m1_invalid_state, "projected quotient overflow", 794);
-  require_condition(N == -7.0 && !projected, "failed projection modified outputs", 794);
+  M1_TEST_REQUIRE(N == -7.0 && !projected, "failed projection modified outputs", 794);
   const struct {
     double gamma, J, mean, expected;
   } representable[] = { { DBL_MAX, 2.0, DBL_MAX, 2.0 },
@@ -104,14 +106,14 @@ static void test_projected_number_range_rejection(void) {
           = { .Gamma_N = representable[c].gamma, .J = representable[c].J };
     N = -7.0;
     projected = false;
-    require_error(
+    M1_TEST_REQUIRE_ERROR(
           ghl_m1_validate_neutrino_rates(&r, NULL), ghl_success,
           "representable projection rates", 795 + (int)c);
-    require_error(
+    M1_TEST_REQUIRE_ERROR(
           ghl_m1_neutrino_update_endpoint_number_with_policy(
                 &params, &r, 1.0, 1.0, 0.0, &input, &endpoint, &N, &projected),
           ghl_success, "representable scaled projection", 795 + (int)c);
-    require_condition(
+    M1_TEST_REQUIRE(
           N == representable[c].expected && projected,
           "scaled projection lost finite endpoint", 795 + (int)c);
   }

@@ -1,4 +1,4 @@
-#include "ghl_pair_number_blocking.h"
+#include "ghl_neutrino_rate_provider_private.h"
 #include "ghl_m1_neutrino_rate_backend.h"
 #include "ghl_m1_neutrino_inelastic.h"
 
@@ -213,22 +213,6 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
   const double energy_emissivity_conversion = NRPyLeakage_MeV_to_erg * volume * t0 / E0;
   const int mask = channel_mask;
 
-  const bool electron_pair = (mask & ghl_neutrino_rate_channel_pair) != 0;
-  const double unblocked_pair_number
-        = electron_pair
-                ? (NRPyLeakage_beta * NRPyLeakage_C1pC2_nue_anue / 9.0)
-                        * raw.species[0].J_eq_mev_cgs * raw.species[1].J_eq_mev_cgs
-                : 0.0;
-
-  ghl_pair_inverse_material inverse_material = { 0 };
-  if(electron_pair) {
-    inverse_material = ghl_pair_prepare_inverse_material(
-          T, mu_e, unblocked_pair_number, raw.species[0].eta_N_pair_cgs);
-    inverse_material.unblocked_number *= number_emissivity_conversion;
-    inverse_material.mu_e *= energy_density_conversion / volume;
-    inverse_material.temperature *= energy_density_conversion / volume;
-  }
-
   for(int s = 0; s < ghl_m1_neutrino_species_count; ++s) {
     const ghl_m1_nrpyleakage_species_raw_rates *const rr = &raw.species[s];
     ghl_m1_neutrino_rates *const out = &rates[s];
@@ -267,22 +251,28 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
 
     double kappa_a_N = 0.0;
     double kappa_a_E = 0.0;
-    if((mask & ghl_neutrino_rate_channel_charged_current) != 0
-       && s != ghl_m1_neutrino_nux) {
+    const int capture_channel = s == ghl_m1_neutrino_nue ? m1_beta_nue : m1_beta_anue;
+    if(s != ghl_m1_neutrino_nux
+       && ((mask & capture_channel) || ((mask & m1_decay) && thermo.medium.use_decay))) {
       /* C_epsilon = j*(1-f)-chi*f = (j+chi)*(f_eq-f).
        * Detailed balance gives integral[(j+chi)*f_eq] = integral[j].
        * Hence the existing LTE-spectrum grey relaxation requires material
        * emission / equilibrium moment, NOT ordinary leakage absorption.
        * This fixes the normalization, but does not reconstruct an off-LTE
        * transported spectrum or change the legacy leakage coefficients. */
-      out->kappa_a_N_cc
-            = rr->eta_N_beta_unblocked_cgs * number_emissivity_conversion / out->n_eq;
-      kappa_a_N += out->kappa_a_N_cc;
-      kappa_a_E += rr->eta_E_beta_unblocked_mev_cgs * energy_emissivity_conversion
-                   / out->J_eq;
+      if(thermo.medium.disable_stimulated_absorption) {
+        out->kappa_a_N_cc = rr->kappa_a_N_cc_cgs * L0;
+        kappa_a_E = rr->kappa_a_E_cc_cgs * L0;
+      }
+      else {
+        out->kappa_a_N_cc
+              = rr->eta_N_beta_unblocked_cgs * number_emissivity_conversion / out->n_eq;
+        kappa_a_E = rr->eta_E_beta_unblocked_mev_cgs * energy_emissivity_conversion / out->J_eq;
+      }
+      kappa_a_N = out->kappa_a_N_cc;
     }
 
-    if((mask & ghl_neutrino_rate_channel_pair) != 0 && s == ghl_m1_neutrino_nux) {
+    if((mask & m1_heavy_pair) != 0 && s == ghl_m1_neutrino_nux) {
       const double eta_N_channel
             = multiplicity * rr->eta_N_pair_cgs * number_emissivity_conversion;
       const double eta_E_channel
@@ -290,7 +280,7 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
       kappa_a_N += eta_N_channel / out->n_eq;
       kappa_a_E += eta_E_channel / out->J_eq;
     }
-    if((mask & ghl_neutrino_rate_channel_plasmon) != 0 && s == ghl_m1_neutrino_nux) {
+    if((mask & m1_heavy_plasmon) != 0 && s == ghl_m1_neutrino_nux) {
       const double eta_N_channel
             = multiplicity * rr->eta_N_plasmon_cgs * number_emissivity_conversion;
       const double eta_E_channel
@@ -298,7 +288,7 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
       kappa_a_N += eta_N_channel / out->n_eq;
       kappa_a_E += eta_E_channel / out->J_eq;
     }
-    if((mask & ghl_neutrino_rate_channel_bremsstrahlung) != 0
+    if((mask & m1_heavy_brems) != 0
        && s == ghl_m1_neutrino_nux) {
       const double eta_N_channel
             = multiplicity * rr->eta_N_brems_cgs * number_emissivity_conversion;
@@ -313,54 +303,21 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
      * common number emissivity for the electron pair; copy both raw number
      * and energy rates without rebuilding either from a grey opacity. */
     if(s != ghl_m1_neutrino_nux) {
-      if((mask & ghl_neutrino_rate_channel_pair) != 0) {
+      out->pair_inverse = thermo.medium.pair_inverse;
+      if((mask & m1_electron_pair) != 0) {
         out->eta_N_pair[ghl_m1_neutrino_pair_process_pair]
               = rr->eta_N_pair_cgs * number_emissivity_conversion;
         out->eta_E_pair[ghl_m1_neutrino_pair_process_pair]
               = rr->eta_E_pair_mev_cgs * energy_emissivity_conversion;
-        if(rr->eta_N_pair_cgs > 0.0 || inverse_material.unblocked_number > 0.0) {
-          out->annihilation_vacuum = raw.annihilation_vacuum;
-          out->inverse_annihilation = inverse_material;
-          if(inverse_material.unblocked_number == 0.0) {
-            out->annihilation_number_unblocking_excess
-                  = ghl_pair_number_unblocking_excess(
-                        unblocked_pair_number, rr->eta_N_pair_cgs);
-          }
-          if(s == ghl_m1_neutrino_nue
-             && (inverse_material.unblocked_number > 0.0
-                 || out->annihilation_number_unblocking_excess > 0.0)) {
-            /* n_geom = volume*n_cgs and J_geom = energy_density_conversion*J_cgs. */
-            out->annihilation_number_blocking_scale
-                  = ghl_pair_number_blocking_scale_cgs(T, mu_e)
-                    * (sqrt(energy_density_conversion) / L0);
-          }
-          double F4 = rr->F4;
-          /* Pair-only masks do not otherwise prepare the scattering moment. */
-          if(F4 == 0.0 && (mask & ghl_neutrino_rate_channel_nucleon_scattering) == 0) {
-            (void)NRPyLeakage_Fermi_Dirac_integrals(4, eta[s], &F4);
-          }
-          const double width = (rr->F2 / rr->F3) * (F4 / rr->F3);
-          if(isfinite(width) && width >= 1.0) {
-            out->annihilation_equilibrium_width = width;
-            if(inverse_material.unblocked_number == 0.0
-               && rr->eta_E_pair_mev_cgs > 0.0) {
-              const double unblocked_energy
-                    = unblocked_pair_number * (rr->J_eq_mev_cgs / rr->n_eq_cgs) * width;
-              const double ratio = unblocked_energy / rr->eta_E_pair_mev_cgs;
-              if(isfinite(ratio) && ratio > 0.0) {
-                out->annihilation_unblocked_energy_ratio = ratio;
-              }
-            }
-          }
-        }
+        out->annihilation_vacuum = raw.annihilation_vacuum;
       }
-      if((mask & ghl_neutrino_rate_channel_plasmon) != 0) {
+      if((mask & m1_electron_plasmon) != 0) {
         out->eta_N_pair[ghl_m1_neutrino_pair_process_plasmon]
               = rr->eta_N_plasmon_cgs * number_emissivity_conversion;
         out->eta_E_pair[ghl_m1_neutrino_pair_process_plasmon]
               = rr->eta_E_plasmon_mev_cgs * energy_emissivity_conversion;
       }
-      if((mask & ghl_neutrino_rate_channel_bremsstrahlung) != 0) {
+      if((mask & m1_electron_brems) != 0) {
         out->eta_N_pair[ghl_m1_neutrino_pair_process_bremsstrahlung]
               = rr->eta_N_brems_cgs * number_emissivity_conversion;
         out->eta_E_pair[ghl_m1_neutrino_pair_process_bremsstrahlung]
@@ -370,10 +327,16 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
 
     out->kappa_a_N = kappa_a_N;
     out->kappa_a_E = kappa_a_E;
-    if((mask & ghl_neutrino_rate_channel_nucleon_scattering) != 0) {
-      out->kappa_s = L0 * (rr->kappa_s_E_neutron_cgs + rr->kappa_s_E_proton_cgs);
-      if(rr->kappa_s_E_heavy_cgs > 0.0) {
-        out->kappa_s += L0 * rr->kappa_s_E_heavy_cgs;
+    if(mask & (m1_neutrons | m1_protons | m1_nuclei)) {
+      const double free_nucleons = L0 * (rr->kappa_s_E_neutron_cgs + rr->kappa_s_E_proton_cgs);
+      const double coherent = L0 * rr->kappa_s_E_heavy_cgs;
+      out->kappa_s = free_nucleons + coherent;
+      if(NRPyLeakage_enable_nc_recoil_form_factors && !thermo.medium.disable_nc_recoil) {
+        out->kappa_s_energy_squared = coherent;
+        out->kappa_s_fixed = free_nucleons;
+      }
+      else {
+        out->kappa_s_energy_squared = out->kappa_s;
       }
     }
     out->kappa_tr = out->kappa_a_E + out->kappa_s;

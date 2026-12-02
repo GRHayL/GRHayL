@@ -47,17 +47,24 @@ static void check_reference(const char *path) {
   if(fixture == NULL) {
     ghl_error("Could not open NC recoil fixture %s\n", path);
   }
-  if(!neutrino_fixture_read_header(fixture, "GHLNCR01", cases)) {
+  const unsigned int endpoints = neutrino_fixture_endpoints(fixture, "GHLNCR01", cases);
+  if(!endpoints) {
     ghl_error("Invalid NC recoil fixture header in %s\n", path);
   }
 
   double max_relerr = 0.0;
-  for(int row = 1; row <= cases; ++row) {
+  double baseline_T = 0.;
+  for(unsigned int row = 1; row <= cases * endpoints; ++row) {
     double T, nue, anue;
     if(!neutrino_fixture_read_double(fixture, &T)
        || !neutrino_fixture_read_double(fixture, &nue)
        || !neutrino_fixture_read_double(fixture, &anue)) {
-      ghl_error("Incomplete NC recoil fixture %s row %d\n", path, row);
+      ghl_error("Incomplete NC recoil fixture %s row %u\n", path, row);
+    }
+    if((row - 1) % endpoints == 0) {
+      baseline_T = T;
+    } else if(T == baseline_T) {
+      ghl_error("Repeated recoil temperature in %s at row %u\n", path, row);
     }
     double f[3][2][2];
     expect_recoil_status(T, nue, anue, f, ghl_success);
@@ -67,12 +74,12 @@ static void check_reference(const char *path) {
           double expected;
           if(!neutrino_fixture_read_double(fixture, &expected)) {
             ghl_error(
-                  "NC recoil fixture %s row %d: missing factor [%d][%d][%d]\n", path,
+                  "NC recoil fixture %s row %u: missing factor [%d][%d][%d]\n", path,
                   row, s, m, t);
           }
           if(!(isfinite(expected) && expected > 0.0)) {
             ghl_error(
-                  "NC recoil fixture %s row %d: factor [%d][%d][%d] must be finite and "
+                  "NC recoil fixture %s row %u: factor [%d][%d][%d] must be finite and "
                   "positive, got %.17g\n",
                   path, row, s, m, t, expected);
           }

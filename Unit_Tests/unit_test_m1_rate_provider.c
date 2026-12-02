@@ -31,19 +31,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#define ghl_neutrino_rate_provider_context m1_test_reference_provider_context
-#define ghl_neutrino_rate_provider_cache   m1_test_reference_provider_cache
-#define ghl_neutrino_rate_provider_initialize_reference \
-  m1_test_reference_provider_initialize
-#define ghl_neutrino_rate_provider_cache_initialize \
-  m1_test_reference_provider_cache_initialize
-#define ghl_neutrino_rate_provider_compute_cell m1_test_reference_provider_compute_cell
 #include "m1_neutrino_rate_provider_reference.inc"
-#undef ghl_neutrino_rate_provider_compute_cell
-#undef ghl_neutrino_rate_provider_cache_initialize
-#undef ghl_neutrino_rate_provider_initialize_reference
-#undef ghl_neutrino_rate_provider_cache
-#undef ghl_neutrino_rate_provider_context
 
 /*
  * Deterministic property coverage for the M1 frozen-rate provider boundary.
@@ -966,8 +954,10 @@ static void test_nrpyleakage_raw_kernel(void) {
         memcmp(&staged, &untouched, sizeof(staged)) == 0,
         "invalid NRPyLeakage temperature changed output", 3075);
 
-  const double invalid_fractions[][2]
-        = { { -0.01, 0.20 }, { 0.70, -0.01 }, { 1.01, 0.20 }, { 0.70, 1.01 } };
+  const double invalid_fractions[][2] = {
+    { -0.01, 0.20 }, { 0.70, -0.01 }, { 1.01, 0.20 }, { 0.70, 1.01 },
+    { NAN, 0.20 }, { 0.70, INFINITY }
+  };
   for(size_t case_index = 0;
       case_index < sizeof(invalid_fractions) / sizeof(invalid_fractions[0]);
       ++case_index) {
@@ -1259,6 +1249,18 @@ static void test_masked_kernel_validation(void) {
           ghl_error_m1_microphysics_failure, "overflowing FD equilibrium moment",
           3810 + (int)i);
   }
+  /* The shared T^5 beta prefactor overflows before multiplication by
+   * zero target fractions. The T^3 and T^4 equilibrium moments still fit. */
+  const ghl_m1_nrpyleakage_thermo_state hot_without_targets = {
+    .rho = 1.0, .T = 1.e60, .Ye = 0.5,
+    .medium = { .disable_nc_recoil = true }
+  };
+  require_error(
+        ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+              &hot_without_targets, eta, 0, &raw),
+        ghl_error_m1_microphysics_failure, "overflowing beta prefactor", 3812);
+  require_condition(memcmp(&raw, &before, sizeof raw) == 0,
+                    "invalid beta prefactor changed raw rates", 3812);
   /* A finite electron potential can overflow its squared plasmon argument.
    * The pure-neutron endpoint avoids an unrelated beta shift failure. */
   thermo.mu_e = DBL_MAX;
@@ -1269,6 +1271,69 @@ static void test_masked_kernel_validation(void) {
   require_condition(
         memcmp(&raw, &before, sizeof(raw)) == 0, "masked input failure changed output",
         3804);
+
+  /* A proton-only scattering mask has no free target in pure neutron matter.
+   * The kernel must skip the recoil lookup even for a nonzero heavy degeneracy. */
+  thermo.mu_e = 0.;
+  const int protons = ghl_neutrino_rate_channel_scatter_protons;
+  const double heavy_eta[] = { 0., 0., .5 };
+  require_error(
+        ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+              &thermo, heavy_eta, protons, &raw),
+        ghl_success, "proton scattering without free protons", 3812);
+  for(int s = 0; s < ghl_m1_nrpyleakage_species_count; ++s) {
+    require_condition(
+          raw.species[s].kappa_s_E_proton_cgs == 0.
+                && raw.species[s].kappa_s_E_neutron_cgs == 0.,
+          "absent scattering targets produced opacity", 3812);
+  }
+
+  /* At eta=1e70, F2 and F3 fit but the scattering moment F4 overflows. */
+  const double overflowing_eta[] = { 1.e70, 0., 0. };
+  raw = before;
+  require_error(
+        ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+              &thermo, overflowing_eta, protons, &raw),
+        ghl_error_m1_microphysics_failure, "overflowing F4 scattering moment", 3813);
+  require_condition(
+        memcmp(&raw, &before, sizeof raw) == 0,
+        "failed scattering moment changed raw output", 3813);
+
+  /* The partner moment underflows when the F4 moment of the degenerate
+   * component overflows. An underflow on one side cannot mask that error. */
+  const double large_potentials[] = { -1.e70, 1.e70 };
+  for(size_t i = 0; i < sizeof large_potentials / sizeof large_potentials[0]; ++i) {
+    thermo.mu_e = large_potentials[i];
+    require_error(
+          ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+                &thermo, eta, ghl_neutrino_rate_channel_pair, &raw),
+          ghl_error_m1_microphysics_failure, "overflowing F4 pair moment", 3814);
+    require_condition(
+          memcmp(&raw, &before, sizeof raw) == 0,
+          "failed pair moment changed raw output", 3814);
+  }
+
+  /* Untrusted boundary degeneracies enter the kernel unmasked. A nonfinite
+   * eta fails the finite-argument gate of the FD integral helper, and an
+   * eta below the dilute underflow scale underflows the positive F2 moment
+   * to an exact +0.0, which the positive gate refuses. Neither refusal may
+   * publish partial rates. */
+  thermo.mu_e = 0.;
+  const double boundary_eta[][3] = {
+    { NAN, 0., 0. },
+    { -1000., 0., 0. },
+  };
+  for(size_t i = 0; i < sizeof boundary_eta / sizeof boundary_eta[0]; ++i) {
+    raw = before;
+    require_error(
+          ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+                &thermo, boundary_eta[i], 0, &raw),
+          ghl_error_m1_microphysics_failure, "boundary degeneracy refused",
+          3815 + (int)i);
+    require_condition(
+          memcmp(&raw, &before, sizeof raw) == 0,
+          "refused boundary degeneracy changed raw output", 3815 + (int)i);
+  }
 }
 
 static void test_nrpyleakage_alpha_kernel_bridge(void) {
@@ -1329,10 +1394,10 @@ static void test_nrpyleakage_alpha_kernel_bridge(void) {
           "disabled alpha changed coherent kernel moments", 3204 + species);
     const double expected_N
           = alpha_coefficient * T * T
-            * nrpyl_coherent_moment_ratio(eta[species], active->F4, active->F2, 12.0);
+            * nrpyl_coherent_moment_ratio(eta[species], active->F4, active->F2, false);
     const double expected_E
           = alpha_coefficient * T * T
-            * nrpyl_coherent_moment_ratio(eta[species], active->F5, active->F3, 20.0);
+            * nrpyl_coherent_moment_ratio(eta[species], active->F5, active->F3, true);
     require_condition(
           active->kappa_s_N_heavy_cgs == expected_N
                 && active->kappa_s_E_heavy_cgs == expected_E,
@@ -1447,6 +1512,15 @@ static void test_nrpyleakage_decay_channel(void) {
         ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
               &thermo, eta, mask, &capture),
         ghl_success, "capture alone", 3130);
+  require_error(
+        ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+              &thermo, eta, ghl_neutrino_rate_channel_beta_anue, &masked),
+        ghl_success, "antineutrino capture alone", 3130);
+  require_condition(
+        masked.species[ghl_m1_nrpyleakage_nue].eta_N_beta_unblocked_cgs == 0.0
+              && masked.species[ghl_m1_nrpyleakage_anue].eta_N_beta_unblocked_cgs
+                       == capture.species[ghl_m1_nrpyleakage_anue].eta_N_beta_unblocked_cgs,
+        "antineutrino-only capture changed the selected unblocked rate", 3130);
   thermo.medium.use_decay = true;
   require_error(
         ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
@@ -1467,6 +1541,15 @@ static void test_nrpyleakage_decay_channel(void) {
   }
   require_error(
         ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+              &thermo, eta, ghl_neutrino_rate_channel_nucleon_decay, &masked),
+        ghl_success, "warm decay-only rate", 3130);
+  require_condition(
+        masked.species[anue].eta_N_beta_unblocked_cgs > 0.0
+              && masked.species[anue].eta_N_beta_unblocked_cgs
+                       < with_decay.species[anue].eta_N_beta_unblocked_cgs,
+        "decay-only mask included the capture contribution", 3130);
+  require_error(
+        ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
               &thermo, eta, 0, &masked),
         ghl_success, "mask charged current with decay requested", 3130);
   require_condition(
@@ -1475,6 +1558,28 @@ static void test_nrpyleakage_decay_channel(void) {
                        == capture.species[anue].eta_N_beta_cgs
               && masked.species[anue].eta_N_beta_unblocked_cgs == 0.,
         "decay escaped the charged-current mask", 3130);
+
+  /* At this temperature the positive EOS gap opens a decay window wider
+   * than the quadrature supports. Capture is evaluated with zero shift. */
+  require_error(
+        ghl_m1_nrpyleakage_build_thermo_state_from_eos_quantities(
+              1.e-4, 0.5, 1.e-6, 10., 10., 0., 10., 0.5, 0.5, &thermo),
+        ghl_success, "construct cold decay state", 3130);
+  thermo.medium.disable_reaction_shift = true;
+  const int decay_channel = ghl_neutrino_rate_channel_nucleon_decay;
+  require_error(
+        ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+              &thermo, eta, decay_channel, &masked),
+        ghl_success, "cold state with decay disabled", 3130);
+  const ghl_m1_nrpyleakage_raw_rates before = masked;
+  thermo.medium.use_decay = true;
+  require_error(
+        ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+              &thermo, eta, decay_channel, &masked),
+        ghl_error_m1_microphysics_failure, "decay window outside quadrature range", 3130);
+  require_condition(
+        memcmp(&masked, &before, sizeof masked) == 0,
+        "failed decay integration changed raw rates", 3130);
 }
 
 static void test_nrpyleakage_kernel_representability_edges(void) {
@@ -1687,6 +1792,22 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
         memcmp(&staged, &untouched, sizeof(staged)) == 0,
         "overflowing FD moment changed raw output", 3120);
 
+  const int capture_nue = ghl_neutrino_rate_channel_beta_nue;
+  for(int absorption = 0; absorption < 2; ++absorption) {
+    /* The capture-only mask bypasses the pair integrals. A large electron
+     * degeneracy overflows the emission moment, and a large neutrino
+     * degeneracy overflows absorption after finite emission. */
+    thermo.mu_e = absorption ? 0.0 : 1.e100;
+    const double capture_eta[3] = { absorption ? 1.e100 : 0.0, 0.0, 0.0 };
+    staged = untouched;
+    require_error(
+          ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+                &thermo, capture_eta, capture_nue, &staged),
+          ghl_error_m1_microphysics_failure, "charged-current FD moment overflow", 4913);
+    require_condition(memcmp(&staged, &untouched, sizeof staged) == 0,
+                      "charged-current FD failure changed raw output", 4913);
+  }
+
   /* The low-z approximation is a finite caller path too.  At z=-1000 its
    * positive FD approximation underflows to zero, which is a computable
    * physically-empty tail rather than a singular moment: the scaled
@@ -1796,6 +1917,323 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
         "nonfinite reaction shift changed raw output", 3125);
 }
 
+static void test_scaled_pair_tail_boundaries(void) {
+  const double beyond_tail = (double)(-2.0L * logl(LDBL_MIN));
+  const struct {
+    double temperature, material_eta;
+  } rejected[] = {
+    { .01, -beyond_tail },   /* Zero electron moments. */
+    { .01, -(double)logl(LDBL_MAX) - 10.0 }, /* Reciprocal electron moment overflows. */
+    { 1.e-40, beyond_tail }, /* The T^8 prefactor is subnormal. */
+    { 1.e39, beyond_tail },  /* The T^8 prefactor overflows. */
+    { 1.e39, 800.0 },        /* Scaled pair number inherits the overflowing T^8. */
+    { 1.e-42, 800.0 }        /* The T^8 prefactor rounds to zero. */
+  };
+  const int electron_pair = ghl_neutrino_rate_channel_electron_pair;
+  const double zero_eta[3] = { 0.0 };
+  const ghl_m1_nrpyleakage_raw_rates saved = { .nux_single_species_multiplicity = -1 };
+  ghl_m1_nrpyleakage_thermo_state state = {
+    .rho = 1.e-5, .Ye = .3, .X_n = .7, .X_p = .3, .medium = { .disable_nc_recoil = true }
+  };
+  for(size_t i = 0; i < sizeof rejected / sizeof rejected[0]; ++i) {
+    state.T = rejected[i].temperature;
+    state.mu_e = state.T * rejected[i].material_eta;
+    ghl_m1_nrpyleakage_raw_rates result = saved;
+    require_error(
+          ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+                &state, zero_eta, electron_pair, &result),
+          ghl_error_m1_microphysics_failure, "unrepresentable scaled pair tail", 4900 + (int)i);
+    require_condition(memcmp(&result, &saved, sizeof result) == 0,
+                      "scaled tail failure changed raw rates", 4900 + (int)i);
+  }
+
+#if !defined(NRPYL_PAIR_SCALED_FORCE_UNSUPPORTED) && !defined(__FAST_MATH__)     \
+      && FLT_RADIX == 2 && LDBL_MANT_DIG > DBL_MANT_DIG && LDBL_MIN_10_EXP <= -4910 \
+      && LDBL_MAX_10_EXP >= 4910
+  state.T = .011;
+  state.mu_e = 800.0 * state.T;
+  const double blocking_eta[] = { 330.0, 30000.0 };
+  for(size_t i = 0; i < sizeof blocking_eta / sizeof blocking_eta[0]; ++i) {
+    /* Blocking makes the electron pair number round to zero, although
+     * the unblocked bound cannot certify that rounding. The second input
+     * also exceeds the extended-range blocking factor cutoff. */
+    const double eta[3] = { blocking_eta[i], 0.0, 0.0 };
+    ghl_m1_nrpyleakage_raw_rates result = saved;
+    require_error(
+          ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+                &state, eta, electron_pair, &result),
+          ghl_error_m1_microphysics_failure, "uncertified blocked pair number", 4904 + (int)i);
+    require_condition(memcmp(&result, &saved, sizeof result) == 0,
+                      "blocked pair failure changed raw rates", 4904 + (int)i);
+    require_error(
+          ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+                &state, eta, ghl_neutrino_rate_channel_heavy_pair, &result),
+          ghl_success, "heavy pair rate independent of electron vacancy", 4906 + (int)i);
+    require_condition(
+          result.species[0].eta_N_pair_cgs == 0.0 && result.species[1].eta_N_pair_cgs == 0.0
+                && result.species[2].eta_E_pair_mev_cgs > 0.0,
+          "heavy-only mask mixed the electron and heavy pair channels", 4906 + (int)i);
+  }
+
+  state.T = 6.e-7;
+  state.mu_e = 712.0 * state.T;
+  ghl_m1_nrpyleakage_raw_rates unblocked;
+  ghl_abort_if_error(ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+        &state, zero_eta, electron_pair, &unblocked));
+  require_condition(unblocked.species[0].eta_E_pair_mev_cgs > 0.0
+                          && !isnormal(unblocked.species[0].eta_E_pair_mev_cgs),
+                    "cold pair control did not retain subnormal energy emission", 4912);
+  /* This temperature lowers the energy per emitted pair enough that the
+   * blocked number fits, but the blocked energy rounds to an uncertified zero. */
+  const double energy_blocking_eta[3] = { 293.0, 0.0, 0.0 };
+  ghl_m1_nrpyleakage_raw_rates blocked = saved;
+  require_error(
+        ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+              &state, energy_blocking_eta, electron_pair, &blocked),
+        ghl_error_m1_microphysics_failure, "uncertified blocked pair energy", 4912);
+  require_condition(memcmp(&blocked, &saved, sizeof blocked) == 0,
+                    "blocked energy failure published a number coefficient", 4912);
+#endif
+}
+
+static void test_raw_channel_selection(void) {
+  const double eta[3] = { 0.5, 0.1, 0.0 };
+  ghl_m1_nrpyleakage_thermo_state state = {
+    .rho = 1.e-5, .T = 1.0, .Ye = .3, .mu_e = 5.0, .X_n = .7, .X_p = .3,
+    .medium = { .disable_nc_recoil = true }
+  };
+  const int electron_pair = ghl_neutrino_rate_channel_electron_pair;
+  ghl_m1_nrpyleakage_raw_rates pair, selected;
+  ghl_abort_if_error(ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+        &state, eta, electron_pair, &pair));
+  require_condition(
+        pair.annihilation_vacuum.energy_asymmetry != 0.0
+              && pair.annihilation_vacuum.unblocking[0] > 0.0
+              && pair.annihilation_vacuum.unblocking[1] > 0.0,
+        "asymmetric material state must publish both pair vacancy factors", 4908);
+  state.medium.disable_pair_vacancy = true;
+  ghl_abort_if_error(ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+        &state, eta, electron_pair, &selected));
+  require_condition(
+        selected.annihilation_vacuum.unblocking[0] == 0.0
+              && selected.annihilation_vacuum.unblocking[1] == 0.0
+              && selected.annihilation_vacuum.energy_asymmetry
+                       == pair.annihilation_vacuum.energy_asymmetry
+              && selected.species[0].eta_N_pair_cgs == pair.species[0].eta_N_pair_cgs,
+        "vacancy switch changed the pair emissivity or energy split", 4908);
+  state.medium.disable_pair_vacancy = false;
+  state.medium.disable_pair_energy_asymmetry = true;
+  ghl_abort_if_error(ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+        &state, eta, electron_pair, &selected));
+  require_condition(
+        selected.annihilation_vacuum.energy_asymmetry == 0.0
+              && selected.annihilation_vacuum.unblocking[0]
+                       == pair.annihilation_vacuum.unblocking[0]
+              && selected.annihilation_vacuum.unblocking[1]
+                       == pair.annihilation_vacuum.unblocking[1],
+        "energy-split switch changed pair vacancy factors", 4908);
+
+  ghl_abort_if_error(ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+        &state, eta, ghl_neutrino_rate_channel_electron_plasmon, &selected));
+  require_condition(
+        selected.species[0].eta_N_plasmon_cgs > 0.0
+              && selected.species[0].eta_N_plasmon_cgs == selected.species[1].eta_N_plasmon_cgs
+              && selected.species[2].eta_N_plasmon_cgs == 0.0,
+        "electron plasmon mask published heavy-flavor emission", 4909);
+
+  const int heavy_channels = ghl_neutrino_rate_channel_heavy_pair
+                           | ghl_neutrino_rate_channel_heavy_plasmon;
+  ghl_abort_if_error(ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+        &state, eta, heavy_channels, &selected));
+  for(int s = 0; s < 2; ++s) {
+    require_condition(
+          selected.species[s].eta_N_pair_cgs == 0.0
+                && selected.species[s].eta_E_pair_mev_cgs == 0.0
+                && selected.species[s].eta_N_plasmon_cgs == 0.0
+                && selected.species[s].eta_E_plasmon_mev_cgs == 0.0,
+          "heavy pair and plasmon channels produced electron-flavor emission", 4909);
+  }
+  require_condition(
+        selected.species[2].eta_N_pair_cgs > 0.0 && selected.species[2].eta_E_pair_mev_cgs > 0.0
+              && selected.species[2].eta_N_plasmon_cgs > 0.0
+              && selected.species[2].eta_E_plasmon_mev_cgs > 0.0,
+        "heavy pair and plasmon channels must produce heavy-flavor emission", 4909);
+
+  const int capture = ghl_neutrino_rate_channel_beta_nue;
+  ghl_m1_nrpyleakage_raw_rates stimulated;
+  ghl_abort_if_error(ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+        &state, eta, capture, &stimulated));
+  state.medium.disable_stimulated_absorption = true;
+  ghl_abort_if_error(ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+        &state, eta, capture, &selected));
+  require_condition(
+        stimulated.species[0].eta_N_beta_unblocked_cgs > 0.0
+              && selected.species[0].eta_N_beta_unblocked_cgs == 0.0
+              && selected.species[0].eta_E_beta_unblocked_mev_cgs == 0.0
+              && selected.species[0].eta_N_beta_cgs == stimulated.species[0].eta_N_beta_cgs
+              && selected.species[0].eta_E_beta_mev_cgs == stimulated.species[0].eta_E_beta_mev_cgs,
+        "stimulated absorption switch changed the beta emissivity", 4909);
+}
+
+static void test_raw_blocking_underflow_certificate(void) {
+#if FLT_RADIX == 2 && DBL_MANT_DIG == 53 && DBL_MIN_EXP == -1021 && DBL_MAX_EXP == 1024 \
+      && !defined(__FAST_MATH__)
+  ghl_m1_nrpyleakage_thermo_state state = {
+    .rho = 1.0, .T = 1.0, .Ye = .5, .X_n = .5, .X_p = .5,
+    .medium = { .disable_nc_recoil = true }
+  };
+  const double blocked_eta[3] = { 1150.0, 1200.0, 0.0 };
+  const int pairs = ghl_neutrino_rate_channel_pair;
+  const int plasmons = ghl_neutrino_rate_channel_plasmon;
+  const ghl_m1_nrpyleakage_raw_rates saved = { .nux_single_species_multiplicity = -1 };
+  ghl_m1_nrpyleakage_raw_rates result = saved;
+  ghl_abort_if_error(ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+        &state, blocked_eta, pairs | plasmons, &result));
+  require_condition(result.species[0].eta_N_pair_cgs == 0.0
+                          && result.species[0].eta_E_pair_mev_cgs == 0.0
+                          && result.species[1].eta_N_plasmon_cgs == 0.0
+                          && result.species[1].eta_E_plasmon_mev_cgs == 0.0
+                          && result.species[2].eta_N_pair_cgs > 0.0
+                          && result.species[2].eta_N_plasmon_cgs > 0.0,
+                    "electron blocking certificate did not retain heavy emission", 4915);
+
+  /* One electron factor underflows but its bound cannot certify the final
+   * coefficient. A positive subnormal factor is still retained when its
+   * channel coefficient amplifies it into representable emission. */
+  const double uncertified_eta[3] = { 1150.0, 0.0, 0.0 };
+  result = saved;
+  require_error(
+        ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+              &state, uncertified_eta, pairs, &result),
+        ghl_error_m1_microphysics_failure, "uncertified direct electron blocking", 4915);
+  require_condition(memcmp(&result, &saved, sizeof result) == 0,
+                    "uncertified direct blocking changed raw rates", 4915);
+  const double subnormal_vacancy_eta[3] = { 745.0, 0.0, 0.0 };
+  ghl_abort_if_error(ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+        &state, subnormal_vacancy_eta, pairs, &result));
+  require_condition(result.species[0].eta_N_pair_cgs > 0.0,
+                    "positive subnormal vacancy lost representable pair emission", 4915);
+
+  const int rounding = fegetround();
+  require_condition(fesetround(FE_DOWNWARD) == 0, "set blocking test rounding mode", 4916);
+  result = saved;
+  const ghl_error_codes_t direct_error = ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+        &state, blocked_eta, pairs, &result);
+  require_condition(fesetround(rounding) == 0, "restore blocking test rounding", 4916);
+  require_error(direct_error, ghl_error_m1_microphysics_failure,
+                "blocking certificate outside round-to-nearest", 4916);
+  require_condition(memcmp(&result, &saved, sizeof result) == 0,
+                    "unsupported blocking rounding changed raw rates", 4916);
+
+  /* Downward rounding sends the negative antineutrino argument below
+   * -DBL_MAX while the neutrino argument remains finite. */
+  ghl_m1_nrpyleakage_thermo_state pure_neutrons = state;
+  pure_neutrons.X_n = 1.0;
+  pure_neutrons.X_p = 0.0;
+  const double one_nonfinite_argument[3] = { blocked_eta[0], -DBL_MAX, 0.0 };
+  require_condition(fesetround(FE_DOWNWARD) == 0, "set plasmon rounding mode", 4916);
+  const ghl_error_codes_t argument_error = ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+        &pure_neutrons, one_nonfinite_argument, plasmons, &result);
+  require_condition(fesetround(rounding) == 0, "restore plasmon rounding mode", 4916);
+  require_error(argument_error, ghl_error_m1_microphysics_failure,
+                "nonfinite antineutrino blocking argument", 4916);
+  require_condition(memcmp(&result, &saved, sizeof result) == 0,
+                    "nonfinite blocking argument changed raw rates", 4916);
+
+  state.mu_e = 800.0;
+  const double zero_eta[3] = { 0.0 };
+  require_condition(fesetround(FE_DOWNWARD) == 0, "set tail test rounding mode", 4917);
+  const ghl_error_codes_t tail_error = ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+        &state, zero_eta, pairs, &result);
+  require_condition(fesetround(rounding) == 0, "restore tail test rounding", 4917);
+  require_error(tail_error, ghl_error_m1_microphysics_failure,
+                "scaled pair tail outside round-to-nearest", 4917);
+  require_condition(memcmp(&result, &saved, sizeof result) == 0,
+                    "unsupported tail rounding changed raw rates", 4917);
+
+  /* Positron suppression keeps the unblocked number finite at this T,
+   * while T^9 makes the energy per pair unrepresentable. A zero
+   * electron blocking factor cannot certify that energy. */
+  state.T = 1.e35;
+  state.mu_e = 500.0 * state.T;
+  require_error(
+        ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+              &state, blocked_eta, pairs, &result),
+        ghl_error_m1_microphysics_failure, "unrepresentable energy in blocking certificate",
+        4917);
+  require_condition(memcmp(&result, &saved, sizeof result) == 0,
+                    "unrepresentable blocking energy changed raw rates", 4917);
+
+  /* T^8 itself rounds to zero, so the direct plasmon prefactor cannot
+   * establish an upper bound for the channel with underflowed blocking. */
+  state.T = 1.e-60;
+  state.mu_e = 0.0;
+  require_error(
+        ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+              &state, blocked_eta, plasmons, &result),
+        ghl_error_m1_microphysics_failure, "unrepresentable plasmon prefactor in blocking certificate",
+        4917);
+  require_condition(memcmp(&result, &saved, sizeof result) == 0,
+                    "unrepresentable plasmon prefactor changed raw rates", 4917);
+#endif
+}
+
+static void test_raw_coherent_opacity_overflow(void) {
+  ghl_m1_nrpyleakage_thermo_state state = {
+    .rho = 1.e260, .Ye = .4,
+    .medium = { .disable_nc_recoil = true, .use_coherent_scattering = true,
+               .has_X_h = true, .X_h = 1.0, .has_Abar = true, .Abar = 56.0,
+               .has_Zbar = true, .Zbar = 26.0 }
+  };
+  double coefficient;
+  ghl_abort_if_error(nrpyl_coherent_scattering_coefficient(
+        &state.medium, state.rho * NRPyLeakage_units_geom_to_cgs_D, 0., 0.,
+        &coefficient));
+  const double eta[3] = { 0.0 };
+  const ghl_m1_nrpyleakage_raw_rates saved = { .nux_single_species_multiplicity = -1 };
+  /* At zero degeneracy F4/F2 is about 13 and F5/F3 about 21.
+   * The first temperature overflows both opacities. The second leaves
+   * the number opacity finite and overflows only the energy opacity. */
+  const double thresholds[] = { 10.0, 16.0 };
+  for(size_t i = 0; i < sizeof thresholds / sizeof thresholds[0]; ++i) {
+    state.T = sqrt((DBL_MAX / thresholds[i]) / coefficient);
+    ghl_m1_nrpyleakage_raw_rates result = saved;
+    require_error(
+          ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+                &state, eta, ghl_neutrino_rate_channel_coherent_targets, &result),
+          ghl_error_nrpyleakage_medium_invalid, "coherent opacity overflow", 4910 + (int)i);
+    require_condition(memcmp(&result, &saved, sizeof result) == 0,
+                      "coherent opacity overflow changed raw rates", 4910 + (int)i);
+  }
+}
+
+static void test_raw_equilibrium_tail(void) {
+#if FLT_RADIX == 2 && DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024
+  const double eta[3] = { -740.0, 0.0, 0.0 };
+  ghl_m1_nrpyleakage_thermo_state state = { .rho = 1.e-5, .Ye = .5, .T = .01 };
+  ghl_m1_nrpyleakage_raw_rates raw;
+  ghl_abort_if_error(ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+        &state, eta, 0, &raw));
+  const ghl_m1_nrpyleakage_species_raw_rates nue = raw.species[0];
+  /* Convert the finite phase-space prefactor before multiplying by the
+   * subnormal moments. The final number and energy densities both fit. */
+  const double scale = 4.0 * M_PI * (state.T * state.T * state.T / NRPyLeakage_hc3);
+  require_condition(nue.F2 > 0.0 && !isnormal(nue.F2) && nue.F3 > 0.0
+                          && fabs(nue.n_eq_cgs / (scale * nue.F2) - 1.0)
+                                   <= 32.0 * DBL_EPSILON
+                          && fabs(nue.J_eq_mev_cgs / (scale * state.T * nue.F3) - 1.0)
+                                   <= 32.0 * DBL_EPSILON,
+                    "raw dilute equilibrium lost representable moments", 4918);
+  state.T = 1.e-110;
+  ghl_abort_if_error(ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(
+        &state, eta, 0, &raw));
+  require_condition(raw.species[0].n_eq_cgs == 0.0
+                          && raw.species[0].J_eq_mev_cgs == 0.0
+                          && raw.species[0].mean_energy_mev > 0.0,
+                    "unrepresentable equilibrium densities did not retain the mean", 4918);
+#endif
+}
+
 static void
 make_primitives(m1_test_rng *restrict rng, ghl_primitive_quantities *restrict prims) {
   *prims = (ghl_primitive_quantities){ 0 };
@@ -1807,13 +2245,6 @@ make_primitives(m1_test_rng *restrict rng, ghl_primitive_quantities *restrict pr
   prims->entropy = m1_test_rng_between(rng, 0.05, 2.0);
 }
 
-#define ghl_neutrino_rate_provider_context m1_test_reference_provider_context
-#define ghl_neutrino_rate_provider_cache   m1_test_reference_provider_cache
-#define ghl_neutrino_rate_provider_initialize_reference \
-  m1_test_reference_provider_initialize
-#define ghl_neutrino_rate_provider_cache_initialize \
-  m1_test_reference_provider_cache_initialize
-#define ghl_neutrino_rate_provider_compute_cell m1_test_reference_provider_compute_cell
 
 static double reference_safe_exp(const double x) {
   const double bounded = fmin(40.0, fmax(-40.0, x));
@@ -1824,7 +2255,7 @@ static double reference_safe_exp(const double x) {
  * check separate from the implementation so channel masks cannot silently
  * produce merely valid, but physically empty, bundles. */
 static void compute_expected_reference_rates(
-      const ghl_neutrino_rate_provider_context *restrict provider,
+      const m1_test_reference_provider_context *restrict provider,
       const ghl_primitive_quantities *restrict prims,
       ghl_m1_neutrino_rates expected[ghl_m1_neutrino_species_count]) {
   const double rho = prims->rho;
@@ -1936,7 +2367,7 @@ static void compute_expected_reference_rates(
 }
 
 static void compare_reference_rates(
-      const ghl_neutrino_rate_provider_context *restrict provider,
+      const m1_test_reference_provider_context *restrict provider,
       const ghl_primitive_quantities *restrict prims,
       const ghl_m1_neutrino_rates actual[ghl_m1_neutrino_species_count],
       const int case_index) {
@@ -2023,9 +2454,9 @@ test_invalid_provider_contexts(const ghl_primitive_quantities *restrict prims) {
   const int variant_count = (int)(sizeof(labels) / sizeof(labels[0]));
 
   for(int variant = 0; variant < variant_count; ++variant) {
-    ghl_neutrino_rate_provider_context provider;
+    m1_test_reference_provider_context provider;
     require_error(
-          ghl_neutrino_rate_provider_initialize_reference(&provider), ghl_success,
+          m1_test_reference_provider_initialize(&provider), ghl_success,
           "invalid-context baseline initialization", 4000 + variant);
     switch(variant) {
       case 0:
@@ -2075,15 +2506,15 @@ test_invalid_provider_contexts(const ghl_primitive_quantities *restrict prims) {
               "M1 rate-provider invalid-context test has an unknown variant");
     }
 
-    ghl_neutrino_rate_provider_cache cache;
-    ghl_neutrino_rate_provider_cache_initialize(&cache);
-    const ghl_neutrino_rate_provider_cache cache_before = cache;
+    m1_test_reference_provider_cache cache;
+    m1_test_reference_provider_cache_initialize(&cache);
+    const m1_test_reference_provider_cache cache_before = cache;
     ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count];
     initialize_sentinel_rates(rates);
     const ghl_m1_neutrino_rates rates_before[ghl_m1_neutrino_species_count]
           = { rates[0], rates[1], rates[2] };
     ghl_neutrino_rate_provider_diagnostics diagnostics = { 0 };
-    const ghl_error_codes_t error = ghl_neutrino_rate_provider_compute_cell(
+    const ghl_error_codes_t error = m1_test_reference_provider_compute_cell(
           &provider, &cache, &diagnostics, NULL, prims, rates);
     require_error(
           error, ghl_error_m1_microphysics_failure, labels[variant], 4000 + variant);
@@ -2111,9 +2542,9 @@ test_nonfinite_provider_contexts(const ghl_primitive_quantities *restrict prims)
                                         "nonfinite minimum mean energy" };
 
   for(int variant = 0; variant < (int)(sizeof(labels) / sizeof(labels[0])); ++variant) {
-    ghl_neutrino_rate_provider_context provider;
+    m1_test_reference_provider_context provider;
     require_error(
-          ghl_neutrino_rate_provider_initialize_reference(&provider), ghl_success,
+          m1_test_reference_provider_initialize(&provider), ghl_success,
           "nonfinite-context baseline initialization", 4050 + variant);
     switch(variant) {
       case 0:
@@ -2151,15 +2582,15 @@ test_nonfinite_provider_contexts(const ghl_primitive_quantities *restrict prims)
               "M1 rate-provider nonfinite-context test has an unknown variant");
     }
 
-    ghl_neutrino_rate_provider_cache cache;
-    ghl_neutrino_rate_provider_cache_initialize(&cache);
-    const ghl_neutrino_rate_provider_cache cache_before = cache;
+    m1_test_reference_provider_cache cache;
+    m1_test_reference_provider_cache_initialize(&cache);
+    const m1_test_reference_provider_cache cache_before = cache;
     ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count];
     initialize_sentinel_rates(rates);
     const ghl_m1_neutrino_rates rates_before[ghl_m1_neutrino_species_count]
           = { rates[0], rates[1], rates[2] };
     ghl_neutrino_rate_provider_diagnostics diagnostics = { 0 };
-    const ghl_error_codes_t error = ghl_neutrino_rate_provider_compute_cell(
+    const ghl_error_codes_t error = m1_test_reference_provider_compute_cell(
           &provider, &cache, &diagnostics, NULL, prims, rates);
     require_error(
           error, ghl_error_m1_microphysics_failure, labels[variant], 4050 + variant);
@@ -2174,12 +2605,12 @@ test_nonfinite_provider_contexts(const ghl_primitive_quantities *restrict prims)
 }
 
 static void test_invalid_primitive_keys(void) {
-  ghl_neutrino_rate_provider_context provider;
+  m1_test_reference_provider_context provider;
   require_error(
-        ghl_neutrino_rate_provider_initialize_reference(&provider), ghl_success,
+        m1_test_reference_provider_initialize(&provider), ghl_success,
         "invalid-key provider initialization", 4100);
-  ghl_neutrino_rate_provider_cache cache;
-  ghl_neutrino_rate_provider_cache_initialize(&cache);
+  m1_test_reference_provider_cache cache;
+  m1_test_reference_provider_cache_initialize(&cache);
   ghl_neutrino_rate_provider_diagnostics diagnostics = { 0 };
   ghl_primitive_quantities prims = { 0 };
   prims.rho = 1.0;
@@ -2188,7 +2619,7 @@ static void test_invalid_primitive_keys(void) {
   prims.eps = 1.0;
   ghl_m1_neutrino_rates valid_rates[ghl_m1_neutrino_species_count];
   require_error(
-        ghl_neutrino_rate_provider_compute_cell(
+        m1_test_reference_provider_compute_cell(
               &provider, &cache, &diagnostics, NULL, &prims, valid_rates),
         ghl_success, "invalid-key cache seed", 4100);
 
@@ -2201,12 +2632,12 @@ static void test_invalid_primitive_keys(void) {
   invalid[4].rho = NAN;
   invalid[5].Y_e = NAN;
   for(int case_index = 0; case_index < 6; ++case_index) {
-    ghl_neutrino_rate_provider_cache cache_before = cache;
+    m1_test_reference_provider_cache cache_before = cache;
     ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count];
     memcpy(rates, valid_rates, sizeof(rates));
     const ghl_m1_neutrino_rates rates_before[ghl_m1_neutrino_species_count]
           = { rates[0], rates[1], rates[2] };
-    const ghl_error_codes_t error = ghl_neutrino_rate_provider_compute_cell(
+    const ghl_error_codes_t error = m1_test_reference_provider_compute_cell(
           &provider, &cache, &diagnostics, NULL, &invalid[case_index], rates);
     require_error(
           error, ghl_error_m1_microphysics_failure, "invalid primitive key",
@@ -2219,9 +2650,9 @@ static void test_invalid_primitive_keys(void) {
 }
 
 static void test_temperature_recovery(void) {
-  ghl_neutrino_rate_provider_context provider;
+  m1_test_reference_provider_context provider;
   require_error(
-        ghl_neutrino_rate_provider_initialize_reference(&provider), ghl_success,
+        m1_test_reference_provider_initialize(&provider), ghl_success,
         "temperature-recovery provider initialization", 4200);
   ghl_primitive_quantities prims = { 0 };
   prims.rho = 0.8;
@@ -2229,7 +2660,7 @@ static void test_temperature_recovery(void) {
   prims.eps = 0.65;
   prims.Y_e = 0.41;
   ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count];
-  const ghl_error_codes_t error = ghl_neutrino_rate_provider_compute_cell(
+  const ghl_error_codes_t error = m1_test_reference_provider_compute_cell(
         &provider, NULL, NULL, NULL, &prims, rates);
   require_error(error, ghl_success, "temperature recovered from epsilon", 4200);
   validate_rate_bundle(rates, 4200);
@@ -2243,7 +2674,7 @@ static void test_temperature_recovery(void) {
     prims.temperature = nonpositive_temperatures[i];
     prims.eps = 0.65;
     require_error(
-          ghl_neutrino_rate_provider_compute_cell(
+          m1_test_reference_provider_compute_cell(
                 &provider, NULL, NULL, NULL, &prims, rates),
           ghl_success, "nonpositive temperature recovered from epsilon", 4201 + (int)i);
     validate_rate_bundle(rates, 4201 + (int)i);
@@ -2260,7 +2691,7 @@ static void test_temperature_recovery(void) {
     const ghl_m1_neutrino_rates rates_before[ghl_m1_neutrino_species_count]
           = { rates[0], rates[1], rates[2] };
     require_error(
-          ghl_neutrino_rate_provider_compute_cell(
+          m1_test_reference_provider_compute_cell(
                 &provider, NULL, NULL, NULL, &prims, rates),
           ghl_error_m1_microphysics_failure,
           "invalid epsilon rejected during temperature recovery", 4203 + (int)i);
@@ -2271,17 +2702,17 @@ static void test_temperature_recovery(void) {
 }
 
 static void test_default_provider(m1_test_rng *restrict rng) {
-  ghl_neutrino_rate_provider_context provider;
+  m1_test_reference_provider_context provider;
   require_error(
-        ghl_neutrino_rate_provider_initialize_reference(&provider), ghl_success,
+        m1_test_reference_provider_initialize(&provider), ghl_success,
         "default provider initialization", 0);
   require_error(
-        ghl_neutrino_rate_provider_initialize_reference(NULL), ghl_error_m1_null_pointer,
+        m1_test_reference_provider_initialize(NULL), ghl_error_m1_null_pointer,
         "NULL default provider initialization", 0);
 
-  ghl_neutrino_rate_provider_cache cache;
-  ghl_neutrino_rate_provider_cache_initialize(&cache);
-  ghl_neutrino_rate_provider_cache_initialize(NULL);
+  m1_test_reference_provider_cache cache;
+  m1_test_reference_provider_cache_initialize(&cache);
+  m1_test_reference_provider_cache_initialize(NULL);
   require_condition(
         !cache.thermo_valid && !cache.rates_valid,
         "cache initializer published a valid record", 0);
@@ -2312,7 +2743,7 @@ static void test_default_provider(m1_test_rng *restrict rng) {
     provider.plasmon_scale = m1_test_rng_between(rng, 1.0e-7, 2.0e-5);
 
     ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count];
-    const ghl_error_codes_t error = ghl_neutrino_rate_provider_compute_cell(
+    const ghl_error_codes_t error = m1_test_reference_provider_compute_cell(
           &provider, &cache, &diagnostics, NULL, &prims, rates);
     require_error(error, ghl_success, "random reference provider call", case_index);
     validate_rate_bundle(rates, case_index);
@@ -2325,14 +2756,14 @@ static void test_default_provider(m1_test_rng *restrict rng) {
   /* Repeated identical keys must hit the cache and publish exactly the same
    * frozen bundle; a context generation change must invalidate that hit. */
   require_error(
-        ghl_neutrino_rate_provider_initialize_reference(&provider), ghl_success,
+        m1_test_reference_provider_initialize(&provider), ghl_success,
         "cache test provider initialization", 1000);
   provider.channel_mask
         = ghl_neutrino_rate_channel_charged_current
           | ghl_neutrino_rate_channel_nucleon_scattering | ghl_neutrino_rate_channel_pair
           | ghl_neutrino_rate_channel_plasmon | ghl_neutrino_rate_channel_bremsstrahlung;
   provider.eos_generation = 17;
-  ghl_neutrino_rate_provider_cache_initialize(&cache);
+  m1_test_reference_provider_cache_initialize(&cache);
   diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
   ghl_primitive_quantities prims = { 0 };
   prims.rho = 1.25;
@@ -2340,7 +2771,7 @@ static void test_default_provider(m1_test_rng *restrict rng) {
   prims.Y_e = 0.37;
   prims.eps = prims.temperature;
   ghl_m1_neutrino_rates first[ghl_m1_neutrino_species_count];
-  ghl_error_codes_t error = ghl_neutrino_rate_provider_compute_cell(
+  ghl_error_codes_t error = m1_test_reference_provider_compute_cell(
         &provider, &cache, &diagnostics, NULL, &prims, first);
   require_error(error, ghl_success, "initial cache provider call", 1000);
   require_condition(
@@ -2349,7 +2780,7 @@ static void test_default_provider(m1_test_rng *restrict rng) {
   validate_rate_bundle(first, 1000);
 
   ghl_m1_neutrino_rates second[ghl_m1_neutrino_species_count];
-  error = ghl_neutrino_rate_provider_compute_cell(
+  error = m1_test_reference_provider_compute_cell(
         &provider, &cache, &diagnostics, NULL, &prims, second);
   require_error(error, ghl_success, "repeated cache provider call", 1001);
   require_condition(
@@ -2360,7 +2791,7 @@ static void test_default_provider(m1_test_rng *restrict rng) {
         1001);
 
   prims.rho *= 1.01;
-  error = ghl_neutrino_rate_provider_compute_cell(
+  error = m1_test_reference_provider_compute_cell(
         &provider, &cache, &diagnostics, NULL, &prims, second);
   require_error(error, ghl_success, "changed-key provider call", 1002);
   require_condition(
@@ -2368,7 +2799,7 @@ static void test_default_provider(m1_test_rng *restrict rng) {
         1002);
   prims.rho = 1.25;
   prims.temperature *= 1.01;
-  error = ghl_neutrino_rate_provider_compute_cell(
+  error = m1_test_reference_provider_compute_cell(
         &provider, &cache, &diagnostics, NULL, &prims, second);
   require_error(error, ghl_success, "changed-temperature provider call", 1005);
   require_condition(
@@ -2376,7 +2807,7 @@ static void test_default_provider(m1_test_rng *restrict rng) {
         1005);
   prims.temperature = 0.8;
   prims.Y_e = 0.38;
-  error = ghl_neutrino_rate_provider_compute_cell(
+  error = m1_test_reference_provider_compute_cell(
         &provider, &cache, &diagnostics, NULL, &prims, second);
   require_error(error, ghl_success, "changed-electron-fraction provider call", 1006);
   require_condition(
@@ -2384,7 +2815,7 @@ static void test_default_provider(m1_test_rng *restrict rng) {
         "changed electron-fraction key did not miss the cache", 1006);
   const uint64_t old_generation = provider.eos_generation;
   provider.eos_generation++;
-  error = ghl_neutrino_rate_provider_compute_cell(
+  error = m1_test_reference_provider_compute_cell(
         &provider, &cache, &diagnostics, NULL, &prims, second);
   require_error(error, ghl_success, "changed-generation provider call", 1003);
   require_condition(
@@ -2393,7 +2824,7 @@ static void test_default_provider(m1_test_rng *restrict rng) {
   validate_rate_bundle(second, 1003);
 
   /* The no-cache route is part of the public provider contract. */
-  error = ghl_neutrino_rate_provider_compute_cell(
+  error = m1_test_reference_provider_compute_cell(
         &provider, NULL, NULL, NULL, &prims, second);
   require_error(error, ghl_success, "uncached reference provider call", 1004);
   validate_rate_bundle(second, 1004);
@@ -2409,12 +2840,12 @@ static void test_provider_cache_provenance(void) {
             "minimum-energy cache provenance", "equilibrium-rate cache provenance" };
 
   for(int variant = 0; variant < (int)(sizeof(labels) / sizeof(labels[0])); ++variant) {
-    ghl_neutrino_rate_provider_context provider;
+    m1_test_reference_provider_context provider;
     require_error(
-          ghl_neutrino_rate_provider_initialize_reference(&provider), ghl_success,
+          m1_test_reference_provider_initialize(&provider), ghl_success,
           "cache-provenance provider initialization", 1100 + variant);
-    ghl_neutrino_rate_provider_cache cache;
-    ghl_neutrino_rate_provider_cache_initialize(&cache);
+    m1_test_reference_provider_cache cache;
+    m1_test_reference_provider_cache_initialize(&cache);
     ghl_neutrino_rate_provider_diagnostics diagnostics = { 0 };
     ghl_primitive_quantities prims = { 0 };
     prims.rho = 1.25;
@@ -2424,7 +2855,7 @@ static void test_provider_cache_provenance(void) {
     ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count];
 
     require_error(
-          ghl_neutrino_rate_provider_compute_cell(
+          m1_test_reference_provider_compute_cell(
                 &provider, &cache, &diagnostics, NULL, &prims, rates),
           ghl_success, "cache-provenance seed", 1100 + variant);
     switch(variant) {
@@ -2470,7 +2901,7 @@ static void test_provider_cache_provenance(void) {
     }
 
     require_error(
-          ghl_neutrino_rate_provider_compute_cell(
+          m1_test_reference_provider_compute_cell(
                 &provider, &cache, &diagnostics, NULL, &prims, rates),
           ghl_success, labels[variant], 1100 + variant);
     validate_rate_bundle(rates, 1100 + variant);
@@ -2490,12 +2921,12 @@ static void test_provider_cache_snapshot_mismatches(void) {
             "cached failure policy mismatch", "cached recovery rate mismatch",
             "cached EOS pointer mismatch" };
   for(int variant = 0; variant < (int)(sizeof(labels) / sizeof(labels[0])); ++variant) {
-    ghl_neutrino_rate_provider_context provider;
+    m1_test_reference_provider_context provider;
     require_error(
-          ghl_neutrino_rate_provider_initialize_reference(&provider), ghl_success,
+          m1_test_reference_provider_initialize(&provider), ghl_success,
           "snapshot-mismatch provider initialization", 1120 + variant);
-    ghl_neutrino_rate_provider_cache cache;
-    ghl_neutrino_rate_provider_cache_initialize(&cache);
+    m1_test_reference_provider_cache cache;
+    m1_test_reference_provider_cache_initialize(&cache);
     ghl_neutrino_rate_provider_diagnostics diagnostics = { 0 };
     ghl_primitive_quantities prims = { 0 };
     prims.rho = 1.25;
@@ -2504,7 +2935,7 @@ static void test_provider_cache_snapshot_mismatches(void) {
     prims.eps = prims.temperature;
     ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count];
     require_error(
-          ghl_neutrino_rate_provider_compute_cell(
+          m1_test_reference_provider_compute_cell(
                 &provider, &cache, &diagnostics, NULL, &prims, rates),
           ghl_success, "snapshot-mismatch cache seed", 1120 + variant);
 
@@ -2530,7 +2961,7 @@ static void test_provider_cache_snapshot_mismatches(void) {
     }
 
     require_error(
-          ghl_neutrino_rate_provider_compute_cell(
+          m1_test_reference_provider_compute_cell(
                 &provider, &cache, &diagnostics, eos_argument, &prims, rates),
           ghl_success, labels[variant], 1120 + variant);
     validate_rate_bundle(rates, 1120 + variant);
@@ -2546,12 +2977,12 @@ static void test_provider_cache_same_rho_temperature_changed_ye(void) {
   /* Keep rho and temperature equal while changing only Ye.  This makes the
    * final equality in both cached-key predicates reachable; changing more
    * than one key would return through an earlier short-circuit operand. */
-  ghl_neutrino_rate_provider_context provider;
+  m1_test_reference_provider_context provider;
   require_error(
-        ghl_neutrino_rate_provider_initialize_reference(&provider), ghl_success,
+        m1_test_reference_provider_initialize(&provider), ghl_success,
         "same-key provider initialization", 1130);
-  ghl_neutrino_rate_provider_cache cache;
-  ghl_neutrino_rate_provider_cache_initialize(&cache);
+  m1_test_reference_provider_cache cache;
+  m1_test_reference_provider_cache_initialize(&cache);
   ghl_neutrino_rate_provider_diagnostics diagnostics = { 0 };
   ghl_primitive_quantities prims = { 0 };
   prims.rho = 1.25;
@@ -2560,12 +2991,12 @@ static void test_provider_cache_same_rho_temperature_changed_ye(void) {
   prims.eps = prims.temperature;
   ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count];
   require_error(
-        ghl_neutrino_rate_provider_compute_cell(
+        m1_test_reference_provider_compute_cell(
               &provider, &cache, &diagnostics, NULL, &prims, rates),
         ghl_success, "same-key cache seed", 1130);
   prims.Y_e = 0.38;
   require_error(
-        ghl_neutrino_rate_provider_compute_cell(
+        m1_test_reference_provider_compute_cell(
               &provider, &cache, &diagnostics, NULL, &prims, rates),
         ghl_success, "same-rho-temperature changed-Ye call", 1131);
   validate_rate_bundle(rates, 1131);
@@ -2579,12 +3010,12 @@ static void test_provider_cache_incomplete_rate_record(void) {
   /* A cache can carry valid thermodynamics before its rate bundle has been
    * published.  Keep the provenance and thermo key valid so same_rates_key()
    * must reject only the missing rates_valid flag. */
-  ghl_neutrino_rate_provider_context provider;
+  m1_test_reference_provider_context provider;
   require_error(
-        ghl_neutrino_rate_provider_initialize_reference(&provider), ghl_success,
+        m1_test_reference_provider_initialize(&provider), ghl_success,
         "incomplete-cache provider initialization", 1140);
-  ghl_neutrino_rate_provider_cache cache;
-  ghl_neutrino_rate_provider_cache_initialize(&cache);
+  m1_test_reference_provider_cache cache;
+  m1_test_reference_provider_cache_initialize(&cache);
   cache.thermo_valid = true;
   cache.thermo_rho = 1.25;
   cache.thermo_T = 0.8;
@@ -2606,7 +3037,7 @@ static void test_provider_cache_incomplete_rate_record(void) {
   ghl_neutrino_rate_provider_diagnostics diagnostics = { 0 };
   ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count];
   require_error(
-        ghl_neutrino_rate_provider_compute_cell(
+        m1_test_reference_provider_compute_cell(
               &provider, &cache, &diagnostics, NULL, &prims, rates),
         ghl_success, "incomplete-cache rate publication", 1140);
   validate_rate_bundle(rates, 1140);
@@ -2617,12 +3048,12 @@ static void test_provider_cache_incomplete_rate_record(void) {
 }
 
 static void test_recovery_and_transactional_failures(void) {
-  ghl_neutrino_rate_provider_context provider;
+  m1_test_reference_provider_context provider;
   require_error(
-        ghl_neutrino_rate_provider_initialize_reference(&provider), ghl_success,
+        m1_test_reference_provider_initialize(&provider), ghl_success,
         "recovery provider initialization", 2000);
-  ghl_neutrino_rate_provider_cache cache;
-  ghl_neutrino_rate_provider_cache_initialize(&cache);
+  m1_test_reference_provider_cache cache;
+  m1_test_reference_provider_cache_initialize(&cache);
   ghl_neutrino_rate_provider_diagnostics diagnostics = { 0 };
   ghl_primitive_quantities prims = { 0 };
   prims.rho = 1.0;
@@ -2631,12 +3062,12 @@ static void test_recovery_and_transactional_failures(void) {
   prims.eps = 1.0;
   ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count];
   initialize_sentinel_rates(rates);
-  const ghl_error_codes_t initial_error = ghl_neutrino_rate_provider_compute_cell(
+  const ghl_error_codes_t initial_error = m1_test_reference_provider_compute_cell(
         &provider, &cache, &diagnostics, NULL, &prims, rates);
   require_error(initial_error, ghl_success, "recovery cache seed", 2000);
   validate_rate_bundle(rates, 2000);
 
-  const ghl_neutrino_rate_provider_cache cache_before = cache;
+  const m1_test_reference_provider_cache cache_before = cache;
   const ghl_m1_neutrino_rates rates_before[ghl_m1_neutrino_species_count]
         = { rates[0], rates[1], rates[2] };
   ghl_primitive_quantities invalid_prims = prims;
@@ -2647,7 +3078,7 @@ static void test_recovery_and_transactional_failures(void) {
   for(int species = 0; species < ghl_m1_neutrino_species_count; ++species) {
     abort_rates[species] = rates[species];
   }
-  const ghl_error_codes_t abort_error = ghl_neutrino_rate_provider_compute_cell(
+  const ghl_error_codes_t abort_error = m1_test_reference_provider_compute_cell(
         &provider, &cache, &abort_diagnostics, NULL, &invalid_prims, abort_rates);
   require_error(
         abort_error, ghl_error_m1_microphysics_failure,
@@ -2663,15 +3094,15 @@ static void test_recovery_and_transactional_failures(void) {
         "return-error-policy failure diagnostics are incomplete", 2001);
 
   provider.failure_policy = ghl_neutrino_rate_failure_transparent;
-  ghl_neutrino_rate_provider_cache transparent_cache;
-  ghl_neutrino_rate_provider_cache_initialize(&transparent_cache);
+  m1_test_reference_provider_cache transparent_cache;
+  m1_test_reference_provider_cache_initialize(&transparent_cache);
   ghl_neutrino_rate_provider_diagnostics transparent_diagnostics = { 0 };
   ghl_m1_neutrino_rates transparent_rates[ghl_m1_neutrino_species_count];
   initialize_sentinel_rates(transparent_rates);
   const ghl_m1_neutrino_rates transparent_before[ghl_m1_neutrino_species_count]
         = { transparent_rates[0], transparent_rates[1], transparent_rates[2] };
-  const ghl_neutrino_rate_provider_cache transparent_cache_before = transparent_cache;
-  const ghl_error_codes_t transparent_error = ghl_neutrino_rate_provider_compute_cell(
+  const m1_test_reference_provider_cache transparent_cache_before = transparent_cache;
+  const ghl_error_codes_t transparent_error = m1_test_reference_provider_compute_cell(
         &provider, &transparent_cache, &transparent_diagnostics, NULL, &invalid_prims,
         transparent_rates);
   require_error(
@@ -2695,7 +3126,7 @@ static void test_recovery_and_transactional_failures(void) {
   initialize_sentinel_rates(equilibrium_rates);
   const ghl_m1_neutrino_rates equilibrium_before[ghl_m1_neutrino_species_count]
         = { equilibrium_rates[0], equilibrium_rates[1], equilibrium_rates[2] };
-  const ghl_error_codes_t equilibrium_error = ghl_neutrino_rate_provider_compute_cell(
+  const ghl_error_codes_t equilibrium_error = m1_test_reference_provider_compute_cell(
         &provider, NULL, &equilibrium_diagnostics, NULL, &invalid_prims,
         equilibrium_rates);
   require_error(
@@ -2719,7 +3150,7 @@ static void test_recovery_and_transactional_failures(void) {
         = { equilibrium_no_diagnostics[0], equilibrium_no_diagnostics[1],
             equilibrium_no_diagnostics[2] };
   require_error(
-        ghl_neutrino_rate_provider_compute_cell(
+        m1_test_reference_provider_compute_cell(
               &provider, NULL, NULL, NULL, &invalid_prims, equilibrium_no_diagnostics),
         ghl_error_m1_microphysics_failure, "equilibrium recovery without diagnostics",
         2025);
@@ -2730,18 +3161,18 @@ static void test_recovery_and_transactional_failures(void) {
   /* Provider-context errors are non-recoverable and are checked before cache
    * lookup or any microphysics calculation. */
   require_error(
-        ghl_neutrino_rate_provider_initialize_reference(&provider), ghl_success,
+        m1_test_reference_provider_initialize(&provider), ghl_success,
         "multiplicity provider initialization", 2006);
   provider.nu_x_multiplicity = 3.0;
-  ghl_neutrino_rate_provider_cache bad_context_cache;
-  ghl_neutrino_rate_provider_cache_initialize(&bad_context_cache);
+  m1_test_reference_provider_cache bad_context_cache;
+  m1_test_reference_provider_cache_initialize(&bad_context_cache);
   ghl_neutrino_rate_provider_diagnostics bad_context_diagnostics = { 0 };
   ghl_m1_neutrino_rates bad_context_rates[ghl_m1_neutrino_species_count];
   initialize_sentinel_rates(bad_context_rates);
-  const ghl_neutrino_rate_provider_cache bad_context_cache_before = bad_context_cache;
+  const m1_test_reference_provider_cache bad_context_cache_before = bad_context_cache;
   const ghl_m1_neutrino_rates bad_context_rates_before[ghl_m1_neutrino_species_count]
         = { bad_context_rates[0], bad_context_rates[1], bad_context_rates[2] };
-  const ghl_error_codes_t context_error = ghl_neutrino_rate_provider_compute_cell(
+  const ghl_error_codes_t context_error = m1_test_reference_provider_compute_cell(
         &provider, &bad_context_cache, &bad_context_diagnostics, NULL, &prims,
         bad_context_rates);
   require_error(
@@ -2754,14 +3185,14 @@ static void test_recovery_and_transactional_failures(void) {
         "invalid context changed transactional outputs", 2006);
 
   require_error(
-        ghl_neutrino_rate_provider_compute_cell(NULL, NULL, NULL, NULL, &prims, rates),
+        m1_test_reference_provider_compute_cell(NULL, NULL, NULL, NULL, &prims, rates),
         ghl_error_m1_null_pointer, "NULL provider", 2007);
   require_error(
-        ghl_neutrino_rate_provider_compute_cell(
+        m1_test_reference_provider_compute_cell(
               &provider, NULL, NULL, NULL, NULL, rates),
         ghl_error_m1_null_pointer, "NULL primitive input", 2008);
   require_error(
-        ghl_neutrino_rate_provider_compute_cell(
+        m1_test_reference_provider_compute_cell(
               &provider, NULL, NULL, NULL, &prims, NULL),
         ghl_error_m1_null_pointer, "NULL rate output", 2009);
 
@@ -2780,10 +3211,10 @@ static void test_recovery_publication_and_post_thermo_failures(void) {
   /* The synthetic channel scale overflows a rate product after finite
    * synthetic thermo has been validated. Recovery retains its same-cell
    * equilibrium moments and removes interactions without changing the error. */
-  ghl_neutrino_rate_provider_context transparent_provider;
+  m1_test_reference_provider_context transparent_provider;
   require_error(
-        ghl_neutrino_rate_provider_initialize_reference(&transparent_provider),
-        ghl_success, "same-cell transparent recovery initialization", 2020);
+        m1_test_reference_provider_initialize(&transparent_provider), ghl_success,
+        "same-cell transparent recovery initialization", 2020);
   transparent_provider.channel_mask = ghl_neutrino_rate_channel_charged_current;
   transparent_provider.charged_current_scale = DBL_MAX;
   transparent_provider.failure_policy = ghl_neutrino_rate_failure_transparent;
@@ -2798,7 +3229,7 @@ static void test_recovery_publication_and_post_thermo_failures(void) {
   ghl_neutrino_rate_provider_diagnostics transparent_diagnostics = { 0 };
   ghl_m1_neutrino_rates transparent_rates[ghl_m1_neutrino_species_count];
   initialize_sentinel_rates(transparent_rates);
-  const ghl_error_codes_t transparent_error = ghl_neutrino_rate_provider_compute_cell(
+  const ghl_error_codes_t transparent_error = m1_test_reference_provider_compute_cell(
         &transparent_provider, &transparent_cache, &transparent_diagnostics, NULL,
         &prims, transparent_rates);
   require_error(
@@ -2829,7 +3260,7 @@ static void test_recovery_publication_and_post_thermo_failures(void) {
 
   /* Equilibrium recovery uses the same physical cache targets and applies its
    * recovery opacity only after reconstructing those targets successfully. */
-  ghl_neutrino_rate_provider_context equilibrium_provider = transparent_provider;
+  m1_test_reference_provider_context equilibrium_provider = transparent_provider;
   equilibrium_provider.failure_policy = ghl_neutrino_rate_failure_equilibrium;
   equilibrium_provider.equilibrium_recovery_rate = 0.25;
   m1_test_reference_provider_context equilibrium_target_provider = equilibrium_provider;
@@ -2839,7 +3270,7 @@ static void test_recovery_publication_and_post_thermo_failures(void) {
   ghl_neutrino_rate_provider_diagnostics equilibrium_diagnostics = { 0 };
   ghl_m1_neutrino_rates equilibrium_rates[ghl_m1_neutrino_species_count];
   initialize_sentinel_rates(equilibrium_rates);
-  const ghl_error_codes_t equilibrium_error = ghl_neutrino_rate_provider_compute_cell(
+  const ghl_error_codes_t equilibrium_error = m1_test_reference_provider_compute_cell(
         &equilibrium_provider, NULL, &equilibrium_diagnostics, NULL, &prims,
         equilibrium_rates);
   require_error(
@@ -2870,11 +3301,6 @@ static void test_recovery_publication_and_post_thermo_failures(void) {
   }
 }
 
-#undef ghl_neutrino_rate_provider_compute_cell
-#undef ghl_neutrino_rate_provider_cache_initialize
-#undef ghl_neutrino_rate_provider_initialize_reference
-#undef ghl_neutrino_rate_provider_cache
-#undef ghl_neutrino_rate_provider_context
 
 #ifndef GHL_DISABLE_HDF5
 static void test_production_provider_context_validation(
@@ -3509,14 +3935,25 @@ static void test_production_recovery_from_generated_table(void) {
     validate_rate_bundle(silent_recovery, 3134);
   }
 
-  static const ghl_neutrino_rate_failure_policy_t recovery_policies[]
-        = { ghl_neutrino_rate_failure_transparent,
-            ghl_neutrino_rate_failure_equilibrium };
-  for(size_t policy_index = 0;
-      policy_index < sizeof(recovery_policies) / sizeof(recovery_policies[0]);
-      ++policy_index) {
-    provider.channel_mask = ghl_neutrino_rate_channel_pair;
-    provider.failure_policy = recovery_policies[policy_index];
+  static const struct {
+    ghl_neutrino_rate_failure_policy_t policy;
+    int channels;
+    bool decay;
+  } cases[] = {
+    { ghl_neutrino_rate_failure_transparent, ghl_neutrino_rate_channel_pair, false },
+    { ghl_neutrino_rate_failure_equilibrium, ghl_neutrino_rate_channel_pair, false },
+    { ghl_neutrino_rate_failure_equilibrium,
+      ghl_neutrino_rate_channel_pair | ghl_neutrino_rate_channel_charged_current, false },
+    { ghl_neutrino_rate_failure_equilibrium,
+      ghl_neutrino_rate_channel_pair | ghl_neutrino_rate_channel_nucleon_decay, true },
+  };
+  for(size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+    provider.channel_mask = cases[i].channels;
+    provider.failure_policy = cases[i].policy;
+    provider.medium.use_decay = cases[i].decay;
+    const bool transparent = provider.failure_policy == ghl_neutrino_rate_failure_transparent;
+    const bool charged_current = cases[i].decay
+          || (provider.channel_mask & ghl_neutrino_rate_channel_charged_current) != 0;
     ghl_neutrino_rate_provider_cache cache;
     ghl_neutrino_rate_provider_cache_initialize(&cache);
     const ghl_neutrino_rate_provider_cache cache_before = cache;
@@ -3525,19 +3962,19 @@ static void test_production_recovery_from_generated_table(void) {
     initialize_sentinel_rates(recovered);
     const ghl_error_codes_t error = ghl_neutrino_rate_provider_compute_cell(
           &provider, &cache, &diagnostics, &eos, &prims, recovered);
-    const int case_index = 3131 + (int)policy_index;
+    const int case_index = 3131 + (int)i;
     require_error(
           error, ghl_error_m1_microphysics_failure,
-          "pair-kernel failure with generated-table recovery", case_index);
+          "kernel failure with generated-table recovery", case_index);
     validate_rate_bundle(recovered, case_index);
     require_condition(
           memcmp(&cache, &cache_before, sizeof(cache)) == 0 && diagnostics.failures == 1
                 && diagnostics.last_error == error
                 && diagnostics.last_recovery
-                         == (policy_index == 0 ? ghl_neutrino_rate_recovery_transparent
-                                               : ghl_neutrino_rate_recovery_equilibrium),
+                         == (transparent ? ghl_neutrino_rate_recovery_transparent
+                                         : ghl_neutrino_rate_recovery_equilibrium),
           "generated-table recovery changed cache or error metadata", case_index);
-    if(policy_index == 0) {
+    if(transparent) {
       require_condition(
             diagnostics.transparent_recoveries == 1
                   && diagnostics.equilibrium_recoveries == 0,
@@ -3556,7 +3993,8 @@ static void test_production_recovery_from_generated_table(void) {
                   && recovered[species].mean_energy
                            == physical_targets[species].mean_energy,
             "generated-table recovery changed physical equilibrium moments", case_index);
-      if(policy_index == 0 || species != ghl_m1_neutrino_nux) {
+      const bool electron = species != ghl_m1_neutrino_nux;
+      if(transparent || (electron && !charged_current)) {
         require_condition(
               recovered[species].kappa_a_N == 0.0 && recovered[species].kappa_a_E == 0.0
                     && recovered[species].kappa_s == 0.0
@@ -3574,7 +4012,11 @@ static void test_production_recovery_from_generated_table(void) {
                                       * physical_targets[species].n_eq
                     && recovered[species].eta_E
                              == provider.equilibrium_recovery_rate
-                                      * physical_targets[species].J_eq,
+                                      * physical_targets[species].J_eq
+                    && recovered[species].kappa_a_N_cc
+                             == (electron ? recovered[species].kappa_a_N : 0.0)
+                    && recovered[species].eta_N_cc
+                             == (electron ? recovered[species].eta_N : 0.0),
               "equilibrium generated-table recovery lost its physical targets",
               case_index);
       }
@@ -3732,6 +4174,7 @@ typedef struct {
   bool change_use_switch;
   bool flip_alpha_switch;
   bool flip_recoil_switch;
+  bool provide_composition;
   int *calls;
   double *last_rho;
   double *last_T;
@@ -3759,8 +4202,16 @@ static ghl_error_codes_t provider_test_medium_adapter(
   if(fixture->last_Ye != NULL) {
     *fixture->last_Ye = Ye;
   }
-  /* This inactive field is a synthetic cache-key witness, not EOS data. */
+  /* Publish a heavy-nucleus fraction even with scattering disabled so the
+   * cache can distinguish different supplied composition packets. */
+  medium->has_X_h = true;
   medium->X_h = fixture->marker;
+  if(fixture->provide_composition) {
+    medium->has_X_a = medium->has_Abar = medium->has_Zbar = true;
+    medium->X_a = 0.02;
+    medium->Abar = 56.0;
+    medium->Zbar = 26.0;
+  }
   if(fixture->change_use_switch) {
     medium->use_decay = !medium->use_decay;
   }
@@ -4098,6 +4549,46 @@ static void test_production_alpha_scattering(
         same_rate_bundle(gated_baseline, gated_active),
         "scattering mask reached the alpha composition lookup", 3226);
 
+  ghl_neutrino_rate_provider_context gated_coherent_provider = gated_baseline_provider;
+  gated_coherent_provider.medium.use_coherent_scattering = true;
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &gated_coherent_provider, NULL, NULL, eos, prims, gated_active),
+        ghl_success, "scattering-gated heavy-nucleus evaluation", 3226);
+  require_condition(
+        same_rate_bundle(gated_baseline, gated_active),
+        "scattering mask reached the heavy-nucleus composition lookup", 3226);
+
+  /* An explicit zero heavy fraction needs no mean nuclear mass or charge.
+   * A positive fraction needs both, and the provider uses the adapter's
+   * supplied values when all three fields are present. */
+  provider_medium_adapter_fixture composition_fixture = { .result = ghl_success };
+  coherent_provider.medium_eos_adapter = provider_test_medium_adapter;
+  coherent_provider.medium_eos_adapter_context = &composition_fixture;
+  ghl_neutrino_rate_provider_cache supplied_cache;
+  ghl_neutrino_rate_provider_cache_initialize(&supplied_cache);
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &coherent_provider, &supplied_cache, NULL, eos, prims, gated_active),
+        ghl_success, "adapter supplied zero heavy-nucleus fraction", 3226);
+  require_condition(same_rate_bundle(baseline, gated_active)
+                          && supplied_cache.rate_medium_snapshot.has_X_h
+                          && !supplied_cache.rate_medium_snapshot.has_Abar
+                          && !supplied_cache.rate_medium_snapshot.has_Zbar,
+                    "zero heavy fraction required nuclear mass or charge", 3226);
+
+  composition_fixture.marker = DBL_EPSILON;
+  composition_fixture.provide_composition = true;
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &coherent_provider, &supplied_cache, NULL, eos, prims, gated_active),
+        ghl_success, "adapter supplied heavy-nucleus composition", 3226);
+  require_condition(
+        supplied_cache.rate_medium_snapshot.X_h == composition_fixture.marker
+              && supplied_cache.rate_medium_snapshot.Abar == 56.0
+              && supplied_cache.rate_medium_snapshot.Zbar == 26.0,
+        "provider did not publish the supplied heavy-nucleus composition", 3226);
+
   /* A callback cannot flip the provider-configured alpha switch. */
   int flip_calls = 0;
   provider_medium_adapter_fixture flip_fixture = {
@@ -4150,18 +4641,30 @@ static void test_table_provider(const char *restrict table_path) {
   require_error(
         ghl_neutrino_rate_provider_initialize_default(&default_provider), ghl_success,
         "default production provider initialization", 3000);
+  const int pair_families = ghl_neutrino_rate_channel_pair
+                            | ghl_neutrino_rate_channel_plasmon
+                            | ghl_neutrino_rate_channel_bremsstrahlung;
+  const int default_additions = ghl_neutrino_rate_channel_heavy_pair
+                                | ghl_neutrino_rate_channel_heavy_plasmon
+                                | ghl_neutrino_rate_channel_heavy_bremsstrahlung
+                                | ghl_neutrino_rate_channel_inelastic_scattering;
   require_condition(
-        default_provider.channel_mask
-              == (provider.channel_mask
-                  | ghl_neutrino_rate_channel_inelastic_scattering),
-        "default initializer did not enable heavy inelastic scattering", 3000);
+        (provider.channel_mask & pair_families) == pair_families
+              && default_provider.channel_mask
+                       == ((provider.channel_mask & ~pair_families) | default_additions),
+        "default and explicit providers selected the wrong pair, plasmon, bremsstrahlung, or "
+        "inelastic scattering channels", 3000);
   require_condition(
         default_provider.omit_heavy_inelastic_outside_material_domain
               && !provider.omit_heavy_inelastic_outside_material_domain,
         "default and explicit providers selected the wrong heavy scattering domain "
         "policy",
         3000);
+  require_condition(
+        default_provider.medium.disable_nc_recoil && !provider.medium.disable_nc_recoil,
+        "default and explicit providers selected the wrong recoil policy", 3000);
   default_provider.channel_mask = provider.channel_mask;
+  default_provider.medium.disable_nc_recoil = provider.medium.disable_nc_recoil;
   default_provider.omit_heavy_inelastic_outside_material_domain
         = provider.omit_heavy_inelastic_outside_material_domain;
   require_condition(
@@ -4264,7 +4767,12 @@ static void test_table_provider(const char *restrict table_path) {
 
     /* A stale provider or medium field requires recomputing the same rates. */
     {
+      const provider_medium_adapter_fixture snapshot_composition = {
+        .result = ghl_success, .marker = 0.0, .provide_composition = true
+      };
       ghl_neutrino_rate_provider_context seed_provider = provider;
+      seed_provider.medium_eos_adapter = provider_test_medium_adapter;
+      seed_provider.medium_eos_adapter_context = &snapshot_composition;
       ghl_m1_neutrino_rates seed_rates[ghl_m1_neutrino_species_count];
       enum {
         isolate_channel_mask,
@@ -4279,6 +4787,8 @@ static void test_table_provider(const char *restrict table_path) {
         isolate_medium_recoil,
         isolate_has_alpha,
         isolate_X_a,
+        isolate_has_X_h,
+        isolate_has_Abar,
         isolate_has_Zbar,
         isolate_Abar,
         isolate_Zbar,
@@ -4331,6 +4841,12 @@ static void test_table_provider(const char *restrict table_path) {
             break;
           case isolate_X_a:
             isolate_cache.rate_medium_snapshot.X_a += .25;
+            break;
+          case isolate_has_X_h:
+            isolate_cache.rate_medium_snapshot.has_X_h ^= true;
+            break;
+          case isolate_has_Abar:
+            isolate_cache.rate_medium_snapshot.has_Abar ^= true;
             break;
           case isolate_has_Zbar:
             isolate_cache.rate_medium_snapshot.has_Zbar ^= true;
@@ -5588,6 +6104,131 @@ static ghl_error_codes_t provider_test_thermo_result(
   return ghl_success;
 }
 
+static void test_backend_opacity_options(void) {
+  ghl_m1_nrpyleakage_thermo_state thermo;
+  require_error(
+        ghl_m1_nrpyleakage_build_thermo_state_from_eos_quantities(
+              1.e-4, 0.2, 10.0, 12.0, 8.0, 18.0, 5.0, 0.7, 0.2, &thermo),
+        ghl_success, "opacity option thermodynamics", 3864);
+  const int mask = ghl_neutrino_rate_channel_beta_nue
+                   | ghl_neutrino_rate_channel_beta_anue
+                   | ghl_neutrino_rate_channel_electron_pair;
+  thermo.medium.disable_stimulated_absorption = true;
+  thermo.medium.disable_pair_inverse_blocking = true;
+  const double eta[] = { -0.4, 0.4, 0.0 };
+  ghl_m1_nrpyleakage_raw_rates raw;
+  require_error(
+        ghl_m1_nrpyleakage_compute_raw_rates_from_thermo_with_mask(&thermo, eta, mask, &raw),
+        ghl_success, "raw opacities without stimulated absorption", 3864);
+  ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count];
+  double mismatch[ghl_m1_neutrino_species_count];
+  bool mismatch_valid[ghl_m1_neutrino_species_count];
+  require_error(
+        ghl_m1_neutrino_rate_backend_assemble_with_medium(
+              &thermo.medium, mask, 4.0, thermo.rho, thermo.T, thermo.Ye, thermo.muhat,
+              thermo.mu_e, thermo.mu_p, thermo.mu_n, thermo.X_n, thermo.X_p,
+              rates, mismatch, mismatch_valid),
+        ghl_success, "assemble opacities without stimulated absorption", 3864);
+  for(int s = ghl_m1_neutrino_nue; s <= ghl_m1_neutrino_anue; ++s) {
+    const double length = NRPyLeakage_units_geom_to_cgs_L;
+    require_condition(
+          rates[s].kappa_a_N_cc > 0.0 && rates[s].kappa_a_E > 0.0
+                && rates[s].kappa_a_N_cc == length * raw.species[s].kappa_a_N_cc_cgs
+                && rates[s].kappa_a_E == length * raw.species[s].kappa_a_E_cc_cgs,
+          "unstimulated absorption must use the raw absorption opacities", 3864);
+    require_condition(
+          rates[s].eta_N_pair[ghl_m1_neutrino_pair_process_pair] > 0.0
+                && rates[s].annihilation_equilibrium_width == 0.0
+                && rates[s].annihilation_number_unblocking_excess == 0.0
+                && rates[s].annihilation_unblocked_energy_ratio == 0.0,
+          "disabling inverse blocking retains pair emission", 3864);
+  }
+
+  /* Use separately assembled coherent opacity as the reference for a mixed
+   * material packet. The absorption includes capture or heavy thermal pairs. */
+  ghl_nrpyleakage_medium targets = { .use_coherent_scattering = true, .has_X_h = true,
+                                     .has_Abar = true, .has_Zbar = true,
+                                     .X_h = .08, .Abar = 56., .Zbar = 26. };
+  ghl_m1_neutrino_rates coherent[ghl_m1_neutrino_species_count];
+  require_error(ghl_m1_neutrino_rate_backend_assemble_with_medium(
+                      &targets, ghl_neutrino_rate_channel_coherent_targets, 4., thermo.rho,
+                      thermo.T, thermo.Ye, thermo.muhat, thermo.mu_e, thermo.mu_p, thermo.mu_n,
+                      thermo.X_n, thermo.X_p, coherent, mismatch, mismatch_valid),
+                ghl_success, "assemble point nuclei alone", 3864);
+  const int mixed_mask = ghl_neutrino_rate_channel_charged_current
+                         | ghl_neutrino_rate_channel_heavy_pair
+                         | ghl_neutrino_rate_channel_nucleon_scattering;
+  const ghl_m1_neutrino_parameters transported = { .transported_spectrum = true };
+  for(int veto = 0; veto <= 1; ++veto) {
+    targets.disable_nc_recoil = veto != 0;
+    require_error(ghl_m1_neutrino_rate_backend_assemble_with_medium(
+                        &targets, mixed_mask, 4., thermo.rho, thermo.T, thermo.Ye,
+                        thermo.muhat, thermo.mu_e, thermo.mu_p, thermo.mu_n, thermo.X_n,
+                        thermo.X_p, rates, mismatch, mismatch_valid),
+                  ghl_success, "assemble mixed physical opacities", 3864);
+    for(int s = 0; s < ghl_m1_neutrino_species_count; ++s) {
+      const ghl_m1_neutrino_rates *r = &rates[s];
+      ghl_m1_neutrino_opacities op;
+      require_error(ghl_m1_compute_neutrino_spectral_opacities(
+                          &transported, r, 2. * r->J_eq, r->n_eq, &op),
+                    ghl_success, "dilate the physical scattering spectrum", 3864);
+      require_condition(coherent[s].kappa_s > 0. && r->kappa_s > coherent[s].kappa_s
+                              && r->kappa_a_N > 0. && r->kappa_a_E > 0.
+                              && op.kappa_a_N == r->kappa_a_N && op.kappa_a_E == r->kappa_a_E,
+                        "physical absorption must keep both material coefficients", 3864);
+      const double quadratic = NRPyLeakage_enable_nc_recoil_form_factors && !veto
+                                     ? coherent[s].kappa_s : r->kappa_s;
+      require_value_close(op.kappa_s, r->kappa_s + 3. * quadratic, "mixed elastic scattering", 3864);
+      require_value_close(op.kappa_tr, r->kappa_a_E + op.kappa_s, "mixed transport sum", 3864);
+    }
+  }
+
+  require_condition(!ghl_pair_inverse_valid(1u << 3),
+                    "retired density-only inverse selection must be rejected", 3864);
+  thermo.medium.pair_inverse = ghl_pair_inverse_disable_annihilation;
+  const int decay_pair_mask = ghl_neutrino_rate_channel_nucleon_decay
+                              | ghl_neutrino_rate_channel_electron_pair;
+  for(int decay = 0; decay < 2; ++decay) {
+    thermo.medium.use_decay = decay != 0;
+    require_error(
+          ghl_m1_neutrino_rate_backend_assemble_with_medium(
+                &thermo.medium, decay_pair_mask, 4.0, thermo.rho, thermo.T, thermo.Ye,
+                thermo.muhat, thermo.mu_e, thermo.mu_p, thermo.mu_n, thermo.X_n,
+                thermo.X_p, rates, mismatch, mismatch_valid),
+          ghl_success, "decay and forward annihilation assembly", 3864);
+    for(int s = ghl_m1_neutrino_nue; s <= ghl_m1_neutrino_anue; ++s) {
+      require_condition(
+            rates[s].pair_inverse == ghl_pair_inverse_disable_annihilation
+                  && rates[s].annihilation_equilibrium_width == 0.0
+                  && rates[s].eta_N_pair[ghl_m1_neutrino_pair_process_pair] > 0.0,
+            "disabling inverse annihilation must retain pair emission", 3864);
+    }
+    const double opacity
+          = rates[ghl_m1_neutrino_nue].kappa_a_N_cc + rates[ghl_m1_neutrino_anue].kappa_a_N_cc;
+    require_condition(
+          decay != 0 ? opacity > 0.0 : opacity == 0.0,
+          "decay-only charged-current opacity must follow the decay switch", 3864);
+  }
+
+  /* Here positron suppression rounds the forward coefficients to zero. */
+  require_error(
+        ghl_m1_neutrino_rate_backend_assemble_with_medium(
+              NULL, ghl_neutrino_rate_channel_electron_pair, 4.0, 1.e-4, .05, .5,
+              570., 570., 0., 570., .5, .5, rates, mismatch, mismatch_valid),
+        ghl_success, "cold pair extinction rate assembly", 3864);
+  for(int s = ghl_m1_neutrino_nue; s <= ghl_m1_neutrino_anue; ++s) {
+    require_condition(
+          rates[s].eta_N_pair[ghl_m1_neutrino_pair_process_pair] == 0.0
+                && rates[s].eta_E_pair[ghl_m1_neutrino_pair_process_pair] == 0.0
+                && isfinite(rates[s].annihilation_equilibrium_width)
+                && rates[s].annihilation_equilibrium_width == 0.0
+                && rates[s].annihilation_unblocked_energy_ratio == 0.0
+                && rates[s].annihilation_number_unblocking_excess == 0.0
+                && rates[s].inverse_annihilation.unblocked_number == 0.0,
+          "cold forward-only annihilation coefficients", 3864);
+  }
+}
+
 static void test_backend_lookup_postconditions(void) {
   require_error(
         ghl_m1_neutrino_rate_backend_initialize(), ghl_success,
@@ -5629,6 +6270,63 @@ static void test_backend_lookup_postconditions(void) {
           "invalid EOS chemical potential was published", 3861);
   }
   ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = saved_thermo_lookup;
+}
+
+static void test_provider_composition_lookup_error(void) {
+  ghl_neutrino_rate_provider_context provider;
+  require_error(
+        ghl_neutrino_rate_provider_initialize_default(&provider), ghl_success,
+        "composition lookup provider initialization", 3865);
+  provider.channel_mask = ghl_neutrino_rate_channel_nucleon_scattering;
+  provider.medium.use_alpha_scattering = true;
+  /* The provider accepts the legacy density range. Composition interpolation
+   * uses table_rho_max and rejects the input before reading table storage. */
+  double table_placeholder;
+  const ghl_eos_parameters eos = {
+    .eos_type = ghl_eos_tabulated,
+    .table_type = ghl_eos_table_stellarcollapse,
+    .rho_min = 1.e-10,
+    .rho_max = 1.0,
+    .table_T_min = 1.0,
+    .table_T_max = 10.0,
+    .table_Y_e_max = 1.0,
+    .N_rho = 2, .N_T = 2, .N_Ye = 2,
+    .table_all = &table_placeholder,
+  };
+  const ghl_primitive_quantities prims = { .rho = 1.e-5, .temperature = 3.0, .Y_e = 0.2 };
+  ghl_error_codes_t (*saved_lookup)(
+        const ghl_eos_parameters *restrict, const double, const double, const double,
+        double *restrict, double *restrict, double *restrict, double *restrict,
+        double *restrict, double *restrict)
+        = ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T;
+  provider_test_bad_chemical_potential = -1;
+  ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = provider_test_thermo_result;
+  ghl_neutrino_rate_provider_cache cache;
+  ghl_neutrino_rate_provider_cache_initialize(&cache);
+  const ghl_neutrino_rate_provider_cache before_cache = cache;
+  ghl_neutrino_rate_provider_diagnostics diagnostics = { 0 };
+  ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count];
+  initialize_sentinel_rates(rates);
+  const ghl_m1_neutrino_rates before_rates[] = { rates[0], rates[1], rates[2] };
+  const ghl_error_codes_t error = ghl_neutrino_rate_provider_compute_cell(
+        &provider, &cache, &diagnostics, &eos, &prims, rates);
+  ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = saved_lookup;
+  require_error(error, ghl_error_table_max_rho, "composition lookup bounds error", 3865);
+  require_condition(
+        memcmp(&cache, &before_cache, sizeof cache) == 0
+              && same_rate_bundle(rates, before_rates) && diagnostics.failures == 1
+              && diagnostics.last_error == error,
+        "failed composition lookup must preserve the cache and rates", 3865);
+
+  provider.medium.pair_inverse = (unsigned int)-1;
+  require_error(
+        ghl_neutrino_rate_provider_compute_cell(
+              &provider, &cache, NULL, &eos, &prims, rates),
+        ghl_error_m1_microphysics_failure, "unsupported inverse pair option", 3865);
+  require_condition(
+        memcmp(&cache, &before_cache, sizeof cache) == 0
+              && same_rate_bundle(rates, before_rates),
+        "invalid pair option must preserve the cache and rates", 3865);
 }
 
 static void test_inelastic_material_cache(void) {
@@ -5764,6 +6462,23 @@ static void test_inelastic_material_cache(void) {
                        == initial[ghl_m1_neutrino_anue].energy_source,
         "reused electron material rates froze the wrong moments", 3863);
 
+  /* A bad radiation moment must not publish the material packet or the
+   * coefficients already computed for another flavor. */
+  for(unsigned s = 0; s < ghl_m1_neutrino_species_count; ++s) {
+    memcpy(fresh, reused, sizeof fresh);
+    memcpy(uncached, cached, sizeof uncached);
+    const double saved_number = n_com[s];
+    n_com[s] = -1.0;
+    require_error(
+          ghl_neutrino_rate_provider_compute_cell_with_inelastic_coefficients(
+                &provider, &cache, NULL, &eos, &prims, J, n_com, fresh, uncached),
+          ghl_error_m1_invalid_state, "inelastic radiation failure", 3863);
+    require_condition(!memcmp(fresh, reused, sizeof fresh)
+                      && !memcmp(uncached, cached, sizeof uncached),
+          "radiation failure published a partial inelastic packet", 3863);
+    n_com[s] = saved_number;
+  }
+
   /* Finite thermodynamics can put the material below the scattering
    * table. The omission policy must agree with disabling that channel. */
   provider_test_outside_heavy_material = true;
@@ -5827,29 +6542,22 @@ static void test_alpha_regression_table_provider(void) {
 }
 #endif
 
-#define ghl_neutrino_rate_provider_context m1_test_reference_provider_context
-#define ghl_neutrino_rate_provider_cache   m1_test_reference_provider_cache
-#define ghl_neutrino_rate_provider_initialize_reference \
-  m1_test_reference_provider_initialize
-#define ghl_neutrino_rate_provider_cache_initialize \
-  m1_test_reference_provider_cache_initialize
-#define ghl_neutrino_rate_provider_compute_cell m1_test_reference_provider_compute_cell
 
 static void test_reference_cache_without_diagnostics(void) {
-  ghl_neutrino_rate_provider_context provider;
+  m1_test_reference_provider_context provider;
   require_error(
-        ghl_neutrino_rate_provider_initialize_reference(&provider), ghl_success,
+        m1_test_reference_provider_initialize(&provider), ghl_success,
         "reference cache initialization", 3830);
-  ghl_neutrino_rate_provider_cache cache = { 0 };
+  m1_test_reference_provider_cache cache = { 0 };
   ghl_primitive_quantities prims = { .rho = 1.e-4, .temperature = 1., .Y_e = 0.5 };
   ghl_m1_neutrino_rates first[ghl_m1_neutrino_species_count];
   ghl_m1_neutrino_rates second[ghl_m1_neutrino_species_count];
   require_error(
-        ghl_neutrino_rate_provider_compute_cell(
+        m1_test_reference_provider_compute_cell(
               &provider, &cache, NULL, NULL, &prims, first),
         ghl_success, "reference cache seed without diagnostics", 3830);
   require_error(
-        ghl_neutrino_rate_provider_compute_cell(
+        m1_test_reference_provider_compute_cell(
               &provider, &cache, NULL, NULL, &prims, second),
         ghl_success, "reference cache hit without diagnostics", 3830);
   require_condition(
@@ -5938,6 +6646,11 @@ int main(int argc, char **argv) {
   test_nrpyleakage_rate_overflow();
   test_nrpyleakage_decay_channel();
   test_nrpyleakage_kernel_representability_edges();
+  test_scaled_pair_tail_boundaries();
+  test_raw_channel_selection();
+  test_raw_blocking_underflow_certificate();
+  test_raw_coherent_opacity_overflow();
+  test_raw_equilibrium_tail();
   test_default_provider(&rng);
   test_provider_cache_provenance();
   test_provider_cache_snapshot_mismatches();
@@ -5946,20 +6659,22 @@ int main(int argc, char **argv) {
   test_recovery_and_transactional_failures();
   test_recovery_publication_and_post_thermo_failures();
   test_temperature_recovery();
-  ghl_neutrino_rate_provider_context bad_context;
-  (void)ghl_neutrino_rate_provider_initialize_reference(&bad_context);
+  m1_test_reference_provider_context bad_context;
+  (void)m1_test_reference_provider_initialize(&bad_context);
   bad_context.nu_x_multiplicity = 0.0;
   ghl_primitive_quantities prim = { 0 };
   ghl_m1_neutrino_rates untouched_rates[ghl_m1_neutrino_species_count];
   require_error(
-        ghl_neutrino_rate_provider_compute_cell(
+        m1_test_reference_provider_compute_cell(
               &bad_context, NULL, NULL, NULL, &prim, untouched_rates),
         ghl_error_m1_microphysics_failure, "invalid context without diagnostics", 3813);
 
   test_backend_scattering_calibration_failure();
 
 #ifndef GHL_DISABLE_HDF5
+  test_backend_opacity_options();
   test_backend_lookup_postconditions();
+  test_provider_composition_lookup_error();
   test_inelastic_material_cache();
   test_production_conversion_boundaries();
   test_production_recovery_publication_overflow();

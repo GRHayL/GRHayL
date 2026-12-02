@@ -41,13 +41,13 @@ in [Radiation_pair_source_model.md](../../../docs/raw/Radiation_pair_source_mode
 
 ## Aggregate energy/momentum source
 
-The comoving energy relaxation residual is
+With fixed grey coefficients and elastic scattering, the comoving energy relaxation residual is
 
 $$
 Q=\eta_E-\kappa_{a,E}J.
 $$
 
-The radiation-side four-force represented by the current E/F source is
+The corresponding radiation four-force is
 
 $$
 G^\mu=Q u^\mu-\kappa_{\rm tr}H^\mu.
@@ -70,9 +70,17 @@ uses `V_cov[i]` and `HD[i]` exactly for these lower-index terms; see
 Scattering contributes to \(\kappa_{\rm tr}\) and damps the comoving flux;
 it does not appear in the number reaction below.
 
+With transported opacities, evaluate the energy-squared contributions at
+the trial comoving energy and number density. Inelastic scattering
+adds its energy source to `Q` and its momentum relaxation coefficient to
+`kappa_tr`. The number reaction receives no inelastic term.
+[Interaction closures](neutrino-interaction-closures.md)
+
+Evidence (descriptive behavior): `ghl_m1_neutrino_sources.c::ghl_m1_neutrino_project_interaction_sources_validated`.
+
 ## Number source
 
-After deriving the endpoint number-current normalization,
+For the number-current normalization of the state being evaluated,
 
 $$
 S_N=\eta_N-\kappa_{a,N}\frac{N}{\Gamma_N}.
@@ -116,8 +124,8 @@ N^{n+1}=\frac{N^{\rm base}+\Delta t_\alpha\eta_N}
 $$
 
 `N_base` is the source base. In the normal dispatcher this is the
-transport-predicted state, not the pre-transport `state_input`. In the default
-implicit path, the endpoint \(\Gamma_N^{n+1}\) is derived from the converged
+transport-predicted state. With fixed grey coefficients and the default
+number policy, the endpoint \(\Gamma_N^{n+1}\) is derived from the converged
 E/F endpoint before complete-state repair. The number update uses that
 provisional endpoint normalization; the candidate is then repaired and
 checked. Current is derived again from the published repaired endpoint for
@@ -140,8 +148,7 @@ and [number-current definitions](m1-number-current-and-transport.md).
 
 ## Implicit E/F residual
 
-The local homogeneous implicit solve treats the densitized E/F vector as its
-four unknowns:
+The fixed-coefficient homogeneous solve uses the densitized E/F vector
 
 $$
 \mathbf U=(\widetilde E,\widetilde F_x,\widetilde F_y,\widetilde F_z)^T,
@@ -170,15 +177,16 @@ Repair is not applied inside the residual; admissibility is enforced by trial
 checks and safeguarded Newton steps. See
 [ghl_m1_neutrino_implicit_residual.c](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_implicit_residual.c).
 
-The Jacobian is a deterministic 4x4 finite difference of this residual. A
-forward perturbation is used normally; a backward one-sided perturbation is
-allowed when the forward trial fails only the admissibility check. Other hard
-errors propagate. This is documented in
-[ghl_m1_neutrino_implicit_jacobian.c](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_implicit_jacobian.c).
+Newton differentiates this residual at the current trial. The
+[implicit solver](m1-implicit-newton-and-failure-policy.md#analytic-jacobian)
+describes the analytic matrix and finite-difference fallback.
 
 ## Local update order and compatibility branches
 
-The established default source policy is the local implicit route:
+For one species with frozen coefficients, the default local implicit update
+uses the following order. Transported opacities or active inelastic scattering
+couple number to E/F during the solve. See the
+[radiation-dependent residual](m1-implicit-newton-and-failure-policy.md#frozen-local-problem).
 
 1. solve E/F with the frozen-rate residual;
 2. derive the current from the converged E/F endpoint before complete-state

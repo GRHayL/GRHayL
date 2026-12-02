@@ -1,9 +1,10 @@
 # Local implicit Newton solve and failure policy
 
-The neutrino source update solves the stiff energy/flux interaction locally.
-It is a pointwise E/F solve with a post-solve number update; it is not a grid
-solver and it does not refresh matter or microphysics while iterating. The
-source implementation is split across
+The homogeneous neutrino source update holds the material state fixed at
+each grid point. With fixed grey coefficients it solves energy and flux
+first, then updates number. Transported opacities or active inelastic
+scattering couple number into the same solve. The fixed-coefficient
+residual, Jacobian and solve are implemented in
 [`ghl_m1_neutrino_implicit_residual.c`](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_implicit_residual.c),
 [`ghl_m1_neutrino_implicit_jacobian.c`](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_implicit_jacobian.c),
 [`ghl_m1_neutrino_implicit_solve.c`](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_implicit_solve.c),
@@ -15,8 +16,21 @@ and the shared driver
 The solver receives a frozen metric, frozen fluid primitives, a validated
 frozen rate bundle, timestep, baryon normalization, and one undensitized
 neutrino state. The caller owns EOS and `Con2Prim`; the solver does not call
-either. Rates, primitive variables, and opacity are not refreshed during a
-Newton iteration or fallback substep.
+either. The material rate bundle stays fixed during Newton iterations and substeps.
+With `transported_spectrum` enabled or an active `rates->inelastic_scattering`,
+the homogeneous update takes a different path. It solves for scaled
+`(E,F_x,F_y,F_z,N)` and evaluates the radiation-dependent coefficients at
+each trial. Pure inelastic scattering preserves the input number. The
+four-variable residual below applies to the frozen-coefficient path.
+
+The coupled solver scales the undensitized E/F and number by separate energy
+and number scales. It finite-differences the five-component backward-Euler
+residual. It uses a centered difference when both perturbed states are
+admissible and stay on the base inelastic-scattering branch, a one-sided
+difference when one qualifies, and a smaller perturbation when neither
+qualifies. Each accepted substep advances E/F and number together.
+
+Evidence (descriptive behavior): `ghl_m1_neutrino_spectral_solve.c::ghl_m1_spectral_compute_jacobian`; corroboration: `ghl_m1_neutrino_implicit_solve.c::ghl_m1_solve_neutrino_spectral_update`.
 
 The timestep is coordinate time. Every local source calculation uses
 
@@ -31,7 +45,7 @@ not the base for source increments.
 
 ## Residual unknowns
 
-Newton solves the four densitized E/F unknowns
+On the fixed-coefficient path, Newton solves the four densitized E/F unknowns
 
 ```text
 U = (tilde_E, tilde_F_x, tilde_F_y, tilde_F_z)
@@ -50,14 +64,26 @@ R_i+1 = tilde_F_i - U_base[i+1]
         - dt_alpha * sqrt(det(gamma)) * S_i(trial).
 ```
 
-`N`, `Gamma_N`, the number floor, and `N_source` are deliberately absent from
-this residual. The endpoint current and backward-Euler number update occur
-after E/F convergence. This separation is the current implementation
-contract; no reduced number-current construction is used.
+The fixed-coefficient residual depends on E/F alone. After convergence,
+the solver constructs the endpoint current and advances number by backward
+Euler using that current.
+
+## Analytic Jacobian
+
+On the frozen-coefficient homogeneous path, Newton first differentiates the
+four E/F residuals using the closure pressure derivatives at the current
+trial. The Jacobian callback can reuse the closure from a residual evaluation
+at the same four coordinates. If the attempt has observed closure fallback,
+or the derivative cannot be evaluated, the callback finite-differences the
+entire matrix for that iteration. The public coupled collision-RHS Jacobian
+has a separate, per-column availability flag. See the
+[collision interfaces](neutrino-interaction-closures.md#state-based-transport-and-collision-interfaces).
+
+Evidence (descriptive behavior): `ghl_m1_neutrino_implicit_solve.c::ghl_m1_neutrino_newton_jacobian`; corroboration: `ghl_m1_neutrino_implicit_jacobian.c::ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure`.
 
 ## Finite-difference Jacobian
 
-The 4-by-4 Jacobian is evaluated numerically from the residual. For each
+When Newton takes the finite-difference path, it evaluates the same residual. For each
 unknown the solver uses the shared relative/absolute finite-difference step
 policy in `ghl_m1_parameters`, first tries a forward perturbation, and uses a
 backward one-sided perturbation if the forward trial fails specifically due to
@@ -72,24 +98,6 @@ declared in
 [`ghl_m1_neutrino_implicit.h`](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_implicit.h).
 The shared Newton driver, diagnostic callbacks, and diagnostic structs are
 the public surface in [`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h).
-
-## Analytic Jacobian
-
-Production homogeneous routes are analytic-first: the solver fills the same
-4-by-4 system from closed-form derivatives of the residual rather than from
-finite differences. The analytic builder reuses the closure and comoving
-state already produced by the residual evaluation instead of resolving the
-closure, so one Newton iteration performs one closure solve rather than one
-per Jacobian column. The closure carries an exact solve-status record from
-its internal root solve; when the trial state sits on a branch where the
-closed-form derivatives are not regular, the caller-observed status routes
-the whole matrix to the finite-difference path for that iteration. There is
-no row-by-row mixing of analytic and differenced columns.
-
-Thin/explicit entry points, seeded-guess helpers, and the spectral predictor
-select their Jacobian policy explicitly; the finite-difference entries and
-Newton trajectories remain pinned by the unit tests, which exercise both
-policies.
 
 ## Newton step and acceptance
 
@@ -122,7 +130,7 @@ are reported rather than silently discarded.
 
 ## Fallback schedule and endpoint
 
-The retryable statuses are `ghl_error_m1_implicit_admissibility`,
+For the fixed-coefficient E/F solve, the retryable statuses are `ghl_error_m1_implicit_admissibility`,
 `ghl_error_m1_invalid_implicit_jacobian`, and
 `ghl_error_m1_implicit_solve_failure`, as classified by
 `ghl_m1_schedule_error_allows_retry` in
@@ -176,6 +184,7 @@ a pair when deciding whether to publish.
 The public source-update declarations and policies are in
 [`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h); source ownership is specified
 by the [M1 integration contract](../../../docs/raw/Radiation_integration_contract.md).
+The [coupled spectral solver](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_spectral_solve.c) implements the scaled E/F/N residual, its Jacobian and the joint substeps.
 The focused tests are
 [`unit_test_m1_fd_jacobian.c`](../../../Unit_Tests/unit_test_m1_fd_jacobian.c),
 [`unit_test_m1_neutrino_source_update.c`](../../../Unit_Tests/unit_test_m1_neutrino_source_update.c),

@@ -18,14 +18,16 @@ def main():
         (0.045, 0.125, 0.42, 2.1e-12, 3.4e-13, 1.9e-11),
     )
     with args.output.open("wb") as stream:
-        stream.write(pack("<8sQ", b"GHLTR201", 3 * len(states)))
+        stream.write(pack("<8sQ", b"GHLTR202", 3 * len(states)))
         for species in range(3):
             for state in states:
-                energy, number, mean, kn, ke, ks = map(Fraction, state)
-                ratio = energy / (number * mean)
-                square = ratio**2
-                expected = (ratio, kn * square, ke * square, ks * square, (ke + ks) * square)
-                stream.write(pack("<Q11d", species, *state, *map(float, expected)))
+                for incident_energy in (state[0], state[0] * 65 / 64):
+                    inputs = (incident_energy, *state[1:])
+                    energy, number, mean, kn, ke, ks = map(Fraction, inputs)
+                    ratio = energy / (number * mean)
+                    square = ratio**2
+                    expected = (ratio, kn * square, ke * square, ks * square, (ke + ks) * square)
+                    stream.write(pack("<Q11d", species, *inputs, *map(float, expected)))
 
 
 if __name__ == "__main__":

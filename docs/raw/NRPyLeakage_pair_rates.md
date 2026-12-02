@@ -2,13 +2,12 @@
 
 ## Purpose
 
-`NRPyLeakage_compute_pair_sources` evaluates the instantaneous isotropic grey
-inverse-pair model from supplied comoving electron-neutrino and antineutrino
-populations. Electron–positron annihilation uses energy weighting and
-bounds forward and inverse number blocking using the supplied peak occupations. The helper
-returns one shared number reaction, two energy reactions,
-partner-dependent energy extinction and completed transport opacities. It does
-not evolve radiation or provide a general angular annihilation/momentum source.
+`NRPyLeakage_compute_pair_sources` evaluates instantaneous grey electron-flavor
+pair sources from comoving neutrino and antineutrino populations. Electron–positron
+annihilation emits one member of each flavor. Final-state neutrino vacancies
+can modify the gain. Plasmon decay and nucleon bremsstrahlung also supply
+selectable inverse number and energy losses. The helper returns the shared
+number source, each flavor's energy source and the completed transport opacities.
 
 The interface is additive and explicit. Historical leakage calls and their
 configurable/medium variants keep their existing behavior. The pair model is
@@ -33,6 +32,8 @@ the configurable call. An electron pair/plasmon switch disables both members'
 corresponding coefficients; the bremsstrahlung switch controls its pair slot.
 Heavy-flavor selection and multiplicity do not alter this electron-only packet.
 
+Set the medium's `pair_inverse` flags before extracting coefficients. Inverse plasmon decay and inverse bremsstrahlung can each be disabled while retaining forward emission. The forward annihilation vacancy and energy split have separate controls. [Selectors and defaults](../../wiki/gems/neutrinos/runtime-interactions.md#selecting-electron-flavor-pair-losses-and-corrections)
+
 The packet is caller-owned. Reuse it only while EOS identity/generation,
 material state, optical depths, config, optional medium and build-time model
 selection remain identical. It is not a persistent/global cache. The targets
@@ -48,18 +49,12 @@ population equals its material target is a separate physical approximation.
 
 ## Units and ordinary-grey equations
 
-The sums below give the plasmon and bremsstrahlung contributions. Add the
-electron–positron terms described under
-[Energy-weighted inverse annihilation](#energy-weighted-inverse-annihilation).
+Number densities are in cm⁻³, energy densities in MeV cm⁻³ and rates are per second. Let `u_s = n_s/n_eq_s` and let `I_c` be one when the inverse of process `c` is enabled and zero otherwise. The sums run over plasmon decay and bremsstrahlung. The factors `g_N` and `g_s` multiply the forward annihilation emissivities in slot zero.
 
-All material and radiation fields are cgs except temperature/particle energy
-in MeV. Specifically, `n`, `n_eq` are cm^-3; `J`, `J_eq` are MeV cm^-3;
-`eta_N` is cm^-3 s^-1 and `eta_E` is MeV cm^-3 s^-1. For species s with partner p,
-
-```
-R_pair = sum_c eta_N[c] * (1 - n_e*n_a/(n_eq_e*n_eq_a))
-K_s    = sum_c (eta_E[s][c]/J_eq_s) * n_p/n_eq_p
-Q_s    = sum_c eta_E[s][c] - K_s*J_s
+```text
+R_pair = g_N * eta_N[0] + sum_c eta_N[c] * (1 - I_c*u_e*u_a)
+K_s    = (n_p/n_eq_p) * sum_c I_c*eta_E[s][c]/J_eq_s
+Q_s    = g_s * eta_E[s][0] + sum_c eta_E[s][c] - K_s*J_s
 ```
 
 The output `number_source` is the same signed radiation number rate for both
@@ -110,7 +105,7 @@ combined. Diffusion suppression is nonlinear in the positive free-emission
 rate: signed net pair rates must not be substituted into that loss-time formula.
 No automatic subtraction/replacement of leakage cooling is implemented here.
 
-At the declared targets the number and energy rates cancel algebraically.
+At the declared targets the reciprocal plasmon and bremsstrahlung terms balance when enabled. Forward annihilation can still emit both number and energy at these targets.
 For plasmon decay and bremsstrahlung, number equilibrium is the product condition
 `n_e*n_a = n_eq_e*n_eq_a`; an integrator must preserve the original number
 difference rather than independently resetting each member to its target.
@@ -142,71 +137,11 @@ entry points retain their documented sanitization/publication rules. The pure
 helper has no EOS or HDF5 dependency; coefficient extraction retains the
 combined leakage call's usual EOS and build-mode requirements.
 
-## Energy-weighted inverse annihilation
+<a name="energy-weighted-inverse-annihilation"></a>
 
-Both `NRPyLeakage_compute_pair_sources` and the explicit
-`NRPyLeakage_compute_energy_weighted_pair_sources` use the fixed-shape
-energy-weighted approximation. Let
-`u[s]=n[s]/n_eq[s]`, `v[s]=J[s]/J_eq[s]`, and `r[s]=v[s]/u[s]`.
-Electron–positron annihilation multiplies its ordinary energy extinction
-by `r[e]*r[a]`. For two occupied species in weakly degenerate matter, the
-interpolation for inverse number loss is
-`q * v[e]*v[a] * (1 + a*h*h)`, where `q` is the LTE number emissivity,
-`P = r[e]*r[a]`, and `h = max(0, 1 - 1/P)`. The provider obtains
-`a = max(0, q_free/q - 1)` from the isotropic unblocked inverse kernel
-`q_free = (beta*C1pC2/9) * J_eq[e] * J_eq[a]` in cgs/MeV units.
-The square interpolates smoothly from the LTE value to the hard-spectrum
-limit while preserving the slope at LTE. This interpolation approximates
-final-state electron and positron blocking. A manually constructed packet
-with both `annihilation_number_unblocking_excess` and `inverse_annihilation`
-set to zero uses fixed energy weighting.
+## Forward annihilation and neutrino vacancy
 
-The default material packet also bounds final-state electron and positron
-blocking for the isotropic massless kernel. In cgs/MeV units let
-`M_k(s) = ∫ E^k f_s(E) dE`, `C = 4π/(hc)^3`, `n_s = C M_2(s)`,
-and `J_s = C M_3(s)`. Use the supplied peak `p_s` or the universal
-fermion ceiling of one. At fixed `M_0`, filling the lowest energies to
-`p_s` minimizes `M_2`, giving `U_s = cbrt(3 M_2(s) p_s²) ≥ M_0(s)`.
-The inverse number loss is the larger of the interpolation above and
-
-```
-L_free (1 - B),       L_free = (beta*C1pC2/9) J_e J_a
-B = 3 T⁴ F3(|mu_e|/T) [M_2(e) U_a + M_2(a) U_e] / [M_3(e) M_3(a)].
-```
-
-The missing fraction of the final-state vacancy product is at most the sum
-of the two charged-lepton occupations. Bound each by the thermal occupation
-with chemical potential `|mu_e|`. Write `t` for the electron's share of
-the pair energy and `u = min(E,E')/(E+E')`. On the folded half interval
-the positive Pons monopole polynomial is bounded by
-`(8/3) t³ [u²+(1-u)²]`. Its unblocked integral is
-`(8/9) u³(1-u)³`. Integrating the thermal upper envelope and dividing
-by that integral bounds the blocked fraction by
-`3 T⁴ F3 (E²+E'²)/(E³ E'³)`. Averaging with the unblocked spectral
-weight `E³ E'³ f_e(E) f_a(E')` gives the moment expression above.
-
-The provider evaluates a polynomial upper bound at `x = |mu_e|/T`,
-using `d⁴F3/dx⁴ = 6/(1+exp(-x)) ≤ 6` for the unnormalized Fermi integral.
-
-```
-F3(x) ≤ 7π⁴/120 + (9/2) ζ(3) x + (π²/4) x² + ln(2) x³ + x⁴/4.
-```
-
-It stores the fourth root of the material coefficient in
-`annihilation_number_blocking_scale`. This avoids spectral quadrature
-during a source call. Custom packets supplying a positive unblocking excess
-for an active annihilation number rate must supply a positive material scale.
-The absolute inverse coefficient described below also uses this scale.
-A vacant member has zero inverse loss.
-
-Material packets supply the unblocked vacuum limit for the weighted
-forward annihilation source. The provider reuses the charged-lepton Fermi
-integrals for the shared number rate and the two distinct energy rates.
-Each neutrino vacancy approaches one as that member's number density
-goes to zero. The correction returns to the original forward gain at
-joint LTE. Inverse plasmon and bremsstrahlung use the number-occupancy
-prescription. The shared pair reaction leaves electron lepton number
-unchanged.
+For each member with equilibrium blocking odds `b_s = f_eq/(1−f_eq)`, the default forward vacancy relative to LTE is `1 + b_s*(1−min(1,u_s))`. The product of the two vacancy factors gives `g_N`. The provider can apply an opposite energy shift to the two members in `g_s`. The charge-weighted mean electron and positron energies set that split.
 
 When a caller knows an upper bound `p` on the dimensionless comoving
 occupation at every energy of species `s`, it can supply
@@ -217,64 +152,10 @@ be at least `(1-p)*(1+b)`. The source applies this lower bound to its
 density-based estimate. Zero selects the density-based estimate alone.
 The two grey moments by themselves do not determine a spectral maximum.
 
-A caller with a resolved comoving spectrum can set
-`radiation.spectral_width[s] = n[s]*M2[s]/J[s]^2`, where `M2` is
-the second energy moment of the number spectrum. A zero width selects
-the usual closure. A supplied width must be finite and at least one.
-The inverse energy factor scales by the supplied width
-divided by the material LTE width. Above the LTE sum of mean energies,
-the same factor approaches the analytic weak-blocking inverse kernel
-as the incident spectra harden. A vacant member uses the existing
-extinction limit. Width changes inverse energy removal and transport
-opacity. In degenerate matter two narrow spectra also constrain the charged-lepton
-vacancy in the inverse number reaction. Rebuild consumers with the library because
-the material and radiation packet layouts carry additional fields.
+Active annihilation requires positive equilibrium number and energy densities for both flavors. The leakage helper accepts an actual vacuum with `n = J = 0`.
 
-Enabled annihilation requires positive equilibrium number and energy
-targets for both species and consistent actual vacuum moments. A vacant
-partner gives zero absorption. The test-particle extinction at exact self
-vacuum uses the self equilibrium mean energy. Normalization at joint LTE
-is preserved. The closure evaluates scalar functions of comoving moments.
+<a name="degenerate-electrons-and-positrons"></a>
 
-### Degenerate electrons and positrons
+## Omitted inverse annihilation
 
-For hard incident neutrinos in degenerate matter the outgoing charged lepton
-must find an empty state above the Fermi surface. The material packet carries
-the signed electron chemical potential, temperature, and absolute unblocked
-number rate evaluated at the equilibrium neutrino energy densities. This rate
-can remain finite when the forward emissivity underflows. M1 and leakage
-use the same inverse coefficients for the number sink and energy extinction.
-The forward emissivities still determine the gains. Select or disable the
-channel when building the material packet. A caller constructing its own
-coefficients can zero the entire annihilation contribution, including
-`inverse_annihilation`.
-
-For isotropic, equal-temperature Maxwell–Boltzmann incident spectra the
-massless kernel can be evaluated with the charged-lepton legs interchanged
-with the neutrino legs. Energy conservation factorizes the exponential into
-one factor per outgoing leg. Each charged-lepton energy then has event density
-proportional to `E³ exp(−E/T*)`. For a sharp Fermi surface at `|mu_e|` let
-`x=|mu_e|/T*`. The number vacancy is `Q4=exp(−x)(1+x+x²/2+x³/6)`.
-Weighting the degenerate leg by its energy adds `exp(−x)x⁴/24`. The two
-neutrino energy sinks receive the respective chiral shares of this extra
-term. The sign of the chemical potential identifies the occupied charge.
-
-For general grey spectra, the model sets `4T*` equal to the chiral-weighted
-incident reaction mean, using the zero-degeneracy Fermi–Dirac width for the
-unknown spectral shape. A supplied width determines each unblocked energy
-moment. If both widths are known, the normalized variance of the two spectra
-determines the interpolation to the isotropic equal-energy limit. For equal
-incident energies `E`, the probability above the threshold on the upper half
-of the outgoing spectrum is `(1−y)⁴(y²+4y+10)/20`, with
-`y=|mu_e|/E−1` between zero and one. Reflection gives the lower half.
-A symmetric two-point average matches the variance of the thermal Fermi
-surface in this narrow-spectrum approximation.
-
-The low-temperature expansion parameter is `pi*T/|mu_e|`. The degenerate
-approximation turns on smoothly between `|mu_e|=pi*T` and `2*pi*T`.
-For `h=max(0,1−1/P)` as defined above, the weight `h²(3−2h)` interpolates
-from the LTE coefficient to the blocked free rate. This preserves the LTE
-value and first derivative. The analytic lower bound on inverse number loss
-still applies. These are grey approximations to the isotropic massless
-kernel. Different spectra with the same supplied moments can give different
-microscopic rates. Rebuild callers when updating the public rate structures.
+The reverse reaction νₑ + ν̄ₑ → e⁻ + e⁺ depends on the incident spectra and on the availability of final electron and positron states. Equal grey moments can yield different microscopic losses in degenerate matter. The former number closure missed the NuRates loss by up to 23.2% on the fixed-coefficient panel. The helper therefore returns the forward annihilation source even in radiation fields where microscopic annihilation would absorb pairs. The compatibility entry point `NRPyLeakage_compute_energy_weighted_pair_sources` evaluates the same equations. [Validation and merger implications](../../wiki/gems/neutrinos/reference-agreement.md#electron-flavor-inverse-annihilation)

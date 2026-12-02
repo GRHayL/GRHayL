@@ -1,39 +1,31 @@
-# hf_inelastic matched benchmark harness
+# Heavy-flavor inelastic scattering benchmark
 
-Measures the complete per-cell cost of the optional heavy-flavor
-electron/positron inelastic scattering (NEPS) in the neutrino M1 rate
-pipeline, for the two contract comparisons:
+This benchmark measures the per-cell cost of neutrino–electron and
+neutrino–positron inelastic scattering in the M1 rate calculation. It
+compares the branch with scattering enabled to two baselines. The public
+NRPyLeakage implementation supplies the reference for the 30% complete-call
+CPU overhead target. Running the same branch with scattering disabled
+measures the incremental cost of the scattering calculation.
 
-1. branch **enabled** vs unchanged **public GRHayL NRPyLeakage** (requester
-   target: complete-call CPU overhead <= +30%);
-2. branch **enabled** vs branch **disabled** (increment isolated).
+All three runs use the same radiation states, EOS table and hardware.
+Both libraries compile `adapter.c` with the same optimization and linker
+flags. The public build defines `BENCH_PUBLIC` to select its NRPyLeakage
+entry point. The output directory contains the branch source snapshot, Git
+status and compiler commands. [Public GRHayL reference](https://github.com/GRHayL/GRHayL/tree/862200fcdd659f74b806c2e3d9bf1fc64efdb34d)
 
-All three variants run on identical states, EOS table, compiler flags and
-hardware. The same `adapter.c` (root-owned) is compiled twice with identical
-`-std=c99 -O3 -fno-fast-math -fno-lto -fPIC -shared -Wl,-Bsymbolic
--Wl,--no-undefined -lm +(pkg-config hdf5)` flags; the public DSO adds
-`-DBENCH_PUBLIC` against the pinned upstream snapshot
-(https://github.com/GRHayL/GRHayL/tree/862200fcdd659f74b806c2e3d9bf1fc64efdb34d,
-byte-identical copy at
-/work/neutrino_interactions/transported_opacity_cost_validation/sources/public;
-upstream has no GRHayL/Radiation). The branch DSO compiles the worktree
-snapshot recorded at /tmp/hfbench/build/snapshot (source-identity evidence:
-branch name + status + diffstat + byte-compare plan; no source hashes per
-repo policy).
+## Files
 
-## Files and ownership
-
-| File | Owner | Role |
-| --- | --- | --- |
-| adapter.c | root | primitive-array ABI DSO glue (hf_open/thermo/seed/rates/rate_batch/source/source_batch) |
-| source_driver.py | root | separate M1 source/implicit-update campaign |
-| build.py | benchmark worker | out-of-tree DSO builds (never touches repo Makefile/configure) |
-| common.py | benchmark worker | ctypes ABI, probe grid, domain constants, CPU pinning |
-| driver.py | benchmark worker | rate-correctness checks + timed rate campaign |
-| analyze.py | benchmark worker | rate CSV -> summary + verdict vs requester +30% target |
-| analyze_source.py | benchmark worker | root's source CSVs -> iteration/count/timing summary |
-| env_meta.py | benchmark worker | hardware/platform/compiler/clock run record |
-| eos_dispatch_public.c | benchmark worker | EOS dispatch storage shim for the public DSO only |
+| File | Purpose |
+| --- | --- |
+| `adapter.c` | Exposes thermodynamics, rates, source updates and batch timing to Python. |
+| `eos_dispatch_public.c` | Supplies the EOS dispatch storage used by the standalone builds. |
+| `build.py` | Builds the public and branch shared libraries. |
+| `common.py` | Defines the probe grid, CPU affinity and ctypes signatures. |
+| `driver.py` | Checks and times rate evaluations. |
+| `source_driver.py` | Checks and times implicit M1 source updates. |
+| `analyze.py` | Summarizes rate timings and compares overhead to the target. |
+| `analyze_source.py` | Summarizes solver iterations, exchange errors and source timings. |
+| `env_meta.py` | Records the hardware, compiler, clocks and EOS table used for the run. |
 
 ## Probe grid
 
@@ -68,31 +60,27 @@ Citation: https://docs.python.org/3/library/timeit.html
 
 ## Reproduce
 
-Interpreter used on this host (recovered stdlib; /usr tree partially
-unreadable though directly readable paths resolve):
+Run from the branch checkout with Python 3, GCC, and HDF5 available through
+`pkg-config`. Set `HF_EOS_TABLE` to your local
+`LS220_234r_136t_50y_analmu_20091212_SVNr26.h5` table. Both drivers also
+accept the table path as their last argument.
 
-    export PYTHONPATH=/tmp/heavy-neps-validation/python-runtime/Python-3.12.3/Lib:/tmp/heavy-neps-validation/python-runtime/dynload
-    PY=/usr/bin/python3.12
+```sh
+out=$(mktemp -d)
+bench=Unit_Tests/benchmarks/hf_inelastic
+mkdir -p "$out/public" "$out/results"
+git archive 862200fcdd659f74b806c2e3d9bf1fc64efdb34d GRHayL | tar -x -C "$out/public"
 
-    # 1. build the two DSOs out-of-tree (snapshot + evidence recorded)
-    $PY -S Unit_Tests/benchmarks/hf_inelastic/build.py /tmp/hfbench/build
+python3 "$bench/build.py" --public "$out/public" "$out/build"
+python3 "$bench/driver.py" "$out/build/public.so" "$out/build/branch.so" "$out/results/rates"
+python3 "$bench/source_driver.py" "$out/build/branch.so" "$out/results/source"
 
-    # 2. timed rate campaign (writes {rates_checks,rates_timing}.csv)
-    $PY -S Unit_Tests/benchmarks/hf_inelastic/driver.py \
-        /tmp/hfbench/build/public.so /tmp/hfbench/build/branch.so \
-        tasks/heavy-flavor-inelastic/results/rates
+python3 "$bench/analyze.py" "$out/results/rates"
+python3 "$bench/analyze_source.py" "$out/results"
+python3 "$bench/env_meta.py" "$out/results/rates_env.json" "$out/build"
+```
 
-    # 3. analysis (verdict + summary json)
-    $PY -S Unit_Tests/benchmarks/hf_inelastic/analyze.py \
-        tasks/heavy-flavor-inelastic/results/rates
-    $PY -S Unit_Tests/benchmarks/hf_inelastic/analyze_source.py \
-        tasks/heavy-flavor-inelastic/results
-
-    # 4. environment record
-    $PY -S Unit_Tests/benchmarks/hf_inelastic/env_meta.py \
-        tasks/heavy-flavor-inelastic/results/rates_env.json
-
-EOS table: /work/neutrino_interactions/references/eos/LS220_234r_136t_50y_analmu_20091212_SVNr26.h5
-(LS220 234 x 136 x 50 stellar-collapse table; path overridable via
-HF_EOS_TABLE). The table sound-speed repair warnings during load are the
-standard LS220 table behavior, identical to earlier validation campaigns.
+If the public revision is already checked out elsewhere, pass that directory
+to `--public` or set `HF_PUBLIC_SRC`. To measure the Fermi-Dirac solver with
+analytic initial guesses, add `--unseeded` to the build command. Each run
+records the source snapshot used for both libraries in `build.json`.

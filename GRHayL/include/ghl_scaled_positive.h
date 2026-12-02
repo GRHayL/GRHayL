@@ -1,5 +1,5 @@
-#ifndef GHL_SCALED_POSITIVE_H
-#define GHL_SCALED_POSITIVE_H
+#ifndef GHL_SCALED_POSITIVE_H_
+#define GHL_SCALED_POSITIVE_H_
 
 #include <math.h>
 
@@ -77,4 +77,4 @@ static inline double ghl_scaled_positive_difference(
                             - scalbn(right.mantissa, right.exponent - exponent);
   return scalbn(difference, exponent);
 }
-#endif
+#endif // GHL_SCALED_POSITIVE_H_

@@ -88,7 +88,8 @@ See
 Number and energy therefore do not share a hidden fixed mean-energy closure.
 The number source uses `kappa_a_N` and the endpoint number-current
 normalization, while the E/F source uses `kappa_a_E`, `kappa_s`, `J`, and `H`.
-For a single species, the current grey source is
+For a single species with fixed material opacities and elastic scattering,
+the grey source is
 
 ```text
 N_source = eta_N - kappa_a_N * N / Gamma_N,
@@ -97,7 +98,7 @@ S_E      = Q W + kappa_tr H_n,
 S_i      = Q W V_i - kappa_tr H_i.
 ```
 
-The number update uses the endpoint normalization in its backward-Euler form,
+With these coefficients the backward-Euler number update uses the endpoint normalization,
 
 ```text
 N_new = (N_old + alpha*dt*eta_N)
@@ -108,6 +109,8 @@ N_new = (N_old + alpha*dt*eta_N)
 factor. The equations and the endpoint update are implemented in
 [`ghl_m1_neutrino_sources.c`](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_sources.c)
 and [`ghl_m1_neutrino_number_flux.c`](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_number_flux.c).
+For trial-dependent opacity and the inelastic energy and momentum terms,
+see the [source equations](m1-neutrino-source-equations.md#aggregate-energymomentum-source).
 
 ## Pair fields are not ordinary one-species rates
 
@@ -146,10 +149,7 @@ statement about the supplied grey targets. It is not a claim of a resolved
 Fermi-Dirac spectrum, exact angular equilibrium, or exact detailed balance for
 every unresolved reaction channel.
 
-For paired electron flavors, equilibrium is joint: the number reaction
-vanishes when both partner occupancies match their targets, and the E/F source
-vanishes when the pair energy moments and comoving fluxes satisfy the paired
-grey conditions. The paired equations are specified in
+At the material targets, inverse plasmon decay and inverse bremsstrahlung balance their forward number emission. Their energy sources also balance for vanishing comoving flux. Electron–positron annihilation can supply forward number and energy at those same targets, so a pair source that includes it can be positive.
 [`Radiation_pair_source_model.md`](../../../docs/raw/Radiation_pair_source_model.md#shared-number-reaction).
 
 ## Evidence

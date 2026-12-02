@@ -49,6 +49,14 @@ floor `64*DBL_EPSILON`; zero initialization therefore does not select a literal
 zero threshold. The zero-number branch can still return a zero current when
 `Gamma_N` is singular.
 
+To obtain `n_com` directly, call `ghl_m1_compute_neutrino_comoving_number_density`.
+When reusing a closure computed at the same metric, primitives and E/F, call
+`ghl_m1_compute_neutrino_comoving_number_density_from_closure`. It checks
+the current `N` and number-current parameters on every call, so the same
+closure can serve an updated number at fixed E/F.
+
+Evidence (scientific/interface requirement): `ghl_m1.h::ghl_m1_compute_neutrino_comoving_number_density_from_closure`; corroboration: `ghl_m1_neutrino_number_flux.c::ghl_m1_compute_neutrino_comoving_number_density`.
+
 ## Number transport velocity and spatial current
 
 The contravariant number transport velocity is

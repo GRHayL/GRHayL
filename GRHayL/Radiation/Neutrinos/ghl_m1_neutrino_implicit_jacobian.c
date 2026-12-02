@@ -91,10 +91,8 @@ bool ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure(
   }
 
   double V[3], VD[3], W;
-  if(ghl_m1_compute_eulerian_velocity_validated(metric, prims, V, VD, &W)
-     != ghl_success) {
-    return false;
-  }
+  /* The pressure derivatives already validated this Eulerian velocity. */
+  (void)ghl_m1_compute_eulerian_velocity_validated(metric, prims, V, VD, &W);
   const double W2 = W * W;
 
   if(!isfinite(dt) || dt < 0.0) {

@@ -147,7 +147,10 @@ for e in (-5.0, 0.0, 5.0, 15.0):
 eta_e_max = 64.0 if flavor == "nux" else 30.0
 for lo, hi, tag in [(-10.0, eta_e_max, 'e'), (-12.0, 12.0, 'n'), (theta_min, 4.0, 't')]:
     mid = {'e': 5.0, 'n': 0.0, 't': 1.3}
-    for val, fail in [(lo - 1e-9, 1), (np.nextafter(lo, -np.inf), 0), (lo, 0), (hi, 0),
+    # Preserve the original heavy-flavor roundoff probes. The electron panels
+    # were generated with a one-ULP lower-boundary displacement.
+    lower_roundoff = lo - 1e-14 if flavor == "nux" else np.nextafter(lo, -np.inf)
+    for val, fail in [(lo - 1e-9, 1), (lower_roundoff, 0), (lo, 0), (hi, 0),
                       (hi + 1e-14, 0), (hi + 1e-9, 1),
                       (lo + 0.125 * (hi - lo), 0), (hi - 0.125 * (hi - lo), 0)]:
         st = dict(mid); st[tag] = val
@@ -159,16 +162,19 @@ for i, (klass, e, n, t, T, fail) in enumerate(states):
     theta = t
     lam96, drag96, j_eq, j, eta = r96.value(e, n, t)
     lam72, drag72, _, _, _ = r72.value(e, n, t)
-    unitN = (4.0 if flavor == "nux" else 1.0) * A * T**3 * LENGTH_NM**3
-    n_code = unitN * theta**3 * fdi(2, eta)
-    J_code = unitN * T * j * MEV_ERG / E0_ERG
-    lam_code = A * K * T**5 * lam96 * CGS_T
-    drag_code = A * K * T**5 * drag96 * CGS_T
-    jeq_code = unitN * T * j_eq * MEV_ERG / E0_ERG
-    q_code = lam_code * (jeq_code - J_code)
-    neq_code = unitN * fdi(2, n)
-    rows.append((i, klass, e, n, t, T, fail, n_code, J_code, lam_code, drag_code,
-                 jeq_code, q_code, neq_code, lam96, drag96, j_eq, j, eta))
+    # At fixed degeneracies and temperature ratio both material states have
+    # the same dimensionless collision integral. Restore units at each T.
+    for temperature in (T, T * 65 / 64):
+        unitN = (4.0 if flavor == "nux" else 1.0) * A * temperature**3 * LENGTH_NM**3
+        n_code = unitN * theta**3 * fdi(2, eta)
+        J_code = unitN * temperature * j * MEV_ERG / E0_ERG
+        lam_code = A * K * temperature**5 * lam96 * CGS_T
+        drag_code = A * K * temperature**5 * drag96 * CGS_T
+        jeq_code = unitN * temperature * j_eq * MEV_ERG / E0_ERG
+        q_code = lam_code * (jeq_code - J_code)
+        neq_code = unitN * fdi(2, n)
+        rows.append((i, klass, e, n, t, temperature, fail, n_code, J_code,
+                     lam_code, drag_code, jeq_code, q_code, neq_code, lam96, drag96, j_eq, j, eta))
     conv96_72.append((abs(lam72 / lam96 - 1), abs(drag72 / drag96 - 1)))
     if not fail and n_code > 0: numcx.append(r96.number_cancellation(e, n, t))
     if i % 100 == 0: print('state', i, '/', len(states), flush=True)
@@ -178,14 +184,14 @@ assert all(r[7] > 0 and r[8] > 0 and r[9] > 0 and r[10] > 0 and r[11] > 0 and r[
 
 km = {'offgrid': 0, 'sign': 1, 'boundary': 2}
 with (BUILD / f'neps_{flavor}_independent.bin').open('wb') as fixture:
-    fixture.write(struct.pack('<8sQQ', b'GHLNEPS1', len(rows), species))
+    fixture.write(struct.pack('<8sQQ', b'GHLNEPS2', len(states), species))
     for i, klass, e, n, t, T, fail, *values in rows:
         fixture.write(struct.pack('<3Q16d', i, km[klass], fail, e, n, t, T, *values))
 
 metrics = {
   'flavor': flavor,
   'fresh_random_seed': 20261118,
-  'state_count': len(rows),
+  'pair_count': len(states), 'state_count': len(rows),
   'class_counts': {k: sum(1 for r in rows if r[1] == k) for k in km},
   'T_MeV_range': [float(min(r[5] for r in rows)), float(max(r[5] for r in rows))],
   'quadrature': {'scheme': 'independent triangular (u=E+E_prime, v=(E_prime-E)/(E+E_prime)) Gauss-Legendre, split map at 8.728/T',

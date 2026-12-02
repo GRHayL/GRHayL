@@ -34,25 +34,25 @@ def chemistry(filename, temperature):
         return [interpn(axes, table[k][:], point).item() for k in ('muhat', 'mu_e')]
 
 
-def spectrum(shell, order):
+def spectrum(shell, order, amplitude):
     if shell:
         u, w = roots_legendre(order)
         lo, hi = SHELL_LOW, SHELL_HIGH
         E = (lo + hi) / 2 + (hi - lo) * u / 2
-        moments = [SHELL_PEAK * (hi**(k + 1) - lo**(k + 1)) / (k + 1)
+        moments = [amplitude * SHELL_PEAK * (hi**(k + 1) - lo**(k + 1)) / (k + 1)
                    for k in (2, 3, 4)]
-        weights = (hi - lo) / 2 * w * E**3 * SHELL_PEAK / moments[1]
-        return E, weights, moments, SHELL_PEAK
+        weights = (hi - lo) / 2 * w * E**3 * (amplitude * SHELL_PEAK) / moments[1]
+        return E, weights, moments, amplitude * SHELL_PEAK
     x, w = roots_laguerre(order)
     # Integral of x^k/(exp(x)+1) at zero neutrino chemical potential.
     fd = [1.5 * zeta(3.), 7 * pi**4 / 120, 22.5 * zeta(5.)]
-    moments = [FD_DILUTION * T_NU**(k + 1) * value for k, value in zip((2, 3, 4), fd)]
-    return T_NU * x, w * x**3 * expit(x) / fd[1], moments, FD_DILUTION / 2
+    moments = [amplitude * FD_DILUTION * T_NU**(k + 1) * value for k, value in zip((2, 3, 4), fd)]
+    return T_NU * x, w * x**3 * expit(x) / fd[1], moments, amplitude * FD_DILUTION / 2
 
 
-def inverse_rates(shell, temperature, mu, order):
+def inverse_rates(shell, temperature, mu, order, amplitude):
     """Integrate the massless two-body differential rate with lepton blocking."""
-    energies, ew, moments, _ = spectrum(shell, order)
+    energies, ew, moments, _ = spectrum(shell, order, amplitude)
     angle, w = roots_legendre(order)
     c = angle[:, None]
     angular_weight = w * (3 / 8) * (1 - angle)**2
@@ -104,7 +104,7 @@ def forward_upper_bounds(temperature, mu):
     return number, energy
 
 
-def nurates(executable, shell, temperature, mu, order):
+def nurates(executable, shell, temperature, mu, order, amplitude):
     nodes, weights = roots_legendre(order)
     edges = [0., .01, .1, 1., 5., 15., 25., 35., 50., 70., 120., 200., 350., 500.]
     if shell:
@@ -115,27 +115,27 @@ def nurates(executable, shell, temperature, mu, order):
         for u, w in zip(nodes, weights):
             energy = (lo + hi) / 2 + half * u
             if shell:
-                occupation = SHELL_PEAK if SHELL_LOW < energy < SHELL_HIGH else 0.
+                occupation = amplitude * SHELL_PEAK if SHELL_LOW < energy < SHELL_HIGH else 0.
             else:
-                occupation = FD_DILUTION * expit(-energy / T_NU)
+                occupation = amplitude * FD_DILUTION * expit(-energy / T_NU)
             rows.append(f'{energy:.17g} {half * w:.17g} {occupation:.17g}')
     result = subprocess.run([executable], input='\n'.join(rows), text=True,
                             stdout=subprocess.PIPE, check=True)
     return [float(v) for v in result.stdout.split()]
 
 
-def record(eos_path, executable, shell):
+def record(eos_path, executable, shell, amplitude):
     temperature = .05 if shell else 2.
     muhat, mu = chemistry(eos_path, temperature)
     order = 72 if shell else 112
-    _, _, (m2, m3, m4), peak = spectrum(shell, order)
-    free, loss_n, loss_e = inverse_rates(shell, temperature, mu, order)
+    _, _, (m2, m3, m4), peak = spectrum(shell, order, amplitude)
+    free, loss_n, loss_e = inverse_rates(shell, temperature, mu, order, amplitude)
     check = 40 if shell else 72
-    np.testing.assert_allclose(inverse_rates(shell, temperature, mu, check)[1:],
+    np.testing.assert_allclose(inverse_rates(shell, temperature, mu, check, amplitude)[1:],
                                [loss_n, loss_e], rtol=2.e-5 if shell else 1.e-4,
                                atol=0., equal_nan=False)
-    external_net = nurates(executable, shell, temperature, mu, 64)
-    np.testing.assert_allclose(nurates(executable, shell, temperature, mu, 32),
+    external_net = nurates(executable, shell, temperature, mu, 64, amplitude)
+    np.testing.assert_allclose(nurates(executable, shell, temperature, mu, 32, amplitude),
                                external_net, rtol=2.e-8, atol=0., equal_nan=False)
     fields = [RHO, YE, temperature, muhat, mu, PHASE * m2, PHASE * m3, peak,
               m2 * m4 / m3**2, free, loss_n, loss_e, *forward_upper_bounds(temperature, mu),
@@ -156,8 +156,9 @@ if __name__ == '__main__':
         driver = Path(__file__).with_name('pair_annihilation_nurates_reference.cpp')
         subprocess.run(['c++', '-std=c++17', '-O2', '-I', args.nurates_include,
                         driver, '-o', executable], check=True)
-        records = [record(args.eos, executable, shell) for shell in (False, True)]
+        records = [record(args.eos, executable, shell, amplitude)
+                   for shell in (False, True) for amplitude in (1., 65 / 64)]
     with args.output.open('wb') as out:
-        out.write(struct.pack('<8sQ', b'GHLPEA01', len(records)))
+        out.write(struct.pack('<8sQ', b'GHLPEA02', len(records) // 2))
         for fields in records:
             out.write(struct.pack('<16d', *fields))

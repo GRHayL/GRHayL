@@ -1,3 +1,4 @@
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -20,6 +21,65 @@ static void check_close(const double actual, const double expected, const char *
   if(!m1_nearly_equal(actual, expected, 3.0e-12, 2.0e-13)) {
     fail_test(label);
   }
+}
+
+static void check_thin_limit_speed(const ghl_metric_quantities *metric) {
+  const ghl_m1_rad_state beam = { .E = 1.0, .F = {0.6, 0.8, 0.0} };
+  double speed = -1.0;
+  for(int missing = 0; missing < 3; ++missing) {
+    M1_TEST_CHECK(ghl_m1_compute_thin_limit_characteristic_speed(
+          missing == 0 ? NULL : metric, missing == 1 ? NULL : &beam, ghl_m1_dirn0,
+          missing == 2 ? NULL : &speed) == ghl_error_m1_null_pointer);
+    M1_TEST_CHECK(speed == -1.0);
+  }
+  M1_TEST_CHECK(ghl_m1_compute_thin_limit_characteristic_speed(
+        metric, &beam, (ghl_m1_direction_t)3, &speed) == ghl_error_m1_invalid_state);
+  ghl_metric_quantities bad = *metric;
+  bad.gammaUU[0][0] = 0.0;
+  M1_TEST_CHECK(ghl_m1_compute_thin_limit_characteristic_speed(
+        &bad, &beam, ghl_m1_dirn0, &speed) == ghl_error_m1_invalid_metric);
+  M1_TEST_CHECK(speed == -1.0);
+
+  const double expected[] = {0.6, 0.8, 0.0};
+  for(int d = 0; d < 3; ++d) {
+    ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
+          metric, &beam, (ghl_m1_direction_t)d, &speed));
+    check_close(speed, expected[d], "thin-limit beam projection");
+  }
+  const ghl_m1_rad_state invalid_or_isotropic[] = {
+    { .E = NAN, .F = {1.0} }, { .E = 0.0 }, { .E = 1.0, .F = {NAN} },
+    { .E = 1.0 }, { .E = 1.0, .F = {DBL_MAX} }, { .E = 1.0, .F = {1.0} }
+  };
+  for(size_t i = 0; i < sizeof invalid_or_isotropic / sizeof invalid_or_isotropic[0]; ++i) {
+    ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
+          metric, &invalid_or_isotropic[i], ghl_m1_dirn0, &speed));
+    M1_TEST_CHECK(speed == 1.0);
+  }
+
+  /* The normal light-cone component is representable even when malformed
+   * transverse metric components overflow flux raising or normalization. */
+  bad = *metric;
+  bad.gammaUU[1][1] = DBL_MAX;
+  const ghl_m1_rad_state large_transverse = { .E = 1.0, .F = {0.0, 2.0, 0.0} };
+  ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
+        &bad, &large_transverse, ghl_m1_dirn0, &speed));
+  M1_TEST_CHECK(speed == 1.0);
+
+  bad.gammaUU[1][1] = DBL_MIN;
+  bad.gammaUU[0][1] = bad.gammaUU[1][0] = DBL_MAX;
+  const ghl_m1_rad_state transverse = { .E = 1.0, .F = {0.0, 0.5, 0.0} };
+  ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
+        &bad, &transverse, ghl_m1_dirn0, &speed));
+  M1_TEST_CHECK(speed == 1.0);
+
+  /* Here the projected direction is finite but multiplying it by the lapse
+   * overflows. The raw normal light-cone speed is still representable. */
+  bad.gammaUU[1][1] = 1.0;
+  bad.gammaUU[0][1] = bad.gammaUU[1][0] = 2.0;
+  bad.lapse = DBL_MAX;
+  ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
+        &bad, &transverse, ghl_m1_dirn0, &speed));
+  M1_TEST_CHECK(speed == DBL_MAX);
 }
 
 static double expected_diffusion_flux(
@@ -839,6 +899,7 @@ int main(int argc, char **argv) {
 
   check_diffusion_transport_boundaries(
         &params, &flat_metric, &static_prims, &static_state);
+  check_thin_limit_speed(&flat_metric);
   if(jthick_fixture_path != NULL) {
     ghl_m1_parameters fixture_params = { 0 };
     if(ghl_m1_initialize(

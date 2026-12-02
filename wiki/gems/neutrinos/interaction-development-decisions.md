@@ -5,32 +5,20 @@
 
 ## Summary
 
-The branch adds coherent nuclear scattering, a momentum-dependent
-neutral-current transport correction, scalar nucleon decay and inverse decay,
-grey electron-flavor inverse pairs, stimulated charged-current relaxation in
-M1, transported M1 opacities, and inelastic scattering on electrons and
-positrons for all three M1 species. It also adds runtime selection, exact rate
-reuse, and interfaces for state-dependent transport and collisions.
-
-Unchanged public NRPyLeakage supplies the baseline leakage reactions. The
-scalar heavy-lepton pair, plasmon, and bremsstrahlung equilibrium rates were
-already in the M1 parent. The excluded heavy-lepton item below is a distinct
-partner-density refinement of those scalar rates.
+For the merger physics behind each decision, see [Neutrino Interaction Choices for Binary Neutron Star Mergers](bns-interaction-selection.md).
+The branch adds coherent nuclear scattering, free-nucleon recoil, scalar decay,
+electron-flavor inverse pairs, stimulated charged-current relaxation, transported opacities,
+and inelastic scattering. It also supports runtime selection and exact rate
+reuse. Public leakage supplies the baseline reactions. The M1 parent already
+supplies scalar heavy-lepton pair, plasmon, and bremsstrahlung rates.
 
 ## Detail
 
 ### How to read cost and agreement
 
-The feature cost criterion is less than +30% versus a complete unchanged
-public NRPyLeakage opacity and matter-source call. A feature increment is the
-enabled-minus-disabled time divided by public leakage time. A complete-call
-overhead compares the entire enabled call to public leakage. A matched M1
-comparison instead uses the corresponding M1 call as its denominator.
-Several features can pass individually and exceed +30% together. Fresh-call
-measurements do not assume reusable material rates. Agreement with an
-independent calculation of a grey closure checks the closure's arithmetic.
-Comparison with a spectral code tests the approximation over the sampled
-spectra. These measurements qualify their stated observables and workloads.
+The branch study defined the feature increment as (enabled time − disabled time) / public NRPyLeakage opacity-plus-source time and targeted an increment below 30%. Total overhead uses the entire enabled call. M1-to-M1 percentages use the named M1 control. Combined features can exceed the target even if each passes alone. Fresh calls recompute material rates. Independent grey evaluations check the arithmetic. Spectral comparisons measure the approximation over the sampled spectra.
+
+The baseline rates already enter the public timing. Static nucleon blocking, the scalar capture shift and stimulated M1 normalization lack isolated complete-call timings. The pair measurements below cover specific closures. The cost of each separate forward correction or inverse-process switch is unmeasured. [BNS selection rationale](bns-interaction-selection.md)
 
 ### Coherent heavy-nucleus scattering
 
@@ -40,10 +28,8 @@ charge. This supplies composition-dependent scattering at low incremental
 cost. A complete LS220 call measured a **+1.71% feature increment** in
 public-leakage units, with total runtime within about 1.3% of public leakage.
 A separate run measured **+12.08% total**. The FD moment-ratio lookup differed
-from independent ratios by at most **0.000205%**. With matched charge and
-transport normalization, the point-target comparison with nuX_WeakRates
-agreed to about **2.7 × 10⁻¹⁵ relative**. The point model omits nuclear finite
-size and ion correlations. [Coherent-target conventions](interaction-microphysics.md#coherent-targets)
+from independent ratios by at most **0.000205%** on the expanded validation set.
+The point model omits nuclear finite size and ion correlations. [WeakRates and exact FD comparisons](reference-agreement.md#coherent-heavy-nucleus-scattering)
 
 ### Coherent alpha scattering
 
@@ -59,7 +45,7 @@ difference. [Alpha model](../../../docs/raw/Radiation_alpha_scattering.md)
 
 ### Direct neutral-current recoil with momentum-dependent form factors
 
-Retain the bounded build opt-in. The stationary-free-nucleon model combines
+The stationary-free-nucleon model combines
 recoil and sign-sensitive weak magnetism with Dirac, Pauli, and axial form
 factors evaluated at each momentum transfer. It corrects transport opacity
 without adding comoving energy redistribution. The same-panel leakage
@@ -67,8 +53,10 @@ comparison measured **+11.7% feature increment in public units** and
 **+13.0% total**. The maximum relative factor difference was **7.59 × 10⁻⁶**
 on the main grid and **7.98 × 10⁻⁶** on the separate regression cases against
 independent integration and the matched nuX_NuRates plus NuLib adapter.
-Build support defaults on. Leakage requires explicit opt-in. The table
-rejects out-of-domain inputs and performs no runtime quadrature. [Model, configure flag, and bounds](../../../GRHayL/Neutrinos/NRPyLeakage/NC_RECOIL.md)
+Build support defaults on. Leakage opts in per call. The default M1 initializer
+requires opt-in. The explicit NRPyLeakage M1 initializer applies the correction
+to active free targets unless the medium vetoes it.
+The [recoil temperature ranges](interaction-microphysics.md#weak-magnetism-and-recoil) specify the domains of the material tables and public factor query.
 
 ### Scalar nucleon decay and inverse decay
 
@@ -99,46 +87,23 @@ for the normalization alone is unavailable in this record.
 
 ### Transported M1 opacities
 
-Retain the opt-in closure that scales grey opacity by the evolved comoving
-mean energy. Eligible massless charged-current absorption gets a bounded
-shifted-moment correction, and the neutral-current term can follow a
-fixed-degeneracy spectral dilation within its table bounds. The isolated
-helper added **+1.72%** in a public leakage transplant with moments supplied.
-A matched LS220 M1 rate-assembly and instantaneous RHS comparison measured
-**+8.87%**, and a separate complete local implicit comparison measured
-**+32.67% median** over its equilibrium M1 control. The guarded
-charged-current multiplier agreed within **0.00112%** on admitted
-independent spectral cases. The neutral-current dilation has independent
-transport-integral checks for free and coherent target mixtures.
-[Closure assumptions](../radiation-m1/neutrino-interaction-closures.md#mean-energy-squared-transport-opacities)
+The physical provider dilates coherent targets and recoil-free elastic nucleons at fixed spectral shape. Thresholded absorption, heavy thermal absorption and recoil-corrected scattering use the material coefficients. [Reference comparison and cost](reference-agreement.md#transported-spectrum-opacity)
+
+Evidence (descriptive behavior): `ghl_m1_neutrino_spectral_opacity.c::ghl_m1_compute_neutrino_spectral_opacities`.
+
+Earlier LS220 M1 comparisons measured **+8.87%** for rates plus the instantaneous source and **+32.67% median** for a local implicit update against equilibrium opacities. The **0.00112%** agreement applied to a retired shifted capture multiplier. [M1 interaction closures](../radiation-m1/neutrino-interaction-closures.md#mean-energy-squared-transport-opacities)
 
 ### Electron-flavor grey inverse pairs
 
-M1 and NRPyLeakage bound electron–positron inverse number loss using the
-thermal charged-lepton distribution, the two comoving moments and each
-neutrino's peak occupation (one if unknown). This limits excessive blocking
-without spectral quadrature. Positive number unblocking requires a material
-scale. Peaks also bound forward vacancies. Width refines inverse energy loss.
-
-In degenerate matter the provider retains the unblocked inverse coefficient
-in absolute units. Forward emission can underflow while incident neutrinos
-still annihilate into available charged-lepton states. The number and energy
-sinks use the same Fermi surface with the appropriate energy weighting.
-Two supplied spectral widths also constrain the narrow-spectrum limit.
-The source, implicit update, and transport opacity use the same extinction.
-The default Fermi–Dirac width overestimates the energy removed from a narrow
-band of incident neutrinos with the same mean energy. A host that measures
-the second energy moment can supply the widths of both electron flavors.
-[Degenerate pair model](../../../docs/raw/NRPyLeakage_pair_rates.md#degenerate-electrons-and-positrons) ·
-[Comparison with NuRates and independent quadrature](../../../Unit_Tests/README.neutrino_replay.md#electron-flavor-pair-annihilation-in-degenerate-matter)
+The branch keeps forward electron–positron emission, including the option to bound each emitted neutrino's occupation. It omits νₑ + ν̄ₑ → e⁻ + e⁺ from the explicit leakage helper and M1. The available grey moments leave the final charged-lepton blocking undetermined. Inverse plasmon decay and bremsstrahlung each retain their number and energy sources. [Reference agreement and merger implications](reference-agreement.md#electron-flavor-inverse-annihilation)
 
 Evidence (scientific/interface requirement): `ghl_nrpyleakage.h::NRPyLeakage_compute_pair_sources`; corroboration: `ghl_m1.h::ghl_m1_neutrino_parameters.pair_max_occupation`.
 
 In the hot, dilute case, NuRates and independent Pons quadrature give
-−5.76477 × 10³¹ cm⁻³ s⁻¹. M1 and leakage give −5.76297 × 10³¹ with the
+−5.76477 × 10³¹ cm⁻³ s⁻¹. The former M1 and leakage number closure gave −5.76297 × 10³¹ with the
 known peak of 1.95945 × 10⁻⁵. The net error fell from 0.205% to 0.0314%.
-The corrected rate differs from NuLib by 0.0313% with matched weak
-constants and 0.0965% with native constants. The Pons error is 0.845% with
+That rate differed from NuLib by 0.0313% with matched weak
+constants and 0.0965% with native constants. The Pons error was 0.845% with
 grey moments alone and 0.526% for the same-moment cold/hot mixture. In the
 earlier test of the analytic number bound, all nine hot spectra improved.
 Four of 549 NuRates net rates changed and each improved. The largest error on that panel belongs to
@@ -147,23 +112,7 @@ forward emission. [Reference fixture and replay](../../../Unit_Tests/README.neut
 On that panel, paired CPU timings for the bound gave +1.3% for M1,
 +2.2% for default leakage with pair sources and +5.2% for pair-only leakage.
 
-The number-only annihilation selector was removed because it reversed the
-sign here. Rebuild consumers, remove the two former M1 selector initializers,
-and use the state-aware face opacity for annihilation with an occupied partner.
-The earlier complete leakage comparison measured **+12.26%**,
-**+15.53%**, and **+17.02%** for ordinary grey, energy weighting, and energy
-weighting with widths already supplied, respectively.
-
-Before the degenerate-matter correction, the comparison of inverse annihilation
-energy loss with spectral nuX_NuRates gave mean and maximum relative errors of **34.73% / 120.72%** for ordinary
-grey, **7.61% / 24.51%** with energy weighting, and **6.32% / 22.09%** with
-supplied widths. On the cold irradiation subset, the maxima were **99.24%**,
-**3.22%**, and **0.0384%**. An independent evaluation of the same closure
-agreed to a maximum scaled error of **1.58 × 10⁻¹⁵**. The retained closure
-provides conservation, vacancy and LTE limits at low cost. Its microscopic
-accuracy depends on the spectrum. The nuX comparison covers electron–positron
-annihilation. [Pair interfaces](../../../docs/raw/NRPyLeakage_pair_rates.md) ·
-[M1 closure](../radiation-m1/neutrino-interaction-closures.md#grey-inverse-pair-reactions)
+The fixed-coefficient energy-weighted number closure differed from microscopic NuRates by up to 23.2%. The density-weighted closure could also predict the wrong net sign. The binary fixtures retain both comparisons. [Archived validation](../../../Unit_Tests/README.neutrino_replay.md) · [Available controls](runtime-interactions.md#selecting-electron-flavor-pair-losses-and-corrections)
 
 ### Heavy-lepton inelastic scattering on electrons and positrons
 
@@ -198,13 +147,7 @@ integral gave maximum energy-exchange errors of **0.0487%** and **0.0395%**.
 
 ### Runtime selection and exact reuse
 
-Retain leakage switches, M1 provider masks, and exact material-rate reuse.
-The caller can select reactions and reuse rates on an exact material-state
-match. Radiation-dependent coefficients still use the current radiation
-moments. The checks compare disabled channels and cached versus uncached
-results. With additions
-disabled, the sampled shared leakage outputs matched unchanged public
-NRPyLeakage exactly. [Leakage switches](runtime-interactions.md) ·
+Leakage and M1 select reactions per call. Exact material-rate reuse requires matching state and configuration. Radiation-dependent coefficients use current moments. With additions disabled, the sampled shared leakage outputs matched public NRPyLeakage exactly. [Runtime switches](runtime-interactions.md) ·
 [Provider cache](../radiation-m1/rate-provider-contract.md)
 
 ### State-based M1 interfaces and optional integrators
@@ -295,7 +238,7 @@ leakage time. Against isotropic, massless nuX_NuRates, the maximum relative
 discrepancies were **3.79%** in forward gain and **10.04%** in inverse loss.
 Different spectra with identical grey number and energy moments forced at
 least **5.46%** relative inverse-loss error for one of them. A case with all
-three moments, including width, still forced at least **0.0504%**. The energy-weighted grey closure is used in production.
+three moments, including width, still forced at least **0.0504%**. These errors motivated the omission of both inverse sinks. [Decision on inverse annihilation](reference-agreement.md#electron-flavor-inverse-annihilation)
 
 ### Charged-current weak magnetism and recoil
 
@@ -326,6 +269,7 @@ analytic baseline kept the table outside this branch.
 - [Leakage API](../../../GRHayL/include/ghl_nrpyleakage.h) for interaction switches and the grey pair closure.
 - [M1 API](../../../GRHayL/include/ghl_m1.h) for state-dependent transport and collision interfaces.
 - [Provider header](../../../GRHayL/include/ghl_neutrino_rate_provider.h) for selectable flavor channels.
+- [Transported opacity evaluator](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_spectral_opacity.c) for the mean-energy scaling.
 - [Neutral-current model](../../../GRHayL/Neutrinos/NRPyLeakage/NC_RECOIL.md) for the retained recoil model and comparison conventions.
 - [Independent scattering replay](../../../Unit_Tests/neps_reference/README.md) for checks against the external scattering kernel.
 - [Local source integration](../../../docs/raw/Radiation_source_integration.md) for frozen-rate method scope.

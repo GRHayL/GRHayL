@@ -75,9 +75,6 @@ typedef enum {
   ghl_error_nn_c2p_invalid_number,
   ghl_error_nrpyleakage_blocking,
   ghl_error_nrpyleakage_nonfinite_output,
-  ghl_error_nrpyleakage_medium_unavailable,
-  ghl_error_nrpyleakage_medium_invalid,
-  ghl_error_nrpyleakage_pair_invalid,
   ghl_error_invalid_neos,
   ghl_error_invalid_eos_parameters,
   ghl_error_invalid_eos_table,
@@ -103,6 +100,16 @@ typedef enum {
   ghl_error_m1_invalid_closure_max_iterations,
   ghl_error_m1_closure_residual_too_large,
   ghl_error_m1_source_double_application,
+  ghl_error_nrpyleakage_medium_unavailable,
+  ghl_error_nrpyleakage_medium_invalid,
+  ghl_error_nrpyleakage_pair_invalid,
+  ghl_error_m1_dense_invalid_dimension,
+  ghl_error_m1_dense_singular_pivot,
+  ghl_error_m1_dense_nonfinite_factor,
+  ghl_error_m1_dense_nonfinite_solution,
+  ghl_error_m1_dense_invalid_pivot,
+  ghl_error_m1_dense_invalid_scale,
+  ghl_error_m1_dense_nonfinite_scaled_entry,
 } ghl_error_codes_t;
 
 typedef enum {

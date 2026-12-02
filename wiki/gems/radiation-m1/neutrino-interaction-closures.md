@@ -17,15 +17,9 @@ record what the cost and validation evidence qualifies.
 
 ### Mean-energy-squared transport opacities
 
-Enable `transported_spectrum` for trial-state scaling of the material grey
-coefficients. With `r=(J/n_com)/rates.mean_energy`, scale the number and
-energy absorption and elastic scattering coefficients by `r²` and reconstruct
-`kappa_tr=kappa_a_E+kappa_s`.
-The calculation retains the base coefficients at the LTE anchor and for
-exact vacuum and rejects inconsistent moments transactionally. Material
-emissivities remain fixed through the source solve. Scattering uses the
-provider's stored material opacity, including any neutral-current
-recoil correction already applied there.
+Set `transported_spectrum` for each species. With `r=(J/n_com)/rates.mean_energy`, the physical M1 provider uses `kappa_s_fixed + r² kappa_s_energy_squared` for scattering and `kappa_a_E + kappa_s` for transport. The number and energy absorption coefficients remain at their material values. Exact vacuum and the LTE anchor recover the material opacities.
+
+Evidence (descriptive behavior): `ghl_m1_neutrino_spectral_opacity.c::ghl_m1_compute_neutrino_spectral_opacities`.
 
 For pure elastic scattering in matter at rest with respect to the Eulerian
 observer, the energy and number densities are conserved, so the effective
@@ -35,9 +29,9 @@ the denominator exceeds binary64 range.
 [Transported-spectrum solver](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_spectral_solve.c)
 
 The `r²` law is exact for a fixed-shape spectrum and an energy-squared
-kernel, including point coherent scattering on heavy nuclei and alpha
-particles. For charged-current capture thresholds, blocking, and free-nucleon
-recoil the transported scaling is a grey approximation. Source trials and
+kernel. The physical provider identifies point nuclei, alpha particles and
+recoil-free elastic nucleons. Capture thresholds, thermal absorption, and
+recoil-corrected free nucleons retain their material opacities. Source trials and
 face opacities use the same scaling without runtime energy quadrature.
 [Transported opacity contract](../../../docs/raw/Radiation_transported_spectrum.md)
 · [Material NC recoil](../../../GRHayL/Neutrinos/NRPyLeakage/NC_RECOIL.md)
@@ -49,29 +43,29 @@ The electron-flavor pair closure keeps process-indexed pair, plasmon and
 bremsstrahlung emissivities. It uses one shared number reaction with equal
 increments and zero pair contribution to electron lepton number. Plasmon
 decay and bremsstrahlung scale energy extinction by the partner's number
-density relative to equilibrium. Electron–positron annihilation also uses
-both species' mean energies. Each process gives zero inverse loss for a
-vacant partner and zero net exchange at joint LTE.
+density relative to equilibrium. At the material LTE targets, reciprocal plasmon and bremsstrahlung terms balance when enabled. Electron–positron annihilation contributes forward number and energy emission even there.
 Leakage optionally publishes coefficients for its lightweight instantaneous
 helper. The M1 update advances both states and publishes them together after
 the number and energy/flux solves. Face opacities add the partner-dependent
 extinction once, outside the material cache.
 
-The historical comparison with the nuX_NuRates microscopic electron–positron
-kernel evaluated the retired number-only model. A forward-only comparison at zero electron degeneracy and negligible final
-blocking finds relative number and energy differences of `5.61e-5` and
-`8.43e-6` after matching the weak normalization. Those differences
-follow from the inherited phase-space constants and Fermi fits.
-A sampled asymmetric-occupancy case overestimates inverse number loss
-by 15.5% and electron-neutrino inverse energy loss by 15.6% relative
-to the microscopic reference.
-The microscopic FD equilibrium family includes opposite chemical potentials
-away from the grey model's selected anchor. In cold matter irradiated by
-a much hotter spectrum, the grey occupancy product can substantially
-underestimate inverse loss. In sampled 2 MeV matter with hard incident
-neutrinos, the grey inverse loss is about 0.74–1.61% of the reference.
-The dilute hot Maxwell–Boltzmann case changes the sign of net pair exchange
-from loss in the microscopic reference to emission in the grey model.
+The frozen rates carry the inverse model into the source and face calls. Select forward-only emission or individual inverse vetoes using the [runtime interaction controls](../neutrinos/runtime-interactions.md#selecting-electron-flavor-pair-losses-and-corrections).
+
+The comparison with the nuX_NuRates microscopic electron–positron kernel tested
+both forward emission and the former density-weighted inverse model. For forward
+emission at zero electron degeneracy and negligible final-state blocking,
+matching the weak normalization gave relative number and energy differences of
+`5.61e-5` and `8.43e-6`. Those differences follow from the inherited phase-space
+constants and Fermi fits.
+
+The former inverse model overestimated number loss by 15.5% and νₑ energy loss
+by 15.6% in a case with unequal occupancies. The microscopic Fermi–Dirac
+equilibria allow opposite neutrino chemical potentials beyond the grey model’s
+chosen equilibrium. In 2 MeV matter irradiated by hard neutrinos, the
+density-weighted model gave just 0.74–1.61% of the reference inverse loss.
+For the dilute hot Maxwell–Boltzmann spectrum it predicted net pair production
+where NuRates predicted net annihilation. The later energy-weighted number closure recovered the sign on that spectrum. Both inverse closures have been retired. [Archived number comparison](../../../Unit_Tests/unit_test_m1_archived_interactions.c)
+
 The plasmon and bremsstrahlung source and extinction terms have separate
 checks against exact rational evaluations, individually and in combination.
 The microscopic inverse spectra for plasmon and bremsstrahlung remain
@@ -79,29 +73,7 @@ outside that check. M1 keeps the grouped heavy pair channels in their scalar
 provider representation. The [interaction development decision](../neutrinos/interaction-development-decisions.md#grouped-heavy-lepton-inverse-pairs)
 records the evaluated refinement.
 
-The default energy-weighted annihilation model uses the product of the
-two comoving energies relative to their LTE targets in the inverse number
-reaction. In degenerate matter, both the number and energy sinks use an
-absolute inverse coefficient and the vacancy above the charged-lepton Fermi
-surface. The energy moment weights the neutrinos removed by the reaction.
-With unknown spectral widths the model assumes a Fermi–Dirac width for hard
-irradiation. Both supplied widths constrain the narrow-spectrum limit.
-[Pair model and limits](../../../docs/raw/NRPyLeakage_pair_rates.md#degenerate-electrons-and-positrons) ·
-[M1 and leakage comparisons](../../../Unit_Tests/README.neutrino_replay.md#electron-flavor-pair-annihilation-in-degenerate-matter)
-
-The earlier energy-weighted model recovered net loss for the hot dilute
-case. Its sampled cold-irradiation panel had a maximum inverse-loss error
-of 3.21% relative to nuX_NuRates. The density-only annihilation calculation
-is retained in the reference records as a historical comparator.
-The M1 face opacity for occupied annihilation uses the state-aware interface.
-The paired timestep freezes
-the mean-energy factors within each substep, and the instantaneous RHS
-and face opacity evaluate them from the supplied states. The collision
-Jacobian differentiates the smooth default-width weighted terms, including
-forward blocking and partner-dependent extinction. At a blocking kink, the
-affected columns are marked unavailable for numerical differentiation.
-Supplied widths can also require numerical differentiation.
-[Collision Jacobian](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_collision_jacobian.c)
+The absorbed number and energy from νₑ + ν̄ₑ → e⁻ + e⁺ depend on spectral details beyond these grey moments. Both sinks are omitted. The paired timestep freezes the forward neutrino vacancy during a substep. The collision Jacobian differentiates its dependence on number density on smooth branches. The affected columns require numerical derivatives at a vacancy kink. [Microscopic comparisons](../neutrinos/reference-agreement.md#electron-flavor-inverse-annihilation) · [Collision Jacobian](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_collision_jacobian.c)
 
 The [interaction development decision](../neutrinos/interaction-development-decisions.md#tabulated-electron-flavor-pair-annihilation-with-spectral-blocking)
 records the evaluated spectral blocking model and the reason for its exclusion.
@@ -126,8 +98,10 @@ respective electron-flavor channel. Each uses its own moments and kernel.
 
 Evidence (descriptive behavior): `ghl_neutrino_rate_provider.c::ghl_neutrino_rate_provider_initialize_default`; corroboration: `ghl_neutrino_rate_provider.h::ghl_neutrino_rate_channel_nue_inelastic_scattering`.
 
-The closure relaxes the energy toward the matter-temperature equilibrium at fixed
-number. A separate stimulated extinction coefficient damps the energy flux.
+Given a material bundle and trial `J` and `n_com`,
+`ghl_m1_compute_neutrino_inelastic_coefficients` returns the coefficients
+for one species. The closure relaxes the energy toward the matter-temperature
+equilibrium at fixed number. A separate coefficient damps the energy flux.
 The source changes energy and momentum and conserves neutrino number. FD
 maps accelerate the reconstruction in the supported interior. Edge states
 use the safeguarded inversions, and near thermal equilibrium the original
@@ -175,25 +149,28 @@ same residual.
 
 ### Stimulated charged-current relaxation
 
-The physical M1 provider forms effective charged-current absorption from
+By default the physical M1 provider forms effective charged-current absorption from
 material emission before final-neutrino blocking. For the matched spectral
 parent, `j(1-f)-chi*f=(j+chi)(f_eq-f)`. The grey number and energy
 opacities divide the unblocked emissivity moments by `n_eq` and `J_eq`.
 This makes the empty-bath emission and LTE relaxation slope consistent.
 The ordinary leakage capture opacity and the older beta/Kirchhoff
-diagnostic retain their original conventions. Transported opacities are a
-separate trial-state approximation.
+diagnostic retain their original conventions. With `disable_stimulated_absorption`, ordinary absorption sets the relaxation slope and its LTE product sets the emission intercept. Transported opacities are a separate trial-state approximation.
 
 Evidence (descriptive behavior): `ghl_m1_neutrino_rate_backend.c::ghl_m1_neutrino_rate_backend_assemble_with_medium`; corroboration: `ghl_m1.h::kappa_a_N_cc`.
 
 ### State-based transport and collision interfaces
 
-- Use `ghl_m1_compute_neutrino_transport_opacities_from_states` when face
-  extinction depends on the radiation moments. It adds partner-dependent
-  electron pair extinction and inelastic momentum drag to the applicable
-  material or transported opacities.
+- Use `ghl_m1_compute_neutrino_transport_opacities_from_states` at each
+  stage endpoint for transported opacities or active inelastic scattering. It includes inverse pair
+  extinction and inelastic momentum drag once. If closures already match
+  those states, metric and primitives, use
+  `ghl_m1_compute_neutrino_transport_opacities_from_closures`.
+- With fixed grey opacities, `ghl_m1_compute_neutrino_transport_opacities`
+  takes the **partner's** comoving number density in each electron species'
+  slot. This supplies all partner-dependent extinction from inverse plasmon decay and bremsstrahlung. Annihilation alone contributes zero, including for an occupied partner. Active inelastic scattering returns `ghl_error_m1_microphysics_failure` and preserves the output array.
 - Use `ghl_m1_compute_neutrino_collision_rhs` for the instantaneous coupled
-  source. The prepared variant publishes closure, geometry and comoving
+  source. `ghl_m1_compute_neutrino_collision_rhs_prepared` also publishes closure, geometry and comoving
   quantities for the exact input trial, including its number density.
 - The collision Jacobian differentiates that RHS with material rates and
   geometry fixed. Its columns are species-major `(N,E,Fx,Fy,Fz)`. Use
@@ -206,8 +183,11 @@ Evidence (descriptive behavior): `ghl_m1_neutrino_rate_backend.c::ghl_m1_neutrin
 
 Evidence (scientific/interface requirement): `ghl_m1.h::ghl_m1_compute_neutrino_transport_opacities_from_states`; corroboration: `ghl_m1.h::ghl_m1_compute_neutrino_collision_radiation_jacobian_prepared`.
 
+Evidence (scientific/interface requirement): `ghl_m1.h::ghl_m1_compute_neutrino_transport_opacities`; corroboration: `ghl_m1_neutrino_transport_opacity.c::ghl_m1_compute_neutrino_transport_opacities`.
+
 ### Optional frozen-rate local integrators
 
+`ghl_m1_time_integrator_evolve_EF` advances densitized energy and flux alone.
 `ghl_m1_time_integrator_evolve_source` advances energy, flux and number in
 a fixed material background using backward Euler or SDIRK2 with step
 doubling. The separate `ghl_m1_time_integrator_evolve_source_ros2` uses the
@@ -223,6 +203,7 @@ Evidence (scientific/interface requirement): `ghl_m1_neutrino_time_integrator.c:
 ## Sources
 
 - [M1 header](../../../GRHayL/include/ghl_m1.h) for state-based opacities, RHS preparation and Jacobian columns.
+- [Endpoint opacity implementation](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_transport_opacity.c) for density-only inputs and rejected channels.
 - [Provider header](../../../GRHayL/include/ghl_neutrino_rate_provider.h) for flavor flags and the combined rate and coefficient API.
 - [Provider initialization](../../../GRHayL/Radiation/Neutrinos/ghl_neutrino_rate_provider.c) for default flags, cache identity and coefficient evaluation.
 - [Rate assembly](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_rate_backend.c) for stimulated charged-current coefficients.

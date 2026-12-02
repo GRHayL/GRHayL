@@ -16,18 +16,18 @@ same in both forms. See [ghl_m1.h](../../../GRHayL/include/ghl_m1.h) and
 
 ## Default and opt-in policies
 
-The zero-valued default is
-`ghl_m1_neutrino_source_grhayl_implicit`. It invokes the established local
-implicit E/F solve, followed by ordinary backward-Euler endpoint number
-evolution, repair, endpoint checks, and exchange assembly. The default is not a
-thin/thick branch selector. The public
-`ghl_m1_solve_neutrino_implicit_homogeneous_update` entry point retains this
-same signature and behavior; the thermalized-number projection is introduced
-only by the opt-in branched dispatcher.
+The default `ghl_m1_neutrino_source_grhayl_implicit` policy calls the
+homogeneous update. With fixed grey coefficients, it solves E/F and then
+advances number with the endpoint current. With transported opacities or
+active inelastic scattering, it uses the [coupled number and E/F residual](m1-implicit-newton-and-failure-policy.md#frozen-local-problem).
 
-The opt-in
-`ghl_m1_neutrino_source_branched_compatibility` policy exposes the following
-internal choices:
+The opt-in `ghl_m1_neutrino_source_branched_compatibility` policy also uses
+the coupled solve for those radiation-dependent interactions. In this case a
+nonnegative `thermalized_number_threshold` returns `ghl_error_m1_invalid_state`,
+and `allow_closure_fallback` still governs acceptance. For fixed grey
+coefficients, the dispatcher selects among the following branches.
+
+Evidence (descriptive behavior): `ghl_m1_neutrino_source_update.c::ghl_m1_solve_neutrino_source_update`; corroboration: `ghl_m1_neutrino_implicit_solve.c::ghl_m1_solve_neutrino_spectral_update`.
 
 | path | selection and operation |
 | --- | --- |
@@ -48,7 +48,7 @@ still follows the shared number policy. This check runs after the
 [`ghl_m1_neutrino_source_update.c`](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_source_update.c),
 so a branch label is not a guarantee that Newton iteration was skipped.
 
-All branches use `dt_alpha = alpha*dt`, frozen matter/rates, endpoint repair,
+These fixed-coefficient branches use `dt_alpha = alpha*dt`, frozen matter/rates, endpoint repair,
 endpoint mean-energy checks when enabled, and the same exchange assembly. A
 nonpositive thick or scattering threshold disables that shortcut. The default
 options use zero for both and therefore do not opt into those compatibility
@@ -128,8 +128,7 @@ energy/flux update.
 The pair number increments are equal, preserving the electron-neutrino minus
 antineutrino number difference. Pair exchange contributes no `Y_e` change;
 charged-current lepton exchange is retained separately from the independent
-source stage. The partner-dependent inverse-pair energy opacity must be added
-by the host when it prepares an electron-flavor transport face opacity.
+source stage. For electron-flavor transport faces the host adds the partner-dependent energy opacity from inverse plasmon decay and bremsstrahlung.
 
 The pair operation publishes both species and both exchange packets together.
 If either species fails validation, source solve, repair, endpoint bounds, or

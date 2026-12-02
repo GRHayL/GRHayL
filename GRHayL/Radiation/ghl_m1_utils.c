@@ -4,22 +4,22 @@
 ghl_error_codes_t ghl_m1_compute_eulerian_velocity(
       const ghl_metric_quantities *restrict metric,
       const ghl_primitive_quantities *restrict prims,
-      double V_con[3],
-      double V_cov[3],
+      double VU[3],
+      double VD[3],
       double *restrict W_out) {
-  if(metric == NULL || prims == NULL || V_con == NULL || W_out == NULL) {
+  if(metric == NULL || prims == NULL || VU == NULL || W_out == NULL) {
     return ghl_error_m1_null_pointer;
   }
-  double con[3], cov[3], W;
+  double VU_local[3], VD_local[3], W;
   const ghl_error_codes_t error = ghl_m1_compute_eulerian_velocity_validated(
-        metric, prims, con, V_cov == NULL ? NULL : cov, &W);
+        metric, prims, VU_local, VD == NULL ? NULL : VD_local, &W);
   if(error != ghl_success) {
     return error;
   }
   for(int i = 0; i < 3; ++i) {
-    V_con[i] = con[i];
-    if(V_cov != NULL) {
-      V_cov[i] = cov[i];
+    VU[i] = VU_local[i];
+    if(VD != NULL) {
+      VD[i] = VD_local[i];
     }
   }
   *W_out = W;

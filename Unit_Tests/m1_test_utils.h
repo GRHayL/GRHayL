@@ -13,6 +13,48 @@
     }                                                                   \
   } while(0)
 
+#define M1_TEST_RECORD_CHECK(failures, condition)                       \
+  do {                                                                  \
+    if(!(condition)) {                                                  \
+      ghl_warn("%s:%d: check failed: %s\n", __FILE__, __LINE__, #condition); \
+      ++(failures);                                                     \
+    }                                                                   \
+  } while(0)
+
+#define M1_TEST_REQUIRE(condition, message, case_index)                 \
+  do {                                                                  \
+    if(!(condition)) {                                                  \
+      ghl_error("%s:%d case %d: %s\n", __FILE__, __LINE__, case_index, message); \
+    }                                                                   \
+  } while(0)
+
+static inline void m1_test_require_error(
+      const char *file, const int line, const ghl_error_codes_t actual,
+      const ghl_error_codes_t expected, const char *operation, const int case_index) {
+  if(actual != expected) {
+    ghl_error("%s:%d case %d: %s returned %d, expected %d\n",
+              file, line, case_index, operation, (int)actual, (int)expected);
+  }
+}
+
+#define M1_TEST_REQUIRE_ERROR(actual, expected, operation, case_index) \
+  m1_test_require_error(__FILE__, __LINE__, actual, expected, operation, case_index)
+
+static inline void m1_test_require_close(
+      const char *file, const int line, const double actual, const double expected,
+      const double relative_tolerance, const double absolute_tolerance,
+      const char *quantity, const int case_index) {
+  if(!(isfinite(actual) && isfinite(expected)
+       && fabs(actual - expected)
+                <= absolute_tolerance + relative_tolerance * fmax(fabs(actual), fabs(expected)))) {
+    ghl_error("%s:%d case %d: %s mismatch (got %.17e, expected %.17e)\n",
+              file, line, case_index, quantity, actual, expected);
+  }
+}
+
+#define M1_TEST_REQUIRE_CLOSE(actual, expected, rtol, atol, quantity, case_index) \
+  m1_test_require_close(__FILE__, __LINE__, actual, expected, rtol, atol, quantity, case_index)
+
 static inline void m1_setup_flat_metric(ghl_metric_quantities *restrict metric) {
 
   *metric = (ghl_metric_quantities){ 0 };

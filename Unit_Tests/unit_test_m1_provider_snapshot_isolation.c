@@ -107,6 +107,53 @@ int main(void) {
     v.medium.use_coherent_scattering = false;
     M1_TEST_CHECK(!ghl_neutrino_rate_provider_same_configuration(&base, &v));
   }
+  {
+    ghl_neutrino_rate_provider_context v = base;
+    v.medium.use_alpha_scattering = true;
+    M1_TEST_CHECK(!ghl_neutrino_rate_provider_same_configuration(&base, &v));
+  }
+  {
+    ghl_neutrino_rate_provider_context v = base;
+    v.medium.disable_nc_recoil = true;
+    M1_TEST_CHECK(!ghl_neutrino_rate_provider_same_configuration(&base, &v));
+  }
+  {
+    ghl_neutrino_rate_provider_context v = base;
+    v.medium.disable_nucleon_blocking = true;
+    M1_TEST_CHECK(!ghl_neutrino_rate_provider_same_configuration(&base, &v));
+  }
+  {
+    ghl_neutrino_rate_provider_context v = base;
+    v.medium.disable_reaction_shift = true;
+    M1_TEST_CHECK(!ghl_neutrino_rate_provider_same_configuration(&base, &v));
+  }
+  {
+    ghl_neutrino_rate_provider_context v = base;
+    v.medium.disable_stimulated_absorption = true;
+    M1_TEST_CHECK(!ghl_neutrino_rate_provider_same_configuration(&base, &v));
+  }
+  /* Remaining compared medium leaves: inverse-annihilation selection and
+   * pair blocking-policy switches. Each variant flips exactly one leaf. */
+  {
+    ghl_neutrino_rate_provider_context v = base;
+    v.medium.pair_inverse = ghl_pair_inverse_disable_annihilation;
+    M1_TEST_CHECK(!ghl_neutrino_rate_provider_same_configuration(&base, &v));
+  }
+  {
+    ghl_neutrino_rate_provider_context v = base;
+    v.medium.disable_pair_vacancy = true;
+    M1_TEST_CHECK(!ghl_neutrino_rate_provider_same_configuration(&base, &v));
+  }
+  {
+    ghl_neutrino_rate_provider_context v = base;
+    v.medium.disable_pair_energy_asymmetry = true;
+    M1_TEST_CHECK(!ghl_neutrino_rate_provider_same_configuration(&base, &v));
+  }
+  {
+    ghl_neutrino_rate_provider_context v = base;
+    v.medium.disable_pair_inverse_blocking = true;
+    M1_TEST_CHECK(!ghl_neutrino_rate_provider_same_configuration(&base, &v));
+  }
 
   /* Adapter identity leaves. */
   {
@@ -144,8 +191,7 @@ int main(void) {
     M1_TEST_CHECK(error == ghl_error_m1_microphysics_failure);
   }
 
-  /* validate_provider_context: coherent-scattering channel mask set but the
-   * EOS lacks the heavy-nucleus table payload (eos->table_all == NULL). */
+  /* Heavy-nucleus interpolation requires a payload and a cell on each axis. */
   {
     ghl_neutrino_rate_provider_context p = { 0 };
     p.channel_mask = ghl_neutrino_rate_channel_charged_current
@@ -158,19 +204,22 @@ int main(void) {
     ghl_eos_parameters eos = { 0 };
     eos.eos_type = ghl_eos_tabulated;
     eos.table_type = ghl_eos_table_stellarcollapse;
-    eos.table_all = NULL;
-    eos.N_rho = 0;
-    eos.N_T = 0;
-    eos.N_Ye = 0;
+    double payload = 0.0;
     const ghl_primitive_quantities prims = { 0 };
     ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count];
-    const ghl_error_codes_t error
-          = ghl_neutrino_rate_provider_compute_cell(&p, NULL, NULL, &eos, &prims, rates);
+    for(int missing = 0; missing < 4; ++missing) {
+      eos.table_all = missing == 0 ? NULL : &payload;
+      eos.N_rho = missing == 1 ? 1 : 2;
+      eos.N_T = missing == 2 ? 1 : 2;
+      eos.N_Ye = missing == 3 ? 1 : 2;
+      const ghl_error_codes_t error = ghl_neutrino_rate_provider_compute_cell(
+            &p, NULL, NULL, &eos, &prims, rates);
 #ifdef GHL_DISABLE_HDF5
-    M1_TEST_CHECK(error == ghl_error_used_disabled_hdf5);
+      M1_TEST_CHECK(error == ghl_error_used_disabled_hdf5);
 #else
-    M1_TEST_CHECK(error == ghl_error_nrpyleakage_medium_unavailable);
+      M1_TEST_CHECK(error == ghl_error_nrpyleakage_medium_unavailable);
 #endif
+    }
   }
 
   return 0;

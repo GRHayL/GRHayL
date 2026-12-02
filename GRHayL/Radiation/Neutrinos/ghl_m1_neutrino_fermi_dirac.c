@@ -1,7 +1,8 @@
-#include "ghl_m1_neutrino_fd.h"
-#include "ghl_m1_neutrino_fd_seed.h"
+#include "ghl_m1_neutrino_fermi_dirac.h"
+#include "ghl_m1_neutrino_fermi_dirac_seed.h"
 #include <float.h>
 #include <math.h>
+#include <stdbool.h>
 #include <stddef.h>
 
 static const double pi2 = 9.8696044010893586188;
@@ -138,43 +139,72 @@ static void log_integrals(
   }
 }
 
-ghl_m1_neutrino_fd_status
-ghl_m1_neutrino_fd_integrals(double eta, double *F2, double *F3) {
-  double a, b, excess, derivative, dexcess;
-  if(!F2 || !F3 || F2 == F3 || !isfinite(eta)) {
-    return ghl_m1_neutrino_fd_invalid_moments;
+static bool exp_energy_moment(double log_moment, double *moment) {
+#if FLT_RADIX == 2 && DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024
+  /* Largest binary64 argument below log(DBL_MAX). Its exponential is
+   * more than 200 representable values below DBL_MAX. Checking the
+   * argument also rejects overflow when exp rounds toward a finite value. */
+  const double limit = 0x1.62e42fefa39efp+9;
+#else
+  const double limit = log(DBL_MAX);
+#endif
+  if(!(log_moment <= limit)) {
+    return false;
   }
-  log_integrals(eta, &a, &b, &excess, &derivative, &dexcess);
-  if(a > log(DBL_MAX) || b > log(DBL_MAX)) {
-    return ghl_m1_neutrino_fd_invalid_moments;
+  const double value = exp(log_moment);
+#if FLT_RADIX != 2 || DBL_MANT_DIG != 53 || DBL_MAX_EXP != 1024
+  if(!isfinite(value)) {
+    return false;
   }
-  a = exp(a);
-  b = exp(b);
-  if(!isfinite(a) || !isfinite(b)) {
-    return ghl_m1_neutrino_fd_invalid_moments;
-  }
-  *F2 = a;
-  *F3 = b;
-  return ghl_m1_neutrino_fd_success;
+#endif
+  *moment = value;
+  return true;
 }
 
-ghl_m1_neutrino_fd_status
-ghl_m1_neutrino_fd_equilibrium(double n, double *eta, double *J) {
+ghl_m1_neutrino_fermi_dirac_status_t
+ghl_m1_neutrino_fermi_dirac_integrals(double eta, double *F2, double *F3) {
+  double a, b, excess, derivative, dexcess;
+  if(!F2 || !F3 || F2 == F3 || !isfinite(eta)) {
+    return ghl_m1_neutrino_fermi_dirac_invalid_moments;
+  }
+  log_integrals(eta, &a, &b, &excess, &derivative, &dexcess);
+  /* F3 bounds the range of F2. At nonpositive eta both moments are
+   * small, and at large positive eta F3 grows faster (eta^4 vs eta^3). */
+  double energy;
+  if(!exp_energy_moment(b, &energy)) {
+    return ghl_m1_neutrino_fermi_dirac_invalid_moments;
+  }
+  *F2 = exp(a);
+  *F3 = energy;
+  return ghl_m1_neutrino_fermi_dirac_success;
+}
+
+/* Keep the Newton step inside the bracket and periodically bisect so a
+ * poor step cannot stall bracket contraction. */
+static inline double bracketed_newton_step(
+      double mid, double residual, double derivative, double lo, double hi, int iteration) {
+  const double next = mid - residual / derivative;
+  /* A strict open interval rejects nonfinite proposals as well. */
+  if(!(next > lo && next < hi) || iteration % 8 == 7) {
+    return lo + 0.5 * (hi - lo);
+  }
+  return next;
+}
+
+ghl_m1_neutrino_fermi_dirac_status_t
+ghl_m1_neutrino_fermi_dirac_equilibrium(double n, double *eta, double *J) {
   double lo, hi, mid = 0.0, l2, l3, excess, target, derivative, dexcess;
   if(!eta || !J || eta == J || !isfinite(n) || n < 0.0) {
-    return ghl_m1_neutrino_fd_invalid_moments;
+    return ghl_m1_neutrino_fermi_dirac_invalid_moments;
   }
   if(n == 0.0) {
     *eta = -INFINITY;
     *J = 0.0;
-    return ghl_m1_neutrino_fd_success;
+    return ghl_m1_neutrino_fermi_dirac_success;
   }
   target = log(n);
   lo = target - log2_value;
   hi = fmax(1.0, exp((target + log3_value) / 3.0));
-  /* Newton with the differentiated interpolation/reflection formula. Keep
-   * every iterate bracketed and force an occasional bisection so a poor
-   * Newton step cannot indefinitely stall bracket contraction. */
   mid = inverse_seed(target, seed_l2, 0, target < 1.0 ? lo : hi);
   /* Keep the moments synchronized with mid, including at the iteration limit. */
   log_integrals(mid, &l2, &l3, &excess, &derivative, &dexcess);
@@ -189,10 +219,7 @@ ghl_m1_neutrino_fd_equilibrium(double n, double *eta, double *J) {
     else {
       hi = mid;
     }
-    double next = mid - residual / derivative;
-    if(!isfinite(next) || next <= lo || next >= hi || i % 8 == 7) {
-      next = lo + 0.5 * (hi - lo);
-    }
+    const double next = bracketed_newton_step(mid, residual, derivative, lo, hi, i);
     if(next == mid) {
       break;
     }
@@ -200,21 +227,18 @@ ghl_m1_neutrino_fd_equilibrium(double n, double *eta, double *J) {
     log_integrals(mid, &l2, &l3, &excess, &derivative, &dexcess);
   }
   if(fabs(l2 - target) > 64.0 * DBL_EPSILON * fmax(1.0, fabs(target))) {
-    return ghl_m1_neutrino_fd_invalid_moments;
+    return ghl_m1_neutrino_fermi_dirac_invalid_moments;
   }
-  if(l3 > log(DBL_MAX)) {
-    return ghl_m1_neutrino_fd_invalid_moments;
-  }
-  l3 = exp(l3);
-  if(!isfinite(l3)) {
-    return ghl_m1_neutrino_fd_invalid_moments;
+  double energy;
+  if(!exp_energy_moment(l3, &energy)) {
+    return ghl_m1_neutrino_fermi_dirac_invalid_moments;
   }
   *eta = mid;
-  *J = l3;
-  return ghl_m1_neutrino_fd_success;
+  *J = energy;
+  return ghl_m1_neutrino_fermi_dirac_success;
 }
 
-ghl_m1_neutrino_fd_status ghl_m1_neutrino_fd_reconstruct(
+ghl_m1_neutrino_fermi_dirac_status_t ghl_m1_neutrino_fermi_dirac_reconstruct(
       double n,
       double J,
       double *temperature_ratio,
@@ -224,30 +248,30 @@ ghl_m1_neutrino_fd_status ghl_m1_neutrino_fd_reconstruct(
   const double minimum = (4.0 / 3.0) * log3_value - 2.0 * log2_value;
   if(!temperature_ratio || !eta || temperature_ratio == eta || !isfinite(n)
      || !isfinite(J) || n < 0.0 || J < 0.0) {
-    return ghl_m1_neutrino_fd_invalid_moments;
+    return ghl_m1_neutrino_fermi_dirac_invalid_moments;
   }
   if(n == 0.0) {
     if(J != 0.0) {
-      return ghl_m1_neutrino_fd_invalid_moments;
+      return ghl_m1_neutrino_fermi_dirac_invalid_moments;
     }
     *temperature_ratio = 0.0;
     *eta = -INFINITY;
-    return ghl_m1_neutrino_fd_success;
+    return ghl_m1_neutrino_fermi_dirac_success;
   }
   if(J == 0.0) {
-    return ghl_m1_neutrino_fd_below_pauli_bound;
+    return ghl_m1_neutrino_fermi_dirac_below_pauli_bound;
   }
   ln = log(n);
   lj = log(J);
   target = lj - (4.0 / 3.0) * ln - minimum;
   tolerance = 16.0 * DBL_EPSILON * (1.0 + fabs(lj) + (4.0 / 3.0) * fabs(ln));
   if(target < -tolerance) {
-    return ghl_m1_neutrino_fd_below_pauli_bound;
+    return ghl_m1_neutrino_fermi_dirac_below_pauli_bound;
   }
   if(target <= tolerance) {
     *temperature_ratio = 0.0;
     *eta = INFINITY;
-    return ghl_m1_neutrino_fd_success;
+    return ghl_m1_neutrino_fermi_dirac_success;
   }
   /* Classical and Sommerfeld limits give generous finite brackets. */
   lo = fmin(
@@ -266,10 +290,7 @@ ghl_m1_neutrino_fd_status ghl_m1_neutrino_fd_reconstruct(
     else {
       hi = mid;
     }
-    double next = mid - residual / dexcess;
-    if(!isfinite(next) || next <= lo || next >= hi || i % 8 == 7) {
-      next = lo + 0.5 * (hi - lo);
-    }
+    const double next = bracketed_newton_step(mid, residual, dexcess, lo, hi, i);
     if(next == mid) {
       break;
     }
@@ -281,13 +302,15 @@ ghl_m1_neutrino_fd_status ghl_m1_neutrino_fd_reconstruct(
   if(fabs(excess - target)
      > 64.0 * DBL_EPSILON * target
              + 16.0 * DBL_EPSILON * fabs(dexcess) * fmax(1.0, fabs(mid))) {
-    return ghl_m1_neutrino_fd_invalid_moments;
+    return ghl_m1_neutrino_fermi_dirac_invalid_moments;
   }
+  /* The Pauli tolerance bounds hi below 1e8 and hence l2 below 60.
+   * Even the smallest positive binary64 n keeps (ln - l2)/3 above -269. */
   t = exp((ln - l2) / 3.0);
-  if(!isfinite(t) || t == 0.0) {
-    return ghl_m1_neutrino_fd_invalid_moments;
+  if(!isfinite(t)) {
+    return ghl_m1_neutrino_fermi_dirac_invalid_moments;
   }
   *temperature_ratio = t;
   *eta = mid;
-  return ghl_m1_neutrino_fd_success;
+  return ghl_m1_neutrino_fermi_dirac_success;
 }

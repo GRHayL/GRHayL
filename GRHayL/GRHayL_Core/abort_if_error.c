@@ -64,9 +64,13 @@ static const char *const error_messages[] = {
                                            "unsupported transform or output kind.\n",
   [ghl_error_nn_c2p_invalid_number] = "Neural-network Con2Prim model contains "
                                              "non-finite or invalid numeric data.\n",
-  [ghl_error_nrpyleakage_medium_unavailable] = "Enabled neutrino interaction requires additional EOS composition data.",
-  [ghl_error_nrpyleakage_medium_invalid] = "Invalid or unresolved elastic charged-current medium inputs or incompatible free-target kinematics.",
-  [ghl_error_nrpyleakage_pair_invalid] = "Invalid NRPyLeakage pair coefficients, comoving populations, or base opacities.",
+  [ghl_error_nrpyleakage_medium_unavailable]
+        = "Enabled neutrino interaction requires additional EOS composition data.\n",
+  [ghl_error_nrpyleakage_medium_invalid]
+        = "NRPyLeakage received invalid EOS composition data or reaction inputs.\n",
+  [ghl_error_nrpyleakage_pair_invalid]
+        = "Invalid NRPyLeakage pair coefficients, comoving populations, or base "
+          "opacities.\n",
   [ghl_error_nrpyleakage_blocking] = "NRPyLeakage nucleon-blocking evaluator received invalid data or failed "
             "numerically.\n",
   [ghl_error_nrpyleakage_nonfinite_output] = "NRPyLeakage replaced one or more non-finite outputs.\n",
@@ -97,6 +101,21 @@ static const char *const error_messages[] = {
   [ghl_error_m1_invalid_closure_max_iterations] = "M1 closure maximum iteration count must be strictly positive.\n",
   [ghl_error_m1_closure_residual_too_large] = "M1 closure residual exceeded the configured acceptance tolerance.\n",
   [ghl_error_m1_source_double_application] = "M1 source update was applied more than once to the same state.\n",
+  [ghl_error_m1_dense_invalid_dimension]
+        = "M1 dense solve requires a positive matrix dimension.\n",
+  [ghl_error_m1_dense_singular_pivot]
+        = "M1 dense solve found no finite pivot larger than DBL_MIN.\n",
+  [ghl_error_m1_dense_nonfinite_factor]
+        = "M1 dense elimination produced a non-finite factor.\n",
+  [ghl_error_m1_dense_nonfinite_solution]
+        = "M1 dense solve produced a non-finite solution component.\n",
+  [ghl_error_m1_dense_invalid_pivot]
+        = "M1 dense factorization contains an out-of-range pivot row.\n",
+  [ghl_error_m1_dense_invalid_scale]
+        = "M1 dense equilibration requires finite positive scales.\n",
+  [ghl_error_m1_dense_nonfinite_scaled_entry]
+        = "M1 dense equilibration produced a non-finite matrix or "
+          "right-hand-side entry.\n",
 };
 
 void ghl_abort_if_error(const ghl_error_codes_t error) {

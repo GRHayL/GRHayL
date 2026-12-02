@@ -37,38 +37,39 @@ also carry a caller-supplied `medium_eos_adapter` and read-only adapter context
 for state-dependent medium data. The adapter receives evaluated density in
 geometrized code units, temperature in MeV, and dimensionless `Ye`. It runs
 after temperature recovery and bounds handling and before the rate-cache
-lookup. The adapter receives a copy of `context.medium` and must preserve
-the configured `use_*` switches. Coherent composition comes from the EOS.
+lookup. The adapter receives a copy of `context.medium` and must preserve all
+physics selections, including inverse-pair flags and the correction vetoes.
+The provider uses nuclear composition marked present by the adapter and
+interpolates missing fields from the EOS.
 The production provider always uses a tabulated EOS and returns
 `ghl_error_used_disabled_hdf5` without publishing rates in a no-HDF5 build.
 Synthetic rates and reference-only scales belong to test-local support,
 not the installed API or libghl.
 
-Both initializers use the table-backed production provider. The default M1
-initializer adds heavy-flavor inelastic scattering within the material
-electron-degeneracy range of its lookup table. The explicit NRPyLeakage
-initializer starts with the leakage channels. The default failure
+Both initializers use the table-backed production provider. The explicit
+NRPyLeakage initializer starts with the leakage channels for all applicable
+flavors. The default M1 initializer selects the heavy group for pair emission,
+plasmon decay and bremsstrahlung. It also enables heavy-flavor inelastic
+scattering within the material electron-degeneracy range of its lookup table.
+[Channel defaults and switches](../neutrinos/runtime-interactions.md#defaults-for-leakage-and-m1)
+
+The default failure
 and table-bound policies return the original error. `nu_x_multiplicity` is
 exactly four and the returned heavy-flavor bundle is already summed.
 
 For electron-flavor transport, scalar `kappa_tr` excludes the separated pair
-channels. The host adds their partner-dependent inverse-energy opacity before
+channels. The host adds the partner-dependent opacity of inverse plasmon decay and bremsstrahlung before
 constructing the face opacity, as specified in the
 [pair collision model](../../../docs/raw/Radiation_pair_source_model.md#opacity-supplied-to-transport).
 
 ## Channels
 
-`channel_mask` can enable:
-
-- `ghl_neutrino_rate_channel_charged_current`
-- `ghl_neutrino_rate_channel_nucleon_scattering`
-- `ghl_neutrino_rate_channel_pair`
-- `ghl_neutrino_rate_channel_bremsstrahlung`
-- `ghl_neutrino_rate_channel_plasmon`
-- `ghl_neutrino_rate_channel_inelastic_scattering` (grouped heavy flavors)
-- `ghl_neutrino_rate_channel_nue_inelastic_scattering`
-- `ghl_neutrino_rate_channel_anue_inelastic_scattering`
-- `ghl_neutrino_rate_channel_electron_inelastic_scattering` (both electron flavors)
+Choose a family or individual reactions in `channel_mask`. Beta capture is
+selectable by electron flavor, elastic scattering by target, and each pair
+production mechanism by electron or grouped heavy flavor. Inelastic scattering
+on electrons and positrons has a separate bit for each evolved species.
+The initialized provider can also return equilibrium moments with all reactions
+disabled. [Channel names and examples](../neutrinos/runtime-interactions.md#selecting-individual-m1-reactions)
 
 The production provider maps exposed Ruffert channels:
 charged-current channels contribute to electron flavors, nucleon scattering
@@ -81,9 +82,10 @@ Number-weighted scattering is diagnostic raw data only and never enters
 number absorption.
 
 `medium.use_coherent_scattering` optionally adds coherent elastic scattering
-on heavy nuclei under the existing scattering channel mask. The table-backed
-provider obtains `Xh`, `Abar` and `Zbar` at its evaluated EOS coordinates;
-pointwise NRPyLeakage/backend callers supply explicit nuclear composition.
+on heavy nuclei under the `nucleon_scattering` or `coherent_targets` bit. The table-backed
+provider obtains `Xh`, `Abar` and `Zbar` through the medium adapter or from
+the EOS at its evaluated coordinates. Pointwise NRPyLeakage and backend
+callers supply explicit nuclear composition.
 The shared [NRPyLeakage helper](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_scattering.h)
 owns the weak charge and transport normalization. Missing/invalid enabled
 composition returns an error. The switch is part of cache provenance; nuclear
@@ -91,10 +93,9 @@ EOS values follow the state/EOS generation key. It changes neither material
 emission/absorption nor charged-current lepton exchange. Nuclear scattering
 receives no free-nucleon weak-magnetism factor or heavy-flavor multiplicity.
 
-Charged-current scalar extinction is effective (including stimulated
-absorption), not ordinary leakage opacity. The backend derives its LTE-weighted
+Charged-current scalar extinction defaults to stimulated absorption. The backend derives its LTE-weighted
 number and energy coefficients from material beta emission before final-neutrino
-blocking, divided by the corresponding equilibrium density. See the
+blocking, divided by the corresponding equilibrium density. Setting `medium.disable_stimulated_absorption` uses ordinary absorption with its LTE emissivity product. See the
 [charged-current model](../../../docs/raw/Radiation_charged_current_model.md)
 for the spectral identity and the retained nonequilibrium limitations.
 
@@ -216,8 +217,8 @@ and hosts do not consume the multiplicity field or reapply the factor.
 ## Physics inventory and limitations
 
 The opt-in [transported-spectrum opacity model](../../../docs/raw/Radiation_transported_spectrum.md)
-scales the stored grey coefficients by the squared ratio of transported
-to equilibrium mean energy. Effective coefficients belong to each radiation
+scales the identified energy-squared scattering contribution by the squared
+ratio of transported to equilibrium mean energy. Effective coefficients belong to each radiation
 trial. The cached provider bundle remains an LTE material quantity.
 The option defaults to disabled.
 
@@ -226,16 +227,13 @@ scattering, pair, bremsstrahlung, and plasmon algebra. Omitted physics includes
 heavy-nucleus capture, full inelastic recoil redistribution, many-body
 corrections, and full spectral
 thermalization. The paired source operation gives both electron flavors
-the same pair number increment. By default, inverse electron–positron
-annihilation uses the product of the comoving energies relative to their LTE
-targets in the instantaneous number source. Plasmon and bremsstrahlung terms
-use number occupancies. See the [pair source model](neutrino-pair-source-model.md)
+the same pair number increment. Electron–positron annihilation contributes its forward number and energy emissivities with the selected neutrino vacancy factors. Inverse plasmon and bremsstrahlung terms depend on the number occupancies. See the [pair source model](neutrino-pair-source-model.md)
 for the paired timestep and face opacity.
 
 Legacy leakage and the M1 raw-rate adapter share the opt-in
 [direct neutral-current recoil and weak-magnetism correction](../../../GRHayL/Neutrinos/NRPyLeakage/NC_RECOIL.md).
-The transported mean-energy closure scales the stored recoil-corrected
-material opacity by the same r² factor as the other grey opacities.
+The transported mean-energy closure retains the material recoil opacity and
+scales point targets separately.
 
 ## Local Ground Truth
 

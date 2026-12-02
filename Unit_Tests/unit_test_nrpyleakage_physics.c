@@ -3,6 +3,7 @@
 // clang-format off: the private header requires GRHayL's public type setup.
 #include "ghl_unit_tests.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h"
+#include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_private.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_scattering.h"
 // clang-format on
@@ -1401,24 +1402,8 @@ static void check_strongly_blocked_channel_limit(void) {
 }
 
 /* Separate angular/provider/source controls qualify the point-alpha model. */
-static void check_point_alpha_scattering(const char *reference_path) {
-  const double rho = 1.e12, Xn = .3, Xp = .2;
-  const long double charge_over_mass = 8.0L * NRPyLeakage_sinthw2 / NRPyLeakage_m_e_c2;
-  const long double alpha_density = 0.1L * rho / NRPyLeakage_amu;
-  double reference = (double)(alpha_density * charge_over_mass * charge_over_mass
-                              * NRPyLeakage_sigma_0 / 24.0L);
-  if(reference_path != NULL) {
-    FILE *fixture = fopen(reference_path, "rb");
-    if(fixture == NULL) {
-      ghl_error("Could not open point-alpha reference %s\n", reference_path);
-    }
-    if(!neutrino_fixture_read_header(fixture, "GHLALP01", 1)
-       || !neutrino_fixture_read_double(fixture, &reference) || !isfinite(reference)
-       || reference <= 0.0 || fgetc(fixture) != EOF || ferror(fixture)) {
-      ghl_error("Invalid point-alpha reference %s\n", reference_path);
-    }
-    fclose(fixture);
-  }
+static void check_point_alpha_state(double rho, double reference) {
+  const double Xn = .3, Xp = .2;
   ghl_nrpyleakage_medium m = { .use_coherent_scattering = true,
                                .has_X_h = true,
                                .has_Abar = true,
@@ -1428,7 +1413,7 @@ static void check_point_alpha_scattering(const char *reference_path) {
                                .Zbar = 20.,
                                .has_X_a = true,
                                .X_a = .4 };
-  double heavy, combined, alpha;
+  double heavy = NAN, combined = NAN, alpha = NAN;
   if(nrpyl_coherent_scattering_coefficient(&m, rho, Xn, Xp, &heavy) != ghl_success) {
     ghl_error("Disabled alpha changed valid heavy scattering\n");
   }
@@ -1465,6 +1450,37 @@ static void check_point_alpha_scattering(const char *reference_path) {
      || alpha != -17.) {
     ghl_error("Unknown alpha population must fail transactionally\n");
   }
+}
+
+static void check_point_alpha_scattering(const char *path) {
+  double rho = 1.e12;
+  if(path == NULL) {
+    const long double charge = 8.0L * NRPyLeakage_sinthw2 / NRPyLeakage_m_e_c2;
+    const long double density = 0.1L * rho / NRPyLeakage_amu;
+    check_point_alpha_state(rho, (double)(density * charge * charge * NRPyLeakage_sigma_0 / 24.0L));
+    return;
+  }
+  FILE *file = fopen(path, "rb");
+  const unsigned int endpoints = file ? neutrino_fixture_endpoints(file, "GHLALP01", 1) : 0;
+  if(!endpoints) {
+    ghl_error("Invalid point-alpha reference %s\n", path);
+  }
+  double baseline_rho = 0.;
+  for(unsigned int i = 0; i < endpoints; ++i) {
+    double reference;
+    if((endpoints == 2 && !neutrino_fixture_read_double(file, &rho))
+       || !isfinite(rho) || rho <= 0. || rho == baseline_rho
+       || !neutrino_fixture_read_double(file, &reference) || !isfinite(reference)
+       || reference <= 0.) {
+      ghl_error("Invalid point-alpha endpoint in %s\n", path);
+    }
+    check_point_alpha_state(rho, reference);
+    baseline_rho = rho;
+  }
+  if(fgetc(file) != EOF || ferror(file)) {
+    ghl_error("Trailing data in %s\n", path);
+  }
+  fclose(file);
 }
 
 /**
@@ -1529,16 +1545,16 @@ static void check_coherent_domain(void) {
     }
   }
 
-  /* The generic ratio selects the supplied moments, or its own dilute limit. */
-  const double eta[] = { -INFINITY, 0., INFINITY, 12.0 };
-  const double dilute[] = { 9., 9., 12., 20. };
-  for(int i = 0; i < 4; ++i) {
-    const double value = nrpyl_coherent_moment_ratio(eta[i], 3., 2., dilute[i]);
-    if(i == 0  ? value != dilute[i]
-       : i < 3 ? value != 1.5
-               : !(isfinite(value) && value > 0.0)) {
-      ghl_error("Invalid coherent ratio at eta=%g\n", eta[i]);
-    }
+  if(nrpyl_moment_ratio(-INFINITY, 3., 2., 9.) != 9.
+     || nrpyl_moment_ratio(0., 3., 2., 9.) != 1.5) {
+    ghl_error("Incorrect generic moment ratio or dilute limit\n");
+  }
+  const double number_ratio = nrpyl_coherent_moment_ratio(INFINITY, 3., 2., false);
+  const double energy_ratio = nrpyl_coherent_moment_ratio(12., 3., 2., true);
+  if(number_ratio != 1.5 || !(isfinite(energy_ratio) && energy_ratio > 0.0)) {
+    ghl_error(
+          "Incorrect coherent-scattering moment ratios F4/F2=%g, F5/F3=%g\n",
+          number_ratio, energy_ratio);
   }
 }
 

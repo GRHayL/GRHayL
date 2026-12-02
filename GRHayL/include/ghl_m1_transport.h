@@ -156,35 +156,10 @@ ghl_error_codes_t ghl_m1_transport_retained_actual_face_factor(
       size_t *restrict probe_evaluations,
       double *restrict factor);
 
-/** @ingroup m1_transport
- * Transport opacities for one face endpoint over the three M1 species.
- *
- * Each opacity[s] is the endpoint's scalar kappa_tr plus the electron
- * flavor's plasmon and bremsstrahlung extinction. partner_n_com[s] is the
- * endpoint comoving density of the partner of transported species s.
- * nux uses its aggregate kappa_tr. With active electron-positron
- * annihilation, an occupied partner requires both species' energy and
- * number moments. Use ghl_m1_compute_neutrino_transport_opacities_from_states()
- * in this case and for inelastic scattering. A vacant partner has zero
- * pair extinction.
- *
- * This is the per-endpoint pointwise completion only: no ownership, no face
- * averaging, no require-nonzero host policy, no generation validation, and no
- * caching live here. Callers own all of those.
- *
- * Returns:
- *   - ghl_success with opacity[s] published on success;
- *   - ghl_error_m1_null_pointer if rates, partner_n_com, or opacity is NULL;
- *   - ghl_error_m1_microphysics_failure if species identity tags mismatch or
- *     if inelastic scattering is active or the completed opacity is invalid.
- *   - ghl_error_m1_invalid_state if active annihilation needs energy moments
- *     or the pair helper rejects its scalar inputs.
- * opacity[] is unchanged on every error return.
- */
-ghl_error_codes_t ghl_m1_compute_neutrino_transport_opacities(
-      const ghl_m1_neutrino_rates rates[3],
-      const double partner_n_com[3],
-      double opacity[3]);
+/* The number-density-only endpoint opacity helper
+ * ghl_m1_compute_neutrino_transport_opacities is declared in ghl_m1.h beside
+ * the state-aware and closure-based variants; ghl_m1.h is included above, so
+ * including this header remains sufficient to call it. */
 
 #ifdef __cplusplus
 }

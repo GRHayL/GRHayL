@@ -2,6 +2,7 @@
 #include "ghl_m1_dense_solver.h"
 #include "ghl_m1_neutrino_implicit.h"
 #include "ghl_m1_time_integrator.h"
+#include <float.h>
 #include <limits.h>
 #include <string.h>
 
@@ -114,9 +115,6 @@ ghl_error_codes_t ghl_m1_time_integrator_evolve_EF(
      || controls->max_step_attempts == 0) {
     return ghl_error_m1_invalid_state;
   }
-  if(rates->inverse_annihilation.unblocked_number != 0.0) {
-    return ghl_error_m1_microphysics_failure;
-  }
   for(int i = 0; i < ghl_m1_neutrino_pair_process_count; ++i) {
     if(rates->eta_E_pair[i] != 0.0 || rates->eta_N_pair[i] != 0.0) {
       return ghl_error_m1_microphysics_failure;
@@ -150,10 +148,17 @@ ghl_error_codes_t ghl_m1_time_integrator_evolve_EF(
       return ghl_error_m1_implicit_solve_failure;
     }
     const double remaining = 1.0 - completed_fraction;
+#if FLT_RADIX != 2
     fraction = fmin(fraction, remaining);
+    if(fraction < controls->min_substep_fraction) {
+      return ghl_error_m1_implicit_solve_failure;
+    }
+#endif
+    /* In binary arithmetic completed_fraction is a multiple of fraction.
+     * Halving preserves that invariant, so any nonzero remainder is at
+     * least fraction. The retry below checks the minimum before halving. */
     const double h = dt * fraction;
-    if(!(h > 0.0) || !(completed_fraction + fraction > completed_fraction)
-       || fraction < controls->min_substep_fraction) {
+    if(!(h > 0.0) || !(completed_fraction + fraction > completed_fraction)) {
       return ghl_error_m1_implicit_solve_failure;
     }
     ++diagnostics->attempted_steps;
@@ -175,9 +180,13 @@ ghl_error_codes_t ghl_m1_time_integrator_evolve_EF(
                                   + (long double)controls->relative_tolerance
                                           * fmax(fabs(current[i]), fabs(fine[i]));
         const long double difference = fabsl((long double)fine[i] - full[i]) / divisor;
+        /* Successful stages are finite. The product of two doubles plus a
+         * double fits when long double has this much exponent range. */
+#if LDBL_MAX_EXP <= 2 * DBL_MAX_EXP + 1
         if(!isfinite(scale) || !isfinite(difference)) {
           return ghl_error_m1_invalid_state;
         }
+#endif
         const long double ratio = scale > 0.0L ? difference / scale
                                                : (difference == 0.0L ? 0.0L : INFINITY);
         estimate = fmaxl(estimate, ratio);
@@ -187,10 +196,8 @@ ghl_error_codes_t ghl_m1_time_integrator_evolve_EF(
       ++diagnostics->accepted_steps;
       diagnostics->largest_accepted_error
             = fmax(diagnostics->largest_accepted_error, (double)estimate);
-      if(diagnostics->smallest_accepted_step == 0.0
-         || fraction < diagnostics->smallest_accepted_step) {
-        diagnostics->smallest_accepted_step = fraction;
-      }
+      /* Step fractions only stay the same or decrease. */
+      diagnostics->smallest_accepted_step = fraction;
       completed_fraction = fraction == remaining ? 1.0 : completed_fraction + fraction;
       memcpy(current, fine, sizeof current);
       continue;
@@ -237,20 +244,20 @@ source_undensitize(const time_context *c, const source_state *s) {
                                   .N = s->N };
 }
 
+/* The initial residual check and stage() already check the densitized
+ * E/F trial state. Check the closure of the divided E/F state here, since
+ * division can round differently from multiplication by the reciprocal. */
 static ghl_error_codes_t source_current(
       const time_context *c,
       const ghl_m1_neutrino_parameters *nu,
       const source_state *s,
-      ghl_m1_neutrino_current *current) {
-  ghl_error_codes_t error = admissible(c, s->U);
-  if(error != ghl_success) {
-    return error;
-  }
+      ghl_m1_neutrino_current *current,
+      double V[3], double VD[3], double *W) {
   const ghl_m1_neutrino_state state = source_undensitize(c, s);
   const ghl_m1_rad_state rad
         = { .E = state.E, .F = { state.F[0], state.F[1], state.F[2] } };
   ghl_m1_closure closure;
-  error = ghl_m1_compute_closure_with_primitives(
+  const ghl_error_codes_t error = ghl_m1_compute_closure_with_primitives(
         c->params, c->metric, c->prims, &rad, &closure);
   if(error != ghl_success) {
     return error;
@@ -260,8 +267,8 @@ static ghl_error_codes_t source_current(
     c->diagnostics->closure_fallback_observed = true;
     return ghl_error_m1_implicit_admissibility;
   }
-  return ghl_m1_neutrino_derive_current_from_closure(
-        c->params, nu, c->metric, c->prims, &state, &closure, current);
+  return ghl_m1_neutrino_derive_current_with_velocity(
+        c->params, nu, c->metric, c->prims, &state, &closure, current, NULL, V, VD, W);
 }
 
 static ghl_error_codes_t source_endpoint(
@@ -269,7 +276,8 @@ static ghl_error_codes_t source_endpoint(
       const ghl_m1_neutrino_parameters *nu,
       const source_state *s) {
   ghl_m1_neutrino_current current;
-  ghl_error_codes_t error = source_current(c, nu, s, &current);
+  double V[3], VD[3], W;
+  ghl_error_codes_t error = source_current(c, nu, s, &current, V, VD, &W);
   if(error != ghl_success) {
     return error;
   }
@@ -296,7 +304,8 @@ static ghl_error_codes_t source_stage(
   out->N = base->N;
   out->N_tail = base->N_tail;
   ghl_m1_neutrino_current current;
-  error = source_current(c, nu, out, &current);
+  double V[3], VD[3], W;
+  error = source_current(c, nu, out, &current, V, VD, &W);
   if(error != ghl_success) {
     return c->diagnostics->closure_fallback_observed
                  ? error
@@ -343,11 +352,6 @@ static ghl_error_codes_t source_stage(
         = { .J = current.J,
             .Hn = current.h_n,
             .HU = { current.HU[0], current.HU[1], current.HU[2] } };
-  double V[3], W;
-  error = ghl_m1_compute_eulerian_velocity_validated(c->metric, c->prims, V, NULL, &W);
-  if(error != ghl_success) {
-    return ghl_error_m1_implicit_admissibility;
-  }
   const ghl_m1_neutrino_state state = source_undensitize(c, out);
   error = ghl_m1_neutrino_build_current_from_moments(
         c->metric, nu, &state, &moments, V, W, &current);
@@ -425,9 +429,16 @@ static long double source_error_ratio(
         = (long double)atol + (long double)rtol * fmax(fabs(initial), fabs(fine));
   const long double difference
         = fabsl(((long double)fine - coarse) + tail_difference) / divisor;
-  if(!isfinite(scale) || !isfinite(difference)) {
+  if(!isfinite(difference)) {
     return INFINITY;
   }
+  /* The state inputs are finite. For lepton exchange, initial is coarse
+   * and a finite difference also establishes finite fine and coarse. */
+#if LDBL_MAX_EXP <= 2 * DBL_MAX_EXP + 1
+  if(!isfinite(scale)) {
+    return INFINITY;
+  }
+#endif
   return scale > 0.0L ? difference / scale : (difference == 0.0L ? 0.0L : INFINITY);
 }
 
@@ -438,19 +449,16 @@ static long double source_error_ratio(
  * Private caller supplies nonnull, validated state/rates/closure inputs. */
 static ghl_error_codes_t ros2_jacobian(
       const ghl_metric_quantities *metric,
-      const ghl_primitive_quantities *prims,
       const ghl_m1_neutrino_rates *rates,
       const ghl_m1_rad_state *state,
       const ghl_m1_closure *closure,
+      const double V[3],
+      const double VD[3],
+      const double W,
       double A[4][4]) {
-  double V[3], VD[3], W;
-  ghl_error_codes_t error
-        = ghl_m1_compute_eulerian_velocity_validated(metric, prims, V, VD, &W);
-  if(error != ghl_success) {
-    return error;
-  }
   double magnitude;
-  error = ghl_m1_scaled_covector_norm_ratio(metric->gammaUU, state->F, 1.0, &magnitude);
+  const ghl_error_codes_t error
+        = ghl_m1_scaled_covector_norm_ratio(metric->gammaUU, state->F, 1.0, &magnitude);
   if(error != ghl_success) {
     return error;
   }
@@ -522,6 +530,7 @@ static ghl_error_codes_t ros2_jacobian(
 
 typedef struct {
   ghl_m1_closure closure;
+  double V[3], VD[3], W;
   double rhs[4], number_rhs, Gamma_N;
 } ros2_evaluation;
 
@@ -550,15 +559,14 @@ static ghl_error_codes_t ros2_evaluate(
     return ghl_error_m1_implicit_admissibility;
   }
   ghl_m1_comoving moments;
-  double V[3], VD[3], W;
   error = ghl_m1_compute_comoving_moments_with_velocity(
-        c->params, c->metric, c->prims, &rad, &e->closure, &moments, V, VD, &W);
+        c->params, c->metric, c->prims, &rad, &e->closure, &moments, e->V, e->VD, &e->W);
   if(error != ghl_success) {
     return error;
   }
   ghl_m1_neutrino_current current;
   error = ghl_m1_neutrino_build_current_from_moments(
-        c->metric, nu, &state, &moments, V, W, &current);
+        c->metric, nu, &state, &moments, e->V, e->W, &current);
   if(error != ghl_success) {
     return error;
   }
@@ -571,7 +579,7 @@ static ghl_error_codes_t ros2_evaluate(
   const double alpha = c->metric->lapse;
   const double scale = alpha * c->metric->sqrt_detgamma;
   ghl_m1_sources sources;
-  error = ghl_m1_neutrino_project_EF_sources(&moments, VD, W, c->rates, Q, &sources);
+  error = ghl_m1_neutrino_project_EF_sources(&moments, e->VD, e->W, c->rates, Q, &sources);
   if(error != ghl_success) {
     return error;
   }
@@ -605,8 +613,9 @@ static ghl_error_codes_t ros2_step(
   const ghl_m1_rad_state rad
         = { .E = state.E, .F = { state.F[0], state.F[1], state.F[2] } };
   double A[4][4];
-  ghl_error_codes_t error
-        = ros2_jacobian(c->metric, c->prims, c->rates, &rad, &initial->closure, A);
+  ghl_error_codes_t error = ros2_jacobian(
+        c->metric, c->rates, &rad, &initial->closure, initial->V, initial->VD,
+        initial->W, A);
   if(error != ghl_success) {
     return error;
   }
@@ -624,8 +633,9 @@ static ghl_error_codes_t ros2_step(
   }
   const double denominator
         = 1.0 + gamma * h * c->metric->lapse * c->rates->kappa_a_N / initial->Gamma_N;
-  if(!isfinite(denominator) || !ghl_m1_dense_lu_factor(4, matrix, pivots)
-     || !ghl_m1_dense_lu_solve(4, matrix, pivots, k1)) {
+  if(!isfinite(denominator)
+     || ghl_m1_dense_lu_factor_checked(4, matrix[0], pivots) != ghl_success
+     || ghl_m1_dense_lu_solve_checked(4, matrix[0], pivots, k1) != ghl_success) {
     return ghl_error_m1_implicit_solve_failure;
   }
   const double k1N = h * initial->number_rhs / denominator;
@@ -642,7 +652,7 @@ static ghl_error_codes_t ros2_step(
   for(int i = 0; i < 4; ++i) {
     k2[i] = h * stage_eval.rhs[i] - 2.0 * k1[i];
   }
-  if(!ghl_m1_dense_lu_solve(4, matrix, pivots, k2)) {
+  if(ghl_m1_dense_lu_solve_checked(4, matrix[0], pivots, k2) != ghl_success) {
     return ghl_error_m1_implicit_solve_failure;
   }
   const double k2N = (h * stage_eval.number_rhs - 2.0 * k1N) / denominator;
@@ -659,15 +669,11 @@ static ghl_error_codes_t validate_local_source_environment(
       const ghl_metric_quantities *restrict metric,
       const ghl_m1_neutrino_rates *restrict rates,
       const double dt) {
+  /* Single-species validation requires zero pair coefficients for every species. */
   const ghl_error_codes_t error
         = ghl_m1_neutrino_validate_single_species_rates(rates, NULL);
   if(error != ghl_success) {
     return error;
-  }
-  for(int i = 0; i < ghl_m1_neutrino_pair_process_count; ++i) {
-    if(rates->eta_N_pair[i] != 0.0 || rates->eta_E_pair[i] != 0.0) {
-      return ghl_error_m1_microphysics_failure;
-    }
   }
   if(rates->inelastic_scattering) {
     return ghl_error_m1_microphysics_failure;
@@ -834,10 +840,14 @@ ghl_error_codes_t ghl_m1_time_integrator_evolve_source(
       return ghl_error_m1_implicit_solve_failure;
     }
     const double remaining = 1.0 - completed;
+#if FLT_RADIX != 2
     fraction = fmin(fraction, remaining);
+    if(fraction < time->min_substep_fraction) {
+      return ghl_error_m1_implicit_solve_failure;
+    }
+#endif
     const double h = dt * fraction;
-    if(!(h > 0.0) || !(completed + fraction > completed)
-       || fraction < time->min_substep_fraction) {
+    if(!(h > 0.0) || !(completed + fraction > completed)) {
       return ghl_error_m1_implicit_solve_failure;
     }
     ++diagnostics->attempted_steps;
@@ -892,10 +902,7 @@ ghl_error_codes_t ghl_m1_time_integrator_evolve_source(
       ++diagnostics->accepted_steps;
       diagnostics->largest_accepted_error
             = fmax(diagnostics->largest_accepted_error, (double)estimate);
-      if(diagnostics->smallest_accepted_step == 0.0
-         || fraction < diagnostics->smallest_accepted_step) {
-        diagnostics->smallest_accepted_step = fraction;
-      }
+      diagnostics->smallest_accepted_step = fraction;
       current = fine;
       completed = fraction == remaining ? 1.0 : completed + fraction;
       continue;

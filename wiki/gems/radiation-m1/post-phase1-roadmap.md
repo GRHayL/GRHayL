@@ -6,8 +6,8 @@ campaigns are downstream consumer responsibilities, not pending library work.
 
 ## Library-local follow-up
 
-- Keep the canonical metric-light-cone, four-point blended Rusanov transport
-  and existing finite-difference/Newton source route unchanged.
+- Preserve the metric light-cone speeds, four-point blended Rusanov flux
+  and [local implicit source update](m1-implicit-newton-and-failure-policy.md).
 - Exercise the four-point transport operation across the full intended stencil
   and its configured limiter/opacity-suppression ranges.
 - Exercise every source branch, including failure and terminal no-update

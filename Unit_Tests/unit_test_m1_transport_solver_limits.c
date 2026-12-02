@@ -1,6 +1,7 @@
 #include "ghl_m1_dense_solver.h"
 #include "ghl_m1_transport.h"
 
+#include <fenv.h>
 #include <float.h>
 #include <math.h>
 #include <string.h>
@@ -38,6 +39,18 @@ static void check_cone_limits(void) {
   ghl_abort_if_error(ghl_m1_transport_cone_blend_factor(
         &params, NULL, 0., DBL_MAX, zero, -DBL_MAX, zero, &theta));
   CHECK(theta == nextafter(.5, 0.));
+
+  /* An overflowing flux difference selects the weighted update. Upward
+   * rounding can overflow trial energy even when the endpoint energies fit.
+   * The search must retain an admissible fraction. */
+  const double opposing[3] = { -.75 * DBL_MAX }, streaming[3] = { DBL_MAX };
+  const ghl_m1_parameters strict_cone = { .epsilon_c = .25 };
+  const int rounding = fegetround();
+  CHECK(fesetround(FE_UPWARD) == 0);
+  const ghl_error_codes_t rounded = ghl_m1_transport_cone_blend_factor(
+        &strict_cone, NULL, 0., DBL_MAX, opposing, DBL_MAX, streaming, &theta);
+  CHECK(fesetround(rounding) == 0);
+  CHECK(rounded == ghl_success && theta >= .5 && theta < 1.);
 
   for(int i = 0; i < 3; ++i) {
     double low[3] = { 0. }, candidate[3] = { 0. };

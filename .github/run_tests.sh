@@ -104,7 +104,7 @@ run_m1_tests() {
     for m1_fixture_member in "${m1_fixture_members[@]}"; do
       # The parent EXIT trap owns the whole download directory, including any
       # partial curl output; no subshell-created path needs separate cleanup.
-      (cd "$m1_fixture_source" && download_test_data "radiation/$m1_fixture_member.gz")
+      (cd "$m1_fixture_source" && download_test_data "radiation/$m1_fixture_member")
     done
   fi
   if [[ -n "$m1_fixture_source" ]]; then
@@ -148,7 +148,7 @@ run_m1_tests() {
   ./test/unit_test_m1_charged_current_coefficients
   ./test/unit_test_m1_closure_fallback
   ./test/unit_test_m1_collision_rhs
-  ./test/unit_test_m1_coverage_gaps
+  ./test/unit_test_m1_interaction_boundaries
   ./test/unit_test_m1_heavy_inelastic
   run_m1_fixture_test ./test/unit_test_m1_diffusion_flux --fixture \
     "$m1_fixture_dir/jthick_thcm1.bin"
@@ -161,6 +161,7 @@ run_m1_tests() {
   ./test/unit_test_m1_neutrino_source_update
   ./test/unit_test_m1_provider_snapshot_isolation
   ./test/unit_test_m1_rate_provider --generated-fixture
+  ./test/unit_test_m1_rate_provider --alpha-regression
   ./test/unit_test_m1_spectral_boundaries
   ./test/unit_test_m1_spectral_numerical
   if [[ -f "$m1_fixture_source/transported_r2_reference.bin" ]]; then

@@ -48,7 +48,16 @@ ghl_error_codes_t ghl_neutrino_rate_provider_initialize_default(
   return error;
 #else
   if(error == ghl_success) {
-    provider->channel_mask |= ghl_neutrino_rate_channel_inelastic_scattering;
+    /* Omit electron-flavor emission and inverse loss together to retain
+     * LTE balance while the off-equilibrium rates await validation. */
+    provider->channel_mask &= ~(ghl_neutrino_rate_channel_pair
+                               | ghl_neutrino_rate_channel_plasmon
+                               | ghl_neutrino_rate_channel_bremsstrahlung);
+    provider->channel_mask |= ghl_neutrino_rate_channel_heavy_pair
+                              | ghl_neutrino_rate_channel_heavy_plasmon
+                              | ghl_neutrino_rate_channel_heavy_bremsstrahlung
+                              | ghl_neutrino_rate_channel_inelastic_scattering;
+    provider->medium.disable_nc_recoil = true;
     provider->omit_heavy_inelastic_outside_material_domain = true;
   }
   return error;
@@ -59,13 +68,12 @@ static ghl_error_codes_t validate_provider_context(
       const ghl_neutrino_rate_provider_context *restrict provider,
       const ghl_eos_parameters *restrict eos) {
   const int valid_channels
-        = ghl_neutrino_rate_channel_charged_current
-          | ghl_neutrino_rate_channel_nucleon_scattering | ghl_neutrino_rate_channel_pair
-          | ghl_neutrino_rate_channel_bremsstrahlung | ghl_neutrino_rate_channel_plasmon
+        = m1_material_channels
           | ghl_neutrino_rate_channel_inelastic_scattering
           | ghl_neutrino_rate_channel_electron_inelastic_scattering;
   if(!isfinite(provider->nu_x_multiplicity) || provider->nu_x_multiplicity != 4.0
      || (provider->channel_mask & ~valid_channels) != 0
+     || !ghl_pair_inverse_valid(provider->medium.pair_inverse)
      || (unsigned)provider->failure_policy
               > (unsigned)ghl_neutrino_rate_failure_equilibrium
      || (unsigned)provider->table_bounds_policy
@@ -89,7 +97,7 @@ static ghl_error_codes_t validate_provider_context(
     return ghl_error_m1_microphysics_failure;
   }
   if((provider->medium.use_coherent_scattering || provider->medium.use_alpha_scattering)
-     && (provider->channel_mask & ghl_neutrino_rate_channel_nucleon_scattering)
+     && (provider->channel_mask & m1_nuclei)
      && (eos->table_all == NULL || eos->N_rho < 2 || eos->N_T < 2 || eos->N_Ye < 2)) {
     return ghl_error_nrpyleakage_medium_unavailable;
   }
@@ -99,6 +107,21 @@ static ghl_error_codes_t validate_provider_context(
 
 #ifndef GHL_DISABLE_HDF5
 /* Table-backed cache, thermodynamics, and recovery implementation. */
+static bool same_medium_selection(
+      const ghl_nrpyleakage_medium *lhs, const ghl_nrpyleakage_medium *rhs) {
+  return lhs->use_decay == rhs->use_decay
+         && lhs->use_coherent_scattering == rhs->use_coherent_scattering
+         && lhs->use_alpha_scattering == rhs->use_alpha_scattering
+         && lhs->disable_nc_recoil == rhs->disable_nc_recoil
+         && lhs->disable_nucleon_blocking == rhs->disable_nucleon_blocking
+         && lhs->disable_reaction_shift == rhs->disable_reaction_shift
+         && lhs->disable_stimulated_absorption == rhs->disable_stimulated_absorption
+         && lhs->pair_inverse == rhs->pair_inverse
+         && lhs->disable_pair_vacancy == rhs->disable_pair_vacancy
+         && lhs->disable_pair_energy_asymmetry == rhs->disable_pair_energy_asymmetry
+         && lhs->disable_pair_inverse_blocking == rhs->disable_pair_inverse_blocking;
+}
+
 bool ghl_neutrino_rate_provider_same_configuration(
       const ghl_neutrino_rate_provider_context *restrict lhs,
       const ghl_neutrino_rate_provider_context *restrict rhs) {
@@ -111,10 +134,7 @@ bool ghl_neutrino_rate_provider_same_configuration(
          && lhs->nu_x_multiplicity == rhs->nu_x_multiplicity
          && lhs->eos_generation == rhs->eos_generation
          && lhs->equilibrium_recovery_rate == rhs->equilibrium_recovery_rate
-         && lhs->medium.use_decay == rhs->medium.use_decay
-         && lhs->medium.use_coherent_scattering == rhs->medium.use_coherent_scattering
-         && lhs->medium.use_alpha_scattering == rhs->medium.use_alpha_scattering
-         && lhs->medium.disable_nc_recoil == rhs->medium.disable_nc_recoil
+         && same_medium_selection(&lhs->medium, &rhs->medium)
          && lhs->medium_eos_adapter == rhs->medium_eos_adapter
          && lhs->medium_eos_adapter_context == rhs->medium_eos_adapter_context;
 }
@@ -122,14 +142,11 @@ bool ghl_neutrino_rate_provider_same_configuration(
 static bool same_medium_packet(
       const ghl_nrpyleakage_medium *restrict lhs,
       const ghl_nrpyleakage_medium *restrict rhs) {
-  return lhs->use_decay == rhs->use_decay
-         && lhs->use_coherent_scattering == rhs->use_coherent_scattering
-         && lhs->use_alpha_scattering == rhs->use_alpha_scattering
-         && lhs->disable_nc_recoil == rhs->disable_nc_recoil
-         && lhs->has_X_a == rhs->has_X_a && lhs->X_a == rhs->X_a
-         && lhs->has_X_h == rhs->has_X_h && lhs->has_Abar == rhs->has_Abar
-         && lhs->has_Zbar == rhs->has_Zbar && lhs->X_h == rhs->X_h
-         && lhs->Abar == rhs->Abar && lhs->Zbar == rhs->Zbar;
+  return same_medium_selection(lhs, rhs)
+         && lhs->has_X_a == rhs->has_X_a && (!lhs->has_X_a || lhs->X_a == rhs->X_a)
+         && lhs->has_X_h == rhs->has_X_h && (!lhs->has_X_h || lhs->X_h == rhs->X_h)
+         && lhs->has_Abar == rhs->has_Abar && (!lhs->has_Abar || lhs->Abar == rhs->Abar)
+         && lhs->has_Zbar == rhs->has_Zbar && (!lhs->has_Zbar || lhs->Zbar == rhs->Zbar);
 }
 
 static bool same_provenance(
@@ -175,19 +192,18 @@ static ghl_error_codes_t resolve_medium_packet(
       const double Ye,
       ghl_nrpyleakage_medium *restrict medium) {
   *medium = provider->medium;
-  if(provider->medium_eos_adapter != NULL) {
-    const ghl_error_codes_t error = provider->medium_eos_adapter(
-          eos, rho, T, Ye, provider->medium_eos_adapter_context, medium);
-    if(error != ghl_success) {
-      return error;
-    }
-    /* Mode selection is provider configuration, not callback-produced data. */
-    if(medium->use_decay != provider->medium.use_decay
-       || medium->use_coherent_scattering != provider->medium.use_coherent_scattering
-       || medium->use_alpha_scattering != provider->medium.use_alpha_scattering
-       || medium->disable_nc_recoil != provider->medium.disable_nc_recoil) {
-      return ghl_error_nrpyleakage_medium_invalid;
-    }
+  if(provider->medium_eos_adapter == NULL) {
+    medium->has_X_h = medium->has_Abar = medium->has_Zbar = medium->has_X_a = false;
+    return ghl_success;
+  }
+  const ghl_error_codes_t error = provider->medium_eos_adapter(
+        eos, rho, T, Ye, provider->medium_eos_adapter_context, medium);
+  if(error != ghl_success) {
+    return error;
+  }
+  /* Only the provider context controls which reactions and corrections run. */
+  if(!same_medium_selection(medium, &provider->medium)) {
+    return ghl_error_nrpyleakage_medium_invalid;
   }
   return ghl_success;
 }
@@ -252,9 +268,7 @@ static ghl_error_codes_t compute_thermo(
       double *restrict mu_p,
       double *restrict mu_n,
       double *restrict X_n,
-      double *restrict X_p,
-      bool *restrict physical_thermo_valid) {
-  *physical_thermo_valid = false;
+      double *restrict X_p) {
   *rho = prims->rho;
   *Ye = prims->Y_e;
   *T = prims->temperature;
@@ -288,17 +302,11 @@ static ghl_error_codes_t compute_thermo(
     *mu_n = cache->mu_n;
     *X_n = cache->X_n;
     *X_p = cache->X_p;
-    *physical_thermo_valid = true;
     return ghl_success;
   }
 
-  error = ghl_m1_neutrino_rate_backend_thermo_from_T(
+  return ghl_m1_neutrino_rate_backend_thermo_from_T(
         eos, *rho, *Ye, *T, muhat, mu_e, mu_p, mu_n, X_n, X_p);
-  if(error != ghl_success) {
-    return error;
-  }
-  *physical_thermo_valid = true;
-  return ghl_success;
 }
 
 static ghl_error_codes_t publish_recovered_rates(
@@ -318,10 +326,18 @@ static ghl_error_codes_t publish_recovered_rates(
   return ghl_success;
 }
 
+static void record_failure(
+      ghl_neutrino_rate_provider_diagnostics *restrict diagnostics,
+      const ghl_error_codes_t error) {
+  if(diagnostics != NULL) {
+    diagnostics->failures++;
+    diagnostics->last_error = error;
+  }
+}
+
 static ghl_error_codes_t recover_failure(
       const ghl_neutrino_rate_provider_context *restrict provider,
       ghl_neutrino_rate_provider_diagnostics *restrict diagnostics,
-      const bool physical_thermo_valid,
       const double rho,
       const double T,
       const double Ye,
@@ -333,12 +349,8 @@ static ghl_error_codes_t recover_failure(
       const double X_p,
       const ghl_error_codes_t original_error,
       ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count]) {
-  if(diagnostics != NULL) {
-    diagnostics->failures++;
-    diagnostics->last_error = original_error;
-  }
-  if(!physical_thermo_valid
-     || provider->failure_policy == ghl_neutrino_rate_failure_return_error) {
+  record_failure(diagnostics, original_error);
+  if(provider->failure_policy == ghl_neutrino_rate_failure_return_error) {
     return original_error;
   }
 
@@ -361,16 +373,12 @@ static ghl_error_codes_t recover_failure(
 
   bool has_equilibrium_relaxation = false;
   if(provider->failure_policy == ghl_neutrino_rate_failure_equilibrium) {
-    const int heavy_thermal_channels = ghl_neutrino_rate_channel_pair
-                                       | ghl_neutrino_rate_channel_plasmon
-                                       | ghl_neutrino_rate_channel_bremsstrahlung;
+    const int heavy_thermal_channels = m1_heavy_pair | m1_heavy_plasmon | m1_heavy_brems;
     for(int species = 0; species < ghl_m1_neutrino_species_count; ++species) {
-      /* A one-species electron relaxation exchanges charged-current lepton
-       * number. Pair and scattering channels cannot supply that exchange. */
-      const int number_changing_channels
-            = species == ghl_m1_neutrino_nux ? heavy_thermal_channels
-                                             : ghl_neutrino_rate_channel_charged_current;
-      if(!(provider->channel_mask & number_changing_channels)) {
+      const int capture = species == ghl_m1_neutrino_nue ? m1_beta_nue : m1_beta_anue;
+      const int electron_channels = capture | (provider->medium.use_decay ? m1_decay : 0);
+      const int channels = species == ghl_m1_neutrino_nux ? heavy_thermal_channels : electron_channels;
+      if(!(provider->channel_mask & channels)) {
         continue;
       }
       has_equilibrium_relaxation = true;
@@ -466,14 +474,12 @@ ghl_error_codes_t ghl_neutrino_rate_provider_compute_cell(
   double rho = 0.0, T = 0.0, Ye = 0.0;
   double muhat = 0.0, mu_e = 0.0, mu_p = 0.0, mu_n = 0.0;
   double X_n = 0.0, X_p = 0.0;
-  bool physical_thermo_valid = false;
   ghl_error_codes_t error = compute_thermo(
         provider, cache, diagnostics, eos, prims, &rho, &T, &Ye, &muhat, &mu_e, &mu_p,
-        &mu_n, &X_n, &X_p, &physical_thermo_valid);
+        &mu_n, &X_n, &X_p);
   if(error != ghl_success) {
-    return recover_failure(
-          provider, diagnostics, false, rho, T, Ye, muhat, mu_e, mu_p, mu_n, X_n, X_p,
-          error, rates);
+    record_failure(diagnostics, error);
+    return error;
   }
 
   /* Resolve state-dependent medium data after the final evaluated coordinates
@@ -483,7 +489,7 @@ ghl_error_codes_t ghl_neutrino_rate_provider_compute_cell(
   error = resolve_medium_packet(provider, eos, rho, T, Ye, &resolved_medium);
   if(error != ghl_success) {
     return recover_failure(
-          provider, diagnostics, physical_thermo_valid, rho, T, Ye, muhat, mu_e, mu_p,
+          provider, diagnostics, rho, T, Ye, muhat, mu_e, mu_p,
           mu_n, X_n, X_p, error, rates);
   }
 
@@ -504,45 +510,44 @@ ghl_error_codes_t ghl_neutrino_rate_provider_compute_cell(
     ghl_nrpyleakage_medium local_medium = resolved_medium;
     local_medium.use_coherent_scattering
           = local_medium.use_coherent_scattering
-            && (provider->channel_mask & ghl_neutrino_rate_channel_nucleon_scattering);
+            && (provider->channel_mask & m1_nuclei);
     local_medium.use_alpha_scattering
           = local_medium.use_alpha_scattering
-            && (provider->channel_mask & ghl_neutrino_rate_channel_nucleon_scattering);
+            && (provider->channel_mask & m1_nuclei);
     if(local_medium.use_coherent_scattering || local_medium.use_alpha_scattering) {
-      if(eos->table_all == NULL || eos->N_rho < 2 || eos->N_T < 2 || eos->N_Ye < 2) {
-        error = ghl_error_nrpyleakage_medium_unavailable;
+      const bool heavy = local_medium.use_coherent_scattering;
+      const bool need_heavy_species = heavy && (!local_medium.has_X_h || local_medium.X_h > 0.0);
+      const struct {
+        int key;
+        bool needed;
+        bool *present;
+        double *value;
+      } fields[] = {
+        { NRPyEOS_X_h_key, heavy, &local_medium.has_X_h, &local_medium.X_h },
+        { NRPyEOS_Abar_key, need_heavy_species, &local_medium.has_Abar, &local_medium.Abar },
+        { NRPyEOS_Zbar_key, need_heavy_species, &local_medium.has_Zbar, &local_medium.Zbar },
+        { NRPyEOS_X_a_key, local_medium.use_alpha_scattering, &local_medium.has_X_a, &local_medium.X_a },
+      };
+      int keys[4], indices[4], count = 0;
+      for(int i = 0; i < 4; ++i) {
+        if(fields[i].needed && !*fields[i].present) {
+          keys[count] = fields[i].key;
+          indices[count++] = i;
+        }
       }
-      else {
-        int keys[4], count = 0;
-        if(local_medium.use_coherent_scattering) {
-          keys[count++] = NRPyEOS_X_h_key;
-          keys[count++] = NRPyEOS_Abar_key;
-          keys[count++] = NRPyEOS_Zbar_key;
-        }
-        if(local_medium.use_alpha_scattering) {
-          keys[count++] = NRPyEOS_X_a_key;
-        }
+      if(count > 0) {
         double composition[4];
         error = NRPyEOS_from_rho_Ye_T_interpolate_n_quantities(
               eos, count, rho, Ye, T, keys, composition);
-        if(error == ghl_success) {
-          int index = 0;
-          if(local_medium.use_coherent_scattering) {
-            local_medium.has_X_h = local_medium.has_Abar = local_medium.has_Zbar = true;
-            local_medium.X_h = composition[index++];
-            local_medium.Abar = composition[index++];
-            local_medium.Zbar = composition[index++];
-          }
-          if(local_medium.use_alpha_scattering) {
-            local_medium.has_X_a = true;
-            local_medium.X_a = composition[index];
-          }
+        if(error != ghl_success) {
+          return recover_failure(
+                provider, diagnostics, rho, T, Ye, muhat, mu_e,
+                mu_p, mu_n, X_n, X_p, error, rates);
         }
-      }
-      if(error != ghl_success) {
-        return recover_failure(
-              provider, diagnostics, physical_thermo_valid, rho, T, Ye, muhat, mu_e,
-              mu_p, mu_n, X_n, X_p, error, rates);
+        for(int i = 0; i < count; ++i) {
+          *fields[indices[i]].present = true;
+          *fields[indices[i]].value = composition[i];
+        }
       }
     }
     int active_mask = provider->channel_mask;
@@ -557,7 +562,7 @@ ghl_error_codes_t ghl_neutrino_rate_provider_compute_cell(
           candidate_mismatch_valid);
     if(error != ghl_success) {
       return recover_failure(
-            provider, diagnostics, physical_thermo_valid, rho, T, Ye, muhat, mu_e, mu_p,
+            provider, diagnostics, rho, T, Ye, muhat, mu_e, mu_p,
             mu_n, X_n, X_p, error, rates);
     }
     candidate_rates[ghl_m1_neutrino_nux].omit_inelastic_outside_radiation_domain
@@ -574,7 +579,7 @@ ghl_error_codes_t ghl_neutrino_rate_provider_compute_cell(
      * would reject. */
     if(error != ghl_success) {
       return recover_failure(
-            provider, diagnostics, physical_thermo_valid, rho, T, Ye, muhat, mu_e, mu_p,
+            provider, diagnostics, rho, T, Ye, muhat, mu_e, mu_p,
             mu_n, X_n, X_p, error, rates);
     }
   }

@@ -44,7 +44,7 @@ and carried forward by the [post-phase-1 roadmap](radiation-m1/post-phase1-roadm
   frozen THC_M1 comparisons, provenance, and coverage limits
 - [`docs/raw/Radiation_fresh_fixture_production.md`](../../docs/raw/Radiation_fresh_fixture_production.md)
   for the fresh THC_M1 production record behind the published pinned
-  `GRHayL/TestData` `radiation/*.bin.gz` members
+  `GRHayL/TestData` `radiation/*.bin` members
 - [`GRHayL/include/ghl_m1.h`](../../GRHayL/include/ghl_m1.h)
 - [`GRHayL/include/ghl_neutrino_rate_provider.h`](../../GRHayL/include/ghl_neutrino_rate_provider.h)
 - [Neutrinos hub](neutrinos/index.md) for the NRPyLeakage raw-rate bridge and
@@ -103,8 +103,8 @@ indexes the public initialization, solver/closure controls, and shared
 helper kernels declared in `ghl_m1.h`, with source ownership, prerequisites,
 output/failure boundaries, and test routes.
 
-The public headers are in the install list in
-`GRHayL/include/make.code.defn`.
+For the installed transport-limiter, stress-energy, dense-solver and local
+time-integration headers, see the [Radiation header map](radiation-m1/api-build-boundary.md#installed-public-headers).
 
 Key public surface (the installed headers remain the complete declaration
 surface):
@@ -175,7 +175,7 @@ Neutrino species keep the existing leakage naming `nue`, `anue`, `nux`
 - Test-only replay helpers: `Unit_Tests/m1_helpers/`
 - Build, explicit replay arguments and delivery prerequisites:
   [Radiation unit-test guide](../../docs/raw/Radiation_unit_tests.md)
-- CI selection: ordinary compiler/OS workflows and the shared coverage action
+- The [interaction reference replays](radiation-m1/tests-and-fixtures.md#neutrino-interaction-reference-replays) cover material rates and state-dependent interaction terms.
 
 ## Key Contracts
 
@@ -214,9 +214,9 @@ Neutrino species keep the existing leakage naming `nue`, `anue`, `nux`
   validated bundle. When a transparent or equilibrium policy publishes a recovery bundle,
   the original error is still returned and `diagnostics->last_recovery`
   identifies the recovery; a host that accepts recovery must check that field.
-- The neutrino implicit Jacobian uses deterministic finite differences of the
-  frozen-rate residual. It does not call Con2Prim, recompute opacities, or
-  promise an analytic Jacobian.
+- For a local implicit update, select the equations by their inputs. The
+  [Newton solver](radiation-m1/m1-implicit-newton-and-failure-policy.md) describes
+  the frozen-coefficient E/F Jacobian and the coupled solve for state-dependent rates.
 
 ## Common Edit Routes
 

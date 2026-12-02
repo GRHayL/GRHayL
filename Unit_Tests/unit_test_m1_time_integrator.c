@@ -1,8 +1,15 @@
 #include "ghl_m1_time_integrator.h"
 #include <float.h>
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef __linux__
+#include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_implicit.h"
+#include "ghl_m1_dense_solver.h"
+#include <dlfcn.h>
+#include <stdlib.h>
+#endif
 
 static int failures;
 #define CHECK(x)                                      \
@@ -16,6 +23,97 @@ static ghl_m1_parameters p;
 static ghl_metric_quantities g;
 static ghl_primitive_quantities prim;
 static ghl_m1_neutrino_rates rates;
+
+#ifdef __linux__
+static unsigned reject_ros2_factor, reject_ros2_solve, ros2_factor_calls, ros2_solve_calls;
+static unsigned reject_residual, reject_stage, residual_calls, stage_calls;
+static bool report_closure_fallback, reject_at_time_resolution;
+static double coarse_flux_override;
+static ghl_m1_time_integrator_diagnostics *newton_counter_override;
+static ghl_error_codes_t stage_error;
+
+ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual_with_base_diagnostics(
+      const ghl_m1_parameters *m1, const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims, const ghl_m1_neutrino_rates *packet,
+      double dt, const double base[4], const double trial[4], bool *fallback,
+      double residual[4]) {
+  if(reject_residual && ++residual_calls == reject_residual) {
+    *fallback = report_closure_fallback;
+    return report_closure_fallback ? ghl_success : stage_error;
+  }
+  typedef ghl_error_codes_t (*residual_fn)(
+        const ghl_m1_parameters *, const ghl_metric_quantities *,
+        const ghl_primitive_quantities *, const ghl_m1_neutrino_rates *, double,
+        const double[4], const double[4], bool *, double[4]);
+  residual_fn evaluate = (residual_fn)dlsym(
+        RTLD_NEXT, "ghl_m1_neutrino_compute_implicit_residual_with_base_diagnostics");
+  if(evaluate == NULL) {
+    abort();
+  }
+  return evaluate(m1, metric, prims, packet, dt, base, trial, fallback, residual);
+}
+
+ghl_error_codes_t ghl_m1_neutrino_attempt_EF_newton_step(
+      const ghl_m1_parameters *m1, const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims, const ghl_m1_neutrino_rates *packet,
+      double dt, const double base[4], double endpoint[4],
+      ghl_m1_newton_diagnostics *diagnostics, bool *fallback) {
+  if(reject_at_time_resolution) {
+    ++stage_calls;
+    if(stage_calls == 1 || stage_calls > 4) {
+      return ghl_error_m1_implicit_solve_failure;
+    }
+  }
+  if(reject_stage && ++stage_calls == reject_stage) {
+    *fallback = report_closure_fallback;
+    return report_closure_fallback ? ghl_success : stage_error;
+  }
+  typedef ghl_error_codes_t (*step_fn)(
+        const ghl_m1_parameters *, const ghl_metric_quantities *,
+        const ghl_primitive_quantities *, const ghl_m1_neutrino_rates *, double,
+        const double[4], double[4], ghl_m1_newton_diagnostics *, bool *);
+  step_fn solve = (step_fn)dlsym(RTLD_NEXT, "ghl_m1_neutrino_attempt_EF_newton_step");
+  if(solve == NULL) {
+    abort();
+  }
+  const ghl_error_codes_t error
+        = solve(m1, metric, prims, packet, dt, base, endpoint, diagnostics, fallback);
+  if(coarse_flux_override != 0.0 && ++stage_calls == 1 && error == ghl_success) {
+    endpoint[1] = coarse_flux_override;
+  }
+  if(newton_counter_override != NULL && error == ghl_success) {
+    newton_counter_override->newton_iterations = ULLONG_MAX;
+    diagnostics->iterations = 1;
+  }
+  return error;
+}
+
+ghl_error_codes_t ghl_m1_dense_lu_factor_checked(
+      size_t n, double matrix[], size_t pivots[]) {
+  if(reject_ros2_factor && ++ros2_factor_calls == reject_ros2_factor) {
+    return ghl_error_m1_dense_singular_pivot;
+  }
+  typedef ghl_error_codes_t (*factor_fn)(size_t, double *, size_t *);
+  factor_fn factor = (factor_fn)dlsym(RTLD_NEXT, "ghl_m1_dense_lu_factor_checked");
+  if(factor == NULL) {
+    abort();
+  }
+  return factor(n, matrix, pivots);
+}
+
+ghl_error_codes_t ghl_m1_dense_lu_solve_checked(
+      size_t n, const double matrix[], const size_t pivots[], double b[]) {
+  if(reject_ros2_solve && ++ros2_solve_calls == reject_ros2_solve) {
+    return ghl_error_m1_dense_nonfinite_solution;
+  }
+  typedef ghl_error_codes_t (*solve_fn)(size_t, const double *, const size_t *, double *);
+  solve_fn solve = (solve_fn)dlsym(RTLD_NEXT, "ghl_m1_dense_lu_solve_checked");
+  if(solve == NULL) {
+    abort();
+  }
+  return solve(n, matrix, pivots, b);
+}
+#endif
 
 static long double amplification(int method, long double z) {
   if(method == 0) {
@@ -46,9 +144,8 @@ static void exact_rest(void) {
       const ghl_m1_time_integrator_controls c = { method, .5, 0, 1, 1 };
       for(int step = 0; step < n; ++step) {
         ghl_m1_time_integrator_diagnostics d;
-        CHECK(ghl_m1_time_integrator_evolve_EF(
-                    &p, &g, &prim, &rates, dt / n, u, u, &c, &d)
-              == ghl_success);
+        ghl_abort_if_error(ghl_m1_time_integrator_evolve_EF(
+              &p, &g, &prim, &rates, dt / n, u, u, &c, &d));
         CHECK(d.attempted_steps == 1 && d.accepted_steps == 1 && d.rejected_steps == 0);
         CHECK(d.largest_accepted_error <= 1 && !d.closure_fallback_observed);
       }
@@ -75,6 +172,7 @@ static void check_invalid_time_controls(void) {
     double dt;
     ghl_m1_time_integrator_controls time;
   } invalid[] = { { NAN, { be, 1., 0., 1., 1 } },
+                  { -1., { be, 1., 0., 1., 1 } },
                   { 1., { (ghl_m1_time_integrator_method_t)-1, 1., 0., 1., 1 } },
                   { 1., { be, NAN, 0., 1., 1 } },
                   { 1., { be, 0., 0., 1., 1 } },
@@ -108,10 +206,69 @@ static void check_invalid_time_controls(void) {
   }
 }
 
+/* Each checked entry point must reject a missing argument before publishing
+ * the endpoint or exchange, including when diagnostics cannot be written. */
+static void check_missing_arguments(void) {
+  enum argument {
+    params,
+    metric,
+    primitives,
+    coefficients,
+    input,
+    output,
+    diagnostics,
+    controls,
+    neutrino_params,
+    matter_exchange
+  };
+  const ghl_m1_neutrino_parameters nu = { 0 };
+  const ghl_m1_source_integrator_controls c
+        = { .time = { ghl_m1_time_integrator_backward_euler, .5, 0., 1., 1 } };
+  const ghl_m1_neutrino_state in = { .E = 3., .F = { .2 }, .N = 1. };
+  const double u[4] = { 3., .2 };
+  for(enum argument missing = params; missing <= matter_exchange; ++missing) {
+    const ghl_m1_parameters *m1 = missing == params ? NULL : &p;
+    const ghl_metric_quantities *geometry = missing == metric ? NULL : &g;
+    const ghl_primitive_quantities *fluid = missing == primitives ? NULL : &prim;
+    const ghl_m1_neutrino_rates *opacity = missing == coefficients ? NULL : &rates;
+    ghl_m1_time_integrator_diagnostics d = { .attempted_steps = 1 };
+    ghl_m1_time_integrator_diagnostics *diag = missing == diagnostics ? NULL : &d;
+    if(missing <= controls) {
+      double u_out[4] = { -1., -2., -3., -4. };
+      CHECK(ghl_m1_time_integrator_evolve_EF(
+                  m1, geometry, fluid, opacity, .3, missing == input ? NULL : u,
+                  missing == output ? NULL : u_out, missing == controls ? NULL : &c.time,
+                  diag)
+            == ghl_error_m1_null_pointer);
+      CHECK(u_out[0] == -1. && u_out[1] == -2. && u_out[2] == -3. && u_out[3] == -4.);
+      CHECK(diag == NULL || d.attempted_steps == 0);
+    }
+    const ghl_m1_neutrino_parameters *species = missing == neutrino_params ? NULL : &nu;
+    const ghl_m1_neutrino_state *state = missing == input ? NULL : &in;
+    ghl_m1_neutrino_state out = { .E = -1., .N = -2. };
+    ghl_m1_neutrino_state *endpoint = missing == output ? NULL : &out;
+    ghl_m1_neutrino_exchange exchange = { .dE_rad = -3. };
+    ghl_m1_neutrino_exchange *ex = missing == matter_exchange ? NULL : &exchange;
+    d.attempted_steps = 1;
+    CHECK(ghl_m1_time_integrator_evolve_source(
+                m1, species, geometry, fluid, opacity, .3, 1., state, endpoint, ex,
+                missing == controls ? NULL : &c, diag)
+          == ghl_error_m1_null_pointer);
+    CHECK(out.E == -1. && out.N == -2. && exchange.dE_rad == -3.);
+    CHECK(diag == NULL || d.attempted_steps == 0);
+    if(missing != controls) {
+      d.attempted_steps = 1;
+      CHECK(ghl_m1_time_integrator_evolve_source_ros2(
+                  m1, species, geometry, fluid, opacity, .3, 1., state, endpoint, ex,
+                  diag)
+            == ghl_error_m1_null_pointer);
+      CHECK(out.E == -1. && out.N == -2. && exchange.dE_rad == -3.);
+      CHECK(diag == NULL || d.attempted_steps == 0);
+    }
+  }
+}
+
 static void check_half_step_underflow(void) {
-  const ghl_m1_time_integrator_controls time
-        = { ghl_m1_time_integrator_backward_euler, 1., 0., 1., 1 };
-  const ghl_m1_source_integrator_controls controls = { .time = time };
   const ghl_m1_neutrino_parameters nu = { 0 };
   const ghl_m1_neutrino_state initial = { .E = 3., .F = { .2 }, .N = 1. };
   const ghl_m1_neutrino_rates transparent
@@ -122,25 +279,74 @@ static void check_half_step_underflow(void) {
   ghl_m1_neutrino_state out = { .E = -1., .N = -2. };
   ghl_m1_neutrino_exchange exchange = { .dE_rad = -3. };
   ghl_m1_time_integrator_diagnostics diagnostics;
-  /* The full interval is positive, but its two required half steps round to zero. */
+  /* Both h/2 for step doubling and gamma*h for the first SDIRK stage
+   * round to zero at the smallest positive duration. */
   const double dt = nextafter(0., 1.);
-  CHECK(ghl_m1_time_integrator_evolve_EF(
-              &p, &g, &prim, &transparent, dt, in, ef, &time, &diagnostics)
-        == ghl_error_m1_implicit_solve_failure);
-  CHECK(diagnostics.rejected_steps == 1 && diagnostics.accepted_steps == 0);
-  CHECK(!memcmp(ef, saved_ef, sizeof ef));
-  CHECK(ghl_m1_time_integrator_evolve_source(
-              &p, &nu, &g, &prim, &transparent, dt, 1., &initial, &out, &exchange,
-              &controls, &diagnostics)
-        == ghl_error_m1_implicit_solve_failure);
-  CHECK(diagnostics.rejected_steps == 1 && diagnostics.accepted_steps == 0);
-  CHECK(out.E == -1. && out.N == -2. && exchange.dE_rad == -3.);
+  const ghl_m1_time_integrator_method_t methods[]
+        = { ghl_m1_time_integrator_backward_euler, ghl_m1_time_integrator_sdirk2 };
+  for(size_t i = 0; i < sizeof methods / sizeof methods[0]; ++i) {
+    const ghl_m1_source_integrator_controls controls
+          = { .time = { methods[i], 1., 0., 1., 1 } };
+    CHECK(ghl_m1_time_integrator_evolve_EF(
+                &p, &g, &prim, &transparent, dt, in, ef, &controls.time, &diagnostics)
+          == ghl_error_m1_implicit_solve_failure);
+    CHECK(diagnostics.rejected_steps == 1 && diagnostics.accepted_steps == 0);
+    CHECK(!memcmp(ef, saved_ef, sizeof ef));
+    CHECK(ghl_m1_time_integrator_evolve_source(
+                &p, &nu, &g, &prim, &transparent, dt, 1., &initial, &out, &exchange,
+                &controls, &diagnostics)
+          == ghl_error_m1_implicit_solve_failure);
+    CHECK(diagnostics.rejected_steps == 1 && diagnostics.accepted_steps == 0);
+    CHECK(out.E == -1. && out.N == -2. && exchange.dE_rad == -3.);
+  }
   CHECK(ghl_m1_time_integrator_evolve_source_ros2(
               &p, &nu, &g, &prim, &transparent, dt, 1., &initial, &out, &exchange,
               &diagnostics)
         == ghl_error_m1_implicit_solve_failure);
   CHECK(diagnostics.attempted_steps == 0 && diagnostics.accepted_steps == 0);
   CHECK(out.E == -1. && out.N == -2. && exchange.dE_rad == -3.);
+  /* Allow a retry. The first BE step succeeds, but the half-step rounds
+   * to zero. On retry the full step also rounds to zero, before a solve. */
+  const ghl_m1_source_integrator_controls retry_controls = {
+    .time = { ghl_m1_time_integrator_backward_euler, 1., 0., .5, 2 }
+  };
+  CHECK(ghl_m1_time_integrator_evolve_EF(
+              &p, &g, &prim, &transparent, dt, in, ef, &retry_controls.time, &diagnostics)
+        == ghl_error_m1_implicit_solve_failure);
+  CHECK(diagnostics.attempted_steps == 1 && diagnostics.rejected_steps == 1
+        && diagnostics.accepted_steps == 0);
+  CHECK(!memcmp(ef, saved_ef, sizeof ef));
+  CHECK(ghl_m1_time_integrator_evolve_source(
+              &p, &nu, &g, &prim, &transparent, dt, 1., &initial, &out, &exchange,
+              &retry_controls, &diagnostics) == ghl_error_m1_implicit_solve_failure);
+  CHECK(diagnostics.attempted_steps == 1 && diagnostics.rejected_steps == 1
+        && diagnostics.accepted_steps == 0);
+  CHECK(out.E == -1. && out.N == -2. && exchange.dE_rad == -3.);
+}
+
+static void check_error_scale_range(void) {
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+  const ghl_primitive_quantities rest = { .u0 = 1. };
+  const ghl_m1_neutrino_rates transparent = {
+    .species = ghl_m1_neutrino_nux, .n_eq = 1., .J_eq = 2., .mean_energy = 2.
+  };
+  const double in[4] = { 2., .125 }, sentinel[4] = { -1. };
+  double out[4];
+  memcpy(out, sentinel, sizeof out);
+  const ghl_m1_time_integrator_controls controls
+        = { ghl_m1_time_integrator_backward_euler, DBL_MAX, 0., 1., 1 };
+  ghl_m1_time_integrator_diagnostics diagnostics;
+  /* The energy error scale is 2 * DBL_MAX. */
+  const ghl_error_codes_t error = ghl_m1_time_integrator_evolve_EF(
+        &p, &metric, &rest, &transparent, 1., in, out, &controls, &diagnostics);
+#if LDBL_MAX_EXP > DBL_MAX_EXP
+  CHECK(error == ghl_success && !memcmp(out, in, sizeof out));
+  CHECK(diagnostics.accepted_steps == 1);
+#else
+  CHECK(error == ghl_error_m1_invalid_state && !memcmp(out, sentinel, sizeof out));
+  CHECK(diagnostics.accepted_steps == 0);
+#endif
 }
 
 static void adaptive_and_failure(void) {
@@ -150,8 +356,8 @@ static void adaptive_and_failure(void) {
   ghl_m1_time_integrator_controls c
         = { ghl_m1_time_integrator_sdirk2, 1e-8, 0, 1.0 / 1024, 1034 };
   ghl_m1_time_integrator_diagnostics d;
-  CHECK(ghl_m1_time_integrator_evolve_EF(&p, &g, &prim, &rates, .3, in, out, &c, &d)
-        == ghl_success);
+  ghl_abort_if_error(
+        ghl_m1_time_integrator_evolve_EF(&p, &g, &prim, &rates, .3, in, out, &c, &d));
   CHECK(d.rejected_steps > 0 && d.accepted_steps > 1 && d.largest_accepted_error <= 1);
   const double exact
         = rates.J_eq + (in[0] - rates.J_eq) * exp(-g.lapse * rates.kappa_a_E * .3);
@@ -160,8 +366,8 @@ static void adaptive_and_failure(void) {
         "adaptive accepted=%u rejected=%u continuum_error=%.9g\n", d.accepted_steps,
         d.rejected_steps, error);
   c.relative_tolerance = 1e-5;
-  CHECK(ghl_m1_time_integrator_evolve_EF(&p, &g, &prim, &rates, .3, in, out, &c, &d)
-        == ghl_success);
+  ghl_abort_if_error(
+        ghl_m1_time_integrator_evolve_EF(&p, &g, &prim, &rates, .3, in, out, &c, &d));
   CHECK(error < fabs(out[0] - exact));
   memcpy(out, sentinel, sizeof out);
   c.relative_tolerance = 1e-8;
@@ -188,21 +394,19 @@ static void adaptive_and_failure(void) {
         == ghl_error_m1_microphysics_failure);
   CHECK(memcmp(out, sentinel, sizeof out) == 0);
   paired.eta_E_pair[0] = 0.;
-  paired.inverse_annihilation = (ghl_pair_inverse_material){
-    .unblocked_number = 1., .temperature = 1., .mu_e = 10., .degenerate_fraction = 1.
-  };
+  paired.eta_E_pair[ghl_m1_neutrino_pair_process_plasmon] = 1.;
   CHECK(ghl_m1_time_integrator_evolve_EF(&p, &g, &prim, &paired, .3, in, out, &c, &d)
         == ghl_error_m1_microphysics_failure);
   CHECK(memcmp(out, sentinel, sizeof out) == 0);
-  CHECK(ghl_m1_time_integrator_evolve_EF(&p, &g, &prim, &rates, 0, in, out, &c, &d)
-        == ghl_success);
+  ghl_abort_if_error(
+        ghl_m1_time_integrator_evolve_EF(&p, &g, &prim, &rates, 0, in, out, &c, &d));
   CHECK(memcmp(out, in, sizeof out) == 0 && d.accepted_steps == 0);
   /* Caller controls here are test inputs, not recommended production defaults.
    * 1034 attempts covers 1024 dyadic accepted intervals plus ten halvings. */
   c.min_substep_fraction = 1.0 / 1024;
   c.relative_tolerance = 1e-3;
-  CHECK(ghl_m1_time_integrator_evolve_EF(&p, &g, &prim, &rates, 10, in, out, &c, &d)
-        == ghl_success);
+  ghl_abort_if_error(
+        ghl_m1_time_integrator_evolve_EF(&p, &g, &prim, &rates, 10, in, out, &c, &d));
   CHECK(out[0] > 0 && d.rejected_steps > 0 && !d.closure_fallback_observed);
 }
 
@@ -263,17 +467,17 @@ static void moving_reference(void) {
   ghl_m1_time_integrator_diagnostics d;
   ghl_m1_time_integrator_controls c
         = { ghl_m1_time_integrator_backward_euler, .5, 0, 1, 1 };
-  CHECK(ghl_m1_time_integrator_evolve_EF(&p, &g, &prim, &rates, .1, initial, be, &c, &d)
-        == ghl_success);
+  ghl_abort_if_error(ghl_m1_time_integrator_evolve_EF(
+        &p, &g, &prim, &rates, .1, initial, be, &c, &d));
   c = (ghl_m1_time_integrator_controls){ ghl_m1_time_integrator_sdirk2, 1e-8, 0,
                                          1.0 / 1024, 1034 };
-  const int status = ghl_m1_time_integrator_evolve_EF(
+  const ghl_error_codes_t status = ghl_m1_time_integrator_evolve_EF(
         &p, &g, &prim, &rates, .1, initial, sd, &c, &d);
   printf(
         "moving status=%d attempts=%u accepted=%u rejected=%u fallback=%d smallest=%g\n",
-        status, d.attempted_steps, d.accepted_steps, d.rejected_steps,
+        (int)status, d.attempted_steps, d.accepted_steps, d.rejected_steps,
         d.closure_fallback_observed, d.smallest_accepted_step);
-  CHECK(status == ghl_success);
+  ghl_abort_if_error(status);
   const double be_error = fmax(fabs(be[0] - fine[0]), fabs(be[1] - fine[1]));
   const double sd_error = fmax(fabs(sd[0] - fine[0]), fabs(sd[1] - fine[1]));
   printf(
@@ -322,9 +526,8 @@ static void complete_rest_and_rollback(void) {
         for(int step = 0; step < n; ++step) {
           ghl_m1_neutrino_exchange ex;
           const ghl_m1_neutrino_state old = s;
-          CHECK(ghl_m1_time_integrator_evolve_source(
-                      &p, &nu, &g, &prim, &rates, .3 / n, 2, &s, &s, &ex, &c, &d)
-                == ghl_success);
+          ghl_abort_if_error(ghl_m1_time_integrator_evolve_source(
+                &p, &nu, &g, &prim, &rates, .3 / n, 2, &s, &s, &ex, &c, &d));
           CHECK(d.accepted_steps == 1 && d.largest_accepted_error <= 1);
           CHECK(ex.dTau_matter == -g.sqrt_detgamma * (s.E - old.E));
           CHECK(ex.dS_matter[0] == -g.sqrt_detgamma * (s.F[0] - old.F[0]));
@@ -354,15 +557,13 @@ static void complete_rest_and_rollback(void) {
   };
   ghl_m1_neutrino_state out;
   ghl_m1_neutrino_exchange ex;
-  CHECK(ghl_m1_time_integrator_evolve_source(
-              &p, &nu, &g, &prim, &rates, .3, 2, &initial, &out, &ex, &c, &d)
-        == ghl_success);
+  ghl_abort_if_error(ghl_m1_time_integrator_evolve_source(
+        &p, &nu, &g, &prim, &rates, .3, 2, &initial, &out, &ex, &c, &d));
   const double tight_error = fabs(out.N - (1 + exp(-.8 * .7 * .3)));
   const unsigned successful_attempts = d.attempted_steps;
   c.time.relative_tolerance = 1e-4;
-  CHECK(ghl_m1_time_integrator_evolve_source(
-              &p, &nu, &g, &prim, &rates, .3, 2, &initial, &out, &ex, &c, &d)
-        == ghl_success);
+  ghl_abort_if_error(ghl_m1_time_integrator_evolve_source(
+        &p, &nu, &g, &prim, &rates, .3, 2, &initial, &out, &ex, &c, &d));
   CHECK(tight_error < fabs(out.N - (1 + exp(-.8 * .7 * .3))));
   const ghl_m1_neutrino_state sentinel = { .E = -9, .N = -8, .F = { -7, -6, -5 } };
   ghl_m1_neutrino_exchange ex_sentinel;
@@ -389,9 +590,8 @@ static void complete_rest_and_rollback(void) {
   CHECK(memcmp(&ex, &ex_sentinel, sizeof ex) == 0);
   nu.enforce_mean_energy_bounds = false;
   c.time.max_step_attempts = 65552;
-  CHECK(ghl_m1_time_integrator_evolve_source(
-              &p, &nu, &g, &prim, &rates, 0, 2, &initial, &out, &ex, &c, &d)
-        == ghl_success);
+  ghl_abort_if_error(ghl_m1_time_integrator_evolve_source(
+        &p, &nu, &g, &prim, &rates, 0, 2, &initial, &out, &ex, &c, &d));
   CHECK(memcmp(&out, &initial, sizeof out) == 0 && ex.dL_rad_cc == 0);
   CHECK(ex.dE_rad == 0 && ex.dYe_matter == 0 && d.accepted_steps == 0);
 #define REJECT_COMPLETE(expected)                                               \
@@ -414,9 +614,13 @@ static void complete_rest_and_rollback(void) {
   CHECK(d.attempted_steps == 1 && d.rejected_steps == 1 && !d.closure_fallback_observed);
   nu.J_floor = 0.0;
   c = adaptive;
+  c.number_absolute_tolerance = NAN;
+  REJECT_COMPLETE(ghl_error_m1_invalid_state);
   c.number_absolute_tolerance = -1;
   REJECT_COMPLETE(ghl_error_m1_invalid_state);
   c.number_absolute_tolerance = 1e-10;
+  c.lepton_absolute_tolerance = -1;
+  REJECT_COMPLETE(ghl_error_m1_invalid_state);
   c.lepton_absolute_tolerance = NAN;
   REJECT_COMPLETE(ghl_error_m1_invalid_state);
   c.lepton_absolute_tolerance = 1e-10;
@@ -472,11 +676,28 @@ static void complete_rest_and_rollback(void) {
   stiff_rates.eta_N = stiff_rates.eta_N_cc = stiff_rates.kappa_a_N
         = stiff_rates.kappa_a_N_cc = 1.e307;
   const ghl_m1_neutrino_state excess = { .E = rates.J_eq, .N = 64. };
+  /* At the larger duration h*alpha*kappa also overflows. The same
+   * backward-Euler quotient still relaxes to the finite LTE density. */
+  const double intervals[] = { .5, 128. };
+  for(size_t i = 0; i < sizeof intervals / sizeof intervals[0]; ++i) {
+    ghl_abort_if_error(ghl_m1_time_integrator_evolve_source(
+          &p, &nu, &g, &prim, &stiff_rates, intervals[i], 2., &excess, &out, &ex,
+          &stiff_be, &d));
+    CHECK(out.N == rates.n_eq && ex.dL_rad_cc == out.N - excess.N);
+  }
+
+  /* Strong damping takes the first SDIRK stage from N=64 to N=1. Its
+   * extrapolated second-stage base is negative, so no update is admissible. */
+  ghl_m1_source_integrator_controls stiff_sdirk = stiff_be;
+  stiff_sdirk.time.method = ghl_m1_time_integrator_sdirk2;
+  out = sentinel;
+  ex = ex_sentinel;
   CHECK(ghl_m1_time_integrator_evolve_source(
-              &p, &nu, &g, &prim, &stiff_rates, .5, 2., &excess, &out, &ex, &stiff_be,
+              &p, &nu, &g, &prim, &stiff_rates, .5, 2., &excess, &out, &ex, &stiff_sdirk,
               &d)
-        == ghl_success);
-  CHECK(out.N == rates.n_eq && ex.dL_rad_cc == out.N - excess.N);
+        == ghl_error_m1_implicit_admissibility);
+  CHECK(d.accepted_steps == 0 && d.rejected_steps == 1);
+  CHECK(!memcmp(&out, &sentinel, sizeof out) && !memcmp(&ex, &ex_sentinel, sizeof ex));
   /* The rounded endpoint can remain unchanged while physical exchange is
    * nonzero. The independent amplification formula must still hold for L. */
   ghl_m1_neutrino_state near = { .E = 4.0 / 3, .N = nextafter(1.0, 2.0) };
@@ -484,9 +705,8 @@ static void complete_rest_and_rollback(void) {
   const long double tiny_lepton = ((long double)near.N - 1) * (amp * amp - 1);
   ghl_m1_source_integrator_controls near_controls
         = { { ghl_m1_time_integrator_sdirk2, .5, 0, 1, 1 }, 0, 0 };
-  CHECK(ghl_m1_time_integrator_evolve_source(
-              &p, &nu, &g, &prim, &rates, .3, 2, &near, &out, &ex, &near_controls, &d)
-        == ghl_success);
+  ghl_abort_if_error(ghl_m1_time_integrator_evolve_source(
+        &p, &nu, &g, &prim, &rates, .3, 2, &near, &out, &ex, &near_controls, &d));
   CHECK(fabsl(ex.dL_rad_cc - tiny_lepton) <= 128 * DBL_EPSILON * fabsl(tiny_lepton));
   CHECK(ghl_m1_time_integrator_evolve_source(
               NULL, &nu, &g, &prim, &rates, .3, 2, &initial, &out, &ex, &c, &d)
@@ -496,9 +716,8 @@ static void complete_rest_and_rollback(void) {
   rates.eta_N = rates.kappa_a_N = rates.eta_N_cc = rates.kappa_a_N_cc = 1e16;
   c.time.method = ghl_m1_time_integrator_backward_euler;
   c.time.relative_tolerance = 1;
-  CHECK(ghl_m1_time_integrator_evolve_source(
-              &p, &nu, &g, &prim, &rates, .3, 2, &initial, &out, &ex, &c, &d)
-        == ghl_success);
+  ghl_abort_if_error(ghl_m1_time_integrator_evolve_source(
+        &p, &nu, &g, &prim, &rates, .3, 2, &initial, &out, &ex, &c, &d));
   CHECK(out.N == 1 && fabs(ex.dL_rad_cc + 1) < 16 * DBL_EPSILON);
 #undef REJECT_COMPLETE
 }
@@ -510,7 +729,7 @@ static void complete_rhs(const double y[3], double f[3]) {
   const double v = prim.vU[0], W = prim.u0;
   const ghl_m1_rad_state s = { .E = y[0], .F = { y[1], 0, 0 } };
   ghl_m1_closure cl;
-  CHECK(ghl_m1_compute_closure_with_primitives(&p, &g, &prim, &s, &cl) == ghl_success);
+  ghl_abort_if_error(ghl_m1_compute_closure_with_primitives(&p, &g, &prim, &s, &cl));
   const double J = W * W * (y[0] - 2 * v * y[1] + v * v * cl.P[0][0]);
   const double Gamma = W * (y[0] - v * y[1]) / J;
   f[2] = rates.eta_N - rates.kappa_a_N * y[2] / Gamma;
@@ -557,16 +776,14 @@ static void complete_moving(void) {
   ghl_m1_time_integrator_diagnostics d;
   ghl_m1_source_integrator_controls c
         = { { ghl_m1_time_integrator_backward_euler, .5, 0, 1, 1 }, 0, 0 };
-  CHECK(ghl_m1_time_integrator_evolve_source(
-              &p, &nu, &g, &prim, &rates, .1, 2, &in, &out, &ex, &c, &d)
-        == ghl_success);
+  ghl_abort_if_error(ghl_m1_time_integrator_evolve_source(
+        &p, &nu, &g, &prim, &rates, .1, 2, &in, &out, &ex, &c, &d));
   const double be_error = fabs(out.N - ref[2]);
   c.time = (ghl_m1_time_integrator_controls){ ghl_m1_time_integrator_sdirk2, 1e-8, 1e-12,
                                               1.0 / 65536, 65552 };
   c.number_absolute_tolerance = c.lepton_absolute_tolerance = 1e-12;
-  CHECK(ghl_m1_time_integrator_evolve_source(
-              &p, &nu, &g, &prim, &rates, .1, 2, &in, &out, &ex, &c, &d)
-        == ghl_success);
+  ghl_abort_if_error(ghl_m1_time_integrator_evolve_source(
+        &p, &nu, &g, &prim, &rates, .1, 2, &in, &out, &ex, &c, &d));
   const double sd_error = fabs(out.N - ref[2]);
   CHECK(sd_error + 2 * uncertainty < be_error);
   CHECK(fabs(ex.dL_rad_cc - (ref[2] - in.N)) <= sd_error + 2 * uncertainty);
@@ -587,17 +804,15 @@ static void complete_moving(void) {
   CHECK(d.closure_fallback_observed && memcmp(&out, &saved, sizeof out) == 0);
   CHECK(memcmp(&ex, &saved_ex, sizeof ex) == 0);
   in.F[0] = .25;
-  CHECK(ghl_m1_time_integrator_evolve_source_ros2(
-              &p, &nu, &g, &prim, &rates, .1, 2, &in, &out, &ex, &d)
-        == ghl_success);
+  ghl_abort_if_error(ghl_m1_time_integrator_evolve_source_ros2(
+        &p, &nu, &g, &prim, &rates, .1, 2, &in, &out, &ex, &d));
   const double ros2_error[3]
         = { fabs(out.E - ref[0]), fabs(out.F[0] - ref[1]), fabs(out.N - ref[2]) };
   CHECK(ros2_error[2] + 2 * uncertainty < be_error);
   ghl_m1_neutrino_state refined = in;
   for(int k = 0; k < 2; ++k) {
-    CHECK(ghl_m1_time_integrator_evolve_source_ros2(
-                &p, &nu, &g, &prim, &rates, .05, 2, &refined, &refined, &ex, &d)
-          == ghl_success);
+    ghl_abort_if_error(ghl_m1_time_integrator_evolve_source_ros2(
+          &p, &nu, &g, &prim, &rates, .05, 2, &refined, &refined, &ex, &d));
   }
   CHECK(fabs(refined.E - ref[0]) + 2 * fabs(ref[0] - coarse[0]) < ros2_error[0]);
   CHECK(fabs(refined.F[0] - ref[1]) + 2 * fabs(ref[1] - coarse[1]) < ros2_error[1]);
@@ -610,16 +825,14 @@ static void complete_moving(void) {
   rates.kappa_a_E = rates.eta_E = 0;
   rates.kappa_s = rates.kappa_tr = 2;
   rates.kappa_a_N = rates.eta_N = rates.kappa_a_N_cc = rates.eta_N_cc = 0;
-  CHECK(ghl_m1_time_integrator_evolve_source(
-              &p, &nu, &g, &prim, &rates, .1, 2, &in, &out, &ex, &c, &d)
-        == ghl_success);
+  ghl_abort_if_error(ghl_m1_time_integrator_evolve_source(
+        &p, &nu, &g, &prim, &rates, .1, 2, &in, &out, &ex, &c, &d));
   CHECK(out.N == in.N && ex.dL_rad_cc == 0 && ex.dYe_matter == 0);
   CHECK(fabs((out.E - prim.vU[0] * out.F[0]) - (in.E - prim.vU[0] * in.F[0]))
         < 128 * p.newton_tolerance * in.E);
   CHECK(out.F[0] != in.F[0]);
-  CHECK(ghl_m1_time_integrator_evolve_source_ros2(
-              &p, &nu, &g, &prim, &rates, .1, 2, &in, &out, &ex, &d)
-        == ghl_success);
+  ghl_abort_if_error(ghl_m1_time_integrator_evolve_source_ros2(
+        &p, &nu, &g, &prim, &rates, .1, 2, &in, &out, &ex, &d));
   CHECK(out.N == in.N && ex.dL_rad_cc == 0 && ex.dYe_matter == 0);
   CHECK(fabs((out.E - prim.vU[0] * out.F[0]) - (in.E - prim.vU[0] * in.F[0]))
         < 128 * DBL_EPSILON * in.E);
@@ -661,9 +874,8 @@ static void ros2_fixed_source(void) {
       double lepton = 0;
       for(int k = 0; k < n; ++k) {
         const ghl_m1_neutrino_state old = out;
-        CHECK(ghl_m1_time_integrator_evolve_source_ros2(
-                    &p, &nu, &g, &prim, &rates, .3 / n, 2, &out, &out, &ex, &d)
-              == ghl_success);
+        ghl_abort_if_error(ghl_m1_time_integrator_evolve_source_ros2(
+              &p, &nu, &g, &prim, &rates, .3 / n, 2, &out, &out, &ex, &d));
         CHECK(d.attempted_steps == 2 && d.accepted_steps == 2 && d.rejected_steps == 0);
         CHECK(d.newton_iterations == 0 && d.largest_accepted_error == 0);
         CHECK(d.smallest_accepted_step == .5 && !d.closure_fallback_observed);
@@ -694,9 +906,8 @@ static void ros2_fixed_source(void) {
   rates.species = ghl_m1_neutrino_nue;
   rates.lepton_weight = 1;
   rates.eta_N_cc = rates.kappa_a_N_cc = .7;
-  CHECK(ghl_m1_time_integrator_evolve_source_ros2(
-              &p, &nu, &g, &prim, &rates, 0, 2, &initial, &out, &ex, &d)
-        == ghl_success);
+  ghl_abort_if_error(ghl_m1_time_integrator_evolve_source_ros2(
+        &p, &nu, &g, &prim, &rates, 0, 2, &initial, &out, &ex, &d));
   CHECK(memcmp(&out, &initial, sizeof out) == 0 && d.accepted_steps == 0);
   CHECK(ex.dL_rad_cc == 0 && ex.dE_rad == 0 && ex.dYe_matter == 0);
   const ghl_m1_neutrino_state sentinel = { .E = -9, .F = { -7, -6, -5 }, .N = -8 };
@@ -736,16 +947,14 @@ static void ros2_fixed_source(void) {
               NULL, &nu, &g, &prim, &rates, .3, 2, &initial, &out, &ex, &d)
         == ghl_error_m1_null_pointer);
   ghl_m1_neutrino_state near = { .E = 4.0 / 3, .N = nextafter(1, 2) };
-  CHECK(ghl_m1_time_integrator_evolve_source_ros2(
-              &p, &nu, &g, &prim, &rates, .3, 2, &near, &out, &ex, &d)
-        == ghl_success);
+  ghl_abort_if_error(ghl_m1_time_integrator_evolve_source_ros2(
+        &p, &nu, &g, &prim, &rates, .3, 2, &near, &out, &ex, &d));
   const long double tiny = ((long double)near.N - 1) * (rn * rn - 1);
   CHECK(fabsl(ex.dL_rad_cc - tiny) <= 128 * DBL_EPSILON * fabsl(tiny));
   rates.eta_N = rates.eta_N_cc = rates.kappa_a_N = rates.kappa_a_N_cc = 1e8;
   near.N = 2;
-  CHECK(ghl_m1_time_integrator_evolve_source_ros2(
-              &p, &nu, &g, &prim, &rates, .3, 2, &near, &out, &ex, &d)
-        == ghl_success);
+  ghl_abort_if_error(ghl_m1_time_integrator_evolve_source_ros2(
+        &p, &nu, &g, &prim, &rates, .3, 2, &near, &out, &ex, &d));
   const long double stiff = ros2_amplification(-g.lapse * rates.kappa_a_N * .15L);
   CHECK(fabsl(out.N - (1 + stiff * stiff)) < 128 * DBL_EPSILON);
 
@@ -791,6 +1000,530 @@ static void ros2_jacobian_overflow_state(void) {
   CHECK(!memcmp(&out, &sentinel, sizeof out) && !memcmp(&ex, &ex_sentinel, sizeof ex));
 }
 
+static void ros2_arithmetic_failures(void) {
+  const ghl_m1_neutrino_parameters nu = { 0 };
+  const ghl_m1_neutrino_state sentinel = { .E = -1., .N = -2. };
+  const ghl_m1_neutrino_exchange saved_exchange = { .dE_rad = -3., .dN_rad_total = -4. };
+  const struct {
+    double lapse, dt, energy, number, equilibrium_energy;
+    double absorption, scattering, number_absorption;
+    ghl_error_codes_t error;
+    unsigned attempts;
+  } cases[] = {
+    /* A finite projected source can overflow when multiplied by the lapse. */
+    { 2., 1., 1., .125, .75 * DBL_MAX, 1., 0., 0., ghl_error_m1_invalid_state, 0 },
+    /* The energy RHS is finite but the lapse-scaled number RHS overflows. */
+    { 2., 1., 1., .125, 1., 0., 0., DBL_MAX, ghl_error_m1_invalid_state, 0 },
+    /* The Jacobian fits before forming the ROS2 matrix. */
+    { 1., 4., 1., .125, 1., 0., DBL_MAX / 2., 0., ghl_error_m1_implicit_solve_failure, 1 },
+    /* The matrix fits, but the first stage's h times RHS does not. */
+    { 1., 8., 1., .125, .75 * DBL_MAX, 1., 0., 0., ghl_error_m1_implicit_solve_failure, 1 },
+    /* Comoving absorption itself overflows before applying lapse or h. */
+    { 1., 1., DBL_MAX / 4., .125, 1., 8., 0., 0., ghl_error_m1_invalid_state, 0 },
+    /* Reject an invalid input before constructing a linear system. */
+    { 1., 1., INFINITY, .125, 1., 1., 0., 0., ghl_error_m1_implicit_admissibility, 0 },
+    { 1., 1., 1., -1., 1., 1., 0., 0., ghl_error_m1_invalid_state, 0 },
+  };
+  for(size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+    ghl_metric_quantities metric;
+    const double lapse = cases[i].lapse;
+    ghl_initialize_metric(lapse, 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+    const ghl_primitive_quantities rest = { .u0 = 1. / lapse };
+    const double energy_eq = cases[i].equilibrium_energy;
+    const ghl_m1_neutrino_state initial = { .E = cases[i].energy, .N = cases[i].number };
+    const ghl_m1_neutrino_rates local_rates = {
+      .species = ghl_m1_neutrino_nue, .lepton_weight = 1.,
+      .n_eq = 1., .J_eq = energy_eq, .mean_energy = energy_eq,
+      .eta_E = cases[i].absorption * energy_eq, .kappa_a_E = cases[i].absorption,
+      .kappa_s = cases[i].scattering, .kappa_tr = cases[i].absorption + cases[i].scattering,
+      .eta_N = cases[i].number_absorption, .eta_N_cc = cases[i].number_absorption,
+      .kappa_a_N = cases[i].number_absorption, .kappa_a_N_cc = cases[i].number_absorption
+    };
+    ghl_m1_neutrino_state out = sentinel;
+    ghl_m1_neutrino_exchange exchange = saved_exchange;
+    ghl_m1_time_integrator_diagnostics diagnostics;
+    CHECK(ghl_m1_time_integrator_evolve_source_ros2(
+                &p, &nu, &metric, &rest, &local_rates, cases[i].dt, 1., &initial,
+                &out, &exchange, &diagnostics) == cases[i].error);
+    CHECK(diagnostics.attempted_steps == cases[i].attempts
+          && diagnostics.rejected_steps == cases[i].attempts
+          && diagnostics.accepted_steps == 0);
+    CHECK(memcmp(&out, &sentinel, sizeof out) == 0);
+    CHECK(memcmp(&exchange, &saved_exchange, sizeof exchange) == 0);
+  }
+}
+
+static void check_ros2_flux_norm_overflow(void) {
+  ghl_m1_parameters params = p;
+  params.epsilon_c = 0.0;
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+  const ghl_primitive_quantities rest = { .u0 = 1. };
+  const ghl_m1_neutrino_parameters nu = { 0 };
+  const ghl_m1_neutrino_rates packet = {
+    .species = ghl_m1_neutrino_nux, .n_eq = 1., .J_eq = 1., .mean_energy = 1.
+  };
+  const ghl_m1_neutrino_state initial = {
+    .E = DBL_MAX, .F = { DBL_MAX, 2.0 * sqrt(DBL_EPSILON) * DBL_MAX }, .N = 1.
+  };
+  const ghl_m1_neutrino_state saved = { .E = -1., .N = -2. };
+  const ghl_m1_neutrino_exchange saved_exchange = { .dE_rad = -3. };
+  ghl_m1_neutrino_state out = saved;
+  ghl_m1_neutrino_exchange exchange = saved_exchange;
+  ghl_m1_time_integrator_diagnostics diagnostics;
+  /* The normalized flux is within the roundoff tolerance at the streaming
+   * limit. The absolute flux norm used by the ROS2 Jacobian overflows. */
+  CHECK(ghl_m1_time_integrator_evolve_source_ros2(
+              &params, &nu, &metric, &rest, &packet, 1., 1., &initial, &out,
+              &exchange, &diagnostics) == ghl_error_m1_invalid_state);
+  CHECK(diagnostics.attempted_steps == 1 && diagnostics.rejected_steps == 1
+        && diagnostics.accepted_steps == 0 && !diagnostics.closure_fallback_observed);
+  CHECK(memcmp(&out, &saved, sizeof out) == 0);
+  CHECK(memcmp(&exchange, &saved_exchange, sizeof exchange) == 0);
+}
+
+static void check_ros2_comoving_range(void) {
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+  const ghl_m1_neutrino_parameters nu = { 0 };
+  const ghl_m1_neutrino_rates packet = {
+    .species = ghl_m1_neutrino_nux, .n_eq = 1., .J_eq = 1., .mean_energy = 1.
+  };
+  const double energy = .2 * DBL_MAX;
+  const ghl_m1_neutrino_state initial = { .E = energy, .F = { .1 * energy }, .N = 1. };
+  const ghl_m1_rad_state radiation = { .E = energy, .F = { .1 * energy } };
+  const ghl_m1_neutrino_state saved = { .E = -1., .N = -2. };
+  const ghl_m1_neutrino_exchange saved_exchange = { .dE_rad = -3., .dN_rad_total = -4. };
+  const ghl_primitive_quantities fluid[] = {
+    { .u0 = 1. / .6, .vU = { .8 } }, { .u0 = 1., .vU = { 2. } }
+  };
+  const ghl_error_codes_t expected[] = { ghl_error_m1_invalid_state, ghl_error_u0_singular };
+  for(size_t i = 0; i < sizeof fluid / sizeof fluid[0]; ++i) {
+    /* The first case solves the closure, then overflows the comoving
+     * energy. The second rejects the fluid velocity during closure. */
+    ghl_m1_closure closure;
+    CHECK(ghl_m1_compute_closure_with_primitives(
+                &p, &metric, &fluid[i], &radiation, &closure)
+          == (i == 0 ? ghl_success : expected[i]));
+    ghl_m1_neutrino_state out = saved;
+    ghl_m1_neutrino_exchange exchange = saved_exchange;
+    ghl_m1_time_integrator_diagnostics d;
+    CHECK(ghl_m1_time_integrator_evolve_source_ros2(
+                &p, &nu, &metric, &fluid[i], &packet, 1., 1., &initial, &out,
+                &exchange, &d) == expected[i]);
+    CHECK(d.attempted_steps == 0 && d.rejected_steps == 0 && d.accepted_steps == 0);
+    CHECK(memcmp(&out, &saved, sizeof out) == 0);
+    CHECK(memcmp(&exchange, &saved_exchange, sizeof exchange) == 0);
+  }
+}
+
+static void check_source_tolerance_rollback(void) {
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+  const ghl_primitive_quantities rest = { .u0 = 1. };
+  const ghl_m1_neutrino_parameters nu = { 0 };
+  const ghl_m1_neutrino_rates local_rates = {
+    .species = ghl_m1_neutrino_nue, .lepton_weight = 1.,
+    .n_eq = 1., .J_eq = 1., .mean_energy = 1.,
+    .eta_E = 1., .kappa_a_E = 1., .kappa_tr = 1.,
+    .eta_N = 1., .eta_N_cc = 1., .kappa_a_N = 1., .kappa_a_N_cc = 1.
+  };
+  const ghl_m1_neutrino_state initial = { .E = 2., .N = 2. };
+  const ghl_m1_neutrino_state sentinel = { .E = -1., .N = -2. };
+  const ghl_m1_neutrino_exchange saved_exchange = { .dE_rad = -3., .dN_rad_total = -4. };
+  ghl_m1_neutrino_state out = sentinel;
+  ghl_m1_neutrino_exchange exchange = saved_exchange;
+  ghl_m1_time_integrator_diagnostics diagnostics;
+  const ghl_m1_source_integrator_controls controls = {
+    .time = { ghl_m1_time_integrator_backward_euler, 1.e-6, 0., 1., 2 }
+  };
+  /* For N(0)=2, BE at h=1 gives N=1.5. Two h=.5 stages give
+   * N=1+4/9. Both converge, but the difference exceeds the tolerance
+   * and the minimum fraction forbids a retry. */
+  CHECK(ghl_m1_time_integrator_evolve_source(
+              &p, &nu, &metric, &rest, &local_rates, 1., 1., &initial, &out,
+              &exchange, &controls, &diagnostics)
+        == ghl_error_m1_implicit_solve_failure);
+  CHECK(diagnostics.attempted_steps == 1 && diagnostics.rejected_steps == 1
+        && diagnostics.accepted_steps == 0);
+  CHECK(memcmp(&out, &sentinel, sizeof out) == 0);
+  CHECK(memcmp(&exchange, &saved_exchange, sizeof exchange) == 0);
+}
+
+static void check_sdirk_number_base_rollback(void) {
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+  const ghl_primitive_quantities rest = { .u0 = 1. };
+  const ghl_m1_neutrino_parameters nu = { .N_floor = .1 };
+  const ghl_m1_neutrino_state initial = { .E = 1., .N = 1. };
+  const ghl_m1_neutrino_state saved = { .E = -1., .N = -2. };
+  const ghl_m1_neutrino_exchange saved_exchange = { .dE_rad = -3. };
+  const ghl_m1_source_integrator_controls controls = {
+    .time = { ghl_m1_time_integrator_sdirk2, .1, 0., 1., 2 }
+  };
+  /* At the first stage this system moves halfway to LTE. The second
+   * stage's shifted base extrapolates that change by 1+sqrt(2), so it
+   * is negative for zero LTE number and overflows for the large target. */
+  const double dt = 1. / (1. - 1. / sqrt(2.));
+  const double equilibrium[] = { 0., .95 * DBL_MAX };
+  for(size_t i = 0; i < sizeof equilibrium / sizeof equilibrium[0]; ++i) {
+    const double target = equilibrium[i];
+    const ghl_m1_neutrino_rates packet = {
+      .species = ghl_m1_neutrino_nue, .lepton_weight = 1.,
+      .n_eq = target, .J_eq = target, .mean_energy = 1.,
+      .eta_N = target, .eta_N_cc = target, .kappa_a_N = 1., .kappa_a_N_cc = 1.
+    };
+    ghl_m1_neutrino_state out = saved;
+    ghl_m1_neutrino_exchange exchange = saved_exchange;
+    ghl_m1_time_integrator_diagnostics d;
+    CHECK(ghl_m1_time_integrator_evolve_source(
+                &p, &nu, &metric, &rest, &packet, dt, 1., &initial, &out, &exchange,
+                &controls, &d) == ghl_error_m1_implicit_admissibility);
+    CHECK(d.attempted_steps == 1 && d.rejected_steps == 1 && d.accepted_steps == 0);
+    CHECK(memcmp(&out, &saved, sizeof out) == 0);
+    CHECK(memcmp(&exchange, &saved_exchange, sizeof exchange) == 0);
+  }
+}
+
+static void check_number_stage_range(void) {
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+  const ghl_primitive_quantities rest = { .u0 = 1. };
+  ghl_m1_neutrino_parameters nu = { 0 };
+  ghl_m1_neutrino_rates packet = {
+    .species = ghl_m1_neutrino_nue, .lepton_weight = 1.,
+    .n_eq = 1., .J_eq = 1., .mean_energy = 1.,
+    .eta_N = 10., .eta_N_cc = 10., .kappa_a_N = 10., .kappa_a_N_cc = 10.
+  };
+  const ghl_m1_source_integrator_controls controls = {
+    .time = { ghl_m1_time_integrator_backward_euler, 1., 0., 1., 2 }
+  };
+  ghl_m1_neutrino_state initial = { .E = 2., .N = DBL_MAX / 2. };
+  ghl_m1_neutrino_state out;
+  ghl_m1_neutrino_exchange exchange;
+  ghl_m1_time_integrator_diagnostics d;
+  /* The direct imbalance overflows even though the BE quotient and
+   * the sum of the two clipped decrements fit. */
+  ghl_abort_if_error(ghl_m1_time_integrator_evolve_source(
+        &p, &nu, &metric, &rest, &packet, 1., DBL_MAX, &initial, &out, &exchange,
+        &controls, &d));
+  CHECK(d.accepted_steps == 1 && out.E == initial.E);
+  CHECK(fabs(out.N / (initial.N / 36.) - 1.) <= 32. * DBL_EPSILON);
+  CHECK(fabs(exchange.dL_rad_cc / (out.N - initial.N) - 1.) <= 32. * DBL_EPSILON);
+
+  const ghl_m1_neutrino_state saved = { .E = -1., .N = -2. };
+  const ghl_m1_neutrino_exchange saved_exchange = { .dE_rad = -3. };
+  for(int test_case = 0; test_case < 3; ++test_case) {
+    double dt = 1.;
+    if(test_case == 0) {
+      /* E=2 cools to J=1.5 in the first stage. The initial current
+       * is valid, but the stage current falls below its energy floor. */
+      packet.kappa_a_E = packet.kappa_tr = packet.eta_E = 1.;
+      nu.J_floor = 1.75;
+      initial.N = 1.;
+    }
+    else {
+      /* The initial zero-density current can use W in place of Gamma_N,
+       * but an emitted population cannot carry a singular current. With
+       * dt=1 the scaled BE update rejects it. With dt=.05 the direct BE
+       * update succeeds and rebuilding the endpoint current rejects it. */
+      packet.kappa_a_E = packet.kappa_tr = packet.eta_E = 0.;
+      nu.J_floor = 0.;
+      nu.Gamma_N_floor = 2.;
+      initial.N = 0.;
+      if(test_case == 2) {
+        dt = .05;
+      }
+    }
+    out = saved;
+    exchange = saved_exchange;
+    CHECK(ghl_m1_time_integrator_evolve_source(
+                &p, &nu, &metric, &rest, &packet, dt, 1., &initial, &out, &exchange,
+                &controls, &d) == ghl_error_m1_implicit_admissibility);
+    CHECK(d.attempted_steps == 1 && d.rejected_steps == 1 && d.accepted_steps == 0);
+    CHECK(memcmp(&out, &saved, sizeof out) == 0);
+    CHECK(memcmp(&exchange, &saved_exchange, sizeof exchange) == 0);
+  }
+}
+
+static void check_number_endpoint_overflow(void) {
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+  const ghl_primitive_quantities fluid = { .u0 = 1.25, .vU = { .6 } };
+  const ghl_m1_neutrino_parameters nu = { 0 };
+  const ghl_m1_neutrino_rates packet = {
+    .species = ghl_m1_neutrino_nue, .lepton_weight = 1.,
+    .n_eq = DBL_MAX, .J_eq = DBL_MAX, .mean_energy = 1.,
+    .eta_N = DBL_MAX, .eta_N_cc = DBL_MAX, .kappa_a_N = 1., .kappa_a_N_cc = 1.
+  };
+  const ghl_m1_neutrino_state initial = { .E = 2., .F = { 1.8 }, .N = DBL_MAX };
+  const ghl_m1_source_integrator_controls controls = {
+    .time = { ghl_m1_time_integrator_backward_euler, .1, 0., 1., 1 }
+  };
+  const ghl_m1_neutrino_state saved = { .E = -1., .N = -2. };
+  const ghl_m1_neutrino_exchange saved_exchange = { .dE_rad = -3. };
+  ghl_m1_neutrino_state out = saved;
+  ghl_m1_neutrino_exchange exchange = saved_exchange;
+  ghl_m1_time_integrator_diagnostics diagnostics;
+  /* The comoving LTE number fits, but the forward flux in the moving fluid
+   * makes Gamma_N > 1. The finite positive stage increment takes N past
+   * DBL_MAX. Reject the step and preserve the caller's state and exchange. */
+  CHECK(ghl_m1_time_integrator_evolve_source(
+              &p, &nu, &metric, &fluid, &packet, 1., 1., &initial, &out,
+              &exchange, &controls, &diagnostics) == ghl_error_m1_implicit_admissibility);
+  CHECK(diagnostics.attempted_steps == 1 && diagnostics.rejected_steps == 1
+        && diagnostics.accepted_steps == 0);
+  CHECK(memcmp(&out, &saved, sizeof out) == 0);
+  CHECK(memcmp(&exchange, &saved_exchange, sizeof exchange) == 0);
+}
+
+static void check_source_undensitization_at_energy_floor(void) {
+#if FLT_RADIX == 2 && DBL_MANT_DIG == 53 && FLT_EVAL_METHOD == 0
+  const double volume = 0x1.c703afb7e9100p+0;
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., volume * volume, 0., 0., 1., 0., 1., &metric);
+  ghl_m1_parameters params = p;
+  params.E_floor = 0x1.203af9ee75616p-50;
+  const ghl_primitive_quantities rest = { .u0 = 1. };
+  const ghl_m1_neutrino_parameters nu = { 0 };
+  const ghl_m1_neutrino_rates packet = {
+    .species = ghl_m1_neutrino_nux, .n_eq = 1., .J_eq = 1., .mean_energy = 1.
+  };
+  const ghl_m1_source_integrator_controls controls = {
+    .time = { ghl_m1_time_integrator_backward_euler, .1, 0., 1., 1 }
+  };
+  const ghl_m1_neutrino_state initial = { .E = params.E_floor, .N = 1. };
+  const double U[4] = { metric.sqrt_detgamma * initial.E, 0., 0., 0. };
+  double U_out[4];
+  ghl_m1_time_integrator_diagnostics diagnostics;
+  /* Multiplying by the reciprocal (E/F residual) lands on the floor.
+   * Dividing by the volume (complete source current) lands one ulp below. */
+  CHECK(ghl_m1_time_integrator_evolve_EF(
+              &params, &metric, &rest, &packet, 0., U, U_out, &controls.time,
+              &diagnostics) == ghl_success);
+  const ghl_m1_neutrino_state saved = { .E = -1., .N = -2. };
+  const ghl_m1_neutrino_exchange saved_exchange = { .dE_rad = -3. };
+  ghl_m1_neutrino_state out = saved;
+  ghl_m1_neutrino_exchange exchange = saved_exchange;
+  CHECK(ghl_m1_time_integrator_evolve_source(
+              &params, &nu, &metric, &rest, &packet, 0., 1., &initial, &out, &exchange,
+              &controls, &diagnostics) == ghl_error_m1_invalid_state);
+  CHECK(diagnostics.attempted_steps == 0);
+  CHECK(memcmp(&out, &saved, sizeof out) == 0);
+  CHECK(memcmp(&exchange, &saved_exchange, sizeof exchange) == 0);
+#endif
+}
+
+#ifdef __linux__
+static void check_newton_counter_overflow(void) {
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+  const ghl_primitive_quantities rest = { .u0 = 1. };
+  const ghl_m1_neutrino_rates packet = {
+    .species = ghl_m1_neutrino_nux, .n_eq = 1., .J_eq = 1., .mean_energy = 1.
+  };
+  const ghl_m1_time_integrator_controls controls
+        = { ghl_m1_time_integrator_backward_euler, .1, 0., 1., 1 };
+  const double initial[4] = { 2., 0., 0., 0. };
+  const double saved[4] = { -1., -2., -3., -4. };
+  double result[4];
+  memcpy(result, saved, sizeof result);
+  ghl_m1_time_integrator_diagnostics diagnostics;
+  /* Model one more Newton iteration after the accumulated count reached
+   * its range limit. The controller must reject the step without wrapping. */
+  newton_counter_override = &diagnostics;
+  const ghl_error_codes_t error = ghl_m1_time_integrator_evolve_EF(
+        &p, &metric, &rest, &packet, .3, initial, result, &controls, &diagnostics);
+  newton_counter_override = NULL;
+  CHECK(error == ghl_error_m1_implicit_solve_failure);
+  CHECK(diagnostics.newton_iterations == ULLONG_MAX);
+  CHECK(diagnostics.attempted_steps == 1 && diagnostics.rejected_steps == 1
+        && diagnostics.accepted_steps == 0);
+  CHECK(memcmp(result, saved, sizeof result) == 0);
+}
+
+static void check_zero_relative_scale(void) {
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+  const ghl_primitive_quantities rest = { .u0 = 1. };
+  const ghl_m1_neutrino_parameters nu = { 0 };
+  const ghl_m1_neutrino_rates packet = {
+    .species = ghl_m1_neutrino_nux, .kappa_s = .25, .kappa_tr = .25,
+    .n_eq = 1., .J_eq = 2., .mean_energy = 2.
+  };
+  const ghl_m1_neutrino_state initial = { .E = 2., .N = 1. };
+  const ghl_m1_neutrino_state saved = { .E = -1., .N = -2. };
+  const ghl_m1_neutrino_exchange saved_exchange = { .dE_rad = -3. };
+  const ghl_m1_source_integrator_controls controls = {
+    .time = { ghl_m1_time_integrator_backward_euler, .1, 0., 1., 1 }
+  };
+  ghl_m1_time_integrator_diagnostics diagnostics;
+
+  /* The two half steps and the initial state have exactly zero flux.
+   * Supply an admissible nonzero flux on the full step to check rejection
+   * when its error is nonzero and the relative error scale is zero. */
+  coarse_flux_override = .125;
+  stage_calls = 0;
+  const double initial_ef[4] = { initial.E, 0., 0., 0. };
+  const double saved_ef[4] = { -1., -2., -3., -4. };
+  double ef[4];
+  memcpy(ef, saved_ef, sizeof ef);
+  CHECK(ghl_m1_time_integrator_evolve_EF(
+              &p, &metric, &rest, &packet, .3, initial_ef, ef, &controls.time,
+              &diagnostics) == ghl_error_m1_implicit_solve_failure);
+  CHECK(stage_calls == 3 && diagnostics.attempted_steps == 1
+        && diagnostics.rejected_steps == 1 && diagnostics.accepted_steps == 0);
+  CHECK(memcmp(ef, saved_ef, sizeof ef) == 0);
+
+  stage_calls = 0;
+  ghl_m1_neutrino_state out = saved;
+  ghl_m1_neutrino_exchange exchange = saved_exchange;
+  CHECK(ghl_m1_time_integrator_evolve_source(
+              &p, &nu, &metric, &rest, &packet, .3, 1., &initial, &out, &exchange,
+              &controls, &diagnostics) == ghl_error_m1_implicit_solve_failure);
+  coarse_flux_override = 0.0;
+  CHECK(stage_calls == 3 && diagnostics.attempted_steps == 1
+        && diagnostics.rejected_steps == 1 && diagnostics.accepted_steps == 0);
+  CHECK(memcmp(&out, &saved, sizeof out) == 0);
+  CHECK(memcmp(&exchange, &saved_exchange, sizeof exchange) == 0);
+}
+
+static void adaptive_stage_rollback(void) {
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+  const ghl_m1_neutrino_parameters nu = { 0 };
+  const ghl_primitive_quantities rest = { .u0 = 1. };
+  const ghl_m1_neutrino_rates packet = {
+    .species = ghl_m1_neutrino_nux, .kappa_s = .25, .kappa_tr = .25,
+    .n_eq = 1., .J_eq = 2., .mean_energy = 2.
+  };
+  const ghl_m1_neutrino_state initial = { .E = 2., .F = { .2 }, .N = 1. };
+  const double initial_ef[4] = { 2., .2, 0., 0. };
+  const double saved_ef[4] = { -1., -2., -3., -4. };
+  const ghl_m1_neutrino_state saved = { .E = -1., .N = -2. };
+  const ghl_m1_neutrino_exchange saved_exchange = { .dE_rad = -3. };
+  const struct {
+    unsigned residual, stage;
+    bool fallback;
+    ghl_m1_time_integrator_method_t method;
+  } faults[] = {
+    { 1, 0, false, ghl_m1_time_integrator_sdirk2 },
+    { 2, 0, false, ghl_m1_time_integrator_sdirk2 },
+    { 2, 0, true, ghl_m1_time_integrator_sdirk2 },
+    { 0, 1, false, ghl_m1_time_integrator_sdirk2 },
+    { 0, 1, true, ghl_m1_time_integrator_backward_euler },
+    { 0, 3, false, ghl_m1_time_integrator_backward_euler },
+  };
+  for(size_t i = 0; i < sizeof faults / sizeof faults[0]; ++i) {
+    const ghl_m1_source_integrator_controls controls
+          = { .time = { faults[i].method, .1, 0., .25, 8 } };
+    const ghl_error_codes_t expected = faults[i].fallback
+                                            ? ghl_error_m1_implicit_admissibility
+                                            : ghl_error_m1_invalid_metric;
+    const unsigned attempts = faults[i].residual == 1 ? 0 : 1;
+    reject_residual = faults[i].residual;
+    reject_stage = faults[i].stage;
+    report_closure_fallback = faults[i].fallback;
+    stage_error = ghl_error_m1_invalid_metric;
+    ghl_m1_time_integrator_diagnostics d;
+    residual_calls = stage_calls = 0;
+    double ef[4];
+    memcpy(ef, saved_ef, sizeof ef);
+    CHECK(ghl_m1_time_integrator_evolve_EF(
+                &p, &metric, &rest, &packet, .3, initial_ef, ef, &controls.time, &d)
+          == expected);
+    CHECK(d.attempted_steps == attempts && d.rejected_steps == attempts
+          && !d.accepted_steps && d.closure_fallback_observed == faults[i].fallback);
+    CHECK(residual_calls == reject_residual && stage_calls == reject_stage);
+    CHECK(memcmp(ef, saved_ef, sizeof ef) == 0);
+
+    residual_calls = stage_calls = 0;
+    ghl_m1_neutrino_state out = saved;
+    ghl_m1_neutrino_exchange exchange = saved_exchange;
+    CHECK(ghl_m1_time_integrator_evolve_source(
+                &p, &nu, &metric, &rest, &packet, .3, 1., &initial, &out,
+                &exchange, &controls, &d) == expected);
+    CHECK(d.attempted_steps == attempts && d.rejected_steps == attempts
+          && !d.accepted_steps && d.closure_fallback_observed == faults[i].fallback);
+    CHECK(residual_calls == reject_residual && stage_calls == reject_stage);
+    CHECK(memcmp(&out, &saved, sizeof out) == 0);
+    CHECK(memcmp(&exchange, &saved_exchange, sizeof exchange) == 0);
+    reject_residual = reject_stage = 0;
+  }
+
+#if FLT_RADIX == 2 && FLT_EVAL_METHOD == 0
+  /* Accept the first half-step, then model repeated convergence failures.
+   * The scheduler must stop when adding the next fraction to one half
+   * rounds back to one half. Neither output can publish the accepted step. */
+  const double time_resolution = DBL_EPSILON / 4.;
+  const unsigned attempts = DBL_MANT_DIG + 2;
+  const ghl_m1_source_integrator_controls resolution_controls = {
+    .time = { ghl_m1_time_integrator_backward_euler, .1, 0., time_resolution / 2.,
+              attempts + 1 }
+  };
+  reject_at_time_resolution = true;
+  stage_calls = 0;
+  double ef[4];
+  memcpy(ef, saved_ef, sizeof ef);
+  ghl_m1_time_integrator_diagnostics d;
+  CHECK(ghl_m1_time_integrator_evolve_EF(
+              &p, &metric, &rest, &packet, .3, initial_ef, ef,
+              &resolution_controls.time, &d) == ghl_error_m1_implicit_solve_failure);
+  CHECK(d.attempted_steps == attempts && d.accepted_steps == 1
+        && d.rejected_steps == attempts - 1);
+  CHECK(memcmp(ef, saved_ef, sizeof ef) == 0);
+
+  stage_calls = 0;
+  ghl_m1_neutrino_state out = saved;
+  ghl_m1_neutrino_exchange exchange = saved_exchange;
+  CHECK(ghl_m1_time_integrator_evolve_source(
+              &p, &nu, &metric, &rest, &packet, .3, 1., &initial, &out, &exchange,
+              &resolution_controls, &d) == ghl_error_m1_implicit_solve_failure);
+  reject_at_time_resolution = false;
+  CHECK(d.attempted_steps == attempts && d.accepted_steps == 1
+        && d.rejected_steps == attempts - 1);
+  CHECK(memcmp(&out, &saved, sizeof out) == 0);
+  CHECK(memcmp(&exchange, &saved_exchange, sizeof exchange) == 0);
+#endif
+}
+
+static void ros2_dense_solver_rollback(void) {
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+  const ghl_m1_neutrino_parameters nu = { 0 };
+  const ghl_primitive_quantities rest = { .u0 = 1. };
+  const ghl_m1_neutrino_state initial = { .E = 2., .F = { .2 }, .N = 2. };
+  const ghl_m1_neutrino_rates local_rates = {
+    .species = ghl_m1_neutrino_nue, .lepton_weight = 1.,
+    .n_eq = 1., .J_eq = 1., .mean_energy = 1.,
+    .eta_E = 1., .kappa_a_E = 1., .kappa_tr = 1.,
+    .eta_N = 1., .eta_N_cc = 1., .kappa_a_N = 1., .kappa_a_N_cc = 1.
+  };
+  const ghl_m1_neutrino_state sentinel = { .E = -1., .N = -2. };
+  const ghl_m1_neutrino_exchange saved_exchange = { .dE_rad = -3., .dN_rad_total = -4. };
+
+  /* Fail the first factorization or the final solve after one accepted
+   * half-step. The latter must also discard the accepted exchange. */
+  for(unsigned accepted = 0; accepted < 2; ++accepted) {
+    reject_ros2_factor = accepted ? 0 : 1;
+    reject_ros2_solve = accepted ? 4 : 0;
+    ros2_factor_calls = ros2_solve_calls = 0;
+    ghl_m1_neutrino_state out = sentinel;
+    ghl_m1_neutrino_exchange exchange = saved_exchange;
+    ghl_m1_time_integrator_diagnostics diagnostics;
+    CHECK(ghl_m1_time_integrator_evolve_source_ros2(
+                &p, &nu, &metric, &rest, &local_rates, .3, 1., &initial, &out,
+                &exchange, &diagnostics) == ghl_error_m1_implicit_solve_failure);
+    CHECK(ros2_factor_calls == reject_ros2_factor && ros2_solve_calls == reject_ros2_solve);
+    reject_ros2_factor = reject_ros2_solve = 0;
+    CHECK(diagnostics.accepted_steps == accepted && diagnostics.rejected_steps == 1);
+    CHECK(diagnostics.attempted_steps == accepted + 1);
+    CHECK(memcmp(&out, &sentinel, sizeof out) == 0);
+    CHECK(memcmp(&exchange, &saved_exchange, sizeof exchange) == 0);
+  }
+}
+#endif
+
 static void check_densitized_timestep_overflow(void) {
   /* The lapse-scaled duration fits, but multiplying it by the cell volume
    * overflows once the first implicit stage is attempted. */
@@ -825,10 +1558,105 @@ static void check_densitized_timestep_overflow(void) {
   CHECK(d.attempted_steps == 1 && d.rejected_steps == 1 && !d.closure_fallback_observed);
   CHECK(!memcmp(&out, &saved, sizeof out));
   CHECK(exchange.dE_rad == -3. && exchange.dN_rad_total == -4.);
+
+  /* A finite coordinate timestep can overflow after multiplication by the
+   * lapse. Both complete source integrators reject it before any attempt. */
+  ghl_metric_quantities large_lapse;
+  ghl_initialize_metric(2., 0., 0., 0., 1., 0., 0., 1., 0., 1., &large_lapse);
+  const ghl_primitive_quantities rest = { .u0 = .5 };
+  CHECK(ghl_m1_time_integrator_evolve_source(
+              &p, &nu, &large_lapse, &rest, &rates, DBL_MAX, 1., &in, &out,
+              &exchange, &c, &d)
+        == ghl_error_m1_invalid_state);
+  CHECK(d.attempted_steps == 0 && !memcmp(&out, &saved, sizeof out));
+  CHECK(exchange.dE_rad == -3. && exchange.dN_rad_total == -4.);
+  CHECK(ghl_m1_time_integrator_evolve_source_ros2(
+              &p, &nu, &large_lapse, &rest, &rates, DBL_MAX, 1., &in, &out,
+              &exchange, &d)
+        == ghl_error_m1_invalid_state);
+  CHECK(d.attempted_steps == 0 && !memcmp(&out, &saved, sizeof out));
+  CHECK(exchange.dE_rad == -3. && exchange.dN_rad_total == -4.);
+}
+
+
+/* Refused baryon densities and leftover pair-emission rates are rejected at
+ * the checked boundary of every evolution entry point, before any step is
+ * attempted: the published state and exchange keep the caller's sentinels. */
+static void boundary_baryon_and_pair_rates(void) {
+  const ghl_m1_neutrino_parameters nu = { 0 };
+  const ghl_m1_neutrino_state initial = { .E = 3., .F = { .2 }, .N = 1. };
+  const ghl_m1_neutrino_state sentinel
+        = { .E = -9., .F = { -7., -6., -5. }, .N = -8. };
+  ghl_m1_neutrino_exchange ex_sentinel;
+  memset(&ex_sentinel, 0x5a, sizeof ex_sentinel);
+  const ghl_m1_source_integrator_controls c
+        = { { ghl_m1_time_integrator_backward_euler, .5, 0., 1., 1 }, 0., 0. };
+  const double refused[] = { NAN, 0., -1. };
+  for(size_t i = 0; i < sizeof refused / sizeof refused[0]; ++i) {
+    ghl_m1_neutrino_state out = sentinel;
+    ghl_m1_neutrino_exchange ex = ex_sentinel;
+    ghl_m1_time_integrator_diagnostics d;
+    CHECK(ghl_m1_time_integrator_evolve_source(
+                &p, &nu, &g, &prim, &rates, .3, refused[i], &initial, &out, &ex,
+                &c, &d)
+          == ghl_error_m1_invalid_state);
+    CHECK(d.attempted_steps == 0);
+    CHECK(!memcmp(&out, &sentinel, sizeof out)
+          && !memcmp(&ex, &ex_sentinel, sizeof ex));
+    out = sentinel;
+    ex = ex_sentinel;
+    CHECK(ghl_m1_time_integrator_evolve_source_ros2(
+                &p, &nu, &g, &prim, &rates, .3, refused[i], &initial, &out, &ex,
+                &d)
+          == ghl_error_m1_invalid_state);
+    CHECK(d.attempted_steps == 0);
+    CHECK(!memcmp(&out, &sentinel, sizeof out)
+          && !memcmp(&ex, &ex_sentinel, sizeof ex));
+  }
+  /* The number-channel leftover is refused even when the energy channel is
+   * clean, and conversely, before the residual boundary is evaluated. */
+  const double in[4] = { 3., .2, 0., 0. }, ef_sentinel[4] = { -1., -2., -3., -4. };
+  double ef[4];
+  memcpy(ef, ef_sentinel, sizeof ef);
+  ghl_m1_neutrino_rates paired = rates;
+  paired.eta_N_pair[0] = .1;
+  ghl_m1_time_integrator_diagnostics d;
+  CHECK(ghl_m1_time_integrator_evolve_EF(
+              &p, &g, &prim, &paired, .3, in, ef, &c.time, &d)
+        == ghl_error_m1_microphysics_failure);
+  CHECK(d.attempted_steps == 0 && !memcmp(ef, ef_sentinel, sizeof ef));
+  ghl_m1_neutrino_state out = sentinel;
+  ghl_m1_neutrino_exchange ex = ex_sentinel;
+  paired = rates;
+  paired.eta_E_pair[0] = .1;
+  CHECK(ghl_m1_time_integrator_evolve_source_ros2(
+              &p, &nu, &g, &prim, &paired, .3, 2., &initial, &out, &ex, &d)
+        == ghl_error_m1_microphysics_failure);
+  CHECK(!memcmp(&out, &sentinel, sizeof out)
+        && !memcmp(&ex, &ex_sentinel, sizeof ex));
+
+  /* Non-CC absorption needs a partner even when the equilibrium number
+   * and both emissivities vanish. Bremsstrahlung also needs its partner. */
+  const ghl_m1_neutrino_rates needs_partner[] = {
+    { .species = ghl_m1_neutrino_nue, .lepton_weight = 1., .mean_energy = 1.,
+      .kappa_a_N = 1., .kappa_a_N_cc = .5 },
+    { .species = ghl_m1_neutrino_nue, .lepton_weight = 1., .mean_energy = 1.,
+      .n_eq = 1., .J_eq = 1.,
+      .eta_N_pair = { [ghl_m1_neutrino_pair_process_bremsstrahlung] = .1 } }
+  };
+  for(size_t i = 0; i < sizeof needs_partner / sizeof needs_partner[0]; ++i) {
+    CHECK(ghl_m1_validate_neutrino_rates(&needs_partner[i], NULL) == ghl_success);
+    CHECK(ghl_m1_time_integrator_evolve_source(
+                &p, &nu, &g, &prim, &needs_partner[i], .3, 2., &initial, &out, &ex,
+                &c, &d) == ghl_error_m1_microphysics_failure);
+    CHECK(d.attempted_steps == 0);
+    CHECK(memcmp(&out, &sentinel, sizeof out) == 0);
+    CHECK(memcmp(&ex, &ex_sentinel, sizeof ex) == 0);
+  }
 }
 
 int main(void) {
-  CHECK(ghl_m1_initialize(1e-5, 1e-15, 1, 1e-6, 1e-10, 100, 8e-14, &p) == ghl_success);
+  ghl_abort_if_error(ghl_m1_initialize(1e-5, 1e-15, 1, 1e-6, 1e-10, 100, 8e-14, &p));
   ghl_initialize_metric(.8, 0, 0, 0, 1, 0, 0, 1, 0, 1, &g);
   prim = (ghl_primitive_quantities){ .u0 = 1 / .8 };
   rates = (ghl_m1_neutrino_rates){ .species = ghl_m1_neutrino_nue,
@@ -842,13 +1670,30 @@ int main(void) {
                                    .mean_energy = 4.0 / 3 };
   exact_rest();
   check_invalid_time_controls();
+  check_missing_arguments();
   check_half_step_underflow();
+  check_error_scale_range();
   adaptive_and_failure();
   complete_rest_and_rollback();
   moving_reference();
   complete_moving();
   ros2_fixed_source();
   ros2_jacobian_overflow_state();
+  ros2_arithmetic_failures();
+  check_ros2_flux_norm_overflow();
+  check_ros2_comoving_range();
+  check_source_tolerance_rollback();
+  check_sdirk_number_base_rollback();
+  check_number_stage_range();
+  check_number_endpoint_overflow();
+  check_source_undensitization_at_energy_floor();
+#ifdef __linux__
+  check_newton_counter_overflow();
+  check_zero_relative_scale();
+  adaptive_stage_rollback();
+  ros2_dense_solver_rollback();
+#endif
   check_densitized_timestep_overflow();
+  boundary_baryon_and_pair_rates();
   return failures ? 1 : 0;
 }

@@ -23,12 +23,12 @@ NUMBER = PHASE * 8.039016877360509e-6 * 20**(3 + SHAPE) * gamma(3 + SHAPE)
 MEAN = (3 + SHAPE) * 20
 
 
-def reference(cold_fraction, order):
+def reference(cold_fraction, order, number=NUMBER):
     """Add a cold FD component, adjusting the hot component to keep both moments."""
     f2, f3 = 1.5*zeta(3.), 5.25*zeta(4.)
     hot_T = (MEAN - cold_fraction*T*f3/f2) / ((1-cold_fraction)*(3+SHAPE))
-    cold = cold_fraction*NUMBER/(PHASE*T**3*f2)
-    hot = (1-cold_fraction)*NUMBER/(PHASE*hot_T**(3+SHAPE)*gamma(3+SHAPE))
+    cold = cold_fraction*number/(PHASE*T**3*f2)
+    hot = (1-cold_fraction)*number/(PHASE*hot_T**(3+SHAPE)*gamma(3+SHAPE))
     # Sum of the component maxima bounds the occupation of their mixture.
     peak = cold/2 + hot*(SHAPE*hot_T)**SHAPE*exp(-SHAPE)
 
@@ -64,7 +64,7 @@ def reference(cold_fraction, order):
             total += weight * np.sum((weights*h/2)*vacancy*pair[:, 0])
         return PHASE**2*BETA*COUPLING*T**8*total/(4*scale**8)
 
-    return NUMBER, NUMBER*MEAN, peak, integrate(False), integrate(True)
+    return number, number*MEAN, peak, integrate(False), integrate(True)
 
 
 if __name__ == '__main__':
@@ -72,8 +72,8 @@ if __name__ == '__main__':
     parser.add_argument('output', type=Path)
     args = parser.parse_args()
     # Order 192 agrees with order 144 to 3e-13 relative in both net rates.
-    records = [reference(fraction, 192) for fraction in (0., .5)]
     with args.output.open('wb') as out:
-        out.write(struct.pack('<8sQ', b'GHLPEO01', len(records)))
-        for record in records:
-            out.write(struct.pack('<5d', *record))
+        out.write(struct.pack('<8sQ', b'GHLPEO02', 2))
+        for fraction in (0., .5):
+            for number in (NUMBER, NUMBER * 65 / 64):
+                out.write(struct.pack('<5d', *reference(fraction, 192, number)))

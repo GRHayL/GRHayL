@@ -6,12 +6,16 @@ static double find_Ye_st_munu_is_zero(
       const int n,
       const double *restrict Ye,
       const double *restrict munu) {
-  if(munu[0] == 0.0) return Ye[0];
+  if(munu[0] == 0.0) {
+    return Ye[0];
+  }
 
   for(int i = 1; i < n; i++) {
     const double lower = munu[i - 1];
     const double upper = munu[i];
-    if(upper == 0.0) return Ye[i];
+    if(upper == 0.0) {
+      return Ye[i];
+    }
     if(signbit(lower) != signbit(upper) && isfinite(lower) && isfinite(upper)) {
       return Ye[i - 1] + (Ye[i] - Ye[i - 1]) * (lower / (lower - upper));
     }
@@ -230,17 +234,24 @@ static ghl_error_codes_t compute_beta_equilibrium_Ye(
       const ghl_eos_parameters *eos,
       double **Ye_of_lr) {
 
-  const ghl_error_codes_t bounds_error = T < eos->table_T_min
-                                      ? ghl_error_table_min_T : ghl_error_table_max_T;
-  if(!isfinite(T) || T <= 0.0 || T < eos->table_T_min || T > eos->table_T_max)
+  const ghl_error_codes_t bounds_error
+        = T < eos->table_T_min ? ghl_error_table_min_T : ghl_error_table_max_T;
+  if(!isfinite(T) || T <= 0.0 || T < eos->table_T_min || T > eos->table_T_max) {
     return bounds_error;
+  }
 
   const double *logT = eos->table_logT;
   double lt = log(T);
-  if(T == eos->table_T_min) lt = logT[0];
-  if(T == eos->table_T_max) lt = logT[eos->N_T - 1];
+  if(T == eos->table_T_min) {
+    lt = logT[0];
+  }
+  if(T == eos->table_T_max) {
+    lt = logT[eos->N_T - 1];
+  }
   int it;
-  if(find_left_index_bisection(eos->N_T, logT, lt, &it) != ghl_success) return bounds_error;
+  if(find_left_index_bisection(eos->N_T, logT, lt, &it) != ghl_success) {
+    return bounds_error;
+  }
 
   const double weight_T = lt == logT[it] ? 0.0
                         : (lt - logT[it]) / (logT[it + 1] - logT[it]);
@@ -248,15 +259,19 @@ static ghl_error_codes_t compute_beta_equilibrium_Ye(
   const int ny = eos->N_Ye;
   const size_t plane = (size_t)NRPyEOS_ntablekeys * nr;
 
-  if(*Ye_of_lr == NULL) {
-    *Ye_of_lr = malloc(sizeof(double) * nr);
-    if(*Ye_of_lr == NULL) {
+  double *Ye = *Ye_of_lr;
+  if(Ye == NULL) {
+    Ye = malloc(sizeof(double) * nr);
+    if(Ye == NULL) {
       return ghl_error_out_of_memory;
     }
   }
 
   double *munu_of_Ye = malloc(sizeof(double) * ny);
   if(munu_of_Ye == NULL) {
+    if(*Ye_of_lr == NULL) {
+      free(Ye);
+    }
     return ghl_error_out_of_memory;
   }
 
@@ -279,10 +294,11 @@ static ghl_error_codes_t compute_beta_equilibrium_Ye(
         munu_of_Ye[iy] = lower + weight_T * (upper - lower);
       }
     }
-    (*Ye_of_lr)[ir] = find_Ye_st_munu_is_zero(ny, eos->table_Y_e, munu_of_Ye);
+    Ye[ir] = find_Ye_st_munu_is_zero(ny, eos->table_Y_e, munu_of_Ye);
   }
   free(munu_of_Ye);
 
+  *Ye_of_lr = Ye;
   return ghl_success;
 }
 

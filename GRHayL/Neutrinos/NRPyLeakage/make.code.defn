@@ -10,7 +10,9 @@ SRCS = NRPyLeakage_nc_recoil.c \
 #! INCS = NRPyLeakage_coherent_reference_ratio.h \
           NRPyLeakage_coherent_scattering.h \
           NRPyLeakage_interactions.h \
+          NRPyLeakage_nc_recoil_cold_table.h \
           NRPyLeakage_nc_recoil_form_factors_table.h \
+          NRPyLeakage_nc_recoil_private.h \
           NRPyLeakage_nucleon_blocking.h \
           NRPyLeakage_nucleon_decay.h \
           NRPyLeakage_rate_helpers.h

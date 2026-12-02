@@ -1101,6 +1101,26 @@ static void check_large_energy_failure_paths(void) {
       fail("large-energy closure failure changed its error or published output");
     }
   }
+
+#if FLT_RADIX == 2 && DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024
+  /* The two quadratic forms admit the coordinate velocity and flux
+   * separately. Their inconsistent inverse metrics let the cross term
+   * grow enough to overflow the comoving energy during closure. */
+  ghl_metric_quantities metric;
+  m1_setup_flat_metric(&metric);
+  metric.gammaDD[0][0] = metric.gammaUU[0][0] = 1.e-308;
+  metric.detgamma = 1.e-308;
+  metric.sqrt_detgamma = 1.e-154;
+  const ghl_primitive_quantities moving = { .vU = { 0.99e154 } };
+  const ghl_m1_rad_state state = { .E = 1.0, .F = { -0.8e154 } };
+  const ghl_m1_closure saved = { .xi = -1.0 };
+  ghl_m1_closure closure = saved;
+  if(ghl_m1_compute_closure_with_primitives(&params, &metric, &moving, &state, &closure)
+           != ghl_error_m1_invalid_state
+     || !m1_closure_identical(&closure, &saved)) {
+    fail("overflowing comoving energy published a closure");
+  }
+#endif
 }
 
 static void check_workspace_failure_paths(void) {
@@ -1190,6 +1210,131 @@ static void check_workspace_failure_paths(void) {
   }
 }
 
+static void check_decomposition_trace_overflow(void) {
+  ghl_m1_parameters params;
+  setup_parameters(&params);
+  params.epsilon_c = 0.0;
+  ghl_metric_quantities metric;
+  m1_setup_flat_metric(&metric);
+  const ghl_primitive_quantities rest = { .u0 = 1.0 };
+  const double energy = 0.75 * DBL_MAX;
+  const ghl_m1_rad_state streaming = { .E = energy, .F = { 0.0, energy } };
+  const ghl_m1_closure_decomposition_diagnostic saved = { .Pthick_trace_over_3 = -1.0 };
+  ghl_m1_closure_decomposition_diagnostic diagnostic = saved;
+  /* An inconsistent inverse metric transverse to the beam leaves the
+   * streaming closure valid. The separately reported thick trace uses that
+   * inverse component and cannot be represented even after dividing by 3. */
+  metric.gammaUU[0][0] = 16.0;
+  ghl_m1_closure closure;
+  if(ghl_m1_compute_closure_with_primitives(&params, &metric, &rest, &streaming, &closure)
+           != ghl_success
+     || !closure.four_point_compatibility || closure.xi != 1.0) {
+    fail("thick trace overflow did not retain the streaming closure");
+  }
+  if(ghl_m1_compute_closure_decomposition_diagnostic(
+           &params, &metric, &rest, &streaming, &diagnostic) != ghl_error_m1_invalid_state
+     || memcmp(&diagnostic, &saved, sizeof diagnostic) != 0) {
+    fail("overflowing thick trace published a closure diagnostic");
+  }
+}
+
+static void check_derivative_fallbacks(void) {
+  ghl_metric_quantities metric;
+  m1_setup_flat_metric(&metric);
+  ghl_m1_parameters params;
+  setup_parameters(&params);
+  const ghl_primitive_quantities rest = { .u0 = 1.0 };
+  const ghl_m1_rad_state beam = { .E = 1.0, .F = { 0.5, 0.125 } };
+  ghl_m1_collision_geometry geometry = { 0 };
+  ghl_m1_collision_species_prepared species = { 0 };
+  ghl_abort_if_error(ghl_m1_closure_private_prepare(
+        &params, &metric, &rest, &beam, &geometry, &species));
+  const double saved[4][3][3] = { { { -1.0 } } };
+  double dP[4][3][3];
+  memcpy(dP, saved, sizeof dP);
+
+  for(int missing = 0; missing < 5; ++missing) {
+    if(ghl_m1_closure_private_radiation_derivatives(
+             missing == 0 ? NULL : &metric, missing == 1 ? NULL : &rest,
+             missing == 2 ? NULL : &beam, missing == 3 ? NULL : &species.closure,
+             missing == 4 ? NULL : dP)
+       || memcmp(dP, saved, sizeof dP) != 0) {
+      fail("incomplete closure derivative inputs published a pressure derivative");
+    }
+  }
+  const ghl_m1_collision_geometry empty = { 0 };
+  if(ghl_m1_closure_private_prepared_derivatives(
+           &metric, &rest, &beam, NULL, &species, dP)
+     || ghl_m1_closure_private_prepared_derivatives(
+           &metric, &rest, &beam, &empty, &species, dP)
+     || ghl_m1_closure_private_prepared_derivatives(
+           &metric, &rest, &beam, &geometry, NULL, dP)
+     || memcmp(dP, saved, sizeof dP) != 0) {
+    fail("incomplete preparation published a pressure derivative");
+  }
+  /* Exercise the derivative's own contraction checks if a prepared
+   * closure is presented with a damaged inverse metric. */
+  const double invalid_diagonal[] = { 0.0, DBL_MAX };
+  for(size_t i = 0; i < sizeof invalid_diagonal / sizeof invalid_diagonal[0]; ++i) {
+    ghl_metric_quantities damaged = metric;
+    damaged.gammaUU[0][0] = invalid_diagonal[i];
+    damaged.gammaUU[1][1] = invalid_diagonal[i];
+    if(ghl_m1_closure_private_prepared_derivatives(
+             &damaged, &rest, &beam, &geometry, &species, dP)
+       || memcmp(dP, saved, sizeof dP) != 0) {
+      fail("unusable flux norm published a pressure derivative");
+    }
+  }
+  const double invalid_xi[] = { -0.5, 1.5, NAN };
+  for(size_t i = 0; i < sizeof invalid_xi / sizeof invalid_xi[0]; ++i) {
+    ghl_m1_closure invalid = species.closure;
+    invalid.xi = invalid_xi[i];
+    if(ghl_m1_closure_private_radiation_derivatives(&metric, &rest, &beam, &invalid, dP)
+       || memcmp(dP, saved, sizeof dP) != 0) {
+      fail("invalid Minerbo flux factor published a derivative");
+    }
+  }
+
+  /* Choose the stored pressure difference so the derivative of the
+   * normalized closure residual with respect to xi^2 vanishes at xi=1. */
+  const ghl_m1_collision_geometry singular_geometry = {
+    .valid = true, .W = 1.25, .VU = { 0.6 }, .VD = { 0.6 }
+  };
+  const ghl_m1_collision_species_prepared singular_species = {
+    .closure = { .four_point_compatibility = true,
+                 .solve_status = ghl_m1_closure_solve_converged, .xi = 1.0 },
+    .thickDD = { { 5.0 / 18.0 } }
+  };
+  const ghl_m1_rad_state singular_state = { .E = 1.0, .F = { 0.5 } };
+  if(ghl_m1_closure_private_prepared_derivatives(
+           &metric, &rest, &singular_state, &singular_geometry, &singular_species, dP)
+     || memcmp(dP, saved, sizeof dP) != 0) {
+    fail("singular closure residual published a pressure derivative");
+  }
+
+  ghl_m1_closure unfinished = species.closure;
+  unfinished.solve_status = ghl_m1_closure_solve_iteration_exhausted;
+  const ghl_primitive_quantities invalid_velocity = { .vU = { NAN } };
+  const ghl_m1_rad_state no_direction = { .E = 1.0 };
+  if(ghl_m1_closure_private_radiation_derivatives(&metric, &rest, &beam, &unfinished, dP)
+     || ghl_m1_closure_private_radiation_derivatives(
+           &metric, &invalid_velocity, &beam, &species.closure, dP)
+     || ghl_m1_closure_private_radiation_derivatives(
+           &metric, &rest, &no_direction, &species.closure, dP)
+     || memcmp(dP, saved, sizeof dP) != 0) {
+    fail("undefined pressure derivative did not request finite differences");
+  }
+
+  /* Without a prepared velocity, the moment transform derives it from the
+   * primitives. At rest the comoving energy and flux equal the Eulerian ones. */
+  ghl_m1_comoving moments;
+  ghl_abort_if_error(ghl_m1_compute_comoving_moments_prepared(
+        &params, &metric, &rest, &beam, &species.closure, &empty, &moments));
+  if(moments.J != beam.E || moments.HU[0] != beam.F[0] || moments.Hn != 0.0) {
+    fail("empty velocity cache changed the rest-frame moments");
+  }
+}
+
 static void check_subnormal_flux_derivative(void) {
   ghl_metric_quantities metric;
   m1_setup_flat_metric(&metric);
@@ -1217,6 +1362,66 @@ static void check_subnormal_flux_derivative(void) {
   }
 }
 
+/* The pressure is homogeneous in (E,F_i), so its derivative is independent
+ * of the overall radiation scale. When the comoving energy or the Minerbo
+ * root differential loses range, the solver can request finite differences. */
+static void check_derivative_energy_range(void) {
+  ghl_m1_parameters params;
+  ghl_abort_if_error(
+        ghl_m1_initialize(1.e-10, 0x1p-1074, 1.e-11, 1.e-6, 1.e-8, 70, 1.e-8, &params));
+  const struct {
+    double energy, flux_factor, velocity, gamma_xx_inverse;
+  } trials[] = { { 0x1p1023, -0.25, 0.75, 1.0 },
+                 { 0x1p1021, -0.75, 0.75, 1.0 },
+                 { 0x1p-1060, 1.0 - 0x1p-25, 1.0 - 0x1p-20, 2.0 } };
+  for(size_t i = 0; i < sizeof trials / sizeof trials[0]; ++i) {
+    const double g = trials[i].gamma_xx_inverse, v = trials[i].velocity;
+    ghl_metric_quantities metric;
+    m1_setup_flat_metric(&metric);
+    metric.gammaUU[0][0] = metric.gammaDD[1][1] = g;
+    metric.gammaDD[0][0] = metric.gammaUU[1][1] = 1.0 / g;
+    const ghl_primitive_quantities prims
+          = { .vU = { v * sqrt(g) }, .u0 = 1.0 / sqrt(1.0 - v * v) };
+    const ghl_m1_rad_state state = {
+      .E = trials[i].energy,
+      .F = { trials[i].energy * (trials[i].flux_factor * sqrt(metric.gammaDD[0][0])) }
+    };
+    const ghl_m1_rad_state unit = { .E = 1.0, .F = { state.F[0] / state.E } };
+    ghl_m1_closure closure;
+    double reference[4][3][3];
+    ghl_abort_if_error(ghl_m1_compute_closure_with_primitives(
+          &params, &metric, &prims, &unit, &closure));
+    if(!ghl_m1_closure_private_radiation_derivatives(
+             &metric, &prims, &unit, &closure, reference)) {
+      fail("unit-energy reference pressure derivative was unavailable");
+      continue;
+    }
+    ghl_abort_if_error(ghl_m1_compute_closure_with_primitives(
+          &params, &metric, &prims, &state, &closure));
+    double derivative[4][3][3];
+    const double sentinel[4][3][3] = { { { -1.0 } } };
+    memcpy(derivative, sentinel, sizeof derivative);
+    if(ghl_m1_closure_private_radiation_derivatives(
+             &metric, &prims, &state, &closure, derivative)) {
+      for(int q = 0; q < 4; ++q) {
+        for(int j = 0; j < 3; ++j) {
+          for(int k = 0; k < 3; ++k) {
+            if(!m1_nearly_equal(
+                     derivative[q][j][k], reference[q][j][k],
+                     params.closure_root_residual_tolerance,
+                     params.closure_root_residual_tolerance)) {
+              fail("pressure derivative changed with the radiation energy scale");
+            }
+          }
+        }
+      }
+    }
+    else if(memcmp(derivative, sentinel, sizeof derivative) != 0) {
+      fail("range failure published a partial pressure derivative");
+    }
+  }
+}
+
 int main(void) {
   check_private_comoving_invariant();
   check_fallback_covariance_rejection();
@@ -1226,12 +1431,15 @@ int main(void) {
   check_trace_failure_on_each_axis();
   check_large_energy_failure_paths();
   check_workspace_failure_paths();
+  check_decomposition_trace_overflow();
   check_both_closure_endpoints();
   check_boosted_isotropic_endpoint();
   check_near_isotropic_endpoint_gate();
   check_large_energy_scaling();
   check_sub_ulp_root_tolerance_converges();
   check_subnormal_flux_derivative();
+  check_derivative_fallbacks();
+  check_derivative_energy_range();
   check_psd_fallback_publishes_symmetric_tensors();
   /* The fallback's invariant H^2/J^2 must survive both square-range limits. */
   check_zero_flux_fallback(1.0);

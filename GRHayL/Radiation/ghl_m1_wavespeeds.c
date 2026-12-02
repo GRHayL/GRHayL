@@ -47,9 +47,6 @@ ghl_error_codes_t ghl_m1_compute_thin_limit_characteristic_speed(
     return error;
   }
   const double clight = fmax(fabs(s_minus_raw), fabs(s_plus_raw));
-  if(!isfinite(clight) || clight < 0.0) {
-    return ghl_error_m1_invalid_metric;
-  }
   /* Default to the conservative light-cone estimate. */
   *signal_speed = clight;
   const double E = rad_state->E;

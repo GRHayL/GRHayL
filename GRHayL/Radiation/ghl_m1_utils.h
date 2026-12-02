@@ -33,9 +33,7 @@ static inline double ghl_m1_scaled_product_ratio(
   return scalbn(mantissa, exponent);
 }
 
-/* Shared two-limb compensated addition for the Radiation flux, number-flux,
- * and neutrino residual expansions. sum is the exact TwoSum of a+b; add
- * retains both low limbs through the final renormalization. */
+/* TwoSum stores the rounded sum in hi and its rounding error in lo. */
 typedef struct {
   double hi, lo;
 } ghl_m1_compensated_pair;
@@ -43,12 +41,6 @@ typedef struct {
 static inline ghl_m1_compensated_pair ghl_m1_compensated_sum(double a, double b) {
   const double s = a + b, v = s - a;
   return (ghl_m1_compensated_pair){ s, (a - (s - v)) + (b - v) };
-}
-
-static inline ghl_m1_compensated_pair
-ghl_m1_compensated_add(ghl_m1_compensated_pair a, ghl_m1_compensated_pair b) {
-  const ghl_m1_compensated_pair s = ghl_m1_compensated_sum(a.hi, b.hi);
-  return ghl_m1_compensated_sum(s.hi, (s.lo + a.lo) + b.lo);
 }
 
 /* Radiation-private Newton entry point with a separate initial iterate. */
@@ -119,9 +111,9 @@ ghl_error_codes_t ghl_m1_compute_comoving_moments_with_velocity(
       const ghl_m1_rad_state *restrict rad_state,
       const ghl_m1_closure *restrict closure,
       ghl_m1_comoving *restrict comoving,
-      double V_con[3],
-      double V_cov[3],
-      double *restrict W);
+      double VU[3],
+      double VD[3],
+      double *restrict W_out);
 
 /* Same transformation under a distinct symbol for in-tree callers that must not
  * go through the interposable entry point above. */
@@ -132,9 +124,9 @@ ghl_error_codes_t ghl_m1_compute_comoving_moments_validated(
       const ghl_m1_rad_state *restrict rad_state,
       const ghl_m1_closure *restrict closure,
       ghl_m1_comoving *restrict comoving,
-      double V_con[3],
-      double V_cov[3],
-      double *restrict W);
+      double VU[3],
+      double VD[3],
+      double *restrict W_out);
 
 static inline void ghl_m1_lower_spatial_tensor(
       const ghl_metric_quantities *restrict metric,
@@ -185,13 +177,9 @@ static inline bool ghl_m1_schedule_error_allows_retry(const ghl_error_codes_t er
          || error == ghl_error_m1_implicit_solve_failure;
 }
 
+/* Callers supply local diagnostics or validate the output pointer first. */
 static inline void ghl_m1_initialize_implicit_solve_diagnostics(
       ghl_m1_implicit_solve_diagnostics *restrict diagnostics) {
-
-  if(diagnostics == NULL) {
-    return;
-  }
-
   *diagnostics = (ghl_m1_implicit_solve_diagnostics){ .fallback_substeps = 1,
                                                       .residual_max_norm = INFINITY,
                                                       .residual_scaled_norm = INFINITY };
@@ -309,8 +297,8 @@ ghl_m1_validate_direction(const ghl_m1_direction_t direction) {
 static inline ghl_error_codes_t ghl_m1_compute_eulerian_velocity_validated(
       const ghl_metric_quantities *restrict metric,
       const ghl_primitive_quantities *restrict prims,
-      double V_con[3],
-      double V_cov[3],
+      double VU[3],
+      double VD[3],
       double *restrict W_out) {
 
   const double alpha = metric->lapse;
@@ -326,18 +314,18 @@ static inline ghl_error_codes_t ghl_m1_compute_eulerian_velocity_validated(
   }
 
   for(int i = 0; i < 3; i++) {
-    V_con[i] = (prims->vU[i] + metric->betaU[i]) * inv_alpha;
+    VU[i] = (prims->vU[i] + metric->betaU[i]) * inv_alpha;
   }
 
-  if(V_cov != NULL) {
-    ghl_raise_lower_vector_3D(metric->gammaDD, V_con, V_cov);
+  if(VD != NULL) {
+    ghl_raise_lower_vector_3D(metric->gammaDD, VU, VD);
   }
 
   /* The Eulerian velocity is already available above.  Computing W from it
    * avoids cancellation in g00 + 2 g0i v^i + gij v^i v^j at Eulerian rest. */
   double V_mag;
   const ghl_error_codes_t norm_error
-        = ghl_m1_scaled_vector_norm(metric->gammaDD, V_con, &V_mag);
+        = ghl_m1_scaled_vector_norm(metric->gammaDD, VU, &V_mag);
   if(norm_error != ghl_success || V_mag >= 1.0) {
     return ghl_error_u0_singular;
   }

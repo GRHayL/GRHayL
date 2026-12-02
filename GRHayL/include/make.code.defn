@@ -28,4 +28,4 @@
 
 # Keep source-tree-only headers in the generated dependency list without
 # installing them as public headers.
-#! INCS = ghl_eos_functions_declaration.h ghl_pair_forward_blocking.h ghl_pair_inverse_width.h ghl_pair_number_blocking.h ghl_scaled_positive.h ghl_unit_tests.h
+#! INCS = ghl_eos_functions_declaration.h ghl_pair_forward_blocking.h ghl_pair_number_source.h ghl_scaled_positive.h ghl_unit_tests.h

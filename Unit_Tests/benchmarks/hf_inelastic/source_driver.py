@@ -30,7 +30,11 @@ def main():
     lib.hf_source_close.argtypes = [C.c_void_p]
     lib.hf_source.argtypes = [C.c_void_p, P, C.POINTER(C.c_int)]
     lib.hf_source_batch.argtypes = [C.c_void_p, C.c_uint64, P, P, C.POINTER(C.c_int)]
-    table = os.environ.get('HF_EOS_TABLE', '/work/neutrino_interactions/references/eos/LS220_234r_136t_50y_analmu_20091212_SVNr26.h5')
+    table = sys.argv[3] if len(sys.argv) > 3 else os.environ.get('HF_EOS_TABLE', '')
+    if not table:
+        raise SystemExit('EOS table path required (3rd argument or HF_EOS_TABLE): '
+                         'LS220 stellar-collapse table '
+                         'LS220_234r_136t_50y_analmu_20091212_SVNr26.h5')
     h = lib.hf_open(table.encode())
     if not h:
         raise RuntimeError('EOS load failed')

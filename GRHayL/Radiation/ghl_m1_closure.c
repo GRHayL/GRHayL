@@ -1261,34 +1261,3 @@ bool ghl_m1_closure_private_prepared_derivatives(
   return radiation_derivatives(
         metric, prims, state, &species->closure, dP, geometry, species);
 }
-
-ghl_error_codes_t ghl_m1_closure_private_covariant_basis(
-      const ghl_metric_quantities *metric,
-      const ghl_primitive_quantities *prims,
-      const ghl_m1_rad_state *rad_state,
-      const bool compatible,
-      double thin[3][3],
-      double thick[3][3]) {
-  /* The diagnostic caller has already computed the closure with these
-   * inputs. Preserve the covariant blocks and select the Eulerian thick
-   * basis on fallback. */
-  minerbo_workspace ws;
-  const ghl_error_codes_t error
-        = build_minerbo_workspace(metric, prims, rad_state, &ws, NULL);
-  if(error != ghl_success) {
-    return error;
-  }
-  for(int i = 0; i < 3; ++i) {
-    for(int j = 0; j < 3; ++j) {
-      thin[i][j] = ws.PthinDD[i + 1][j + 1];
-      thick[i][j]
-            = compatible
-                    ? ws.PthickDD[i + 1][j + 1]
-                    : (double)((long double)rad_state->E * metric->gammaDD[i][j] / 3.0L);
-      if(!isfinite(thick[i][j])) {
-        return ghl_error_m1_invalid_state;
-      }
-    }
-  }
-  return ghl_success;
-}

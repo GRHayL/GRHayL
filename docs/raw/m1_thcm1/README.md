@@ -8,9 +8,9 @@ Every family was produced from fresh THC_M1 runs, including the standalone
 Jthick scalar. The producer evidence contains receipts, captured commands,
 consumed inputs, raw outputs, source snapshots, and exporters. The published
 fixture families, producer, regeneration route, and binary layout are described
-by `radiation/PROVENANCE.md` in `GRHayL/TestData` at the revision pinned in
+by `docs/radiation/PROVENANCE.md` in `GRHayL/TestData` at the revision pinned in
 `.github/radiation-testdata-ref`.
-The payloads are published as individual `radiation/*.bin.gz` members
+The payloads are published as individual `radiation/*.bin` members
 in `GRHayL/TestData`; the ordinary runner downloads and prepares every member
 at the pinned revision by default, the CI action retries that acquisition and
 forwards its optional `fixture-dir` input to the runner as `M1_FIXTURE_DIR`.
@@ -38,8 +38,8 @@ independently computes GRHayL's closure for downstream operations.
 The 38 output scalars are P[9], chi, xi, J, covariant H[3], contravariant T4[16],
 densitized geometry sources[4], and maximum light-cone speeds[3].
 
-The archived `radiation/*.bin.gz` members expand to the versioned binary layout
-documented in the pinned `radiation/PROVENANCE.md` of `GRHayL/TestData`:
+The `radiation/*.bin` files use the versioned binary layout
+documented in the pinned `docs/radiation/PROVENANCE.md` of `GRHayL/TestData`:
 eight-byte magic `M1THCMB1`, little-endian
 integer and binary64 fields, and length-prefixed UTF-8 strings and vectors.
 The original text export starts with `M1_THCM1_FIXTURE 1`, operation, policy,
@@ -143,13 +143,13 @@ local-only.
 The accepted payloads do not live in this checkout. The producer-evidence
 archive stays outside the source tree with its family manifest, including
 Jthick, and its `fixture/README.md` maps each family to its fresh producer
-records and exporter. The pinned `radiation/PROVENANCE.md` of `GRHayL/TestData`
+records and exporter. The pinned `docs/radiation/PROVENANCE.md` of `GRHayL/TestData`
 is the published package reference: it lists the fixture families, producer,
 regeneration route, and binary layout.
 
 Replay requires every named member, including the standalone Jthick fixture.
 With `M1_FIXTURE_DIR` unset, the ordinary `.github/run_tests.sh m1` runner
-refreshes every named `.bin.gz` member from the pinned
+refreshes every named `.bin` member from the pinned
 `.github/radiation-testdata-ref` revision of `GRHayL/TestData` through the
 existing download machinery and prepares the members in a private
 `${TMPDIR:-/tmp}` directory removed by its EXIT cleanup; direct individual

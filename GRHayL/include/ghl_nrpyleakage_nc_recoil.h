@@ -29,4 +29,4 @@ ghl_error_codes_t NRPyLeakage_compute_nc_recoil_factors(
 #ifdef __cplusplus
 }
 #endif
-#endif
+#endif // GHL_NRPYLEAKAGE_NC_RECOIL_H_

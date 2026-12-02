@@ -41,12 +41,12 @@ static inline ghl_error_codes_t ghl_m1_nrpyleakage_normalize_nucleon_fractions(
  * NRPyLeakage blocking populations; the latter are evaluated at the raw-rate
  * boundary so callers cannot publish stale derived values.
  */
-typedef enum {
+enum {
   ghl_m1_nrpyleakage_nue = 0,
   ghl_m1_nrpyleakage_anue = 1,
   ghl_m1_nrpyleakage_nux = 2,
   ghl_m1_nrpyleakage_species_count = 3
-} ghl_m1_nrpyleakage_species_t;
+};
 
 typedef struct {
   double rho;

@@ -143,6 +143,31 @@ The generic two-state Rusanov and HLL-related shared helpers are not a second
 canonical neutrino route. In particular, do not replace this four-point
 operation with a historical photon HLL recipe.
 
+## Conservative flux correction
+
+A host that limits transport after computing the face flux can request the
+canonical candidate and the full Rusanov flux in one call. Use
+`ghl_m1_compute_neutrino_four_point_transport_flux_pair` for pointwise inputs
+or `ghl_m1_compute_neutrino_four_point_volume_weighted_transport_flux_pair`
+for volume-weighted inputs. Both outputs use the same face speed and volume
+convention. The Rusanov flux retains the full jump dissipation even at large
+optical depth. Supply disjoint output arrays. Both fluxes and the optional
+diagnostics are published together on success.
+
+Evidence (scientific/interface requirement): `ghl_m1.h::ghl_m1_compute_neutrino_four_point_transport_flux_pair`; corroboration: `ghl_m1_four_point_blended_rusanov.c::ghl_m1_compute_neutrino_four_point_volume_weighted_transport_flux_pair`.
+
+For a cell with an admissible low-order update,
+`ghl_m1_transport_cone_blend_factor` bounds the correction toward the
+candidate using the supplied energy floor and the flux norm from
+`gammaUU`. To check the updated states using the actual face fluxes, pass the
+three species bounds and a host admissibility callback to
+`ghl_m1_transport_retained_actual_face_factor`. It accepts admissible bounds
+directly. Otherwise it tests the zero correction, bisects a common factor,
+and rechecks the retained point before publishing it. The host applies the
+accepted face flux consistently to both adjacent cells.
+
+Evidence (descriptive behavior): `ghl_m1_transport_limiter.c::ghl_m1_transport_cone_blend_factor`; corroboration: `ghl_m1_transport_limiter.c::ghl_m1_transport_retained_actual_face_factor`.
+
 ## Failure behavior
 
 The implementation validates all stencil states, physical fluxes, speeds,
@@ -160,7 +185,12 @@ by default, as described in the
 [M1 test guide](../../../docs/raw/Radiation_unit_tests.md) explains the pointwise and
 variable-volume evidence boundary.
 
-## Source authority
+## Sources
+
+- [Four-point transport declarations](../../../GRHayL/include/ghl_m1.h)
+- [Four-point flux implementation](../../../GRHayL/Radiation/ghl_m1_four_point_blended_rusanov.c)
+- [Transport limiter and callback](../../../GRHayL/include/ghl_m1_transport.h)
+- [Cone and face-factor searches](../../../GRHayL/Radiation/ghl_m1_transport_limiter.c)
 
 Use the [M1 integration contract](../../../docs/raw/Radiation_integration_contract.md),
 the [shared build manifest](../../../GRHayL/Radiation/make.code.defn), and the

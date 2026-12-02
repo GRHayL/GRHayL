@@ -22,13 +22,13 @@ Gauss–Legendre rule on each integration panel. It averages the heavy neutrino 
 antineutrino kernels before taking the logarithm, then stores the two coefficients
 at each node as float32 values. Compare the grid axes, constants, and float32
 coefficients when auditing this output. Formatting and platform math libraries can
-affect reproducibility at the last digit. The committed heavy table appends
-planes above the shared `mu_e/T = 30` endpoint. To regenerate these planes,
-use `KernelQuadrature` and `float_token` from the same generator. Integrate
-the additional coordinates in `ghl_neps_heavy_eta_e_tail` on the original
-number and log-temperature grids, store the heavy coefficients at indices
-`2` and `5` in `KernelQuadrature.value`, and append their float32 natural
-logarithms in electron, number, and temperature order.
+affect reproducibility at the last digit. A normal invocation generates the
+entire heavy table, including the heavy-only planes above the shared
+`mu_e/T = 30` endpoint listed in `ghl_neps_heavy_eta_e_tail`. The plane at
+30 stays the single shared last plane of the common grid. The generator
+integrates the remaining tail coordinates on the same number and
+log-temperature grids and stores their float32 natural logarithms after the
+common-grid block in electron, number, and temperature order.
 
 The projected generator uses [the archived projection input](electron_projection_input.npz).
 The archive contains the three axes and the combined cold/warm float32 log-rate

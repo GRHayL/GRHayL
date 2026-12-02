@@ -30,22 +30,18 @@ generic two-state Rusanov operation remains available to other shared callers,
 but is not an alternative neutrino M1 transport path. The host performs the
 final flux divergence.
 
-When electron pair channels are active, the host includes their
-partner-dependent absorption in the prepared opacity; scalar provider
-`kappa_tr` contains only independent absorption and scattering. See
-[the pair transport-opacity contract](Radiation_pair_source_model.md#opacity-supplied-to-transport).
-Use `ghl_m1_compute_neutrino_transport_opacities_from_states` to include
-annihilation at an occupied endpoint. It derives both species' number and
-energy moments from the supplied states. The host checks cache generations
+For electron flavors, add the partner-dependent energy opacity of enabled inverse plasmon decay and bremsstrahlung to the independent scalar `kappa_tr`. Electron–positron annihilation contributes zero face opacity. The fixed-opacity helper needs the partner number density. Use `ghl_m1_compute_neutrino_transport_opacities_from_states` when the endpoint opacity also depends on transported-spectrum weighting or inelastic scattering. [Pair transport opacity](Radiation_pair_source_model.md#opacity-supplied-to-transport)
+
+The host checks cache generations
 and selects the endpoint-to-face averaging rule.
 
 ## Fixed M1 method
 
 The optional [transported-spectrum opacity model](Radiation_transported_spectrum.md)
-scales the stored grey absorption and scattering coefficients by the squared
-transported-to-equilibrium mean-energy ratio, without spectral quadrature. Its state-aware endpoint opacity API and coupled number/energy
-source solve are required when `transported_spectrum` is enabled. The option is
-disabled by default.
+scales identified energy-squared contributions at fixed spectral shape.
+An active contribution uses the state-aware endpoint opacity and the coupled
+number/energy source solve. Set `transported_spectrum` per species to enable
+the closure. It defaults to off.
 
 The neutrino M1 implementation has one primary numerical path. Realizability
 repair uses the linear `E^2(1-epsilon)/F^2` rescale. Closure is fully
@@ -113,8 +109,7 @@ for a host nonlinear trial. It reuses the same ordinary and grey pair physics
 as the endpoint APIs, but evaluates the simultaneous instantaneous operator;
 it does not perform their sequential backward-Euler subsolves. Each electron-flavor pair process contributes equally to the two species'
 number sources. Plasmon decay and bremsstrahlung use the product of number
-occupancies for the inverse reaction. Annihilation uses energy weighting
-and applies the forward blocking correction. The
+occupancies for the inverse reaction. Electron–positron annihilation supplies forward number and energy gains with final-state neutrino blocking. The
 [pair source model](Radiation_pair_source_model.md#shared-number-reaction)
 gives the number, energy, and momentum equations. Charged-current lepton
 exchange remains separate from total number exchange, and nux carries no

@@ -60,7 +60,7 @@ ghl_error_codes_t ghl_m1_compute_neutrino_spectral_opacities(
                                        .absorption_number_factor = 1.0,
                                        .absorption_energy_factor = 1.0,
                                        .scattering_factor = 1.0 };
-  if(!nu_params->transported_spectrum) {
+  if(!ghl_m1_uses_transported_opacity(nu_params, rates)) {
     *opacities = result;
     return ghl_success;
   }
@@ -77,25 +77,50 @@ ghl_error_codes_t ghl_m1_compute_neutrino_spectral_opacities(
   }
   const double mean = J / n_com;
   const double ordinary_ratio = mean / rates->mean_energy;
-  const bool ordinary
-        = isnormal(mean) && isnormal(ordinary_ratio) && ordinary_ratio < DBL_MAX;
-  const long double ratio
-        = ordinary ? ordinary_ratio : ((long double)J / n_com) / rates->mean_energy;
-  if(!isfinite(ratio) || ratio <= 0.0L || ratio > DBL_MAX) {
+  /* The quotients are nonnegative. Use the wide calculation when rounding
+   * produces DBL_MAX so the upper bound is tested at the wider precision. */
+  const bool ordinary = mean >= DBL_MIN && mean <= DBL_MAX
+                        && ordinary_ratio >= DBL_MIN && ordinary_ratio < DBL_MAX;
+  long double ratio = ordinary_ratio;
+  if(!ordinary) {
+    /* Combine exponents before restoring the range of the quotient so the
+     * intermediate J/n_com cannot overflow or underflow. */
+    int energy_exponent, number_exponent, mean_exponent;
+    const double energy = frexp(J, &energy_exponent);
+    const double number = frexp(n_com, &number_exponent);
+    const double mean_energy = frexp(rates->mean_energy, &mean_exponent);
+    ratio = ldexpl(((long double)energy / number) / mean_energy,
+                   energy_exponent - number_exponent - mean_exponent);
+  }
+  if(!(ratio <= DBL_MAX)) {
     return ghl_error_m1_invalid_state;
   }
+  /* J, n_com, and mean_energy are positive finite doubles. With enough
+   * exponent range for the smallest double divided by two largest doubles,
+   * neither division can round to zero in long double. */
+#if LDBL_MIN_EXP > DBL_MIN_EXP - DBL_MANT_DIG - 2 * DBL_MAX_EXP - 2
+  if(!(ratio > 0.0L)) {
+    return ghl_error_m1_invalid_state;
+  }
+#endif
   result.mean_energy_ratio = (double)ratio;
   const double r = result.mean_energy_ratio;
   const double square = r > sqrt(DBL_MIN) && r < sqrt(DBL_MAX) ? r * r : 0.0;
-  if(!scale_opacity(
-           rates->kappa_a_N, ratio, square, &result.kappa_a_N,
-           &result.absorption_number_factor)
-     || !scale_opacity(
-           rates->kappa_a_E, ratio, square, &result.kappa_a_E,
-           &result.absorption_energy_factor)
-     || !scale_opacity(
-           rates->kappa_s, ratio, square, &result.kappa_s, &result.scattering_factor)) {
+  if(rates->opacities_are_energy_squared
+     && (!scale_opacity(rates->kappa_a_N, ratio, square, &result.kappa_a_N,
+                        &result.absorption_number_factor)
+         || !scale_opacity(rates->kappa_a_E, ratio, square, &result.kappa_a_E,
+                           &result.absorption_energy_factor))) {
     return ghl_error_m1_invalid_state;
+  }
+  const double elastic = rates->opacities_are_energy_squared
+                               ? rates->kappa_s : rates->kappa_s_energy_squared;
+  if(!scale_opacity(elastic, ratio, square, &result.kappa_s, &result.scattering_factor)) {
+    return ghl_error_m1_invalid_state;
+  }
+  if(rates->kappa_s_fixed > 0.0) {
+    result.kappa_s += rates->kappa_s_fixed;
+    result.scattering_factor = (double)fminl((long double)result.kappa_s / rates->kappa_s, DBL_MAX);
   }
   result.kappa_tr = result.kappa_a_E + result.kappa_s;
   if(!isfinite(result.kappa_tr)) {
@@ -107,21 +132,21 @@ ghl_error_codes_t ghl_m1_compute_neutrino_spectral_opacities(
 
 static ghl_error_codes_t compute_neutrino_transport_opacities(
       const ghl_m1_parameters *restrict m1_params,
-      const ghl_m1_neutrino_parameters nu_params[3],
+      const ghl_m1_neutrino_parameters nu_params[ghl_m1_neutrino_species_count],
       const ghl_metric_quantities *restrict metric,
       const ghl_primitive_quantities *restrict prims,
-      const ghl_m1_neutrino_state state[3],
-      const ghl_m1_closure closure[3],
-      const ghl_m1_neutrino_rates rates[3],
-      double opacity[3]) {
+      const ghl_m1_neutrino_state state[ghl_m1_neutrino_species_count],
+      const ghl_m1_closure closure[ghl_m1_neutrino_species_count],
+      const ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count],
+      double opacity[ghl_m1_neutrino_species_count]) {
   if(m1_params == NULL || nu_params == NULL || metric == NULL || prims == NULL
      || state == NULL || rates == NULL || opacity == NULL) {
     return ghl_error_m1_null_pointer;
   }
-  ghl_m1_neutrino_current current[3];
-  ghl_m1_neutrino_opacities effective[3];
-  double candidate[3];
-  for(int s = 0; s < 3; ++s) {
+  ghl_m1_neutrino_current current[ghl_m1_neutrino_species_count];
+  ghl_m1_neutrino_opacities effective[ghl_m1_neutrino_species_count];
+  double candidate[ghl_m1_neutrino_species_count];
+  for(int s = 0; s < ghl_m1_neutrino_species_count; ++s) {
     if(rates[s].species != (ghl_m1_neutrino_species_t)s) {
       return ghl_error_m1_microphysics_failure;
     }
@@ -141,19 +166,16 @@ static ghl_error_codes_t compute_neutrino_transport_opacities(
       return error;
     }
   }
-  ghl_m1_pair_weight dilation[3];
-  const ghl_error_codes_t dilation_error = ghl_m1_pair_annihilation_dilation(
-        nu_params, current, rates, dilation, NULL, NULL);
-  if(dilation_error != ghl_success) {
-    return dilation_error;
+  if((rates[0].pair_inverse ^ rates[1].pair_inverse)
+     & (ghl_pair_inverse_disable_plasmon | ghl_pair_inverse_disable_bremsstrahlung)) {
+    return ghl_error_m1_invalid_state;
   }
-  for(int s = 0; s < 3; ++s) {
+  for(int s = 0; s < ghl_m1_neutrino_species_count; ++s) {
     double pair = 0.0;
     if(s != ghl_m1_neutrino_nux) {
       const int partner = 1 - s;
-      const ghl_error_codes_t error = ghl_m1_pair_energy_extinction_with_dilation(
-            &rates[s], current[partner].n_com, rates[partner].n_eq, &dilation[s + 1],
-            &pair);
+      const ghl_error_codes_t error = ghl_m1_neutrino_pair_energy_extinction(
+            &rates[s], current[partner].n_com, rates[partner].n_eq, &pair);
       if(error != ghl_success) {
         return error;
       }
@@ -174,7 +196,7 @@ static ghl_error_codes_t compute_neutrino_transport_opacities(
       return ghl_error_m1_invalid_state;
     }
   }
-  for(int s = 0; s < 3; ++s) {
+  for(int s = 0; s < ghl_m1_neutrino_species_count; ++s) {
     opacity[s] = candidate[s];
   }
   return ghl_success;
@@ -182,25 +204,25 @@ static ghl_error_codes_t compute_neutrino_transport_opacities(
 
 ghl_error_codes_t ghl_m1_compute_neutrino_transport_opacities_from_states(
       const ghl_m1_parameters *restrict m1_params,
-      const ghl_m1_neutrino_parameters nu_params[3],
+      const ghl_m1_neutrino_parameters nu_params[ghl_m1_neutrino_species_count],
       const ghl_metric_quantities *restrict metric,
       const ghl_primitive_quantities *restrict prims,
-      const ghl_m1_neutrino_state state[3],
-      const ghl_m1_neutrino_rates rates[3],
-      double opacity[3]) {
+      const ghl_m1_neutrino_state state[ghl_m1_neutrino_species_count],
+      const ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count],
+      double opacity[ghl_m1_neutrino_species_count]) {
   return compute_neutrino_transport_opacities(
         m1_params, nu_params, metric, prims, state, NULL, rates, opacity);
 }
 
 ghl_error_codes_t ghl_m1_compute_neutrino_transport_opacities_from_closures(
       const ghl_m1_parameters *restrict m1_params,
-      const ghl_m1_neutrino_parameters nu_params[3],
+      const ghl_m1_neutrino_parameters nu_params[ghl_m1_neutrino_species_count],
       const ghl_metric_quantities *restrict metric,
       const ghl_primitive_quantities *restrict prims,
-      const ghl_m1_neutrino_state state[3],
-      const ghl_m1_closure closure[3],
-      const ghl_m1_neutrino_rates rates[3],
-      double opacity[3]) {
+      const ghl_m1_neutrino_state state[ghl_m1_neutrino_species_count],
+      const ghl_m1_closure closure[ghl_m1_neutrino_species_count],
+      const ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count],
+      double opacity[ghl_m1_neutrino_species_count]) {
   if(closure == NULL) {
     return ghl_error_m1_null_pointer;
   }

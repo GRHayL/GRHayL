@@ -7,10 +7,10 @@
  * public NRPyLeakage unit constants. No production table data, production FD
  * code, or archived metrics are used on the reference side.
  *
- * Measured relative errors are reported, not gated (no accuracy threshold has
- * requester/project/reference authority). Contract booleans are asserted:
- * conservation/sign semantics, domain/transaction behavior, vacuum and
- * disabled fallback, momentum safeguard inequality, cached==uncached bytes.
+ * The production relaxation, drag, and normalized energy-source errors must
+ * stay within the replay tolerance. The other checks cover the source sign,
+ * domain and transaction behavior, vacuum, disabled scattering, the momentum
+ * safeguard, and equality of cached and uncached coefficients.
  *
  * The map-only adapter block at the end is labeled evidence isolating raw
  * table-interpolation error from the complete production path.
@@ -63,11 +63,69 @@ static int cmp_double(const void *a, const void *b) {
 static int qidx(size_t n) { return (int)floor(0.95*(double)(n-1)); }
 
 typedef struct {
-  double *v; size_t n, cap;
+  double *v;
+  size_t n, cap;
 } vec;
 static void push(vec *x, double y) {
-  if(x->n == x->cap) { x->cap = x->cap ? 2*x->cap : 256; x->v = realloc(x->v, x->cap*sizeof(double)); }
+  if(x->n == x->cap) {
+    const size_t cap = x->cap ? 2 * x->cap : 256;
+    double *const v = realloc(x->v, cap * sizeof(double));
+    if(v == NULL) {
+      ghl_error("NEPS reference replay could not grow an error-sample buffer to %zu entries\n", cap);
+    }
+    x->v = v;
+    x->cap = cap;
+  }
   x->v[x->n++] = y;
+}
+
+/* Measure the table interpolation separately from moment reconstruction. */
+static void measure_heavy_table_error(
+      const neps_reference_case *reference, vec *relaxation_errors, vec *drag_errors) {
+  const double coordinates[] = { reference->eta_e, reference->eta_eq, log(reference->theta) };
+  const double *const axes[] = { ghl_neps_eta_e, ghl_neps_eta_eq, ghl_neps_log_theta };
+  const int sizes[] = { GHL_NEPS_ELECTRON_COUNT, GHL_NEPS_NUMBER_COUNT, GHL_NEPS_THETA_COUNT };
+  int indices[3];
+  double weights[3];
+  for(int axis = 0; axis < 3; ++axis) {
+    const double coordinate = coordinates[axis];
+    int lower = 0;
+    int upper = sizes[axis] - 1;
+    if(coordinate < axes[axis][lower] || coordinate > axes[axis][upper]) {
+      return;
+    }
+    while(upper - lower > 1) {
+      const int middle = lower + (upper - lower) / 2;
+      if(coordinate < axes[axis][middle]) {
+        upper = middle;
+      }
+      else {
+        lower = middle;
+      }
+    }
+    indices[axis] = lower;
+    weights[axis] = (coordinate - axes[axis][lower]) / (axes[axis][lower + 1] - axes[axis][lower]);
+  }
+
+  double log_relaxation = 0.0;
+  double log_drag = 0.0;
+  for(int electron = 0; electron < 2; ++electron) {
+    for(int number = 0; number < 2; ++number) {
+      for(int temperature = 0; temperature < 2; ++temperature) {
+        const size_t node = ((size_t)(indices[0] + electron) * sizes[1] + indices[1] + number)
+                                  * sizes[2] + indices[2] + temperature;
+        const double weight = (electron ? weights[0] : 1.0 - weights[0])
+                              * (number ? weights[1] : 1.0 - weights[1])
+                              * (temperature ? weights[2] : 1.0 - weights[2]);
+        log_relaxation += weight * ghl_neps_log_rates[node][0];
+        log_drag += weight * ghl_neps_log_rates[node][1];
+      }
+    }
+  }
+  if(fabs(reference->theta - 1.0) > 1.e-6 || reference->klass != 1) {
+    push(relaxation_errors, fabs(exp(log_relaxation) / reference->lambda_dim - 1.0));
+    push(drag_errors, fabs(exp(log_drag) / reference->drag_dim - 1.0));
+  }
 }
 
 typedef struct { vec lambda_, drag, jeq, qsrc, qnorm, theta, eta_eq, neq; } errs;
@@ -112,7 +170,8 @@ int main(int argc, char **argv) {
     return 2;
   }
   uint64_t species;
-  if(!neutrino_fixture_read_header(input, "GHLNEPS1", neps_reference_count)
+  const unsigned int endpoints = neutrino_fixture_endpoints(input, "GHLNEPS1", neps_reference_count);
+  if(!endpoints
      || !neutrino_fixture_read_u64(input, &species) || species != NEPS_REFERENCE_SPECIES) {
     fprintf(stderr, "Invalid NEPS fixture header in %s\n", argv[1]);
     fclose(input);
@@ -120,6 +179,8 @@ int main(int argc, char **argv) {
   }
   ghl_m1_neutrino_rates first_rates = {0};
   int failures = 0;
+  int accuracy_failures = 0;
+  const double accuracy_tolerance = 0.005;
   errs E[3] = {0};
   int sign_mismatch = 0, direction_violations = 0, bound_activations = 0, bound_violations = 0;
   int boundary_fail_wrong = 0, boundary_success_wrong = 0, boundary_tx_violations = 0;
@@ -132,9 +193,18 @@ int main(int argc, char **argv) {
 
   size_t s = 0;
   neps_reference_case c;
-  while(s < neps_reference_count) {
-    if(!read_case(input, &c) || c.id != s || c.klass > 2 || c.expected_fail > 1) {
+  double baseline_T = 0.;
+  while(s < neps_reference_count * endpoints) {
+    if(!read_case(input, &c) || c.id != s / endpoints || c.klass > 2 || c.expected_fail > 1) {
       fprintf(stderr, "Invalid NEPS fixture row %zu in %s\n", s, argv[1]);
+      fclose(input);
+      return 2;
+    }
+    if(s % endpoints == 0) {
+      baseline_T = c.T_MeV;
+    } else if(c.T_MeV == baseline_T) {
+      fprintf(stderr, "Repeated NEPS material temperature at pair %llu in %s\n",
+              (unsigned long long)c.id, argv[1]);
       fclose(input);
       return 2;
     }
@@ -164,16 +234,27 @@ int main(int argc, char **argv) {
     }
 
     const int k = c.klass;
-    push(&E[k].lambda_, fabs(out.energy_relaxation/c.lambda_code - 1.0));
-    push(&E[k].drag,    fabs(out.momentum_relaxation/c.drag_code - 1.0));
+    const double relaxation_error = fabs(out.energy_relaxation/c.lambda_code - 1.0);
+    const double drag_error = fabs(out.momentum_relaxation/c.drag_code - 1.0);
+    /* Use a scale that stays positive at LTE, where the net source vanishes. */
+    const double source_error
+          = fabs(out.energy_source - c.Q_code)/(c.lambda_code*c.J_eq_code);
+    if(!(relaxation_error <= accuracy_tolerance && drag_error <= accuracy_tolerance
+         && source_error <= accuracy_tolerance)) {
+      fprintf(stderr,
+              "NEPS %s row %zu exceeds %.3g: relaxation %.9g, drag %.9g, "
+              "normalized energy source %.9g\n",
+              argv[1], s - 1, accuracy_tolerance, relaxation_error, drag_error, source_error);
+      ++accuracy_failures;
+    }
+    push(&E[k].lambda_, relaxation_error);
+    push(&E[k].drag,    drag_error);
     push(&E[k].jeq,     fabs(out.J_eq_number/c.J_eq_code - 1.0));
     /* algebraic coherence of the struct fields */
     const double q_expect = out.energy_relaxation*(out.J_eq_number - c.J_code);
     if(q_expect != 0.0)
       push(&E[k].qsrc, fabs(out.energy_source/q_expect - 1.0));
-    /* independently normalized absolute error against the reference source;
-     * stable at equilibrium because the scale does not vanish at LTE */
-    push(&E[k].qnorm, fabs(out.energy_source - c.Q_code)/(c.lambda_code*c.J_eq_code));
+    push(&E[k].qnorm, source_error);
     push(&E[k].theta,   fabs(out.temperature_ratio/c.theta - 1.0));
     push(&E[k].eta_eq,  c.eta_eq != 0.0 ? fabs(out.eta_number_equilibrium/c.eta_eq - 1.0)
                                         : fabs(out.eta_number_equilibrium));
@@ -215,30 +296,8 @@ int main(int argc, char **argv) {
         ++cache_field_mismatch;
     }
 
-    /* Heavy table diagnostic using a test-local trilinear adapter. */
     if(r.species == ghl_m1_neutrino_nux) {
-      double x[3] = {c.eta_e, c.eta_eq, log(c.theta)};
-      const double *axes[3] = {ghl_neps_eta_e, ghl_neps_eta_eq, ghl_neps_log_theta};
-      int sizes[3] = {GHL_NEPS_ELECTRON_COUNT, GHL_NEPS_NUMBER_COUNT, GHL_NEPS_THETA_COUNT};
-      int idx[3]; double w[3]; bool ok = true;
-      for(int d = 0; d < 3 && ok; ++d) {
-        if(x[d] < axes[d][0] || x[d] > axes[d][sizes[d]-1]) { ok = false; break; }
-        int lo = 0, hi = sizes[d]-1;
-        while(hi-lo > 1) { const int m = lo+(hi-lo)/2; if(x[d] < axes[d][m]) hi = m; else lo = m; }
-        idx[d] = lo; w[d] = (x[d]-axes[d][lo])/(axes[d][lo+1]-axes[d][lo]);
-      }
-      if(ok) {
-        double vl = 0.0, vd = 0.0;
-        for(int a=0;a<2;++a) for(int b=0;b<2;++b) for(int cc=0;cc<2;++cc) {
-          const size_t o = ((size_t)(idx[0]+a)*sizes[1]+idx[1]+b)*sizes[2]+idx[2]+cc;
-          const double ww = (a?w[0]:1.0-w[0])*(b?w[1]:1.0-w[1])*(cc?w[2]:1.0-w[2]);
-          vl += ww*ghl_neps_log_rates[o][0]; vd += ww*ghl_neps_log_rates[o][1];
-        }
-        if(fabs(c.theta-1.0) > 1e-6 || c.klass != 1) {
-          push(&map_lam, fabs(exp(vl)/c.lambda_dim - 1.0));
-          push(&map_drag, fabs(exp(vd)/c.drag_dim - 1.0));
-        }
-      }
+      measure_heavy_table_error(&c, &map_lam, &map_drag);
     }
   }
   const bool complete = fgetc(input) == EOF && !ferror(input);
@@ -326,5 +385,6 @@ int main(int argc, char **argv) {
                             + equilibrium_moment_failures + cache_field_mismatch
                             + !vacuum_ok + !(inconsistent_tx && tx_ok) + !disabled_ok;
   printf("structural failures: %d (measured production errors in %s)\n", structural_fail, out_path);
-  return structural_fail ? 1 : 0;
+  printf("accuracy failures: %d\n", accuracy_failures);
+  return structural_fail || accuracy_failures ? 1 : 0;
 }

@@ -1,10 +1,13 @@
 #ifndef M1_SOURCE_UPDATE_FAULT_INJECTION_H
 #define M1_SOURCE_UPDATE_FAULT_INJECTION_H
 
+#include "m1_test_utils.h"
+
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_implicit.h"
 #include "../GRHayL/Radiation/ghl_m1_utils.h"
 #include "ghl.h"
 #include "ghl_m1.h"
+#include "ghl_m1_time_integrator.h"
 
 #include <dlfcn.h>
 #include <float.h>
@@ -43,12 +46,14 @@ typedef enum {
   fault_velocity,
   fault_pair_exchange_first,
   fault_pair_exchange_second,
-  fault_implicit_endpoint_closure
+  fault_implicit_endpoint_closure,
+  fault_time_integrator_closure
 } fault_stage;
 
 static fault_stage stage;
 static bool route_thick;
 static int endpoint_repair_call, endpoint_component, closures_before_repair;
+static int time_integrator_closure_call;
 static int closure_calls, moments_calls, repair_calls, realizability_calls, adm_calls;
 static int assemble_calls, current_calls, velocity_calls;
 
@@ -87,7 +92,13 @@ ghl_error_codes_t ghl_m1_compute_closure_with_primitives(
   if(real == NULL) {
     abort();
   }
-  return real(m1_params, metric, prims, rad_state, closure);
+  const ghl_error_codes_t error = real(m1_params, metric, prims, rad_state, closure);
+  if(error == ghl_success && stage == fault_time_integrator_closure
+     && closure_calls == time_integrator_closure_call) {
+    closure->solve_status = closure_calls == 1 ? ghl_m1_closure_solve_endpoint_fallback
+                                               : ghl_m1_closure_solve_iteration_exhausted;
+  }
+  return error;
 }
 
 ghl_error_codes_t ghl_m1_compute_comoving_moments_with_velocity(
@@ -562,12 +573,12 @@ static void test_repaired_endpoint_closure(const ghl_m1_parameters *params) {
         closure_calls = repair_calls = 0;
         ghl_m1_neutrino_diagnostics diagnostics = { 0 };
         ghl_m1_implicit_solve_diagnostics solve;
-        require_error(
+        M1_TEST_REQUIRE_ERROR(
               ghl_m1_solve_neutrino_implicit_homogeneous_update(
                     params, &nu, &metric, &prims, &rates, .1, 1., &input, &out, &ex,
                     &solve, &diagnostics),
               ghl_error_m1_invalid_state, "implicit endpoint closure failure", 4909);
-        require_condition(
+        M1_TEST_REQUIRE(
               closure_calls == closures_before_repair && repair_calls == 0
                     && diagnostics.source_failures == 1
                     && !memcmp(&input, &out, sizeof out),
@@ -583,6 +594,37 @@ static void
 test_pair_final_exchange_failures(const ghl_m1_parameters *restrict m1_params) {
   run_pair_case(m1_params, fault_pair_exchange_first, 3);
   run_pair_case(m1_params, fault_pair_exchange_second, 4);
+}
+
+static void test_time_integrator_closure_failure(const ghl_m1_parameters *params) {
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+  const ghl_primitive_quantities prims = { .u0 = 1. };
+  const ghl_m1_neutrino_parameters nu = { 0 };
+  const ghl_m1_neutrino_rates rates
+        = { .species = ghl_m1_neutrino_nux, .n_eq = 1., .J_eq = 1., .mean_energy = 1. };
+  const ghl_m1_neutrino_state input = { .E = 1., .N = 1., .F = { 0.1, 0., 0. } };
+  const ghl_m1_neutrino_state saved = { .E = -1., .N = -2. };
+  const ghl_m1_source_integrator_controls controls
+        = { .time = { ghl_m1_time_integrator_backward_euler, .5, 0., .25, 4 } };
+  stage = fault_time_integrator_closure;
+  /* The checked closure is requested for the initial current and again for
+   * the first energy stage. Both failures must leave outputs untouched. */
+  for(time_integrator_closure_call = 1; time_integrator_closure_call <= 2;
+      ++time_integrator_closure_call) {
+    closure_calls = 0;
+    ghl_m1_neutrino_state out = saved;
+    ghl_m1_neutrino_exchange exchange = { .dE_rad = -3. };
+    ghl_m1_time_integrator_diagnostics diagnostics;
+    M1_TEST_REQUIRE_ERROR(ghl_m1_time_integrator_evolve_source(params, &nu, &metric, &prims, &rates,
+          .1, 1., &input, &out, &exchange, &controls, &diagnostics),
+          ghl_error_m1_implicit_admissibility, "local integrator closure fallback", 4910);
+    M1_TEST_REQUIRE(diagnostics.closure_fallback_observed
+          && diagnostics.rejected_steps == (unsigned)(time_integrator_closure_call - 1)
+          && !memcmp(&out, &saved, sizeof out) && exchange.dE_rad == -3.,
+          "local integrator published output or miscounted the rejected stage", 4910);
+  }
+  stage = fault_none;
 }
 
 static void

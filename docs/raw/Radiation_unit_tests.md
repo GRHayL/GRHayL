@@ -76,7 +76,7 @@ therefore proves only the named library operation and its serialized input
 convention; it does not validate upstream preparation that the fixture stores
 as caller input.
 
-The published fixture set maps all 14 payloads to new THC_M1 producer runs. Replay
+The M1 fixture set comes from the original THC_M1 producer runs. Replay
 reads the requested package and never invokes THC_M1,
 `THCM1_ROOT`, or offline producer campaigns to generate expected values. Current
 GRHayL output is never used to regenerate an expected value during a test.
@@ -86,18 +86,16 @@ GRHayL output is never used to regenerate an expected value during a test.
 The [fixture overview](m1_thcm1/README.md) and family documents describe the
 formats and claim boundaries. The
 [production record](Radiation_fresh_fixture_production.md) records the
-accepted payloads, their replay route, and the `radiation/PROVENANCE.md` of
+accepted payloads, their replay route, and the `docs/radiation/PROVENANCE.md` of
 `GRHayL/TestData` at the revision pinned in `.github/radiation-testdata-ref`,
 which describes the published fixture families, producer, regeneration route,
 and binary layout. The old
 payload archive, manifest, and auditor have been removed from the library
-source. The published package in
-`GRHayL/TestData` holds only the fourteen `radiation/*.bin.gz` members and
-`PROVENANCE.md`; the production record and evidence archive retain the family
-manifest, receipts, raw producer outputs, source
-snapshots, and exporters outside TestData. The ordinary runner downloads and
-prepares the fourteen pinned members at the
-`.github/radiation-testdata-ref` revision by default. A nonempty
+source. The runner reads the thirteen raw M1 files listed by
+`.github/prepare_m1_fixtures.sh` from the TestData revision in
+`.github/radiation-testdata-ref`. The historical production record retains
+the full campaign inventory, including the separate varying-volume controls.
+A nonempty
 `fixture-dir` (or `M1_FIXTURE_DIR`) instead replays a supplied local raw or
 gzip package and skips downloads. A passing
 local replay alone is not fresh THC_M1 execution. Missing producer operands
@@ -192,25 +190,12 @@ Run local checks from the repository root with `LD_LIBRARY_PATH` pointing to
 neutrino Rusanov, blended transport and generic Rusanov executables, and
 `--fixture PATH` to the diffusion executable. Requested missing or incomplete
 fixtures are errors. No Einstein Toolkit build is required.
-The published package stores the versioned binary fixtures as individual
-`.bin.gz` files under `radiation/`. Gzip is a storage wrapper: preparation restores
-the original `.bin` names and `M1THCMB1` contents before the existing reader
-runs. The reader also accepts the original text layout for local fixtures and
-parser rejection checks.
-
-With `M1_FIXTURE_DIR` unset, the ordinary runner downloads every named
-`.bin.gz` member from `raw.githubusercontent.com` at the full TestData commit
-in `.github/radiation-testdata-ref` through its existing shared download
-machinery, then prepares the members in a private directory under
-`${TMPDIR:-/tmp}` registered with its existing EXIT cleanup before
-preparation. Supplying `M1_FIXTURE_DIR` bypasses the downloads and replays
-the supplied raw or gzip directory while preserving caller inputs: a complete
-raw directory is used directly, and compressed members are prepared in a
-runner-owned temporary directory while the caller-owned source is left
-untouched. Missing members and failed decompression
-stop preparation before the stored-reference tests run. Direct individual
-executable invocations without fixture arguments remain local-only regardless
-of `M1_FIXTURE_DIR`.
+The pinned TestData revision stores raw `.bin` files under `radiation/`.
+With `M1_FIXTURE_DIR` unset, the runner downloads each named M1 file into a
+temporary directory and passes it directly to the readers. Setting
+`M1_FIXTURE_DIR` selects a local directory. The preparation helper can also
+expand gzip files from earlier revisions into a temporary directory.
+The readers validate the M1 magic, operation, policy and record layout.
 
 To replay an existing sibling TestData checkout without downloads, run from
 the GRHayL root:
@@ -285,9 +270,9 @@ rate bundle.
 Explicit replay needs the payloads, not live THC_M1 execution. The published
 set has producer records for every family. Publication in
 `GRHayL/TestData` supplies the matched set at the full commit selected by
-`.github/radiation-testdata-ref`; the `radiation/PROVENANCE.md` at that commit
+`.github/radiation-testdata-ref`; the `docs/radiation/PROVENANCE.md` at that commit
 records the published package details. The ordinary runner downloads the
-pinned `radiation/*.bin.gz` members by default, and the CI action forwards
+pinned `radiation/*.bin` members by default, and the CI action forwards
 its optional `fixture-dir` input to the runner as `M1_FIXTURE_DIR`; a nonempty
 `fixture-dir` input instead replays a supplied local package without
 downloads.
@@ -298,9 +283,8 @@ those exact captured operands.
 
 The exact variable-volume transport family is loaded by the existing
 `unit_test_m1_thcm1_blended_rusanov` executable from
-`transport_four_point_varying_d0.bin`, `transport_four_point_varying_d1.bin`,
-`transport_four_point_varying_d2.bin`, and the
-`transport_four_point_varying_controls.bin` control shard. It uses the existing 50-field
+`transport_four_point_varying_d0.bin`, `transport_four_point_varying_d1.bin` and
+`transport_four_point_varying_d2.bin`. It uses the existing 50-field
 transport input layout: face volume, speed, opacity, spacing, theta, minimum
 dissipation, four cell volumes, four five-component stencil states, and two
 five-component physical face fluxes. The test adapter validates the volumes
@@ -329,7 +313,7 @@ The established corpora have these distinctions:
 | Pointwise | 56 | 31 | 25 |
 | Instantaneous sources | 168 | 120 | 48 |
 | Constant-volume transport | 57,384 | 38,880 | 18,504 |
-| Varying-volume transport, including control shard | 61,992 | 38,880 | 23,112 |
+| Varying-volume transport | 38,880 | 38,880 | 0 |
 | Neutrino Rusanov, original corpus | 1,024 | 1,024 | 0 |
 | Neutrino Rusanov, supplemental nonzero current | 1,024 | 1,024 | 0 |
 | Generic Rusanov | 1,024 | 683 | 341 |
@@ -400,7 +384,7 @@ The single consolidated [test runner](../../.github/run_tests.sh) takes
 unit test, including the M1 executables. `m1` builds with `make tests` and
 runs only the Radiation M1 tests; the remaining arguments are passed to
 `./configure -r`. With `M1_FIXTURE_DIR` unset, the runner refreshes the named
-`radiation/*.bin.gz` members from `raw.githubusercontent.com` at the pinned
+`radiation/*.bin` members from `raw.githubusercontent.com` at the pinned
 `.github/radiation-testdata-ref` revision through its existing shared download
 machinery and runs the full stored replay by default. Supplying
 `M1_FIXTURE_DIR` selects the supplied raw or gzip package and bypasses
@@ -523,10 +507,9 @@ and are not production tolerances.
 
 ## Spectral opacity numerical range checks
 
-`unit_test_m1_spectral_opacity` covers the transported r² law, distinct grey
-number/energy baselines, inactive coefficients, exact LTE/empty anchors, final
-opacity overflow and transactional errors. Both values of the retained
-compatibility switch use r².
+`unit_test_m1_spectral_opacity` covers explicit energy-squared kernels,
+mixed elastic targets, material recoil, exact LTE and empty anchors, and
+transactional errors on inconsistent or unrepresentable coefficients.
 Quadrature-tail reconstruction tests were retired with that removed treatment.
 The numerical and boundary tests cover the remaining E² model and public range
 contract; `configure` discovers these executables.
@@ -538,6 +521,6 @@ and cooling signs, exact homogeneous number conservation, equal/opposite matter
 energy and momentum increments, unchanged solver residual acceptance, moving
 matter, domain rejection and transactional rollback. The separate
 [`neps_reference`](../../Unit_Tests/neps_reference/) harness supplies the
-independent microscopic oracle. See the
-[model contract](Radiation_heavy_inelastic_scattering.md) and
-[measured report](../../tasks/heavy-flavor-inelastic/report.md).
+independent scattering kernel. The model documents the table domain and the
+benchmark reports the added cost of heavy-flavor scattering.
+[Scattering model](Radiation_heavy_inelastic_scattering.md) · [Timing comparison](../../wiki/gems/neutrinos/interaction-development-decisions.md#heavy-lepton-inelastic-scattering-on-electrons-and-positrons)

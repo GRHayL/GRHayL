@@ -8,15 +8,14 @@
 #include <stdint.h>
 #include <string.h>
 
-/** Per-call legacy leakage interaction selection. Initialize with
- * NRPyLeakage_default_config() to retain all existing interactions; zero
- * initialization disables every interaction. No global state is modified.
+/** Per-call leakage interaction selection. NRPyLeakage_default_config()
+ * selects the legacy reactions. Zero initialization disables every reaction.
  * The beta switches select capture and its inverse absorption. Decay and
  * coherent scattering additionally require their existing medium opt-ins.
  * Alpha scattering is disabled by default and requires both config and medium opt-ins.
  * These switches do not configure the separate M1 rate-provider kernels.
  */
-typedef struct {
+typedef struct ghl_nrpyleakage_config {
   bool beta_nue;
   bool beta_anue;
   bool pair_nue_anue;
@@ -33,6 +32,9 @@ typedef struct {
   /** Opt in to direct neutral-current recoil on enabled free-nucleon targets.
    * Requires a recoil-enabled build. The optional medium veto still applies. */
   bool nc_recoil;
+  /** Select bremsstrahlung by flavor when the all-flavor brems_nui_anui
+   * switch is false. A true all-flavor switch includes both groups. */
+  bool brems_nue_anue, brems_nux_anux;
 } ghl_nrpyleakage_config;
 
 /** Process slots in the instantaneous electron-flavor pair model. */
@@ -41,7 +43,10 @@ typedef enum {
   ghl_nrpyleakage_pair_plasmon,
   ghl_nrpyleakage_pair_bremsstrahlung,
   ghl_nrpyleakage_pair_process_count
-} ghl_nrpyleakage_pair_process;
+} ghl_nrpyleakage_pair_process_t;
+
+/* Compatibility name for existing callers. */
+typedef ghl_nrpyleakage_pair_process_t ghl_nrpyleakage_pair_process;
 
 /** Caller-owned material coefficients, with species order {nue, anue}.
  * eta_N[c] is the shared per-member number emissivity [cm^-3 s^-1];
@@ -51,23 +56,20 @@ typedef enum {
  * Refresh this packet whenever its EOS/material, optical depths, interaction
  * selection or optional-medium inputs change. No cache is owned here.
  */
-typedef struct {
+typedef struct ghl_nrpyleakage_pair_coefficients {
   double eta_N[ghl_nrpyleakage_pair_process_count];
   double eta_E[2][ghl_nrpyleakage_pair_process_count];
   double n_eq[2], J_eq[2];
   ghl_nrpyleakage_pair_vacuum annihilation_vacuum;
-  /** LTE widths for the inverse energy closure. */
-  double annihilation_equilibrium_width[2];
-  /** Unblocked inverse energy rate on the LTE spectrum over its anchor. */
-  double annihilation_unblocked_energy_ratio[2];
-  /** Positive fractional increase from the LTE anchor to unblocked inverse number loss.
-   */
+  /** Reserved for source and layout compatibility. The provider leaves these zero. */
+  double annihilation_equilibrium_width[2], annihilation_unblocked_energy_ratio[2];
+  /** Reserved for compatibility with earlier inverse-annihilation packets. */
   double annihilation_number_unblocking_excess;
-  /** Fourth root of the material coefficient bounding inverse number blocking,
-   * in the same number and energy units as the radiation moments. An active
-   * inverse number reaction with positive unblocking excess requires a positive
-   * scale. */
+  /** Reserved for compatibility with earlier inverse-annihilation packets. */
   double annihilation_number_blocking_scale;
+  /** Bitwise combination of ghl_pair_inverse_option_t for electron-flavor losses. */
+  unsigned int pair_inverse;
+  /** Reserved for compatibility with earlier inverse-annihilation packets. */
   ghl_pair_inverse_material inverse_annihilation;
 } ghl_nrpyleakage_pair_coefficients;
 
@@ -75,16 +77,12 @@ typedef struct {
  * n is a number density [cm^-3], J an energy density [MeV cm^-3].
  * These are neither Eulerian conserved variables nor mean energies.
  */
-typedef struct {
+typedef struct ghl_nrpyleakage_pair_radiation {
   double n[2], J[2];
-  /** Optional dimensionless comoving widths n*M2/J^2 (zero means absent).
-   * M2 is the second energy moment of the number spectrum. Widths set the
-   * inverse energy weighting. Two narrow occupied spectra also constrain
-   * final charged-lepton blocking in degenerate matter. */
+  /** Reserved for compatibility with earlier inverse-annihilation packets. */
   double spectral_width[2];
   /** Optional upper bound on the dimensionless occupation over the spectrum of
-   * each leg. Values in (0,1] bound forward vacancy and inverse number
-   * suppression. Zero means unavailable. Actual vacuum is determined from n and J. */
+   * each leg. Values in (0,1] bound the forward vacancy correction. Zero means unavailable. Actual vacuum is determined from n and J. */
   double max_occupation[2];
 } ghl_nrpyleakage_pair_radiation;
 
@@ -92,12 +90,13 @@ typedef struct {
  * number_source [cm^-3 s^-1] is the SAME signed reaction for both members,
  * so the pair channel has zero electron-lepton and matter-Ye source.
  * energy_source[s] [MeV cm^-3 s^-1] is signed emission minus absorption;
- * extinction[s] [s^-1] is the nonnegative partner-dependent energy loss.
+ * extinction[s] [s^-1] is the partner-dependent coefficient for inverse
+ * plasmon decay and bremsstrahlung.
  * These sources include forward emission already present in leakage cooling:
  * do not add them wholesale to the historical matter R/Q outputs. A host
  * must define a consistent replacement and opposite matter exchange.
  */
-typedef struct {
+typedef struct ghl_nrpyleakage_pair_sources {
   double number_source;
   double energy_source[2], extinction[2];
 } ghl_nrpyleakage_pair_sources;
@@ -105,17 +104,19 @@ typedef struct {
 /** Return the legacy-enabled selection with alpha scattering and NC recoil
  * disabled. Optional physics is subject to its medium and build requirements. */
 static inline ghl_nrpyleakage_config NRPyLeakage_default_config(void) {
-  const ghl_nrpyleakage_config config = { .beta_nue = true,
-                                          .beta_anue = true,
-                                          .pair_nue_anue = true,
-                                          .pair_nux_anux = true,
-                                          .plasmon_nue_anue = true,
-                                          .plasmon_nux_anux = true,
-                                          .brems_nui_anui = true,
-                                          .scatter_neutrons = true,
-                                          .scatter_protons = true,
-                                          .coherent_scattering = true,
-                                          .nucleon_decay = true };
+  ghl_nrpyleakage_config config;
+  memset(&config, 0, sizeof(config));
+  config.beta_nue = true;
+  config.beta_anue = true;
+  config.pair_nue_anue = true;
+  config.pair_nux_anux = true;
+  config.plasmon_nue_anue = true;
+  config.plasmon_nux_anux = true;
+  config.brems_nui_anui = true;
+  config.scatter_neutrons = true;
+  config.scatter_protons = true;
+  config.coherent_scattering = true;
+  config.nucleon_decay = true;
   return config;
 }
 
@@ -423,8 +424,9 @@ NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coeffici
  * forward blocking constrained by any supplied per-species occupation bound.
  * Both equilibrium moments must be positive for active annihilation.
  * An actual vacuum has n = J = 0. A vacant partner gives zero extinction.
- * At self vacuum the extinction limit uses the LTE mean energy.
- * Plasmon decay and bremsstrahlung use partner number density.
+ * Only inverse plasmon decay and bremsstrahlung contribute energy extinction.
+ * They use the partner number density. pair_inverse controls those two losses
+ * independently. Electron-positron annihilation contributes only forward emission.
  *
  * transport_opacities copies base_opacities and adds the inverse pair
  * extinction to the electron energy slots [1] in inverse GRHayL length units.
@@ -441,7 +443,9 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources(
 
 /** Fractional vacuum nu_e energy shift relative to the shared mean.
  * Both charged-lepton reaction means must use the same energy units. */
-double NRPyLeakage_pair_vacuum_energy_asymmetry(double mean_e_minus, double mean_e_plus);
+double NRPyLeakage_pair_vacuum_energy_asymmetry(
+      const double mean_e_minus,
+      const double mean_e_plus);
 
 /** Forward factors relative to the existing LTE anchor.
  * The vacuum limit is unblocked, and each occupied member retains its own
@@ -451,17 +455,7 @@ void NRPyLeakage_pair_vacuum_forward_ratios(
       const double number_ratios[2],
       double forward[3]);
 
-/** Width factor with a continuous approach to the weak-blocking limit as
- * the sum of the incident mean energies grows above the LTE sum. A zero
- * unblocked ratio selects the width-only factor. Inputs use one unit system. */
-double NRPyLeakage_pair_inverse_width_factor(
-      double width,
-      double lte_width,
-      double unblocked_ratio,
-      double lte_mean_sum,
-      double actual_mean_sum);
-
-/** Equivalent spelling of NRPyLeakage_compute_pair_sources(). */
+/** Compatibility alias. Use NRPyLeakage_compute_pair_sources() in new code. */
 ghl_error_codes_t NRPyLeakage_compute_energy_weighted_pair_sources(
       const ghl_nrpyleakage_pair_coefficients *restrict coefficients,
       const ghl_nrpyleakage_pair_radiation *restrict radiation,

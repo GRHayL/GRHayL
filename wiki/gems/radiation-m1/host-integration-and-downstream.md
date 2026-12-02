@@ -71,10 +71,9 @@ The paired operator uses charged-current exchange and gives pair reactions no
 [dispatcher](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_source_update.c)
 for the selected composition policy.
 
-The local implicit source update retains the existing finite-difference
-Jacobian and Newton solver, including its line search and fallback substepping.
-Any source-regime handling is internal to that source-update contract and does
-not select a different transport, repair, or closure method.
+The host supplies the material rates for the stage. The
+[local implicit solver](m1-implicit-newton-and-failure-policy.md) owns
+the residual, Jacobian, line search and fallback substeps.
 
 ## Host implementation boundary
 

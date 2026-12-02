@@ -20,24 +20,20 @@ static bool scaled_backward_euler_number_endpoint(
 
   const double emission_factors[2] = { dt_alpha, eta_N };
   const double absorption_factors[2] = { dt_alpha, kappa_a_N };
-  ghl_m1_scaled_positive initial_number;
-  ghl_m1_scaled_positive emission;
-  ghl_m1_scaled_positive numerator;
-  ghl_m1_scaled_positive absorption_product;
-  ghl_m1_scaled_positive gamma;
-  ghl_m1_scaled_positive absorption_term;
-  ghl_m1_scaled_positive one;
-  ghl_m1_scaled_positive denominator;
+  ghl_scaled_positive emission;
+  ghl_scaled_positive absorption_product;
   double candidate = 0.0;
   /* The public entry validates finite nonnegative inputs and positive Gamma_N. */
-  ghl_m1_scaled_positive_from_validated_double(N_in, &initial_number);
+  const ghl_scaled_positive initial_number = ghl_scaled_positive_from_double(N_in);
   ghl_m1_scaled_positive_product(emission_factors, 2, &emission);
-  ghl_m1_scaled_positive_add(&initial_number, &emission, &numerator);
+  const ghl_scaled_positive numerator
+        = ghl_scaled_positive_add(initial_number, emission);
   ghl_m1_scaled_positive_product(absorption_factors, 2, &absorption_product);
-  ghl_m1_scaled_positive_from_validated_double(Gamma_N, &gamma);
-  absorption_term = ghl_scaled_positive_ratio(absorption_product, gamma);
-  ghl_m1_scaled_positive_from_validated_double(1.0, &one);
-  ghl_m1_scaled_positive_add(&one, &absorption_term, &denominator);
+  const ghl_scaled_positive gamma = ghl_scaled_positive_from_double(Gamma_N);
+  const ghl_scaled_positive absorption_term
+        = ghl_scaled_positive_ratio(absorption_product, gamma);
+  const ghl_scaled_positive one = ghl_scaled_positive_from_double(1.0);
+  const ghl_scaled_positive denominator = ghl_scaled_positive_add(one, absorption_term);
   if(!ghl_m1_scaled_positive_divide(&numerator, &denominator, &candidate)) {
     return false;
   }
@@ -136,12 +132,12 @@ ghl_error_codes_t ghl_m1_neutrino_project_interaction_sources_validated(
       ghl_m1_sources *EF_sources,
       double *N_source,
       ghl_m1_neutrino_inelastic_workspace *workspace) {
-  /* The provider bundle remains matter-only. Re-evaluate the absorption
+  /* The provider bundle remains matter-only. Re-evaluate the E^2 opacity
    * weights from this exact trial's J and number current, including in FD
    * Jacobian perturbations. Do not impose off-LTE Kirchhoff identities on
    * these private effective coefficients: material emission stays fixed. */
   ghl_m1_neutrino_rates effective = *rates;
-  if(nu_params->transported_spectrum) {
+  if(ghl_m1_uses_transported_opacity(nu_params, rates)) {
     ghl_m1_neutrino_opacities opacity;
     const ghl_error_codes_t error = ghl_m1_compute_neutrino_spectral_opacities(
           nu_params, rates, comoving->J, current->n_com, &opacity);

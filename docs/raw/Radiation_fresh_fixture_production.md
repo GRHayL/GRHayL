@@ -5,9 +5,9 @@ Radiation M1 retained fixtures and its evidence limits. The removed
 historical package had no verifiable producer-to-payload binding.
 The accepted replacement was produced from fresh THC_M1 executions for all
 six operation groups: pointwise, instantaneous source, covariant stress-energy,
-Rusanov, four-point transport, and the standalone Jthick scalar. The accepted
-set is published in `GRHayL/TestData` as individual gzip-compressed `radiation/*.bin.gz`
-members. The runner downloads those members at the full commit selected by
+Rusanov, four-point transport, and the standalone Jthick scalar. The current replay reads thirteen raw `radiation/*.bin`
+members from `GRHayL/TestData`. The original campaign included an additional
+file of identical-input controls for varying-volume transport. The runner downloads those members at the full commit selected by
 `.github/radiation-testdata-ref` and prepares them by default; the `run_m1`
 action forwards its optional `fixture-dir` input to the runner as
 `M1_FIXTURE_DIR` and performs no acquisition of its own. A nonempty
@@ -18,7 +18,7 @@ The external producer-evidence archive's `fixture/README.md` maps every payload
 to the captured producer records and exporter. Its manifest covers 14 payloads
 and includes Jthick.
 The published fixture families, producer, regeneration route, and binary layout
-are described by `radiation/PROVENANCE.md` in `GRHayL/TestData` at the revision
+are described by `docs/radiation/PROVENANCE.md` in `GRHayL/TestData` at the revision
 pinned in `.github/radiation-testdata-ref`.
 
 ## Scoped execution
@@ -51,17 +51,14 @@ are identified by their captured snapshots, not by stored source hashes.
 
 A regeneration package rebuilds the standalone producers from the frozen source
 snapshots, re-executes the recorded inputs, and compares every newly exported
-payload byte for byte with the published decompressed payloads; all 14 were
+payload byte for byte with the original decompressed payloads; all 14 were
 identical in the verification run. Exact agreement is platform-specific
-evidence, and the package has not yet been uploaded to a public release. The
-published `radiation/PROVENANCE.md` states the same boundary.
+evidence, and the package has not yet been uploaded to a public release. See `docs/radiation/PROVENANCE.md` in TestData for the files used by the current runner.
 
 ## Replay and limits
 
-The package auditor passed for 14 payloads and 123,702 records. The local
-TestData preparation converts these 14 text payloads to versioned `.bin`
-files without changing their recorded fields or binary64 values, and the
-published package stores those members gzip-compressed. The GRHayL fixture
+The package auditor passed for 14 payloads and 123,702 records. The original publication stored their binary streams in gzip files.
+The current replay reads the selected streams directly as raw binary files. The GRHayL fixture
 reader accepts the binary files while retaining text support for parser
 checks.
 
@@ -70,7 +67,7 @@ The CI action runs the ordinary pinned download route by default: no
 supplied raw or gzip package and skips downloads. The runner supplies raw
 members to the test executables on both routes, and external acquisition fails
 rather than silently omitting replay if the pinned revision is unavailable.
-The `.github/run_tests.sh m1` route refreshes all named `.bin.gz` members from
+The `.github/run_tests.sh m1` route refreshes all named `.bin` members from
 raw.githubusercontent.com at the revision in `.github/radiation-testdata-ref`
 on every run and prepares them in a private `${TMPDIR:-/tmp}` directory
 removed by its EXIT cleanup. Supplying `M1_FIXTURE_DIR` bypasses downloads and

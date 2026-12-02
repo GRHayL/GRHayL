@@ -21,10 +21,11 @@ extern "C" {
  * return an already-summed nu_x bundle; hosts must not multiply the returned
  * heavy-flavor state or exchange a second time. For electron flavors, scalar
  * effective extinction and emissivity fields contain charged-current contributions
- * only. Charged-current extinction includes stimulated absorption with LTE
- * spectral weights, derived from unblocked material beta emission; it is not
- * ordinary leakage opacity (docs/raw/Radiation_charged_current_model.md);
- * isoenergetic nucleon scattering is separate in kappa_s, and kappa_tr is the
+ * only. By default charged-current extinction uses unblocked material beta
+ * emission with LTE spectral weights. medium.disable_stimulated_absorption
+ * selects ordinary absorption and its LTE emissivity product
+ * (docs/raw/Radiation_charged_current_model.md).
+ * Isoenergetic scattering is separate in kappa_s, and kappa_tr is the
  * transport sum kappa_a_E + kappa_s. Electron-flavor pair, plasmon, and
  * bremsstrahlung emission is carried in the process-indexed fields of
  * ghl_m1_neutrino_rates. For nu_x, the scalar coefficients include the
@@ -46,7 +47,23 @@ typedef enum {
   /** Opt-in number-conserving e-/e+ energy exchange for electron antineutrinos. */
   ghl_neutrino_rate_channel_anue_inelastic_scattering = 1 << 7,
   ghl_neutrino_rate_channel_electron_inelastic_scattering = ghl_neutrino_rate_channel_nue_inelastic_scattering
-        | ghl_neutrino_rate_channel_anue_inelastic_scattering
+        | ghl_neutrino_rate_channel_anue_inelastic_scattering,
+  /** Individual members of the charged-current and elastic-scattering families.
+   * Clear the family bit to select only named members. Decay and coherent
+   * targets also require the corresponding medium opt-in. */
+  ghl_neutrino_rate_channel_beta_nue          = 1 << 9,
+  ghl_neutrino_rate_channel_beta_anue         = 1 << 10,
+  ghl_neutrino_rate_channel_nucleon_decay     = 1 << 11,
+  ghl_neutrino_rate_channel_scatter_neutrons  = 1 << 12,
+  ghl_neutrino_rate_channel_scatter_protons   = 1 << 13,
+  ghl_neutrino_rate_channel_coherent_targets  = 1 << 14,
+  /** Flavor-specific alternatives to the corresponding pair family bits. */
+  ghl_neutrino_rate_channel_electron_pair     = 1 << 16,
+  ghl_neutrino_rate_channel_heavy_pair        = 1 << 17,
+  ghl_neutrino_rate_channel_electron_plasmon  = 1 << 18,
+  ghl_neutrino_rate_channel_heavy_plasmon     = 1 << 19,
+  ghl_neutrino_rate_channel_electron_bremsstrahlung = 1 << 21,
+  ghl_neutrino_rate_channel_heavy_bremsstrahlung    = 1 << 22
 } ghl_neutrino_rate_channel_t;
 
 typedef enum {
@@ -70,11 +87,12 @@ typedef enum {
 
 /** Caller-supplied EOS adapter for state-dependent microscopic medium data.
  * The provider passes coordinates after any temperature recovery and table
- * bounds handling, and seeds @p medium with the configured use_* switches.
- * The adapter fills enabled per-state quantities without changing those
- * switches. Coordinates use geometrized GRHayL density units for @p rho, MeV
- * for @p T, and dimensionless electron fraction for @p Ye. The EOS is
- * read-only; @p adapter_context is caller-owned. */
+ * bounds handling, and initializes @p medium from the provider's medium.
+ * The adapter supplies composition by setting the corresponding presence
+ * flags and preserves all interaction and correction switches. The provider
+ * interpolates missing composition at the same coordinates. Coordinates use geometrized GRHayL
+ * density units for @p rho, MeV for @p T, and dimensionless electron fraction
+ * for @p Ye. The caller owns @p adapter_context and the EOS is read-only. */
 typedef ghl_error_codes_t (*ghl_nrpyleakage_medium_eos_adapter_fn)(
       const ghl_eos_parameters *eos,
       double rho,
@@ -102,15 +120,17 @@ typedef struct ghl_neutrino_rate_provider_context {
   uint64_t eos_generation;
   /** Recovery absorption rate in inverse code-time units. */
   double equilibrium_recovery_rate;
-  /** Optional scalar decay and coherent scattering. Initializers disable them. */
-  ghl_nrpyleakage_medium medium;
-  /* medium.use_alpha_scattering separately adds point-alpha transport and
-   * obtains X_a from the evaluated EOS. No alpha abundance is inferred.
+  /** Optional scalar decay and coherent scattering. Initializers disable them.
+   * medium.use_alpha_scattering separately adds point-alpha transport.
    * medium.use_coherent_scattering opts in to heavy-nucleus transport under
-   * the existing scattering channel mask. This table-backed provider obtains
-   * X_h/Abar/Zbar from the EOS at its evaluated (rho,T,Ye); explicit nuclear
-   * values in medium are ignored here. Advance eos_generation after in-place
-   * EOS changes. Pointwise NRPyLeakage/backend callers supply explicit values. */
+   * nucleon_scattering or coherent_targets. The provider reads X_a, X_h,
+   * Abar and Zbar from the EOS unless the medium adapter supplies them.
+   * Advance eos_generation after in-place EOS changes. Pointwise
+   * NRPyLeakage and backend callers supply explicit values.
+   * A zero-initialized medium selects the default blocking, capture shift,
+   * stimulated absorption, forward pair vacancies and reciprocal plasmon
+   * and bremsstrahlung terms for selected electron-flavor processes. */
+  ghl_nrpyleakage_medium medium;
   /** Optional callback that refreshes state-dependent microscopic values.
    * Called on every evaluated state, including a candidate rate-cache hit.
    * The callback must be safe for concurrent read-only use of its adapter
@@ -178,6 +198,13 @@ typedef struct ghl_neutrino_rate_provider_diagnostics {
  *
  * Initialize the production, table-backed M1 defaults, including
  * heavy-lepton inelastic scattering within its material degeneracy range.
+ * Pair annihilation, plasmon decay and bremsstrahlung are selected for heavy
+ * flavors only. Select @c ghl_neutrino_rate_channel_electron_pair,
+ * @c ghl_neutrino_rate_channel_electron_plasmon or
+ * @c ghl_neutrino_rate_channel_electron_bremsstrahlung in @c channel_mask
+ * to opt in to the corresponding electron-flavor channel.
+ * Clear @c medium.disable_nc_recoil to opt in to neutral-current recoil in
+ * a build with recoil support. The correction requires an in-domain state.
  * Reuse a caller-owned material cache across calls with matching evaluated
  * thermodynamics and provenance.
  * Without HDF5 this initializer returns the disabled-feature error.

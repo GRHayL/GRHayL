@@ -52,11 +52,10 @@ The scope page constrains what those quantities are allowed to mean.
   zeroth angular moment. See the
   [model contract](../../../docs/raw/Radiation_heavy_inelastic_scattering.md).
 - The provider supplies material-state, LTE Kirchhoff-consistent bundles.
-  With transported-spectrum extinction enabled, absorption and scattering are
-  recomputed for each radiation trial while material emission stays fixed;
-  off-LTE effective coefficients need not satisfy the material LTE identity.
-- Momentum-dependent neutral-current recoil and weak magnetism are a build
-  opt-in. Scalar nucleon decay and inverse decay use the scalar reaction gap.
+  With transported-spectrum extinction enabled, the physical provider scales
+  only point-target scattering and recoil-free nucleon scattering at each radiation trial.
+- Momentum-dependent neutral-current recoil and weak magnetism have build support
+  enabled by default. Scalar nucleon decay and inverse decay use the scalar reaction gap.
   Coherent nuclear scattering uses EOS composition and requires explicit opt-in.
   See the [rate-provider contract](rate-provider-contract.md) and
   [shared interaction microphysics](../neutrinos/interaction-microphysics.md).

@@ -1,10 +1,8 @@
 #include "ghl_m1_nrpyleakage_kernel.h"
 
-#include "ghl_neutrino_rate_provider.h"
+#include "ghl_neutrino_rate_provider_private.h"
 
-#include "../../Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_decay.h"
-#include "../../Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h"
-#include "../../Neutrinos/NRPyLeakage/NRPyLeakage_coherent_scattering.h"
+#include "../../Neutrinos/NRPyLeakage/NRPyLeakage_interactions.h"
 
 #include <fenv.h> /* fegetround()/FE_TONEAREST, as in ghl_m1_neutrino_rates.c */
 
@@ -21,10 +19,8 @@ ghl_m1_nrpyleakage_record_nonfinite_rate(const double x, bool *const rate_failur
  * positive intermediate is not representable, so report the rate failure. */
 static ghl_error_codes_t
 evaluate_fermi_dirac_integral(const int k, const double z, double *const integral) {
-  if(!isfinite(z)) {
-    return ghl_error_m1_microphysics_failure;
-  }
-  /* Call sites supply a local output and one of the supported keys 2--5. */
+  /* The kernel checks eta before supplying its entries or zero as z.
+   * Call sites use a local output and one of the supported keys 2--5. */
   (void)NRPyLeakage_Fermi_Dirac_integrals(k, z, integral);
   const bool invalid_integral = !isfinite(*integral) || (*integral <= 0.0);
   if(invalid_integral) {
@@ -67,31 +63,25 @@ static bool electron_blocking_rounds_to_zero(
       const double x_anue,
       const double factor_nue,
       const double factor_anue,
-      const double factor_nux,
       const double unblocked_number,
       const double channel_coefficient,
       const double mean_energy) {
 #if FLT_RADIX == 2 && DBL_MANT_DIG == 53 && DBL_MIN_EXP == -1021 && DBL_MAX_EXP == 1024 \
       && !defined(__FAST_MATH__)
-  if(!isfinite(x_nue) || !isfinite(x_anue) || !(factor_nux > 0.0)
-     || !(unblocked_number > 0.0) || !isnormal(unblocked_number)
-     || !(channel_coefficient > 0.0) || !isnormal(channel_coefficient)
-     || !(mean_energy > 0.0) || !isnormal(mean_energy) || fegetround() != FE_TONEAREST) {
+  /* The pair and plasmon prefactors are nonnegative. Finite electron
+   * arguments also establish a finite nonpositive heavy-flavor argument.
+   * The heavy factor therefore succeeded, and the reported failure came
+   * from an electron factor that rounded to zero at positive x. */
+  if(!isfinite(x_nue) || !isfinite(x_anue) || !isnormal(unblocked_number)
+     || !isnormal(mean_energy) || fegetround() != FE_TONEAREST) {
     return false;
   }
-  double exponent = 0.0;
-  if(factor_nue == 0.0 && x_nue > 0.0) {
-    exponent = x_nue;
-  }
-  if(factor_anue == 0.0 && x_anue > exponent) {
-    exponent = x_anue;
-  }
-  if(!(exponent > 0.0)) {
-    return false;
-  }
+  const double exponent
+        = fmax(factor_nue == 0.0 ? x_nue : 0.0, factor_anue == 0.0 ? x_anue : 0.0);
 
   int number_exp, channel_exp, energy_exp;
   (void)frexp(unblocked_number, &number_exp);
+  /* The channel coefficient is one of the two positive weak constants. */
   (void)frexp(channel_coefficient, &channel_exp);
   (void)frexp(fmax(1.0, mean_energy), &energy_exp);
   return exponent
@@ -101,7 +91,6 @@ static bool electron_blocking_rounds_to_zero(
   (void)x_anue;
   (void)factor_nue;
   (void)factor_anue;
-  (void)factor_nux;
   (void)unblocked_number;
   (void)channel_coefficient;
   (void)mean_energy;
@@ -111,13 +100,13 @@ static bool electron_blocking_rounds_to_zero(
 
 /* Preserve the original evaluation whenever its target is nonzero. A zero
  * product before division by hc3 can discard a representable final density;
- * move that fixed conversion ahead of the positive FD moment only then.
- * Do not substitute a floor or make a zero FD integral admissible. */
+ * move that fixed conversion ahead of the moment only then. Both callers
+ * supply an FD integral already checked to be finite and positive. */
 static double nrpyl_equilibrium_density(
       const double direct,
       const double prefactor,
       const double moment) {
-  if(direct == 0.0 && prefactor > 0.0 && moment > 0.0) {
+  if(direct == 0.0 && prefactor > 0.0) {
     return (prefactor / NRPyLeakage_hc3) * moment;
   }
   return direct;
@@ -240,20 +229,6 @@ static double nrpyl_equilibrium_density(
 #define NRPYL_PAIR_SCALED_SUPPORTED 0
 #endif
 
-/* Detect an exact binary64 underflow of one positive FD moment: the
- * approximation is documented positive for every finite argument, so a
- * finite +0.0 result is an underflowed positive value (never an error
- * and never a negative, nonfinite, or failed evaluation, which keep the
- * established refusal). */
-static bool nrpyl_pair_moment_underflowed(const int k, const double z) {
-  if(!isfinite(z)) {
-    return false;
-  }
-  double v = -1.0;
-  (void)NRPyLeakage_Fermi_Dirac_integrals(k, z, &v);
-  return isfinite(v) && (v == 0.0);
-}
-
 /* Long-double value of one pair moment F_k(z); the pair block uses k in
  * {3,4} only.
  *
@@ -306,15 +281,17 @@ static long double nrpyl_pair_moment_ld(const int k, const double val, const dou
   if(val >= DBL_MIN) {
     return (long double)val;
   }
+  /* For z > 1e-3 the accepted order-3 and order-4 approximants
+   * are bounded below by positive normal constants. Zero and
+   * subnormal values therefore come from the exponential tail,
+   * whose numerator is bounded and whose denominator is at least one. */
   const long double zl = (long double)z;
   const long double t = expl(zl);
   if(k == 3) {
     return 6.0L * t / (0.055899999999999998L * expl(0.90690000000000004L * zl) + 1.0L);
   }
-  if(k == 4) {
-    return 24.0L * t / (0.0287L * expl(0.92569999999999997L * zl) + 1.0L);
-  }
-  return -1.0L; /* unreachable in the pair block; fail the positive gate */
+  /* The pair rates use only the third and fourth moments. */
+  return 24.0L * t / (0.0287L * expl(0.92569999999999997L * zl) + 1.0L);
 }
 
 /* Directed log10 bound of one pair moment, side s = +1 (upper) or -1
@@ -422,11 +399,12 @@ static bool nrpyl_emit_scaled_coefficient(
     *out = 0.0;
     return true;
   }
-  if(!(c > 0.0L) || !(c <= (long double)DBL_MAX)) {
+  /* The first comparison already rejected negative and unordered values. */
+  if(c == 0.0L || c > (long double)DBL_MAX) {
     return false;
   }
   const double v = (double)c;
-  if(!(v > 0.0) || !isfinite(v)) {
+  if(v == 0.0) {
     return false;
   }
   *out = v;
@@ -513,8 +491,7 @@ ghl_error_codes_t ghl_m1_nrpyleakage_build_thermo_state_from_eos_quantities(
                                                 .X_n = X_n,
                                                 .X_p = X_p };
 
-  const double values[] = { candidate.muhat, candidate.mu_e, candidate.mu_p,
-                            candidate.mu_n,  candidate.X_n,  candidate.X_p };
+  const double values[] = { candidate.muhat, candidate.mu_e, candidate.mu_p, candidate.mu_n };
   for(size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i) {
     if(!isfinite(values[i])) {
       return ghl_error_m1_microphysics_failure;
@@ -552,11 +529,7 @@ static ghl_error_codes_t compute_kernel(
       const double eta[ghl_m1_nrpyleakage_species_count],
       const int channel_mask,
       ghl_m1_nrpyleakage_kernel_result *restrict result) {
-  const int valid_channels
-        = ghl_neutrino_rate_channel_charged_current
-          | ghl_neutrino_rate_channel_nucleon_scattering | ghl_neutrino_rate_channel_pair
-          | ghl_neutrino_rate_channel_bremsstrahlung | ghl_neutrino_rate_channel_plasmon;
-  if((channel_mask & ~valid_channels) != 0) {
+  if((channel_mask & ~m1_material_channels) != 0) {
     return ghl_error_m1_microphysics_failure;
   }
   bool rate_failure = false;
@@ -570,88 +543,84 @@ static ghl_error_codes_t compute_kernel(
   const double mu_e = thermo->mu_e;
   const double rho_cgs = thermo->rho * NRPyLeakage_units_geom_to_cgs_D;
   double X_n, X_p, B_n, B_p, Y_np, Y_pn, eta_n_minus_eta_p;
-  ghl_error_codes_t err = nrpyl_compute_nucleon_blocking_with_fractions(
-        rho_cgs, T, thermo->X_n, thermo->X_p, &B_n, &B_p, &Y_np, &Y_pn,
+  ghl_nrpyleakage_medium active_medium = thermo->medium;
+  active_medium.use_decay &= (channel_mask & m1_decay) != 0;
+  active_medium.use_coherent_scattering &= (channel_mask & m1_nuclei) != 0;
+  active_medium.use_alpha_scattering &= (channel_mask & m1_nuclei) != 0;
+  const ghl_nrpyleakage_medium *medium = &active_medium;
+  ghl_error_codes_t err = nrpyl_prepare_nucleon_targets(
+        medium, rho_cgs, T, thermo->X_n, thermo->X_p, &B_n, &B_p, &Y_np, &Y_pn,
         &eta_n_minus_eta_p, &X_n, &X_p);
   if(err != ghl_success) {
     return ghl_error_m1_microphysics_failure;
   }
-  const bool compute_scattering
-        = (channel_mask & ghl_neutrino_rate_channel_nucleon_scattering) != 0;
-  const bool disable_nc_recoil = thermo->medium.disable_nc_recoil;
+  const bool scatter_n = (channel_mask & m1_neutrons) != 0;
+  const bool scatter_p = (channel_mask & m1_protons) != 0;
+  const bool compute_scattering = scatter_n || scatter_p;
 #if NRPyLeakage_enable_nc_recoil_form_factors
-  /* The compact heavy group assumes equal nu/antinu spectra at eta=0. */
-  const bool has_free_targets = compute_scattering && (B_n > 0.0 || B_p > 0.0);
+  const bool disable_nc_recoil = medium->disable_nc_recoil;
+  const bool has_free_targets = (scatter_n && B_n > 0.0) || (scatter_p && B_p > 0.0);
   if(has_free_targets && !disable_nc_recoil && eta[ghl_m1_nrpyleakage_nux] != 0.0) {
     return ghl_error_m1_microphysics_failure;
   }
 #endif
-  ghl_nrpyleakage_medium active_medium = thermo->medium;
-  if(!compute_scattering) {
-    active_medium.use_coherent_scattering = false;
-    active_medium.use_alpha_scattering = false;
-  }
-  if(!(channel_mask & ghl_neutrino_rate_channel_charged_current)) {
-    active_medium.use_decay = false;
-  }
-  const ghl_nrpyleakage_medium *medium = &active_medium;
   double heavy_coefficient = 0.0;
   err = nrpyl_coherent_scattering_coefficient(
         medium, rho_cgs, X_n, X_p, &heavy_coefficient);
   if(err != ghl_success) {
     return err;
   }
-  const double reaction_shift
+  const double reaction_gap
         = X_n > 0.0 && X_p > 0.0
                 ? nrpyl_compute_reaction_shift(T, thermo->muhat, eta_n_minus_eta_p)
                 : 0.0;
   ghl_m1_nrpyleakage_kernel_result candidate = { 0 };
   candidate.raw.nux_single_species_multiplicity = 1;
 
-  const bool compute_pair = (channel_mask & ghl_neutrino_rate_channel_pair) != 0;
-  const bool compute_charged_current
-        = (channel_mask & ghl_neutrino_rate_channel_charged_current) != 0;
-  const bool compute_plasmon = (channel_mask & ghl_neutrino_rate_channel_plasmon) != 0;
-  const bool compute_bremsstrahlung
-        = (channel_mask & ghl_neutrino_rate_channel_bremsstrahlung) != 0;
+  const double reaction_shift = nrpyl_capture_shift(medium, reaction_gap);
+  const bool capture[2] = { (channel_mask & m1_beta_nue) != 0, (channel_mask & m1_beta_anue) != 0 };
+  const bool electron_pair = (channel_mask & m1_electron_pair) != 0;
+  const bool heavy_pair = (channel_mask & m1_heavy_pair) != 0;
+  const bool compute_pair = electron_pair || heavy_pair;
+  const bool electron_plasmon = (channel_mask & m1_electron_plasmon) != 0;
+  const bool heavy_plasmon = (channel_mask & m1_heavy_plasmon) != 0;
+  const bool compute_plasmon = electron_plasmon || heavy_plasmon;
+  const bool electron_brems = (channel_mask & m1_electron_brems) != 0;
+  const bool heavy_brems = (channel_mask & m1_heavy_brems) != 0;
+  const bool compute_bremsstrahlung = electron_brems || heavy_brems;
 
   double tmp_2_fd = 0.0, tmp_16_fd = 0.0, tmp_18_fd = 0.0, tmp_19_fd = 0.0;
-  bool helper_failure = false;
   bool pair_moment_scaled = false;
   if(compute_pair) {
     const double tmp_0 = (1.0 / T);
     const double tmp_1 = mu_e * tmp_0;
-    EvaluateFermiDirac(tmp_2_fd, 4, tmp_1);
-    EvaluateFermiDirac(tmp_16_fd, 3, tmp_1);
-    EvaluateFermiDirac(tmp_18_fd, 4, -tmp_1);
-    EvaluateFermiDirac(tmp_19_fd, 3, -tmp_1);
-    if(helper_failure) {
-      /* Established refusal stands for any nonfinite, negative, or failed
-       * moment and for a nonfinite argument, and on any unsupported
-       * platform: without NRPYL_PAIR_SCALED_SUPPORTED the diverted path is
-       * disabled and this established refusal path is taken. An
-       * exact +0.0 moment is an underflowed positive intermediate, not a
-       * singularity: divert only then, and only after re-reading every
-       * moment as finite and nonnegative, to the scaled reconstruction
-       * below. */
-      if(!NRPYL_PAIR_SCALED_SUPPORTED
-         || (!nrpyl_pair_moment_underflowed(4, tmp_1)
-             && !nrpyl_pair_moment_underflowed(3, tmp_1)
-             && !nrpyl_pair_moment_underflowed(4, -tmp_1)
-             && !nrpyl_pair_moment_underflowed(3, -tmp_1))) {
+    if(!isfinite(tmp_1)) {
+      return ghl_error_m1_microphysics_failure;
+    }
+    const struct {
+      int order;
+      double degeneracy;
+      double *value;
+    } moments[] = {
+      { 4, tmp_1, &tmp_2_fd }, { 3, tmp_1, &tmp_16_fd },
+      { 4, -tmp_1, &tmp_18_fd }, { 3, -tmp_1, &tmp_19_fd }
+    };
+    for(size_t i = 0; i < sizeof moments / sizeof moments[0]; ++i) {
+      (void)NRPyLeakage_Fermi_Dirac_integrals(
+            moments[i].order, moments[i].degeneracy, moments[i].value);
+      const double value = *moments[i].value;
+      /* The moments above use the Takahashi-Eid-Hillebrandt orders 3 and 4
+       * only; both approximants are ratios of positive quantities for every
+       * finite argument (a positive polynomial over 1 + exp(-d z) for
+       * z > 1e-3 and a positive exponential ratio for z <= 1e-3 in
+       * NRPyLeakage_Fermi_Dirac_integrals), so a finite value is positive
+       * and can only round to +0.0 in the dilute tail, never to a negative
+       * value. Gate on that exact-underflow lane: recover +0.0 only where
+       * long double can support it and refuse it elsewhere. */
+      if(!isfinite(value) || (!NRPYL_PAIR_SCALED_SUPPORTED && value == 0.0)) {
         return ghl_error_m1_microphysics_failure;
       }
-      (void)NRPyLeakage_Fermi_Dirac_integrals(4, tmp_1, &tmp_2_fd);
-      (void)NRPyLeakage_Fermi_Dirac_integrals(3, tmp_1, &tmp_16_fd);
-      (void)NRPyLeakage_Fermi_Dirac_integrals(4, -tmp_1, &tmp_18_fd);
-      (void)NRPyLeakage_Fermi_Dirac_integrals(3, -tmp_1, &tmp_19_fd);
-      if(!isfinite(tmp_2_fd) || !isfinite(tmp_16_fd) || !isfinite(tmp_18_fd)
-         || !isfinite(tmp_19_fd) || tmp_2_fd < 0.0 || tmp_16_fd < 0.0 || tmp_18_fd < 0.0
-         || tmp_19_fd < 0.0) {
-        return ghl_error_m1_microphysics_failure;
-      }
-      pair_moment_scaled = true;
-      helper_failure = false;
+      pair_moment_scaled |= value == 0.0;
     }
     /* Second form of the same intermediate-representation failure: the
      * moments pass the positive gate but a reciprocal in the established
@@ -662,12 +631,12 @@ static ghl_error_codes_t compute_kernel(
      * without forming that reciprocal first. Both diverted cases are
      * states the established code refuses; any state it completes runs
      * the direct expression with unchanged bits. */
-    if(!pair_moment_scaled && compute_pair && NRPYL_PAIR_SCALED_SUPPORTED
+    if(!pair_moment_scaled && NRPYL_PAIR_SCALED_SUPPORTED
        && (!isfinite(1.0 / tmp_16_fd) || !isfinite(1.0 / tmp_19_fd))) {
       pair_moment_scaled = true;
     }
   }
-  helper_failure = false;
+  bool helper_failure = false;
   const double tmp_6 = eta[ghl_m1_nrpyleakage_nue];
   const double tmp_15 = eta[ghl_m1_nrpyleakage_anue];
 #if NRPyLeakage_enable_nc_recoil_form_factors
@@ -688,38 +657,31 @@ static ghl_error_codes_t compute_kernel(
   nrpyl_beta_moments beta_nue_absorption = { 0.0, 0.0 };
   nrpyl_beta_moments beta_anue_absorption = { 0.0, 0.0 };
   nrpyl_beta_moments beta_unblocked[2] = { { 0.0, 0.0 }, { 0.0, 0.0 } };
-  /* At an exact single-species endpoint these moments take their analytic
-   * zero-product limit; do not form the divergent reaction shift. */
-  if(X_n > 0.0 && X_p > 0.0) {
-    bool beta_failure = false;
-    // M1 normalization and leakage emissivity share one shifted moment evaluation.
-    err = nrpyl_compute_beta_emission_moments_with_unblocked(
-          T, mu_e, tmp_6, 1, reaction_shift, &beta_nue_emission,
-          compute_charged_current ? &beta_unblocked[0] : NULL);
-    beta_failure |= err != ghl_success;
-    err = nrpyl_compute_beta_emission_moments_with_unblocked(
-          T, mu_e, tmp_15, -1, reaction_shift, &beta_anue_emission,
-          compute_charged_current ? &beta_unblocked[1] : NULL);
-    beta_failure |= err != ghl_success;
-    err = nrpyl_compute_beta_absorption_moments_with_fermi(
-          T, mu_e, tmp_6, 1, reaction_shift, NULL, &beta_nue_absorption);
-    beta_failure |= err != ghl_success;
-    err = nrpyl_compute_beta_absorption_moments_with_fermi(
-          T, mu_e, tmp_15, -1, reaction_shift, NULL, &beta_anue_absorption);
-    beta_failure |= err != ghl_success;
-    /* Material beta emission before final-neutrino blocking. */
-    for(int s = 0; compute_charged_current && s < 2; ++s) {
+  if(nrpyl_evaluate_beta_targets(medium, X_n, X_p)) {
+    for(int s = 0; s < 2; ++s) {
       const int sign = s == 0 ? 1 : -1;
-      if(medium->use_decay) {
-        err = nrpyl_add_decay_pair(
-              T, mu_e, s == 0 ? tmp_6 : tmp_15, sign, reaction_shift,
-              s == 0 ? &beta_nue_emission : &beta_anue_emission,
-              s == 0 ? &beta_nue_absorption : &beta_anue_absorption, &beta_unblocked[s]);
-        beta_failure |= err != ghl_success;
+      nrpyl_beta_moments *emission = s == 0 ? &beta_nue_emission : &beta_anue_emission;
+      nrpyl_beta_moments *absorption = s == 0 ? &beta_nue_absorption : &beta_anue_absorption;
+      nrpyl_beta_moments *unblocked = !medium->disable_stimulated_absorption
+                                           && (capture[s] || medium->use_decay)
+                                     ? &beta_unblocked[s] : NULL;
+      /* With CC masked the raw adapter still publishes its capture diagnostic.
+       * A decay-only rate must contain just the crossed reaction. */
+      if(capture[s] || !medium->use_decay) {
+        err = nrpyl_compute_beta_emission_moments_with_unblocked(
+              T, mu_e, eta[s], sign, reaction_shift, emission, unblocked);
+        if(err == ghl_success) {
+          err = nrpyl_compute_beta_absorption_moments_with_fermi(
+                T, mu_e, eta[s], sign, reaction_shift, NULL, absorption);
+        }
       }
-    }
-    if(beta_failure) {
-      return ghl_error_m1_microphysics_failure;
+      if(err == ghl_success && medium->use_decay) {
+        err = nrpyl_add_decay_pair(
+              T, mu_e, eta[s], sign, reaction_gap, emission, absorption, unblocked);
+      }
+      if(err != ghl_success) {
+        return ghl_error_m1_microphysics_failure;
+      }
     }
   }
   const double tmp_11 = NRPyLeakage_enable_beta_nue
@@ -770,20 +732,16 @@ static ghl_error_codes_t compute_kernel(
     const long double ld_16 = nrpyl_pair_moment_ld(3, tmp_16_fd, tmp_1);
     const long double ld_18 = nrpyl_pair_moment_ld(4, tmp_18_fd, -tmp_1);
     const long double ld_19 = nrpyl_pair_moment_ld(3, tmp_19_fd, -tmp_1);
-    /* Finite-positive gate on the extended intermediates: > 0 rejects
-     * NaN, +-0, negatives and -inf; isfinite additionally rejects the
-     * +inf a host without the gate's exponent envelope could produce,
-     * so every downstream ratio/emission starts from finite positive
-     * long doubles. */
-    if(!(ld_2 > 0.0L) || !(ld_16 > 0.0L) || !(ld_18 > 0.0L) || ld_19 < LDBL_MIN
-       || !isfinite(ld_2) || !isfinite(ld_16) || !isfinite(ld_18) || !isfinite(ld_19)) {
-      /* The positron moment may vanish or be too small to invert safely
-       * in long double. Certify the final pair emissivities with the
-       * existing directed bound, without dividing by the tail. */
-      if(!(tmp_1 > 0.0) || tmp_18_fd != 0.0 || tmp_19_fd != 0.0 || !(ld_18 >= 0.0L)
-         || !isfinite(ld_18) || !(ld_19 >= 0.0L && ld_19 < LDBL_MIN) || !(ld_2 > 0.0L)
-         || !(ld_16 > 0.0L) || !isfinite(ld_2) || !isfinite(ld_16)
-         || !(tmp_26 >= DBL_MIN) || !isfinite(tmp_26)) {
+    /* F3 and F4 can vanish only together when the reconstructed exponential
+     * vanishes. A zero electron moment cannot use the positron-tail bound. */
+    if(ld_16 == 0.0L) {
+      return ghl_error_m1_microphysics_failure;
+    }
+    if(ld_19 < LDBL_MIN) {
+      /* For a positron F3 below the supported long-double normal range,
+       * both positron integrals have already rounded to zero in binary64.
+       * Certify the final pair emissivities without dividing by the tail. */
+      if(!isnormal(tmp_26)) {
         return ghl_error_m1_microphysics_failure;
       }
       const long double log_f3_e = nrpyl_pair_moment_log10(3, tmp_16_fd, tmp_1, +1);
@@ -809,19 +767,25 @@ static ghl_error_codes_t compute_kernel(
                                      + fmaxl(log_f3_e + log_f4_p, log_f4_e + log_f3_p)
                                      + margin;
       if(!isfinite(log_number) || !isfinite(log_energy)
-         || !nrpyl_emit_scaled_coefficient(0.0L, log_number, &tmp_29)
-         || !nrpyl_emit_scaled_coefficient(0.0L, log_energy, &pair_E_diverted)) {
+         || !nrpyl_emit_scaled_coefficient(0.0L, fmaxl(log_number, log_energy), &tmp_29)) {
         return ghl_error_m1_microphysics_failure;
       }
-      /* The bounds include both species coefficients. Heavy number and
-       * energy are already initialized to their certified zero values. */
+      /* This maximum certifies both numbers and energies for both
+       * flavors. The remaining coefficients were initialized to zero. */
       goto pair_emission_ready;
     }
     const long double ld_17 = 1.0L / ld_16;
     const long double ld_20 = 1.0L / ld_19;
-    if(!isfinite(ld_17) || !isfinite(ld_20)) {
+    if(!isfinite(ld_17)) {
       return ghl_error_m1_microphysics_failure;
     }
+#if LDBL_MAX_EXP <= 1 - LDBL_MIN_EXP
+    /* ld_19 is normal. Only a format with a narrower positive exponent
+     * range can overflow when taking its reciprocal. */
+    if(!isfinite(ld_20)) {
+      return ghl_error_m1_microphysics_failure;
+    }
+#endif
     const long double ld_21 = -0.5L * ld_17 * ld_2 - 0.5L * ld_18 * ld_20;
     const long double ld_22 = (long double)tmp_22;
     const long double ld_24 = (long double)tmp_24;
@@ -875,20 +839,24 @@ static ghl_error_codes_t compute_kernel(
                   (1.0L / 64.0L)
                   * ((long double)NRPyLeakage_hc3 * (long double)NRPyLeakage_hc3))
             - lb_16 + ub_sum - lc_22 - lc_26;
-    double em_N = 0.0, em_N_nux = 0.0, em_E = 0.0, em_E_nux = 0.0;
-    if(!nrpyl_emit_scaled_coefficient(ld_29, ub_29, &em_N)
-       || !nrpyl_emit_scaled_coefficient(ld_Npair_nux, ub_Npair_nux, &em_N_nux)
-       || !nrpyl_emit_scaled_coefficient(
-             ld_29 * ld_energy_coefficient, ub_29 + ub_energy_coefficient, &em_E)
-       || !nrpyl_emit_scaled_coefficient(
-             ld_Npair_nux * ld_energy_coefficient, ub_Npair_nux + ub_energy_coefficient,
-             &em_E_nux)) {
-      return ghl_error_m1_microphysics_failure;
+    const bool enabled[] = { electron_pair, heavy_pair };
+    const long double number[] = { ld_29, ld_Npair_nux };
+    const long double number_bound[] = { ub_29, ub_Npair_nux };
+    double em_N[2] = { 0.0 }, em_E[2] = { 0.0 };
+    for(int flavor = 0; flavor < 2; ++flavor) {
+      if(enabled[flavor]
+         && (!nrpyl_emit_scaled_coefficient(number[flavor], number_bound[flavor],
+                                           &em_N[flavor])
+             || !nrpyl_emit_scaled_coefficient(
+                   number[flavor] * ld_energy_coefficient,
+                   number_bound[flavor] + ub_energy_coefficient, &em_E[flavor]))) {
+        return ghl_error_m1_microphysics_failure;
+      }
     }
-    tmp_29 = em_N;
-    pair_N_nux = em_N_nux;
-    pair_E_diverted = em_E;
-    pair_E_nux_diverted = em_E_nux;
+    tmp_29 = em_N[0];
+    pair_N_nux = em_N[1];
+    pair_E_diverted = em_E[0];
+    pair_E_nux_diverted = em_E[1];
   }
   else if(compute_pair) {
     const double tmp_2 = tmp_2_fd;
@@ -900,10 +868,14 @@ static ghl_error_codes_t compute_kernel(
     const double tmp_21 = -0.5 * tmp_17 * tmp_2 - 0.5 * tmp_18 * tmp_20;
     const double tmp_25 = tmp_16 * tmp_22 * tmp_24;
     const double tmp_28 = (16.0 / 9.0) * NRPyLeakage_beta * tmp_19 * tmp_25 * tmp_26;
-    double tmp_29_factor_anue, tmp_29_factor_nue;
-    EvaluateFermiFactor(tmp_29_factor_anue, tmp_15 + tmp_21);
-    EvaluateFermiFactor(tmp_29_factor_nue, tmp_21 + tmp_6);
-    EvaluateFermiFactor(pair_N_nux_factor, tmp_21);
+    double tmp_29_factor_anue = 0.0, tmp_29_factor_nue = 0.0;
+    if(electron_pair) {
+      EvaluateFermiFactor(tmp_29_factor_anue, tmp_15 + tmp_21);
+      EvaluateFermiFactor(tmp_29_factor_nue, tmp_21 + tmp_6);
+    }
+    if(heavy_pair) {
+      EvaluateFermiFactor(pair_N_nux_factor, tmp_21);
+    }
     const double tmp_67 = 32 * pow(T, 9);
     pair_energy_coefficient
           = (1.0 / 64.0) * ((NRPyLeakage_hc3) * (NRPyLeakage_hc3)) * tmp_17 * tmp_20
@@ -912,31 +884,35 @@ static ghl_error_codes_t compute_kernel(
     if(helper_failure
        && !electron_blocking_rounds_to_zero(
              tmp_21 + tmp_6, tmp_15 + tmp_21, tmp_29_factor_nue, tmp_29_factor_anue,
-             pair_N_nux_factor, tmp_28, NRPyLeakage_C1pC2_nue_anue,
-             pair_energy_coefficient)) {
+             tmp_28, NRPyLeakage_C1pC2_nue_anue, pair_energy_coefficient)) {
       return ghl_error_m1_microphysics_failure;
     }
     helper_failure = false;
-    tmp_29 = NRPyLeakage_enable_pair_nue_anue
-             * EnsureFinite(
-                   NRPyLeakage_C1pC2_nue_anue * tmp_28 * tmp_29_factor_anue
-                   * tmp_29_factor_nue);
-    if(tmp_29 > 0.0 && tmp_29_factor_nue > 0.0 && tmp_29_factor_anue > 0.0
-       && isfinite(1.0 / (tmp_29_factor_nue * tmp_29_factor_anue))) {
+    if(electron_pair) {
+      tmp_29 = NRPyLeakage_enable_pair_nue_anue
+               * EnsureFinite(
+                     NRPyLeakage_C1pC2_nue_anue * tmp_28 * tmp_29_factor_anue
+                     * tmp_29_factor_nue);
+    }
+    /* Positive emission already establishes that both factors are positive. */
+    if(tmp_29 > 0.0 && isfinite(1.0 / (tmp_29_factor_nue * tmp_29_factor_anue))) {
       const double asymmetry
-            = NRPyLeakage_pair_vacuum_energy_asymmetry(tmp_17 * tmp_2, tmp_20 * tmp_18);
+            = medium->disable_pair_energy_asymmetry ? 0.0
+                  : NRPyLeakage_pair_vacuum_energy_asymmetry(tmp_17 * tmp_2, tmp_20 * tmp_18);
       if(isfinite(asymmetry)) {
         candidate.raw.annihilation_vacuum = (ghl_nrpyleakage_pair_vacuum){
-          .unblocking = { (1.0 - tmp_29_factor_nue) / tmp_29_factor_nue,
-                          (1.0 - tmp_29_factor_anue) / tmp_29_factor_anue },
+          .unblocking = { medium->disable_pair_vacancy ? 0.0 : (1.0 - tmp_29_factor_nue) / tmp_29_factor_nue,
+                          medium->disable_pair_vacancy ? 0.0 : (1.0 - tmp_29_factor_anue) / tmp_29_factor_anue },
           .energy_asymmetry = asymmetry
         };
       }
     }
-    pair_N_nux = NRPyLeakage_enable_pair_nux_anux
-                 * EnsureFinite(
-                       NRPyLeakage_C1pC2_nux_anux * tmp_28 * pair_N_nux_factor
-                       * pair_N_nux_factor);
+    if(heavy_pair) {
+      pair_N_nux = NRPyLeakage_enable_pair_nux_anux
+                   * EnsureFinite(
+                         NRPyLeakage_C1pC2_nux_anux * tmp_28 * pair_N_nux_factor
+                         * pair_N_nux_factor);
+    }
   }
 
 pair_emission_ready:
@@ -951,30 +927,36 @@ pair_emission_ready:
                           * (tmp_31 * tmp_31 * tmp_31) * (tmp_32 + 1) * exp(-tmp_32)
                           / NRPyLeakage_alpha_fs;
     plasmon_energy_coefficient = 0.5 * T * (tmp_34 + 2);
-    double tmp_37_factor_anue, tmp_37_factor_nue;
-    EvaluateFermiFactor(tmp_37_factor_anue, tmp_15 + tmp_35);
-    EvaluateFermiFactor(tmp_37_factor_nue, tmp_35 + tmp_6);
-    EvaluateFermiFactor(plasmon_N_nux_factor, tmp_35);
+    double tmp_37_factor_anue = 0.0, tmp_37_factor_nue = 0.0;
+    if(electron_plasmon) {
+      EvaluateFermiFactor(tmp_37_factor_anue, tmp_15 + tmp_35);
+      EvaluateFermiFactor(tmp_37_factor_nue, tmp_35 + tmp_6);
+    }
+    if(heavy_plasmon) {
+      EvaluateFermiFactor(plasmon_N_nux_factor, tmp_35);
+    }
     if(helper_failure
        && !electron_blocking_rounds_to_zero(
              tmp_35 + tmp_6, tmp_15 + tmp_35, tmp_37_factor_nue, tmp_37_factor_anue,
-             plasmon_N_nux_factor, tmp_36, NRPyLeakage_C_V * NRPyLeakage_C_V,
-             plasmon_energy_coefficient)) {
+             tmp_36, NRPyLeakage_C_V * NRPyLeakage_C_V, plasmon_energy_coefficient)) {
       return ghl_error_m1_microphysics_failure;
     }
     helper_failure = false;
-    tmp_37 = NRPyLeakage_enable_plasmon_nue_anue
-             * EnsureFinite(
-                   ((NRPyLeakage_C_V) * (NRPyLeakage_C_V)) * tmp_36 * tmp_37_factor_anue
-                   * tmp_37_factor_nue);
-    plasmon_N_nux = NRPyLeakage_enable_plasmon_nux_anux
-                    * EnsureFinite(
-                          tmp_36 * tmp_47 * plasmon_N_nux_factor * plasmon_N_nux_factor);
+    if(electron_plasmon) {
+      tmp_37 = NRPyLeakage_enable_plasmon_nue_anue
+               * EnsureFinite(
+                     ((NRPyLeakage_C_V) * (NRPyLeakage_C_V)) * tmp_36 * tmp_37_factor_anue
+                     * tmp_37_factor_nue);
+    }
+    if(heavy_plasmon) {
+      plasmon_N_nux = NRPyLeakage_enable_plasmon_nux_anux
+                      * EnsureFinite(
+                            tmp_36 * tmp_47 * plasmon_N_nux_factor * plasmon_N_nux_factor);
+    }
   }
-  const double tmp_38 = tmp_12 + tmp_29 + tmp_37;
-  const double tmp_41 = B_n * ((5.0 / 24.0) * tmp_7 + 1.0 / 24.0);
-  const double tmp_42 = NRPyLeakage_N_A * NRPyLeakage_sigma_0 * ((T) * (T)) * rho_cgs
-                        / ((NRPyLeakage_m_e_c2) * (NRPyLeakage_m_e_c2));
+  const double tmp_38 = (electron_brems ? tmp_12 : 0.0) + tmp_29 + tmp_37;
+  const double tmp_41 = nrpyl_free_neutron_strength(B_n);
+  const double tmp_42 = nrpyl_nucleon_opacity_scale(T, rho_cgs);
   double tmp_43_fd = 0.0, tmp_44_fd = 0.0, tmp_51_fd = 0.0, tmp_60_fd = 0.0,
          tmp_61_fd = 0.0, tmp_63_fd = 0.0, tmp_70_fd, tmp_71_fd = 0.0, tmp_78_fd,
          tmp_83_fd, tmp_87_fd4 = 0.0, tmp_87_fd2;
@@ -984,7 +966,7 @@ pair_emission_ready:
   EvaluateFermiDirac(tmp_78_fd, 3, tmp_6);
   EvaluateFermiDirac(tmp_83_fd, 3, tmp_15);
   EvaluateFermiDirac(tmp_87_fd2, 2, 0);
-  if(compute_scattering) {
+  if(compute_scattering || heavy_coefficient > 0.0) {
     EvaluateFermiDirac(tmp_44_fd, 4, tmp_6);
     EvaluateFermiDirac(tmp_51_fd, 5, tmp_6);
     EvaluateFermiDirac(tmp_61_fd, 4, tmp_15);
@@ -999,19 +981,19 @@ pair_emission_ready:
   const double tmp_43 = tmp_43_fd;
   const double tmp_44 = tmp_44_fd;
   const double tmp_45 = compute_scattering ? tmp_44_fd / tmp_43 : 0.0;
-  const double tmp_48 = B_p * ((1.0 / 6.0) * tmp_47 + (5.0 / 24.0) * tmp_7);
+  const double tmp_48 = nrpyl_free_proton_strength(B_p);
   const double tmp_49 = tmp_42 * tmp_48;
-  const double tmp_50 = (3.0 / 4.0) * tmp_7 + 1.0 / 4.0;
   const double tmp_51 = tmp_51_fd;
-  const double nue_N_p = compute_scattering
-                               ? EnsureFinite(NRPYL_WM_SCATTER(tmp_45 * tmp_49, 0, 0, 0))
-                               : 0.0;
-  const double nue_N_n
-        = compute_scattering
-                ? EnsureFinite(NRPYL_WM_SCATTER(tmp_41 * tmp_42 * tmp_45, 0, 0, 1))
+  const double nue_N_p
+        = scatter_p
+                ? EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_45 * tmp_49, 0, 0, 0))
                 : 0.0;
+  const double nue_N_n = scatter_n
+                               ? EnsureFinite(NRPYL_WM_SCATTER(
+                                       wm_sc, tmp_41 * tmp_42 * tmp_45, 0, 0, 1))
+                               : 0.0;
   const double nue_N_cc
-        = EnsureFinite(tmp_42 * Y_np * tmp_50 * beta_nue_absorption.number);
+        = EnsureFinite(nrpyl_cc_opacity(tmp_42, Y_np, beta_nue_absorption.number));
   const double tmp_53 = nue_N_p + nue_N_n + nue_N_cc;
   const double tmp_55 = 4 * ((T) * (T) * (T)) * tmp_8;
   const double tmp_58 = NRPyLeakage_enable_beta_anue
@@ -1028,50 +1010,54 @@ pair_emission_ready:
                                            : 0.0;
   const double tmp_63 = tmp_63_fd;
   const double anue_N_n
-        = compute_scattering ? EnsureFinite(NRPYL_WM_SCATTER(tmp_41 * tmp_62, 1, 0, 1))
-                             : 0.0;
+        = scatter_n
+                ? EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_41 * tmp_62, 1, 0, 1))
+                : 0.0;
   const double anue_N_p
-        = compute_scattering ? EnsureFinite(NRPYL_WM_SCATTER(tmp_48 * tmp_62, 1, 0, 0))
-                             : 0.0;
+        = scatter_p
+                ? EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_48 * tmp_62, 1, 0, 0))
+                : 0.0;
   const double anue_N_cc
-        = EnsureFinite(tmp_42 * Y_pn * tmp_50 * beta_anue_absorption.number);
+        = EnsureFinite(nrpyl_cc_opacity(tmp_42, Y_pn, beta_anue_absorption.number));
   const double tmp_65 = anue_N_n + anue_N_p + anue_N_cc;
   const double tmp_66 = compute_bremsstrahlung
                               ? EnsureFinite(nrpyl_bremsstrahlung_energy_rate(T, tmp_12))
                               : 0.0;
   const double tmp_70 = tmp_70_fd;
   const double tmp_71 = compute_scattering ? tmp_71_fd / tmp_70_fd : 0.0;
-  const double nux_E_p = compute_scattering
-                               ? EnsureFinite(NRPYL_WM_SCATTER(tmp_49 * tmp_71, 2, 1, 0))
-                               : 0.0;
-  const double nux_E_n
-        = compute_scattering
-                ? EnsureFinite(NRPYL_WM_SCATTER(tmp_41 * tmp_42 * tmp_71, 2, 1, 1))
+  const double nux_E_p
+        = scatter_p
+                ? EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_49 * tmp_71, 2, 1, 0))
                 : 0.0;
+  const double nux_E_n = scatter_n
+                               ? EnsureFinite(NRPYL_WM_SCATTER(
+                                       wm_sc, tmp_41 * tmp_42 * tmp_71, 2, 1, 1))
+                               : 0.0;
   const double tmp_73 = nux_E_p + nux_E_n;
   const double tmp_74 = 4 * ((T) * (T) * (T) * (T)) * tmp_8;
   const double pair_E
-        = compute_pair
+        = electron_pair
                 ? (pair_moment_scaled ? pair_E_diverted
                                       : EnsureFinite(tmp_29 * pair_energy_coefficient))
                 : 0.0;
   const double plasmon_E
-        = compute_plasmon ? EnsureFinite(tmp_37 * plasmon_energy_coefficient) : 0.0;
-  const double tmp_75 = tmp_66 + pair_E + plasmon_E;
+        = electron_plasmon ? EnsureFinite(tmp_37 * plasmon_energy_coefficient) : 0.0;
+  const double tmp_75 = (electron_brems ? tmp_66 : 0.0) + pair_E + plasmon_E;
   const double beta_E_nue = NRPyLeakage_enable_beta_nue
                             * EnsureFinite(T * Y_pn * tmp_10 * beta_nue_emission.energy);
   const double tmp_76 = tmp_75 + beta_E_nue;
   const double tmp_78 = tmp_78_fd;
   const double tmp_79 = compute_scattering ? tmp_51_fd / tmp_78_fd : 0.0;
-  const double nue_E_p = compute_scattering
-                               ? EnsureFinite(NRPYL_WM_SCATTER(tmp_49 * tmp_79, 0, 1, 0))
-                               : 0.0;
-  const double nue_E_n
-        = compute_scattering
-                ? EnsureFinite(NRPYL_WM_SCATTER(tmp_41 * tmp_42 * tmp_79, 0, 1, 1))
+  const double nue_E_p
+        = scatter_p
+                ? EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_49 * tmp_79, 0, 1, 0))
                 : 0.0;
+  const double nue_E_n = scatter_n
+                               ? EnsureFinite(NRPYL_WM_SCATTER(
+                                       wm_sc, tmp_41 * tmp_42 * tmp_79, 0, 1, 1))
+                               : 0.0;
   const double nue_E_cc
-        = EnsureFinite(tmp_42 * Y_np * tmp_50 * beta_nue_absorption.energy);
+        = EnsureFinite(nrpyl_cc_opacity(tmp_42, Y_np, beta_nue_absorption.energy));
   const double tmp_81 = nue_E_p + nue_E_n + nue_E_cc;
   const double beta_E_anue
         = NRPyLeakage_enable_beta_anue
@@ -1080,34 +1066,36 @@ pair_emission_ready:
   const double tmp_83 = tmp_83_fd;
   const double tmp_84 = compute_scattering ? tmp_63_fd / tmp_83_fd : 0.0;
   const double anue_E_p
-        = compute_scattering ? EnsureFinite(NRPYL_WM_SCATTER(tmp_49 * tmp_84, 1, 1, 0))
-                             : 0.0;
-  const double anue_E_n
-        = compute_scattering
-                ? EnsureFinite(NRPYL_WM_SCATTER(tmp_41 * tmp_42 * tmp_84, 1, 1, 1))
+        = scatter_p
+                ? EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_49 * tmp_84, 1, 1, 0))
                 : 0.0;
+  const double anue_E_n = scatter_n
+                                ? EnsureFinite(NRPYL_WM_SCATTER(
+                                        wm_sc, tmp_41 * tmp_42 * tmp_84, 1, 1, 1))
+                                : 0.0;
   const double anue_E_cc
-        = EnsureFinite(tmp_42 * Y_pn * tmp_50 * beta_anue_absorption.energy);
+        = EnsureFinite(nrpyl_cc_opacity(tmp_42, Y_pn, beta_anue_absorption.energy));
   const double tmp_86 = anue_E_p + anue_E_n + anue_E_cc;
   const double tmp_87 = compute_scattering ? tmp_87_fd4 / tmp_87_fd2 : 0.0;
-  const double nux_N_p = compute_scattering
-                               ? EnsureFinite(NRPYL_WM_SCATTER(tmp_49 * tmp_87, 2, 0, 0))
-                               : 0.0;
-  const double nux_N_n
-        = compute_scattering
-                ? EnsureFinite(NRPYL_WM_SCATTER(tmp_41 * tmp_42 * tmp_87, 2, 0, 1))
+  const double nux_N_p
+        = scatter_p
+                ? EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_49 * tmp_87, 2, 0, 0))
                 : 0.0;
+  const double nux_N_n = scatter_n
+                               ? EnsureFinite(NRPYL_WM_SCATTER(
+                                       wm_sc, tmp_41 * tmp_42 * tmp_87, 2, 0, 1))
+                               : 0.0;
   const double nux_N = nux_N_p + nux_N_n;
   const double pair_E_nux
-        = compute_pair ? (pair_moment_scaled
+        = heavy_pair ? (pair_moment_scaled
                                 ? pair_E_nux_diverted
                                 : EnsureFinite(pair_energy_coefficient * pair_N_nux))
                        : 0.0;
   const double plasmon_E_nux
-        = compute_plasmon ? EnsureFinite(plasmon_energy_coefficient * plasmon_N_nux)
+        = heavy_plasmon ? EnsureFinite(plasmon_energy_coefficient * plasmon_N_nux)
                           : 0.0;
 
-  const double eta_E_nux = tmp_66 + pair_E_nux + plasmon_E_nux;
+  const double eta_E_nux = (heavy_brems ? tmp_66 : 0.0) + pair_E_nux + plasmon_E_nux;
   ghl_m1_nrpyleakage_species_raw_rates *const nue = &candidate.raw.species[0];
   ghl_m1_nrpyleakage_species_raw_rates *const anue = &candidate.raw.species[1];
   ghl_m1_nrpyleakage_species_raw_rates *const nux = &candidate.raw.species[2];
@@ -1132,23 +1120,21 @@ pair_emission_ready:
     /* A tiny intermediate can round coarsely or to zero although the
      * normalized mean is representable. Preserve normal-product arithmetic. */
     r->mean_energy_mev = isnormal(mean_first) ? mean_first / F2[s] : T * (F3[s] / F2[s]);
-    r->eta_N_brems_cgs = tmp_12;
-    r->eta_E_brems_mev_cgs = tmp_66;
+    if(s < 2 ? electron_brems : heavy_brems) {
+      r->eta_N_brems_cgs = tmp_12;
+      r->eta_E_brems_mev_cgs = tmp_66;
+    }
     r->spectral = (ghl_m1_neutrino_spectral_data){
-      .available = !(compute_charged_current && s < 2 && medium->use_decay),
+      .available = !(s < 2 && medium->use_decay),
       .use_decay = medium->use_decay,
       .temperature_MeV = T,
       .mu_e_MeV = mu_e,
       .reaction_shift_MeV = reaction_shift,
       .eta = eta[s],
-      .target_absorption = compute_charged_current && s < 2
-                                       && (s == 0 ? NRPyLeakage_enable_beta_nue
-                                                  : NRPyLeakage_enable_beta_anue)
+      .target_absorption = s < 2 && capture[s]
                                  ? (s == 0 ? Y_np : Y_pn)
                                  : 0.0,
-      .target_emission = compute_charged_current && s < 2
-                                     && (s == 0 ? NRPyLeakage_enable_beta_nue
-                                                : NRPyLeakage_enable_beta_anue)
+      .target_emission = s < 2 && capture[s]
                                ? (s == 0 ? Y_pn : Y_np)
                                : 0.0,
       .sign = s == 0 ? 1 : (s == 1 ? -1 : 0),
@@ -1167,7 +1153,7 @@ pair_emission_ready:
   anue->eta_N_beta_cgs = tmp_58;
   nue->eta_E_beta_mev_cgs = beta_E_nue;
   anue->eta_E_beta_mev_cgs = beta_E_anue;
-  if(compute_charged_current) {
+  if(!medium->disable_stimulated_absorption && (capture[0] || capture[1] || medium->use_decay)) {
     nue->eta_N_beta_unblocked_cgs
           = NRPyLeakage_enable_beta_nue
             * EnsureFinite(Y_pn * tmp_10 * beta_unblocked[0].number);
@@ -1208,7 +1194,7 @@ pair_emission_ready:
 
   candidate.eta_N[0] = tmp_11 + tmp_38;
   candidate.eta_N[1] = tmp_38 + tmp_58;
-  candidate.eta_N[2] = tmp_12 + pair_N_nux + plasmon_N_nux;
+  candidate.eta_N[2] = (heavy_brems ? tmp_12 : 0.0) + pair_N_nux + plasmon_N_nux;
   candidate.eta_E[0] = tmp_76;
   candidate.eta_E[1] = tmp_82;
   candidate.eta_E[2] = eta_E_nux;

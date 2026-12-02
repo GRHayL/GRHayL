@@ -52,9 +52,11 @@ For the state-based face opacities, prepared collision RHS, analytic
 Jacobian fallbacks, and optional local source methods, see
 [M1 interaction closures](neutrino-interaction-closures.md#state-based-transport-and-collision-interfaces).
 
-- Realizability: `ghl_m1_apply_energy_floor` and
-  `ghl_m1_realizability_repair` — see
-  [realizability repair](m1-realizability-repair.md).
+- Use `ghl_m1_validate_realizability` to check the energy floor and flux cone
+  without modifying the state. `ghl_m1_compute_covariant_flux_norm` returns
+  the spatial norm of the covariant flux. Use `ghl_m1_apply_energy_floor`
+  for a scalar energy or `ghl_m1_realizability_repair` to floor the energy
+  and rescale the flux of a radiation state. [Realizability repair](m1-realizability-repair.md)
 - Closure: `ghl_m1_compute_closure_with_primitives` is the public closure
   entry point; `ghl_m1_compute_closure_decomposition_diagnostic` is
   diagnostic-only — see
@@ -63,6 +65,7 @@ Jacobian fallbacks, and optional local source methods, see
   `ghl_m1_compute_stress_energy`, and `ghl_m1_compute_diagnostics` — see
   [comoving moments and source projection](m1-comoving-moments-and-source-projection.md)
   and [diagnostics and verification](m1-diagnostics-and-verification.md).
+- For a spacetime solver, use the [single-species or summed stress-energy routines](m1-3plus1-radiation-equations.md#stress-energy-for-spacetime-coupling).
 - Sources: `ghl_m1_compute_geometry_sources` and
   `ghl_m1_compute_matter_coupling_sources` — see
   [3+1 radiation equations](m1-3plus1-radiation-equations.md).
@@ -70,6 +73,7 @@ Jacobian fallbacks, and optional local source methods, see
   `ghl_m1_clip_hll_speeds`, `ghl_m1_compute_wavespeeds`, and
   `ghl_m1_compute_face_normal_delta_l` — see
   [geometry and wave-speed policy](m1-geometry-and-wave-speed-policy.md).
+- For a flux-direction estimate, see the [optional thin-limit speed](m1-geometry-and-wave-speed-policy.md#optional-thin-limit-speed-estimate).
 - Fluxes: `ghl_m1_compute_physical_flux`, `ghl_m1_compute_rusanov_flux`, the
   undensitized component helper `ghl_calculate_Rusanov_flux`, and
   `ghl_m1_compute_number_rusanov_flux` — see
@@ -83,6 +87,7 @@ Jacobian fallbacks, and optional local source methods, see
   `ghl_m1_compute_four_point_blended_flux` — see
   [four-point blended Rusanov](m1-four-point-blended-rusanov.md) and
   [host stages and volume-weighted integration](m1-host-stage-and-volume-weighted-integration.md).
+- To retain a low-order Rusanov flux and limit its correction, see the [paired face-flux and limiter routines](m1-four-point-blended-rusanov.md#conservative-flux-correction).
 - Optional thick-limit/diffusion helpers: `ghl_m1_compute_Jthick`,
   `ghl_m1_compute_harmonic_diffusion_coefficient`, and
   `ghl_m1_compute_diffusion_flux` — see

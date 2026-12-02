@@ -21,12 +21,18 @@
  */
 
 #include "ghl_m1.h"
-#include "ghl_pair_number_blocking.h"
+#include "ghl_scaled_positive.h"
 #include "ghl_m1_neutrino_inelastic.h"
 
 /* The helpers below use isfinite directly, so this header states that
  * dependency rather than relying on a transitive include. */
 #include <math.h>
+
+static inline bool ghl_m1_uses_transported_opacity(
+      const ghl_m1_neutrino_parameters *nu, const ghl_m1_neutrino_rates *rates) {
+  return nu->transported_spectrum
+         && (rates->opacities_are_energy_squared || rates->kappa_s_energy_squared > 0.0);
+}
 
 /* Identical public source operator with solve-owned exact NEPS reuse. */
 ghl_error_codes_t ghl_m1_neutrino_sources_with_workspace(
@@ -108,12 +114,8 @@ ghl_error_codes_t ghl_m1_neutrino_project_interaction_sources_validated(
 
 /* Each electron-flavor pair process uses one number emissivity. */
 static inline bool ghl_m1_pair_number_rates_agree(const ghl_m1_neutrino_rates rates[2]) {
-  const ghl_pair_inverse_material *a = &rates[0].inverse_annihilation;
-  const ghl_pair_inverse_material *b = &rates[1].inverse_annihilation;
-  if(a->unblocked_number != b->unblocked_number
-     || (a->unblocked_number != 0.0
-         && (a->mu_e != b->mu_e || a->temperature != b->temperature
-             || a->degenerate_fraction != b->degenerate_fraction))) {
+  if((rates[0].pair_inverse ^ rates[1].pair_inverse)
+     & (ghl_pair_inverse_disable_plasmon | ghl_pair_inverse_disable_bremsstrahlung)) {
     return false;
   }
   for(int process = 0; process < ghl_m1_neutrino_pair_process_count; ++process) {
@@ -130,95 +132,18 @@ static inline bool ghl_m1_pair_number_rates_agree(const ghl_m1_neutrino_rates ra
 ghl_error_codes_t ghl_m1_neutrino_validate_collision_rates(
       const ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count]);
 
-/* An inactive electron-positron channel requires no spectral moments. */
-static inline ghl_error_codes_t
-ghl_m1_check_pair_annihilation(const ghl_m1_neutrino_rates rates[2], bool *active) {
+/* Validated pairs share one number emissivity and carry two independent
+ * forward energy emissivities. */
+static inline bool ghl_m1_pair_annihilation_active(const ghl_m1_neutrino_rates rates[2]) {
   const int ann = ghl_m1_neutrino_pair_process_pair;
-  *active = rates[0].inverse_annihilation.unblocked_number != 0.0
-            || rates[0].eta_N_pair[ann] != 0.0 || rates[1].eta_N_pair[ann] != 0.0
-            || rates[0].eta_E_pair[ann] != 0.0 || rates[1].eta_E_pair[ann] != 0.0;
-  if(*active
-     && (!isfinite(rates[0].annihilation_number_unblocking_excess)
-         || rates[0].annihilation_number_unblocking_excess < 0.0
-         || !isfinite(rates[0].annihilation_number_blocking_scale)
-         || rates[0].annihilation_number_blocking_scale < 0.0
-         || ghl_pair_number_blocking_scale_missing(
-               rates[0].eta_N_pair[ann], rates[0].annihilation_number_unblocking_excess,
-               rates[0].annihilation_number_blocking_scale))) {
-    return ghl_error_m1_invalid_state;
-  }
-  return ghl_success;
+  return rates[0].eta_N_pair[ann] != 0.0 || rates[0].eta_E_pair[ann] != 0.0
+         || rates[1].eta_E_pair[ann] != 0.0;
 }
 
-typedef struct {
-  double normal;
-  double inverse_emissivity;
-  bool separate_inverse;
-  /* A zero normal value delegates to the extended-range representation. */
-  ghl_scaled_positive scaled;
-} ghl_m1_pair_weight;
-
-static inline ghl_scaled_positive
-ghl_m1_pair_weight_scaled(const ghl_m1_pair_weight *weight) {
-  return weight->normal == 0.0 ? weight->scaled
-                               : ghl_scaled_positive_from_double(weight->normal);
-}
-
-static inline ghl_pair_inverse_bound ghl_m1_pair_number_bound(
-      const ghl_m1_neutrino_parameters nu[2],
-      const ghl_m1_neutrino_current current[2],
-      const ghl_m1_neutrino_rates rates[2],
-      double hard) {
-  const double n[2] = { current[0].n_com, current[1].n_com };
-  const double J[2] = { current[0].J, current[1].J };
-  const double peak[2] = { nu[0].pair_max_occupation, nu[1].pair_max_occupation };
-  return ghl_pair_inverse_number_bound(
-        rates[0].annihilation_number_blocking_scale, n, J, peak,
-        rates[0].annihilation_number_unblocking_excess, hard);
-}
-
-static inline void ghl_m1_pair_unblock_number(
-      const ghl_m1_neutrino_parameters nu[2],
-      const ghl_m1_neutrino_current current[2],
-      const ghl_m1_neutrino_rates rates[2],
-      ghl_m1_pair_weight *weight) {
-  if(weight->separate_inverse
-     || rates[0].eta_N_pair[ghl_m1_neutrino_pair_process_pair] == 0.0
-     || rates[0].annihilation_number_unblocking_excess == 0.0) {
-    return;
-  }
-  const double hard = weight->normal != 0.0
-                            ? ghl_pair_hard_fraction(1.0, weight->normal)
-                            : ghl_pair_scaled_hard_fraction(weight->scaled);
-  const double factor = ghl_m1_pair_number_bound(nu, current, rates, hard).factor;
-  if(factor == 1.0) {
-    return;
-  }
-  const double corrected = weight->normal * factor;
-  if(isnormal(corrected)) {
-    weight->normal = corrected;
-  }
-  else {
-    weight->scaled = ghl_scaled_positive_multiply(
-          ghl_m1_pair_weight_scaled(weight), ghl_scaled_positive_from_double(factor));
-    weight->normal = 0.0;
-  }
-}
-
-ghl_error_codes_t ghl_m1_pair_annihilation_dilation(
+ghl_error_codes_t ghl_m1_pair_forward_factors(
       const ghl_m1_neutrino_parameters nu_params[2],
       const ghl_m1_neutrino_current current[2],
-      const ghl_m1_neutrino_rates rates[2],
-      ghl_m1_pair_weight dilation[3],
-      double forward[3],
-      ghl_pair_inverse_slopes *slopes);
-
-ghl_error_codes_t ghl_m1_pair_energy_extinction_with_dilation(
-      const ghl_m1_neutrino_rates *rates,
-      double partner_n_com,
-      double partner_n_eq,
-      const ghl_m1_pair_weight *dilation,
-      double *kappa_a_E);
+      const ghl_m1_neutrino_rates rates[2], double forward[3]);
 
 /* Immutable inputs shared by all Newton residual and Jacobian evaluations in
  * one neutrino solve. The solve entry point validates this context before it
@@ -313,25 +238,10 @@ ghl_error_codes_t ghl_m1_neutrino_update_endpoint_number_with_policy(
       double *restrict N_out,
       bool *restrict number_projected);
 
-/* A nonnegative product/ratio represented with a double mantissa and a
- * separate exponent. The mantissa is normalized to [0.5, 1), except for zero.
- * Backward-Euler endpoints and pair effective opacities can be finite even
- * when their intermediate products are not; the source-update regressions
- * exercise those public callers. The same representation compares stiffness
- * thresholds without materializing their products. This extends intermediate
- * range, not significand precision; final endpoint checks still apply. */
-typedef ghl_scaled_positive ghl_m1_scaled_positive;
-
-/* Internal conversion after finite/nonnegative validation; output is nonnull. */
-static inline void ghl_m1_scaled_positive_from_validated_double(
-      const double value,
-      ghl_m1_scaled_positive *restrict scaled) {
-  *scaled = ghl_scaled_positive_from_double(value);
-}
-
+/* Validate the input before converting it to a scaled number. */
 bool ghl_m1_scaled_positive_from_double(
       const double value,
-      ghl_m1_scaled_positive *restrict scaled);
+      ghl_scaled_positive *restrict scaled);
 
 /* Ordinary backward-Euler charged-current exchange is the signed number
  * change. Its validated caller has finite nonnegative endpoint numbers and a
@@ -350,31 +260,9 @@ ghl_error_codes_t ghl_m1_neutrino_finite_difference_delta(
       const double U_perturbed,
       double *restrict used_delta);
 
-static inline bool ghl_m1_scaled_positive_multiply(
-      const ghl_m1_scaled_positive *restrict left,
-      const ghl_m1_scaled_positive *restrict right,
-      ghl_m1_scaled_positive *restrict product) {
-  if(left == NULL || right == NULL || product == NULL) {
-    return false;
-  }
-  *product = ghl_scaled_positive_multiply(*left, *right);
-  return true;
-}
-
-static inline bool ghl_m1_scaled_positive_add(
-      const ghl_m1_scaled_positive *restrict left,
-      const ghl_m1_scaled_positive *restrict right,
-      ghl_m1_scaled_positive *restrict sum) {
-  if(left == NULL || right == NULL || sum == NULL) {
-    return false;
-  }
-  *sum = ghl_scaled_positive_add(*left, *right);
-  return true;
-}
-
 static inline bool ghl_m1_scaled_positive_divide(
-      const ghl_m1_scaled_positive *restrict numerator,
-      const ghl_m1_scaled_positive *restrict denominator,
+      const ghl_scaled_positive *restrict numerator,
+      const ghl_scaled_positive *restrict denominator,
       double *restrict quotient) {
   if(numerator == NULL || denominator == NULL || quotient == NULL
      || denominator->mantissa == 0.0) {
@@ -392,8 +280,8 @@ static inline bool ghl_m1_scaled_positive_divide(
 }
 
 static inline int ghl_m1_scaled_positive_compare(
-      const ghl_m1_scaled_positive *restrict left,
-      const ghl_m1_scaled_positive *restrict right) {
+      const ghl_scaled_positive *restrict left,
+      const ghl_scaled_positive *restrict right) {
   if(left->mantissa == 0.0) {
     return right->mantissa == 0.0 ? 0 : -1;
   }
@@ -410,31 +298,29 @@ static inline int ghl_m1_scaled_positive_compare(
 static inline bool ghl_m1_scaled_positive_product(
       const double *restrict values,
       const int value_count,
-      ghl_m1_scaled_positive *restrict product) {
+      ghl_scaled_positive *restrict product) {
   if(values == NULL || value_count <= 0 || product == NULL) {
     return false;
   }
-  ghl_m1_scaled_positive_from_validated_double(1.0, product);
+  *product = ghl_scaled_positive_from_double(1.0);
   for(int i = 0; i < value_count; ++i) {
-    ghl_m1_scaled_positive factor;
-    ghl_m1_scaled_positive next_product;
+    ghl_scaled_positive factor;
     if(!ghl_m1_scaled_positive_from_double(values[i], &factor)) {
       return false;
     }
-    ghl_m1_scaled_positive_multiply(product, &factor, &next_product);
-    *product = next_product;
+    *product = ghl_scaled_positive_multiply(*product, factor);
   }
   return true;
 }
 
 static inline bool ghl_m1_scaled_positive_sqrt(
-      const ghl_m1_scaled_positive *restrict value,
-      ghl_m1_scaled_positive *restrict root) {
+      const ghl_scaled_positive *restrict value,
+      ghl_scaled_positive *restrict root) {
   if(value == NULL || root == NULL) {
     return false;
   }
   if(value->mantissa == 0.0) {
-    *root = (ghl_m1_scaled_positive){ .mantissa = 0.0, .exponent = 0 };
+    *root = (ghl_scaled_positive){ .mantissa = 0.0, .exponent = 0 };
     return true;
   }
 
@@ -463,8 +349,8 @@ static inline bool ghl_m1_neutrino_scaled_ratio_of_products(
       const double *restrict denominator_values,
       const int denominator_count,
       double *restrict quotient) {
-  ghl_m1_scaled_positive numerator;
-  ghl_m1_scaled_positive denominator;
+  ghl_scaled_positive numerator;
+  ghl_scaled_positive denominator;
   if(quotient == NULL
      || !ghl_m1_scaled_positive_product(numerator_values, numerator_count, &numerator)
      || !ghl_m1_scaled_positive_product(
@@ -523,8 +409,8 @@ static inline bool ghl_m1_neutrino_absorption_number(
   }
   const double numerator_values[2] = { kappa, number };
   const double denominator_values[1] = { Gamma_N };
-  ghl_m1_scaled_positive numerator;
-  ghl_m1_scaled_positive denominator;
+  ghl_scaled_positive numerator;
+  ghl_scaled_positive denominator;
   double candidate = 0.0;
   ghl_m1_scaled_positive_product(numerator_values, 2, &numerator);
   ghl_m1_scaled_positive_product(denominator_values, 1, &denominator);
@@ -572,17 +458,6 @@ ghl_error_codes_t ghl_m1_neutrino_check_EN_bounds(
       const ghl_m1_neutrino_parameters *restrict nu_params,
       const ghl_m1_neutrino_current *restrict current);
 
-/* Derive the current and retain its checked closure for an exact-state
- * predictor. Both outputs are published only on success. */
-ghl_error_codes_t ghl_m1_neutrino_derive_current_with_closure(
-      const ghl_m1_parameters *restrict m1_params,
-      const ghl_m1_neutrino_parameters *restrict nu_params,
-      const ghl_metric_quantities *restrict metric,
-      const ghl_primitive_quantities *restrict prims,
-      const ghl_m1_neutrino_state *restrict state,
-      ghl_m1_neutrino_current *restrict current,
-      ghl_m1_closure *restrict closure);
-
 /* Closure-supplied localization layer. Production callers use
  * ghl_m1_neutrino_derive_current, which first evaluates the configured
  * primitive-aware closure. Direct verifiers may use this boundary to compare
@@ -595,6 +470,19 @@ ghl_error_codes_t ghl_m1_neutrino_derive_current_from_closure(
       const ghl_m1_neutrino_state *restrict state,
       const ghl_m1_closure *restrict closure,
       ghl_m1_neutrino_current *restrict current);
+
+/* The velocity outputs belong to the same comoving transformation as the
+ * current. The caller supplies their storage and uses them only on success. */
+ghl_error_codes_t ghl_m1_neutrino_derive_current_with_velocity(
+      const ghl_m1_parameters *restrict m1_params,
+      const ghl_m1_neutrino_parameters *restrict nu_params,
+      const ghl_metric_quantities *restrict metric,
+      const ghl_primitive_quantities *restrict prims,
+      const ghl_m1_neutrino_state *restrict state,
+      const ghl_m1_closure *restrict closure_in,
+      ghl_m1_neutrino_current *restrict current,
+      ghl_m1_closure *restrict closure_out,
+      double VU[3], double VD[3], double *restrict W);
 
 ghl_error_codes_t ghl_m1_neutrino_physical_number_flux_from_current(
       const ghl_metric_quantities *restrict metric,

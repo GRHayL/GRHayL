@@ -641,6 +641,18 @@ static inline double nrpyl_compute_reaction_shift(
   return muhat - T * eta_n_minus_eta_p;
 }
 
+/* The shifted endpoint has zero rate. With q=0, capture on the remaining
+ * target is finite. Scalar decay always uses the EOS gap in the interior. */
+static inline bool nrpyl_evaluate_beta_targets(
+      const ghl_nrpyleakage_medium *medium, double X_n, double X_p) {
+  return (X_n > 0.0 && X_p > 0.0)
+         || (medium && medium->disable_reaction_shift && (X_n > 0.0 || X_p > 0.0));
+}
+
+static inline double nrpyl_capture_shift(const ghl_nrpyleakage_medium *medium, double gap) {
+  return medium && medium->disable_reaction_shift ? 0.0 : gap;
+}
+
 /**
  * @brief Compute algebraic grey emission moments for one beta channel.
  *
@@ -858,6 +870,7 @@ static inline ghl_error_codes_t nrpyl_validate_blocking_outputs(
  * EOS chemical-energy zero. Stable normalization identities evaluate the
  * transition overlaps without a quotient singularity at equal populations.
  *
+ * @param[in] medium Optional selection of target blocking and reaction shift.
  * @param[in] rho_cgs Rest-mass density in g cm\f$^{-3}\f$.
  * @param[in] T Temperature in MeV.
  * @param[in] X_n Free-neutron mass fraction.
@@ -873,7 +886,8 @@ static inline ghl_error_codes_t nrpyl_validate_blocking_outputs(
  * @param[out] normalized_X_p Optional proton fraction after endpoint clamping.
  * @return `ghl_success` on success, otherwise a blocking-evaluator error.
  */
-static inline ghl_error_codes_t nrpyl_compute_nucleon_blocking_with_fractions(
+static inline ghl_error_codes_t nrpyl_prepare_nucleon_targets(
+      const ghl_nrpyleakage_medium *medium,
       const double rho_cgs,
       const double T,
       const double X_n,
@@ -913,6 +927,15 @@ static inline ghl_error_codes_t nrpyl_compute_nucleon_blocking_with_fractions(
   }
 
   *B_n = *B_p = *Y_np = *Y_pn = *eta_n_minus_eta_p = 0.0;
+  const bool unblocked = medium && medium->disable_nucleon_blocking;
+  if(unblocked) {
+    *B_n = *Y_np = physical_X_n;
+    *B_p = *Y_pn = physical_X_p;
+    if(physical_X_n == 0.0 || physical_X_p == 0.0
+       || (medium->disable_reaction_shift && !medium->use_decay)) {
+      return ghl_success;
+    }
+  }
   if(physical_X_n == 0.0 && physical_X_p == 0.0) {
     return ghl_success;
   }
@@ -935,7 +958,9 @@ static inline ghl_error_codes_t nrpyl_compute_nucleon_blocking_with_fractions(
     if(error != ghl_success) {
       return error;
     }
-    *B_n = physical_X_n / (1.0 + (2.0 / 3.0) * fmax(neutron.eta, 0.0));
+    if(!unblocked) {
+      *B_n = physical_X_n / (1.0 + (2.0 / 3.0) * fmax(neutron.eta, 0.0));
+    }
   }
   if(physical_X_p > 0.0) {
     error = nrpyl_compute_population(
@@ -943,7 +968,9 @@ static inline ghl_error_codes_t nrpyl_compute_nucleon_blocking_with_fractions(
     if(error != ghl_success) {
       return error;
     }
-    *B_p = physical_X_p / (1.0 + (2.0 / 3.0) * fmax(proton.eta, 0.0));
+    if(!unblocked) {
+      *B_p = physical_X_p / (1.0 + (2.0 / 3.0) * fmax(proton.eta, 0.0));
+    }
   }
 
   /*
@@ -996,6 +1023,9 @@ static inline ghl_error_codes_t nrpyl_compute_nucleon_blocking_with_fractions(
     a = population_difference / midpoint_overlap;
   }
   *eta_n_minus_eta_p = neutron_is_high ? a : -a;
+  if(unblocked) {
+    return ghl_success;
+  }
 
   double Y_high_to_low, Y_low_to_high;
   if(a == 0.0) {
@@ -1032,6 +1062,14 @@ static inline ghl_error_codes_t nrpyl_compute_nucleon_blocking_with_fractions(
 
   return nrpyl_validate_blocking_outputs(
         physical_X_n, physical_X_p, *B_n, *B_p, Y_np, Y_pn);
+}
+
+static inline ghl_error_codes_t nrpyl_compute_nucleon_blocking_with_fractions(
+      double rho_cgs, double T, double X_n, double X_p,
+      double *B_n, double *B_p, double *Y_np, double *Y_pn, double *eta_n_minus_eta_p,
+      double *normalized_X_n, double *normalized_X_p) {
+  return nrpyl_prepare_nucleon_targets(NULL, rho_cgs, T, X_n, X_p, B_n, B_p, Y_np, Y_pn,
+                                       eta_n_minus_eta_p, normalized_X_n, normalized_X_p);
 }
 
 /* The blocking-only path needs no copies of the normalized fractions. */

@@ -7,101 +7,19 @@
 #include <string.h>
 
 typedef struct {
-  double extinction[2], extinction_mean[2][2];
-  double inverse_J[2], inverse_n[2];
   double forward_n[2][3];
   bool blocking_kink[2];
-} weighted_pair_derivatives;
+} forward_pair_derivatives;
 
-/* For default widths K_s is proportional to J_s J_partner / n_s. The
- * inverse number sink is proportional to J_e J_a times its unblocking factor. */
-static bool prepare_weighted_pair_derivatives(
+/* Density derivatives of the two forward neutrino vacancy factors. */
+static bool prepare_forward_pair_derivatives(
       const ghl_m1_neutrino_parameters nu[2],
       const ghl_m1_neutrino_rates rates[2],
       const ghl_m1_neutrino_current current[2],
-      weighted_pair_derivatives *pair) {
-  const int ann = ghl_m1_neutrino_pair_process_pair;
-  if(nu[0].pair_spectral_width != 0.0 || nu[1].pair_spectral_width != 0.0
-     || !(current[0].n_com > 0.0) || !(current[1].n_com > 0.0)) {
+      forward_pair_derivatives *pair) {
+  const double occupancy[2] = { current[0].n_com / rates[0].n_eq, current[1].n_com / rates[1].n_eq };
+  if(!isfinite(occupancy[0]) || !isfinite(occupancy[1])) {
     return false;
-  }
-
-  ghl_m1_pair_weight dilation[3];
-  const bool direct = rates[0].inverse_annihilation.unblocked_number != 0.0;
-  ghl_pair_inverse_slopes slopes = { 0 };
-  if(ghl_m1_pair_annihilation_dilation(
-           nu, current, rates, dilation, NULL, direct ? &slopes : NULL)
-     != ghl_success) {
-    return false;
-  }
-  if(dilation[0].normal == 0.0 || slopes.kink) {
-    return false;
-  }
-  const double excess = rates[0].annihilation_number_unblocking_excess;
-  const double hard = ghl_pair_hard_fraction(1.0, dilation[0].normal);
-  ghl_pair_inverse_bound bound = { 0 };
-  if(!direct && rates[0].eta_N_pair[ann] > 0.0) {
-    bound = ghl_m1_pair_number_bound(nu, current, rates, hard);
-    if(bound.kink) {
-      return false;
-    }
-  }
-  /* d(factor)/d(log P), where P is the mean-energy product. */
-  const double slope = (2.0 * hard * (1.0 - hard)) * excess;
-  double occupancy[2];
-  for(int s = 0; s < 2; ++s) {
-    const int partner = 1 - s;
-    occupancy[s] = current[s].n_com / rates[s].n_eq;
-    if(direct) {
-      const double other_J = current[partner].J / rates[partner].J_eq;
-      pair->inverse_J[s] = (slopes.number_J[s] / rates[s].J_eq) * other_J;
-      pair->inverse_n[s] = (slopes.number_n[s] / rates[s].J_eq)
-                           * (current[s].J / current[s].n_com) * other_J;
-      if(!isfinite(pair->inverse_J[s]) || !isfinite(pair->inverse_n[s])) {
-        return false;
-      }
-    }
-    else if(rates[s].eta_N_pair[ann] > 0.0) {
-      pair->inverse_J[s] = (rates[s].eta_N_pair[ann] / rates[s].J_eq)
-                           * (current[partner].J / rates[partner].J_eq);
-      /* On the physical lower bound J_e J_a cancels from its suppression
-       * term. Its density powers are 1 on one leg and 1/3 on the other. */
-      const double density_slope
-            = bound.limited
-                    ? (1.0 + excess) * (bound.term[s] + bound.term[partner] / 3.0)
-                    : slope;
-      if(density_slope != 0.0) {
-        pair->inverse_n[s]
-              = pair->inverse_J[s] * (current[s].J / current[s].n_com) * density_slope;
-      }
-      pair->inverse_J[s] *= bound.limited ? 1.0 + excess : bound.factor + slope;
-      if(!isfinite(pair->inverse_n[s])) {
-        return false;
-      }
-    }
-    const double energy_anchor
-          = direct ? dilation[s + 1].inverse_emissivity : rates[s].eta_E_pair[ann];
-    if(ghl_m1_pair_extinction_arithmetic(
-             energy_anchor, rates[s].J_eq, current[partner].n_com, rates[partner].n_eq,
-             &pair->extinction[s])
-       != ghl_success) {
-      return false;
-    }
-    pair->extinction[s] *= dilation[s + 1].normal;
-    if(direct) {
-      const double factor
-            = (current[partner].n_com / rates[partner].n_eq) * dilation[s + 1].normal;
-      for(int j = 0; j < 2; ++j) {
-        pair->extinction_mean[s][j] = (slopes.energy[s][j] / rates[s].J_eq) * factor;
-        if(!isfinite(pair->extinction_mean[s][j])) {
-          return false;
-        }
-      }
-    }
-    if(!isfinite(occupancy[s]) || (energy_anchor > 0.0 && !isnormal(pair->extinction[s]))
-       || (rates[s].eta_N_pair[ann] > 0.0 && !isnormal(pair->inverse_J[s]))) {
-      return false;
-    }
   }
 
   const ghl_nrpyleakage_pair_vacuum *vacuum = &rates[0].annihilation_vacuum;
@@ -155,7 +73,7 @@ static void compute_analytic_columns(
    * and scattering responses absent from the grey derivative below. The
    * host finite-differences the same checked full source in those modes. */
   for(int s = 0; s < ghl_m1_neutrino_species_count; ++s) {
-    if(nu[s].transported_spectrum || rates[s].inelastic_scattering) {
+    if(ghl_m1_uses_transported_opacity(&nu[s], &rates[s]) || rates[s].inelastic_scattering) {
       return;
     }
   }
@@ -246,9 +164,9 @@ static void compute_analytic_columns(
       dn[s][q] = -current[s].n_com * (dgamma / current[s].Gamma_N);
     }
   }
-  weighted_pair_derivatives weighted_pair = { 0 };
+  forward_pair_derivatives forward_pair = { 0 };
   if(annihilation_active
-     && !prepare_weighted_pair_derivatives(nu, rates, current, &weighted_pair)) {
+     && !prepare_forward_pair_derivatives(nu, rates, current, &forward_pair)) {
     return;
   }
   /* Frozen coefficients and base lowered moments do not depend on which
@@ -256,8 +174,10 @@ static void compute_analytic_columns(
    * original order and retain per-column range refusal for unused slopes. */
   double number_coeff[2][ghl_m1_neutrino_pair_process_count] = { { 0 } };
   double energy_coeff[2][ghl_m1_neutrino_pair_process_count] = { { 0 } },
-         extinction[2] = { weighted_pair.extinction[0], weighted_pair.extinction[1] };
+         extinction[2] = { 0.0, 0.0 };
   bool number_ok[2] = { true, true }, extinction_ok = true;
+  /* Only inverse plasmon decay and bremsstrahlung depend on partner density. */
+  const int first_inverse = ghl_m1_neutrino_pair_process_plasmon;
   bool energy_ok[2][ghl_m1_neutrino_pair_process_count];
   double HD[2][3];
   for(int s = 0; s < 2; ++s) {
@@ -269,10 +189,13 @@ static void compute_analytic_columns(
     }
   }
   for(int s = 0; s < 2; ++s) {
-    for(int p = ghl_m1_neutrino_pair_process_plasmon;
+    for(int p = first_inverse;
         p < ghl_m1_neutrino_pair_process_count; ++p) {
       const int partner = 1 - s;
       energy_ok[s][p] = true;
+      if(!ghl_pair_inverse_enabled(rates[s].pair_inverse, p)) {
+        continue;
+      }
       if(rates[s].eta_N_pair[p] != 0
          && ghl_m1_pair_extinction_arithmetic(
                   rates[s].eta_N_pair[p], rates[s].n_eq, current[partner].n_com,
@@ -312,14 +235,14 @@ static void compute_analytic_columns(
         continue;
       }
       if(origin < 2) {
-        for(int p = ghl_m1_neutrino_pair_process_plasmon;
+        for(int p = first_inverse;
             p < ghl_m1_neutrino_pair_process_count; ++p) {
           number_pair -= number_coeff[origin][p] * dn[origin][q];
         }
       }
       for(int s = 0; s < 2; ++s) {
         if(origin == 1 - s && dn[origin][q] != 0) {
-          for(int p = ghl_m1_neutrino_pair_process_plasmon;
+          for(int p = first_inverse;
               p < ghl_m1_neutrino_pair_process_count; ++p) {
             if(!energy_ok[s][p]) {
               representable = false;
@@ -334,28 +257,16 @@ static void compute_analytic_columns(
       }
       if(annihilation_active && origin < 2) {
         const double number_slope = dn[origin][q];
-        const double energy_slope = dJ[origin][q];
-        if(weighted_pair.blocking_kink[origin] && number_slope != 0.0) {
+        if(forward_pair.blocking_kink[origin] && number_slope != 0.0) {
           continue;
         }
 
         const int ann = ghl_m1_neutrino_pair_process_pair;
         number_pair += rates[origin].eta_N_pair[ann]
-                             * (weighted_pair.forward_n[origin][0] * number_slope)
-                       + weighted_pair.inverse_n[origin] * number_slope
-                       - weighted_pair.inverse_J[origin] * energy_slope;
-        const double relative_energy_slope = energy_slope / current[origin].J;
+                             * (forward_pair.forward_n[origin][0] * number_slope);
         for(int s = 0; s < 2; ++s) {
-          const double relative_number_slope
-                = s == origin ? number_slope / current[s].n_com : 0.0;
-          dk[s] += weighted_pair.extinction[s]
-                   * (relative_energy_slope - relative_number_slope);
-          if(weighted_pair.extinction_mean[s][origin] != 0.0) {
-            dk[s] += weighted_pair.extinction_mean[s][origin]
-                     * (relative_energy_slope - number_slope / current[origin].n_com);
-          }
           de[s] = rates[s].eta_E_pair[ann]
-                  * (weighted_pair.forward_n[origin][s + 1] * number_slope);
+                  * (forward_pair.forward_n[origin][s + 1] * number_slope);
         }
       }
       ghl_m1_neutrino_collision_rhs *packet = candidate[col];
@@ -384,8 +295,9 @@ static void compute_analytic_columns(
         }
         packet[s].E_matter_rhs = -packet[s].E_rad_rhs;
         packet[s].L_matter_cc_rhs = -packet[s].L_rad_cc_rhs;
-        if(!isfinite(packet[s].N_rad_rhs) || !isfinite(packet[s].E_rad_rhs)
-           || !isfinite(packet[s].L_rad_cc_rhs)) {
+        /* A finite number sum requires finite ordinary_N. The validated
+         * lepton weight is -1, 0, or 1, so its product is finite too. */
+        if(!isfinite(packet[s].N_rad_rhs) || !isfinite(packet[s].E_rad_rhs)) {
           representable = false;
         }
         for(int i = 0; i < 3; ++i) {
@@ -419,13 +331,7 @@ static ghl_error_codes_t collision_jacobian_core(
   if(error != ghl_success) {
     return error;
   }
-  bool annihilation_active;
-  const ghl_error_codes_t pair_error
-        = ghl_m1_check_pair_annihilation(rates, &annihilation_active);
-  if(pair_error != ghl_success) {
-    return pair_error;
-  }
-
+  const bool annihilation_active = ghl_m1_pair_annihilation_active(rates);
   ghl_m1_neutrino_collision_rhs candidate[ghl_m1_neutrino_radiation_unknown_count]
                                          [ghl_m1_neutrino_species_count] = { { { 0 } } };
   bool valid[ghl_m1_neutrino_radiation_unknown_count] = { false };

@@ -64,6 +64,18 @@ There is no closure-dependent M1 eigenvalue solve in this transport path. The
 full M1 closure is still needed to construct the physical E/F fluxes, but it
 does not replace the metric light-cone speed policy.
 
+## Optional thin-limit speed estimate
+
+A host can explicitly request `ghl_m1_compute_thin_limit_characteristic_speed`.
+For positive finite energy and a usable flux direction, let
+`n^d = F^d / sqrt(F_i F^i)`. The helper takes the larger of the two absolute
+coordinate speeds `|±alpha n^d - beta^d|` and bounds it by the metric
+light-cone speed. In flat space a beam transverse to the face gives zero.
+With zero flux the helper returns the light-cone speed. The canonical
+four-point path takes its speed inputs from the host.
+
+Evidence (descriptive behavior): `ghl_m1_wavespeeds.c::ghl_m1_compute_thin_limit_characteristic_speed`; corroboration: `unit_test_m1_diffusion_flux.c::ghl_m1_compute_thin_limit_characteristic_speed`.
+
 ## Coordinate spacing versus proper normal spacing
 
 The four-point opacity suppression uses `delta_x`, the coordinate spacing in

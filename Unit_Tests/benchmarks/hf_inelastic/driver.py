@@ -46,11 +46,14 @@ def autorange(lib, h, enabled, rho, T, Ye, J, N):
 
 def main():
     pub_so, branch_so, outstem = sys.argv[1], sys.argv[2], sys.argv[3]
+    table = sys.argv[4] if len(sys.argv) > 4 else os.environ.get('HF_EOS_TABLE', '')
+    if not table:
+        raise SystemExit('EOS table path required (4th argument or HF_EOS_TABLE): '
+                         'LS220 stellar-collapse table '
+                         'LS220_234r_136t_50y_analmu_20091212_SVNr26.h5')
     repeats = timeit.default_repeat  # stdlib default sample count
     pinning = pin_one_cpu()
     print(f"pinning: {pinning}", flush=True)
-    table = os.environ.get('HF_EOS_TABLE',
-        '/work/neutrino_interactions/references/eos/LS220_234r_136t_50y_analmu_20091212_SVNr26.h5')
     pub, branch, ph, bh = open_pair(pub_so, branch_so, table)
 
     probes = []

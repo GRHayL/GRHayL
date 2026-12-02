@@ -19,12 +19,13 @@ The current model makes these reductions:
    `nu_x`. Heavy flavors are not separately evolved.
 3. **M1 angular closure:** the E/F moments are closed by an algebraic M1
    pressure tensor. The unresolved angular distribution is not reconstructed.
-4. **Frozen-rate local coupling:** the provider supplies a validated rate
-   bundle; the pointwise source solve freezes metric, fluid primitives, and
-   rates. It does not refresh EOS/rates or call Con2Prim internally.
-5. **Grey pair collision:** electron-flavor pair/plasmon/bremsstrahlung fields
-   use a first-order occupancy-product number reaction and separate grey energy
-   weighting.
+4. **Local coupling.** The provider supplies material rates at fixed fluid
+   primitives. Transported opacity and inelastic scattering evaluate their
+   radiation-dependent coefficients at the trial moments. [Interaction closures](neutrino-interaction-closures.md)
+5. **Grey pair collisions.** Plasmon decay and bremsstrahlung use the
+   partner number density for inverse extinction. Electron–positron
+   annihilation supplies forward pairs with final-state neutrino blocking.
+   [Electron-flavor pair model](neutrino-pair-source-model.md)
 
 These are implementation properties, not optional precision switches. The
 host can choose provider channels and source-policy controls, but it cannot
@@ -36,8 +37,9 @@ Within the above hierarchy, the implementation can provide:
 
 - local grey transport of number, energy, and momentum for the three modeled
   species;
-- provider-defined charged-current, nucleon-scattering, pair,
-  bremsstrahlung, and plasmon channel contributions;
+- charged-current, elastic scattering, pair, bremsstrahlung and plasmon rates,
+  and number-conserving energy and momentum exchange from grey inelastic
+  scattering on electrons and positrons. [Interaction channels](neutrino-interaction-channels.md)
 - weak-equilibrium-target relaxation when the provider supplies valid
   `n_eq`/`J_eq` and consistent rate identities;
 - charged-current electron-lepton and default matter `Y_e` bookkeeping, with
