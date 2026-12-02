@@ -1,5 +1,5 @@
-#ifndef GHL_M1_DENSE_SOLVER_H
-#define GHL_M1_DENSE_SOLVER_H
+#ifndef GHL_M1_DENSE_SOLVER_H_
+#define GHL_M1_DENSE_SOLVER_H_
 
 #include <stddef.h>
 
@@ -51,8 +51,7 @@ extern "C" {
  * @param result Output solution of length n.
  * @return 1 on success, 0 on failure.
  */
-int ghl_m1_dense_linear_solve(
-      size_t n, void *matrix, double b[], double result[]);
+int ghl_m1_dense_linear_solve(size_t n, void *matrix, double b[], double result[]);
 
 /** @ingroup m1_solver
  * Factor a contiguous row-major n x n matrix for repeated right-hand sides.
@@ -73,7 +72,10 @@ int ghl_m1_dense_lu_factor(size_t n, void *matrix, size_t pivots[]);
  * b is unspecified on failure. Factors may be reused for subsequent solves.
  */
 int ghl_m1_dense_lu_solve(
-      size_t n, const void *matrix, const size_t pivots[], double b[]);
+      size_t n,
+      const void *matrix,
+      const size_t pivots[],
+      double b[]);
 
 /** @ingroup m1_solver
  *
@@ -104,7 +106,10 @@ int ghl_m1_dense_lu_solve(
  * @return 1 on success, 0 on failure.
  */
 int ghl_m1_dense_linear_solve_equilibrated(
-      size_t n, void *matrix, double b[], double result[],
+      size_t n,
+      void *matrix,
+      double b[],
+      double result[],
       const double scale[]);
 
 #ifdef __cplusplus

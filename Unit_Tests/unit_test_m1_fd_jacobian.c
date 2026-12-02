@@ -2641,6 +2641,75 @@ static void test_newton_callback_metric_rejection(
   }
 }
 
+static void check_analytic_frozen_jacobian(const ghl_m1_parameters *m1_params) {
+  ghl_metric_quantities metrics[2];
+  m1_setup_flat_metric(&metrics[0]);
+  m1_setup_metric_anchor_B(&metrics[1]);
+  ghl_primitive_quantities prims;
+  make_primitives(&prims);
+  ghl_m1_neutrino_rates rates;
+  make_rates(1.0, &rates);
+  const double dt = 0.75;
+
+  for(int m = 0; m < 2; ++m) {
+    const ghl_m1_neutrino_implicit_context context = { .m1_params = m1_params,
+                                                       .metric = &metrics[m],
+                                                       .prims_frozen = &prims,
+                                                       .rates = &rates };
+    const double U[4] = { 1.0, 0.10, 0.23, -0.08 };
+    double analytic[4][4];
+    require_condition(
+          ghl_m1_neutrino_compute_implicit_jacobian_analytic(&context, dt, U, analytic),
+          "regular moving state did not yield an analytic Jacobian", m);
+    for(int column = 0; column < 4; ++column) {
+      double plus[4], minus[4], rp[4], rm[4];
+      memcpy(plus, U, sizeof(plus));
+      memcpy(minus, U, sizeof(minus));
+      /* Use the centered truncation/roundoff balance, scaled by energy. */
+      const double step = cbrt(DBL_EPSILON) * U[0];
+      plus[column] += step;
+      minus[column] -= step;
+      require_error(
+            ghl_m1_neutrino_compute_implicit_residual_validated(
+                  &context, dt, U, plus, NULL, rp),
+            ghl_success, "analytic comparison positive probe", m);
+      require_error(
+            ghl_m1_neutrino_compute_implicit_residual_validated(
+                  &context, dt, U, minus, NULL, rm),
+            ghl_success, "analytic comparison negative probe", m);
+      for(int row = 0; row < 4; ++row) {
+        const double central = (rp[row] - rm[row]) / (plus[column] - minus[column]);
+        /* Match the existing FD regression comparison tolerances. */
+        require_close(
+              analytic[row][column], central, 3.0e-8, 3.0e-10,
+              "analytic versus centered residual derivative", 10 * m + column);
+      }
+    }
+  }
+
+  const ghl_m1_neutrino_implicit_context context = { .m1_params = m1_params,
+                                                     .metric = &metrics[0],
+                                                     .prims_frozen = &prims,
+                                                     .rates = &rates };
+  const double zero_flux[4] = { 1.0, 0.0, 0.0, 0.0 };
+  double jacobian[4][4] = { { 42.0 } }, before[4][4];
+  memcpy(before, jacobian, sizeof(before));
+  require_condition(
+        !ghl_m1_neutrino_compute_implicit_jacobian_analytic(
+              &context, dt, zero_flux, jacobian)
+              && memcmp(before, jacobian, sizeof(before)) == 0,
+        "nonregular closure published an analytic Jacobian", 2);
+  double residual[4];
+  require_error(
+        ghl_m1_neutrino_compute_implicit_residual_validated(
+              &context, dt, zero_flux, zero_flux, NULL, residual),
+        ghl_success, "fallback base residual", 2);
+  require_error(
+        ghl_m1_neutrino_compute_implicit_jacobian_validated(
+              &context, dt, zero_flux, zero_flux, residual, jacobian),
+        ghl_success, "fallback finite-difference Jacobian", 2);
+}
+
 int main(void) {
   ghl_m1_parameters m1_params;
   ghl_error_codes_t error = ghl_m1_initialize_with_newton_tolerances(
@@ -2651,6 +2720,7 @@ int main(void) {
 
   ghl_metric_quantities metric;
   m1_setup_flat_metric(&metric);
+  check_analytic_frozen_jacobian(&m1_params);
   test_pair_quadratic_range_rejection(&m1_params);
   test_projected_number_range_rejection();
   test_newton_independent_trial_admissibility(&m1_params, &metric);

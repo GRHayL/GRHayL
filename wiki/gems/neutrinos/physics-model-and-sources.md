@@ -72,10 +72,6 @@ Model limits: grey energy-averaged rates only; no nonlocal heating or momentum d
 
 Evidence (descriptive behavior): `NRPyLeakage_rate_helpers.h::NRPyLeakage_c_light`; corroboration: `ghl_nrpyleakage.h::NRPyLeakage_units_cgs_to_geom_T`.
 
-### Runtime Interaction Selection
-
-The [runtime interaction selection](runtime-interactions.md) maps the default leakage and optional medium contributions to the per-call configuration.
-
 ## Sources
 
 - [GRHayL/include/ghl_radiation.h](../../../GRHayL/include/ghl_radiation.h) - `ghl_neutrino_luminosities`, `ghl_neutrino_opacities`, `ghl_neutrino_optical_depths`

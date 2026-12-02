@@ -10,6 +10,19 @@ static bool ghl_m1_opposite_nonzero_sign(const double left, const double right) 
   return (left > 0.0 && right < 0.0) || (left < 0.0 && right > 0.0);
 }
 
+static double ghl_m1_minmod_scaled_ratio(
+      const double theta,
+      const double slope,
+      const double central_slope) {
+  const double ratio = slope / central_slope;
+  if(isnormal(ratio)) {
+    return theta * ratio;
+  }
+
+  /* Recover the scaled ratio when the quotient alone loses range. */
+  return ghl_m1_scaled_product_ratio(theta, fabs(slope), 1.0, fabs(central_slope), true);
+}
+
 /* The public Radiation Rusanov wrapper documents undensitized operands.
  * Keep this volume-weighted wrapper local while sharing the unit-agnostic
  * scalar arithmetic with that public wrapper. */
@@ -66,11 +79,9 @@ ghl_error_codes_t ghl_m1_compute_four_point_flux_limiter(
       candidate_phi = 0.0;
     }
     else {
-      const double ratio_left = dum / duc;
-      const double ratio_right = dup / duc;
-      candidate_phi = fmin(
-            1.0, fmin(m1_params->minmod_theta * ratio_left,
-                      m1_params->minmod_theta * ratio_right));
+      const double left = ghl_m1_minmod_scaled_ratio(m1_params->minmod_theta, dum, duc);
+      const double right = ghl_m1_minmod_scaled_ratio(m1_params->minmod_theta, dup, duc);
+      candidate_phi = fmin(1.0, fmin(left, right));
     }
   }
   else if(
@@ -79,8 +90,6 @@ ghl_error_codes_t ghl_m1_compute_four_point_flux_limiter(
     candidate_sawtooth = true;
   }
 
-  /* Positive slope ratios and theta in [0,2] leave phi in [0,1], even
-   * when a ratio overflows before fmin clips it. */
   *phi = candidate_phi;
   *sawtooth = candidate_sawtooth;
   return ghl_success;
@@ -158,7 +167,8 @@ static ghl_error_codes_t ghl_m1_compute_neutrino_four_point_transport_core(
       const double kappa_face,
       const double delta_x,
       double flux_tilde[ghl_m1_neutrino_transport_component_count],
-      ghl_m1_four_point_transport_diagnostics *restrict candidate_diagnostics) {
+      double rusanov_flux_tilde[ghl_m1_neutrino_transport_component_count],
+      ghl_m1_four_point_transport_diagnostics *restrict diagnostics) {
   /* Keep all candidates local until every component has passed validation so
    * that a failed volume-weighted operation cannot publish a partial result. */
   if(m1_params == NULL || state_stencil == NULL || physical_flux_L == NULL
@@ -203,8 +213,8 @@ static ghl_error_codes_t ghl_m1_compute_neutrino_four_point_transport_core(
   }
 
   double candidate_flux[ghl_m1_neutrino_transport_component_count];
-  candidate_diagnostics->opacity_suppression = 0.0;
-  candidate_diagnostics->face_speed = face_speed;
+  ghl_m1_four_point_transport_diagnostics candidate_diagnostics;
+  candidate_diagnostics.face_speed = face_speed;
 
   double opacity_suppression = 0.0;
   ghl_error_codes_t error = ghl_m1_compute_four_point_opacity_suppression(
@@ -240,14 +250,20 @@ static ghl_error_codes_t ghl_m1_compute_neutrino_four_point_transport_core(
           &blended_flux);
 
     candidate_flux[component] = blended_flux;
-    candidate_diagnostics->phi[component] = phi;
-    candidate_diagnostics->sawtooth[component] = sawtooth;
+    candidate_diagnostics.phi[component] = phi;
+    candidate_diagnostics.sawtooth[component] = sawtooth;
   }
-  candidate_diagnostics->opacity_suppression = opacity_suppression;
+  candidate_diagnostics.opacity_suppression = opacity_suppression;
 
   for(int component = 0; component < ghl_m1_neutrino_transport_component_count;
       ++component) {
     flux_tilde[component] = candidate_flux[component];
+    if(rusanov_flux_tilde != NULL) {
+      rusanov_flux_tilde[component] = flux_low[component];
+    }
+  }
+  if(diagnostics != NULL) {
+    *diagnostics = candidate_diagnostics;
   }
   return ghl_success;
 }
@@ -263,12 +279,64 @@ ghl_error_codes_t ghl_m1_compute_neutrino_four_point_volume_weighted_transport_f
       const double delta_x,
       double flux_tilde[ghl_m1_neutrino_transport_component_count],
       ghl_m1_four_point_transport_diagnostics *restrict diagnostics) {
+  return ghl_m1_compute_neutrino_four_point_transport_core(
+        m1_params, state_stencil, physical_flux_L, physical_flux_R, speed_L, speed_R,
+        kappa_face, delta_x, flux_tilde, NULL, diagnostics);
+}
+
+static ghl_error_codes_t compute_densitized_transport_flux(
+      const ghl_m1_parameters *restrict m1_params,
+      const ghl_metric_quantities *restrict metric_face,
+      const double state_stencil[4][ghl_m1_neutrino_transport_component_count],
+      const double physical_flux_L[ghl_m1_neutrino_transport_component_count],
+      const double physical_flux_R[ghl_m1_neutrino_transport_component_count],
+      const double speed_L,
+      const double speed_R,
+      const double kappa_face,
+      const double delta_x,
+      double flux_tilde[ghl_m1_neutrino_transport_component_count],
+      double rusanov_flux_tilde[ghl_m1_neutrino_transport_component_count],
+      ghl_m1_four_point_transport_diagnostics *restrict diagnostics) {
+  /* Validate before preparing operands or touching caller outputs. */
+  if(m1_params == NULL || metric_face == NULL || state_stencil == NULL
+     || physical_flux_L == NULL || physical_flux_R == NULL || flux_tilde == NULL) {
+    return ghl_error_m1_null_pointer;
+  }
+
+  const double volume = metric_face->sqrt_detgamma;
+  if(!isfinite(volume) || volume <= 0.0) {
+    return ghl_error_m1_invalid_metric;
+  }
+
+  double candidate[ghl_m1_neutrino_transport_component_count];
+  double anchor[ghl_m1_neutrino_transport_component_count];
   ghl_m1_four_point_transport_diagnostics candidate_diagnostics;
   const ghl_error_codes_t error = ghl_m1_compute_neutrino_four_point_transport_core(
         m1_params, state_stencil, physical_flux_L, physical_flux_R, speed_L, speed_R,
-        kappa_face, delta_x, flux_tilde, &candidate_diagnostics);
+        kappa_face, delta_x, candidate, rusanov_flux_tilde != NULL ? anchor : NULL,
+        diagnostics != NULL ? &candidate_diagnostics : NULL);
   if(error != ghl_success) {
     return error;
+  }
+  for(int component = 0; component < ghl_m1_neutrino_transport_component_count;
+      ++component) {
+    candidate[component] *= volume;
+    if(!isfinite(candidate[component])) {
+      return ghl_error_m1_invalid_state;
+    }
+    if(rusanov_flux_tilde != NULL) {
+      anchor[component] *= volume;
+      if(!isfinite(anchor[component])) {
+        return ghl_error_m1_invalid_state;
+      }
+    }
+  }
+  for(int component = 0; component < ghl_m1_neutrino_transport_component_count;
+      ++component) {
+    flux_tilde[component] = candidate[component];
+    if(rusanov_flux_tilde != NULL) {
+      rusanov_flux_tilde[component] = anchor[component];
+    }
   }
   if(diagnostics != NULL) {
     *diagnostics = candidate_diagnostics;
@@ -288,42 +356,48 @@ ghl_error_codes_t ghl_m1_compute_neutrino_four_point_transport_flux(
       const double delta_x,
       double flux_tilde[ghl_m1_neutrino_transport_component_count],
       ghl_m1_four_point_transport_diagnostics *restrict diagnostics) {
-  /* Preserve the established pointwise validation order before invoking the
-   * shared prepared-operand core. */
-  if(m1_params == NULL || metric_face == NULL || state_stencil == NULL
-     || physical_flux_L == NULL || physical_flux_R == NULL || flux_tilde == NULL) {
+  return compute_densitized_transport_flux(
+        m1_params, metric_face, state_stencil, physical_flux_L, physical_flux_R, speed_L,
+        speed_R, kappa_face, delta_x, flux_tilde, NULL, diagnostics);
+}
+
+ghl_error_codes_t ghl_m1_compute_neutrino_four_point_volume_weighted_transport_flux_pair(
+      const ghl_m1_parameters *restrict m1_params,
+      const double state_stencil[4][ghl_m1_neutrino_transport_component_count],
+      const double physical_flux_L[ghl_m1_neutrino_transport_component_count],
+      const double physical_flux_R[ghl_m1_neutrino_transport_component_count],
+      const double speed_L,
+      const double speed_R,
+      const double kappa_face,
+      const double delta_x,
+      double flux_tilde[ghl_m1_neutrino_transport_component_count],
+      double rusanov_flux_tilde[ghl_m1_neutrino_transport_component_count],
+      ghl_m1_four_point_transport_diagnostics *restrict diagnostics) {
+  if(rusanov_flux_tilde == NULL) {
     return ghl_error_m1_null_pointer;
   }
-
-  if(!isfinite(metric_face->sqrt_detgamma) || metric_face->sqrt_detgamma <= 0.0) {
-    return ghl_error_m1_invalid_metric;
-  }
-
-  double blended_flux[ghl_m1_neutrino_transport_component_count];
-  ghl_m1_four_point_transport_diagnostics candidate_diagnostics;
-  const ghl_error_codes_t error = ghl_m1_compute_neutrino_four_point_transport_core(
+  return ghl_m1_compute_neutrino_four_point_transport_core(
         m1_params, state_stencil, physical_flux_L, physical_flux_R, speed_L, speed_R,
-        kappa_face, delta_x, blended_flux, &candidate_diagnostics);
-  if(error != ghl_success) {
-    return error;
-  }
+        kappa_face, delta_x, flux_tilde, rusanov_flux_tilde, diagnostics);
+}
 
-  double candidate_flux[ghl_m1_neutrino_transport_component_count];
-  for(int component = 0; component < ghl_m1_neutrino_transport_component_count;
-      ++component) {
-    const double densitized_flux = metric_face->sqrt_detgamma * blended_flux[component];
-    if(!isfinite(densitized_flux)) {
-      return ghl_error_m1_invalid_state;
-    }
-    candidate_flux[component] = densitized_flux;
+ghl_error_codes_t ghl_m1_compute_neutrino_four_point_transport_flux_pair(
+      const ghl_m1_parameters *restrict m1_params,
+      const ghl_metric_quantities *restrict metric_face,
+      const double state_stencil[4][ghl_m1_neutrino_transport_component_count],
+      const double physical_flux_L[ghl_m1_neutrino_transport_component_count],
+      const double physical_flux_R[ghl_m1_neutrino_transport_component_count],
+      const double speed_L,
+      const double speed_R,
+      const double kappa_face,
+      const double delta_x,
+      double flux_tilde[ghl_m1_neutrino_transport_component_count],
+      double rusanov_flux_tilde[ghl_m1_neutrino_transport_component_count],
+      ghl_m1_four_point_transport_diagnostics *restrict diagnostics) {
+  if(rusanov_flux_tilde == NULL) {
+    return ghl_error_m1_null_pointer;
   }
-
-  for(int component = 0; component < ghl_m1_neutrino_transport_component_count;
-      ++component) {
-    flux_tilde[component] = candidate_flux[component];
-  }
-  if(diagnostics != NULL) {
-    *diagnostics = candidate_diagnostics;
-  }
-  return ghl_success;
+  return compute_densitized_transport_flux(
+        m1_params, metric_face, state_stencil, physical_flux_L, physical_flux_R, speed_L,
+        speed_R, kappa_face, delta_x, flux_tilde, rusanov_flux_tilde, diagnostics);
 }

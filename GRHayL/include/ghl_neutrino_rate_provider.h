@@ -38,12 +38,22 @@ typedef enum {
   ghl_neutrino_rate_channel_nucleon_scattering = 1 << 1,
   ghl_neutrino_rate_channel_pair = 1 << 2,
   ghl_neutrino_rate_channel_bremsstrahlung = 1 << 3,
-  ghl_neutrino_rate_channel_plasmon = 1 << 4
+  ghl_neutrino_rate_channel_plasmon = 1 << 4,
+  /** Heavy-only number-conserving e-/e+ energy exchange. */
+  ghl_neutrino_rate_channel_inelastic_scattering = 1 << 5,
+  /** Opt-in number-conserving e-/e+ energy exchange for electron neutrinos. */
+  ghl_neutrino_rate_channel_nue_inelastic_scattering = 1 << 6,
+  /** Opt-in number-conserving e-/e+ energy exchange for electron antineutrinos. */
+  ghl_neutrino_rate_channel_anue_inelastic_scattering = 1 << 7,
+  ghl_neutrino_rate_channel_electron_inelastic_scattering = ghl_neutrino_rate_channel_nue_inelastic_scattering
+        | ghl_neutrino_rate_channel_anue_inelastic_scattering
 } ghl_neutrino_rate_channel_t;
 
 typedef enum {
   ghl_neutrino_rate_failure_return_error = 0,
   ghl_neutrino_rate_failure_transparent,
+  /** Relax electron flavors only under charged current and the heavy group
+   * only under pair, plasmon, or bremsstrahlung. Otherwise recover transparently. */
   ghl_neutrino_rate_failure_equilibrium
 } ghl_neutrino_rate_failure_policy_t;
 
@@ -92,13 +102,11 @@ typedef struct ghl_neutrino_rate_provider_context {
   uint64_t eos_generation;
   /** Recovery absorption rate in inverse code-time units. */
   double equilibrium_recovery_rate;
-  /** Explicit local EOS medium inputs. Initializers disable both corrections.
-   * Without medium_eos_adapter, hosts must supply state-matched values; enabled
-   * mode then rejects temperature recovery and coordinate clamping. With an
-   * adapter, the provider refreshes enabled quantities after recovery/clamping.
-   * The StellarCollapse reader supplies neither dU nor effective masses. */
+  /** Optional scalar decay and coherent scattering. Initializers disable them. */
   ghl_nrpyleakage_medium medium;
-  /* medium.use_coherent_scattering opts in to heavy-nucleus transport under
+  /* medium.use_alpha_scattering separately adds point-alpha transport and
+   * obtains X_a from the evaluated EOS. No alpha abundance is inferred.
+   * medium.use_coherent_scattering opts in to heavy-nucleus transport under
    * the existing scattering channel mask. This table-backed provider obtains
    * X_h/Abar/Zbar from the EOS at its evaluated (rho,T,Ye); explicit nuclear
    * values in medium are ignored here. Advance eos_generation after in-place
@@ -110,6 +118,11 @@ typedef struct ghl_neutrino_rate_provider_context {
    * affect its result change. */
   ghl_nrpyleakage_medium_eos_adapter_fn medium_eos_adapter;
   const void *medium_eos_adapter_context;
+  /** Automatic heavy-lepton scattering policy. The provider omits it
+   * outside the material electron-degeneracy range. Active packets also
+   * skip scattering outside the radiation lookup domain. Clear this
+   * setting for strict lookups, as in the explicit NRPyLeakage initializer. */
+  bool omit_heavy_inelastic_outside_material_domain;
 } ghl_neutrino_rate_provider_context;
 
 /** @ingroup m1_rates */
@@ -156,13 +169,18 @@ typedef struct ghl_neutrino_rate_provider_diagnostics {
   /** Last successfully published production-call consistency diagnostic. */
   double beta_kirchhoff_relative_mismatch[ghl_m1_neutrino_species_count];
   bool beta_kirchhoff_mismatch_valid[ghl_m1_neutrino_species_count];
+  /** The most recent successful production call omitted the default heavy
+   * inelastic scattering channel because of material electron degeneracy. */
+  bool heavy_inelastic_omitted;
 } ghl_neutrino_rate_provider_diagnostics;
 
 /** @ingroup m1_rates
  *
- * Initialize the default provider, which is the production, table-backed
- * NRPyLeakage provider; see ghl_neutrino_rate_provider_initialize_nrpyleakage().
- * It is an error, not a silent substitution, to request it without HDF5.
+ * Initialize the production, table-backed M1 defaults, including
+ * heavy-lepton inelastic scattering within its material degeneracy range.
+ * Reuse a caller-owned material cache across calls with matching evaluated
+ * thermodynamics and provenance.
+ * Without HDF5 this initializer returns the disabled-feature error.
  *
  * @param provider Caller-owned context to initialize. Existing contents are
  *        replaced on success.
@@ -193,7 +211,9 @@ void ghl_neutrino_rate_provider_cache_initialize(
 
 /** @ingroup m1_rates
  *
- * Initialize the production, table-backed NRPyLeakage rate provider.
+ * Initialize the production, table-backed NRPyLeakage rate provider with
+ * its leakage channel set. Callers can select M1 inelastic scattering by
+ * adding the desired species flags to the mask.
  *
  * @param provider Caller-owned context to initialize. Existing contents are
  *        replaced on success.
@@ -258,6 +278,25 @@ ghl_error_codes_t ghl_neutrino_rate_provider_compute_cell(
       const ghl_eos_parameters *restrict eos,
       const ghl_primitive_quantities *restrict prims,
       ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count]);
+
+/** Compute material rates once and evaluate the enabled per-species
+ * scattering coefficients for the supplied comoving energy J and number
+ * n_com, in species order. Disabled species receive zero coefficients.
+ * A cache hit reuses material rates. Scattering is evaluated from the
+ * supplied radiation moments on every call.
+ * Both output arrays are published only on success. Cache and diagnostic
+ * updates follow compute_cell, including when an output is withheld. */
+ghl_error_codes_t ghl_neutrino_rate_provider_compute_cell_with_inelastic_coefficients(
+      const ghl_neutrino_rate_provider_context *restrict provider,
+      ghl_neutrino_rate_provider_cache *restrict cache,
+      ghl_neutrino_rate_provider_diagnostics *restrict diagnostics,
+      const ghl_eos_parameters *restrict eos,
+      const ghl_primitive_quantities *restrict prims,
+      const double J[ghl_m1_neutrino_species_count],
+      const double n_com[ghl_m1_neutrino_species_count],
+      ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count],
+      ghl_m1_neutrino_inelastic_coefficients
+            coefficients[ghl_m1_neutrino_species_count]);
 
 #ifdef __cplusplus
 }

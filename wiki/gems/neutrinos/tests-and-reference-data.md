@@ -58,14 +58,6 @@ Every compiler/OS workflow under `.github/workflows/` (Ubuntu GCC, Ubuntu Clang,
 
 Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::neutrinos`; corroboration: `et-legacy-testdata-ref`.
 
-### Runtime Interaction Checks
-[unit_test_nrpyleakage_interactions.c](../../../Unit_Tests/unit_test_nrpyleakage_interactions.c)
-exercises per-call selection through the public configurable routines, using a
-synthetic EOS chemistry callback. It covers default compatibility, independent
-channel selection, opacity and source/luminosity consistency, optional medium
-channels, and the all-disabled limit. The [runtime interaction contract](runtime-interactions.md)
-explains contribution ownership and caller requirements.
-
 ## Sources
 
 - [Unit_Tests/nrpyleakage_main.h](../../../Unit_Tests/nrpyleakage_main.h) - `main`, key `0`/`1` dispatch, StellarCollapse setup

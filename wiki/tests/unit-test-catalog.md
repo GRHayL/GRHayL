@@ -55,10 +55,6 @@ Every standalone C unit-test driver (`Unit_Tests/unit_test_*.c`) and CompOSE Pyt
 
 Evidence (descriptive behavior): `configure::unit_test_`; corroboration: `test_compose_to_grhayl.py` and `test_compose_failure_coverage.py`.
 
-### Leakage Interaction Selection
-
-`unit_test_nrpyleakage_interactions` checks default behavior, channel selection, and consistency of opacities, sources, and luminosities from a synthetic EOS callback.
-
 ## Sources
 
 - [configure](../../configure) - `Unit_Tests/unit_test_*.c` discovery and `--disable-hdf5` filtering

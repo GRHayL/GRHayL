@@ -64,12 +64,12 @@ static bool ghl_m1_neutrino_compute_be_ratio(
   return ghl_m1_scaled_positive_divide(&numerator_scaled, &denominator_scaled, ratio);
 }
 
-static void ghl_m1_neutrino_compute_be_damping(
+void ghl_m1_neutrino_compute_be_damping(
       const double initial,
       const double dtau,
       const double opacity,
       double *restrict damped) {
-  /* The stiff predictor supplies finite initial data and nonnegative factors. */
+  /* Callers supply a finite flux component and nonnegative stiffness factors. */
 
   const double opacity_product = dtau * opacity;
   const double denominator = 1.0 + opacity_product;
@@ -782,19 +782,23 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
 
   /* Frozen-coefficient shortcuts and number projection do not solve the
    * radiation-dependent equations. Opt-in spectra use the coupled solve. */
-  if(nu_params->transported_spectrum
-     && selected.policy == ghl_m1_neutrino_source_branched_compatibility
+  const bool trial_dependent
+        = nu_params->transported_spectrum || rates->inelastic_scattering;
+  if(trial_dependent && selected.policy == ghl_m1_neutrino_source_branched_compatibility
      && selected.thermalized_number_threshold >= 0.0) {
     return ghl_m1_neutrino_publish_dispatch_failure(
-          ghl_error_m1_invalid_state, state_transport, state_out, exchange,
-          diagnostics, false, neutrino_diagnostics, true);
+          ghl_error_m1_invalid_state, state_transport, state_out, exchange, diagnostics,
+          false, neutrino_diagnostics, true);
   }
   /* Dispatch changes the algorithm, not the caller's closure acceptance
    * policy. The default implicit policy retains its established semantics. */
-  const bool reject_spectral_closure_fallback = nu_params->transported_spectrum
-        && selected.policy == ghl_m1_neutrino_source_branched_compatibility
-        && !selected.allow_closure_fallback;
-  if(nu_params->transported_spectrum) selected.policy = ghl_m1_neutrino_source_grhayl_implicit;
+  const bool reject_spectral_closure_fallback
+        = trial_dependent
+          && selected.policy == ghl_m1_neutrino_source_branched_compatibility
+          && !selected.allow_closure_fallback;
+  if(trial_dependent) {
+    selected.policy = ghl_m1_neutrino_source_grhayl_implicit;
+  }
 
   if(selected.policy == ghl_m1_neutrino_source_grhayl_implicit) {
     ghl_m1_implicit_solve_diagnostics implicit_diagnostics;
@@ -888,7 +892,8 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
   if(path == ghl_m1_neutrino_source_path_thick_equilibrium
      || path == ghl_m1_neutrino_source_path_scattering_dominated) {
     double V_con[3], W;
-    error = ghl_m1_compute_eulerian_velocity(metric, prims_frozen, V_con, NULL, &W);
+    error = ghl_m1_compute_eulerian_velocity_validated(
+          metric, prims_frozen, V_con, NULL, &W);
     /* Validate velocity before constructing the stiff predictor. The
      * source-update norm injection exercises the u0_singular failure. */
     if(error != ghl_success) {

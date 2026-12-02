@@ -1190,6 +1190,33 @@ static void check_workspace_failure_paths(void) {
   }
 }
 
+static void check_subnormal_flux_derivative(void) {
+  ghl_metric_quantities metric;
+  m1_setup_flat_metric(&metric);
+  ghl_m1_parameters params;
+  ghl_abort_if_error(
+        ghl_m1_initialize(1.e-10, 1.e-10, 1.e-6, 1.e-6, 1.e-10, 80, 1.e-9, &params));
+  const ghl_primitive_quantities rest = { .u0 = 1. };
+  const ghl_m1_rad_state state = { .E = 1., .F = { DBL_MIN / 16. } };
+  ghl_m1_closure closure;
+  ghl_abort_if_error(ghl_m1_compute_closure_with_primitives(
+        &params, &metric, &rest, &state, &closure));
+  if(!closure.four_point_compatibility
+     || closure.solve_status != ghl_m1_closure_solve_converged || closure.xi != 0.) {
+    fail("subnormal flux did not recover the isotropic closure");
+  }
+  /* E/|F| overflows in the analytic pressure derivative. The closure
+   * itself remains valid and its derivative output carries no partial data. */
+  const double saved[4][3][3] = { { { -1. } } };
+  double derivative[4][3][3];
+  memcpy(derivative, saved, sizeof derivative);
+  if(ghl_m1_closure_private_radiation_derivatives(
+           &metric, &rest, &state, &closure, derivative)
+     || memcmp(derivative, saved, sizeof derivative) != 0) {
+    fail("analytic pressure derivative published an unrepresentable result");
+  }
+}
+
 int main(void) {
   check_private_comoving_invariant();
   check_fallback_covariance_rejection();
@@ -1204,6 +1231,7 @@ int main(void) {
   check_near_isotropic_endpoint_gate();
   check_large_energy_scaling();
   check_sub_ulp_root_tolerance_converges();
+  check_subnormal_flux_derivative();
   check_psd_fallback_publishes_symmetric_tensors();
   /* The fallback's invariant H^2/J^2 must survive both square-range limits. */
   check_zero_flux_fallback(1.0);

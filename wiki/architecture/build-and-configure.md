@@ -69,45 +69,6 @@ for s in generate_makefile.sh .github/run_tests.sh; do bash -n "$s" || exit; don
 
 Evidence (descriptive behavior): `generate_makefile.sh::libgrhayl.a`; corroboration: `.clang-format` and `.editorconfig`.
 
-### Optional Leakage Corrections
-
-| Flags | Effect |
-| --- | --- |
-| `--enable-weak-magnetism-cc` / `--disable-weak-magnetism-cc` | Enable or disable the opt-in charged-current weak-magnetism correction (`NRPyLeakage_enable_weak_magnetism_ab`). |
-| `--enable-weak-magnetism-scattering` / `--disable-weak-magnetism-scattering` | Enable or disable the opt-in free-nucleon-scattering correction (`NRPyLeakage_enable_weak_magnetism_sc`). |
-| `--enable-charged-lepton-mass` / `--disable-charged-lepton-mass` | Enable or disable finite electron/positron mass in charged-current phase space (`NRPyLeakage_enable_charged_lepton_mass`). |
-
-The three opt-in leakage settings default off. `configure` generates
-`<builddir>/include/ghl/ghl_build_config.h` with the selected values, puts that
-directory first in the library include search path, and installs the same
-generated header beside the public headers. Public static-inline leakage
-helpers include this header; an explicit compiler `-D` that conflicts with the
-configured value fails at compile time. Existing matching definitions passed
-through `--cflags` remain supported and are reflected in the generated header;
-contradictory repeated definitions or configure/`--cflags` values are rejected.
-Direct source builds that bypass `configure` use the checked-in default-off
-header and can still set feature macros globally. A consumer compiling against
-configured source-tree headers must put `<builddir>/include/ghl` before
-`GRHayL/include`; installed consumers use the installed `include/ghl` directory.
-The low-level `NRPyLeakage_cc_free_nucleon_kinematics` macro remains a
-direct-build option and is not one of these configure switches.
-
-The remaining build-type mismatch concerns the no-flags name: help advertises
-`nocflags`, while the parser rejects it and accepts undocumented `plain`.
-Production emits its documented
-`-Wall -std=c99 -march=native -fno-finite-math-only -O3` flags so runtime
-finite-value checks retain their required semantics.
-All build types reject explicit unsafe floating-point flag tokens listed by
-`./configure --help` when supplied through `CC` or `--cflags`, including
-fast-math and finite-only umbrella modes and the individual transformations on
-which those modes rely. A compile probe also rejects final flag sets that define
-fast-math or positive finite-only macros, and an execution probe requires
-gradual underflow. For Intel LLVM, `configure` appends
-`-fp-model=precise -no-ftz` after user flags because optimized ICX builds
-otherwise use fast arithmetic and flush subnormals. Build routes that bypass
-`configure`, including Cactus and downstream executable links, must enforce the
-same semantics; `-no-ftz` must reach the program containing `main`.
-
 ## Sources
 
 - [configure](../../configure) - options, `--buildtype`, floating-point probes, HDF5 filtering, and `Makefile` generation

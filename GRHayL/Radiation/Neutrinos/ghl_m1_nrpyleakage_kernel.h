@@ -11,8 +11,17 @@
  * evaluator. Keep this adapter-local: upstream no longer exports a separate
  * fraction-normalization interface. */
 static inline ghl_error_codes_t ghl_m1_nrpyleakage_normalize_nucleon_fractions(
-      const double X_n, const double X_p,
-      double *restrict normalized_X_n, double *restrict normalized_X_p) {
+      const double X_n,
+      const double X_p,
+      double *restrict normalized_X_n,
+      double *restrict normalized_X_p) {
+  /* The provider already normalized ordinary fractions before caching them.
+   * Keep the original clamp for endpoints and interpolation roundoff. */
+  if(X_n > 0.0 && X_n <= 1.0 && X_p > 0.0 && X_p <= 1.0) {
+    *normalized_X_n = X_n;
+    *normalized_X_p = X_p;
+    return ghl_success;
+  }
   const double gamma_64 = 64.0 * DBL_EPSILON / (1.0 - 64.0 * DBL_EPSILON);
   const double fraction_roundoff = 27.0 * gamma_64;
   if(!isfinite(X_n) || X_n < -fraction_roundoff || X_n > 1.0 + fraction_roundoff
@@ -87,6 +96,8 @@ typedef struct {
   double kappa_s_N_proton_cgs;
   double kappa_s_E_neutron_cgs;
   double kappa_s_E_proton_cgs;
+  /* Combined enabled point-heavy/alpha coherent moments. The historical
+   * heavy field names are retained; neither includes nucleon WM. */
   double kappa_s_N_heavy_cgs;
   double kappa_s_E_heavy_cgs;
   /* Prepared material kernel for optional transported-spectrum averaging. */
@@ -96,6 +107,7 @@ typedef struct {
 typedef struct {
   ghl_m1_nrpyleakage_species_raw_rates species[ghl_m1_nrpyleakage_species_count];
   int nux_single_species_multiplicity;
+  ghl_nrpyleakage_pair_vacuum annihilation_vacuum;
 } ghl_m1_nrpyleakage_raw_rates;
 
 ghl_error_codes_t ghl_m1_nrpyleakage_build_thermo_state_from_eos_quantities(

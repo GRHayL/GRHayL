@@ -1,4 +1,5 @@
 #include "../ghl_m1_utils.h"
+#include "../ghl_m1_closure_private.h"
 #include "ghl_m1.h"
 #include "ghl_m1_neutrino_implicit.h"
 
@@ -15,6 +16,150 @@ ghl_error_codes_t ghl_m1_neutrino_finite_difference_delta(
   }
   *used_delta = candidate;
   return ghl_success;
+}
+
+/*
+ * Analytic Jacobian for the same E/F_i residual. With frozen metric,
+ * primitives, and rates,
+ *
+ *   residual = U - U_base - lapse*dt*sqrt(gamma) * S(U/sqrt(gamma))
+ *
+ * so the sqrt_detgamma factor cancels exactly and, componentwise,
+ *
+ *   jacobian[i][q] = (i==q) - lapse*dt * dS[i][q].
+ *
+ * dS is assembled from the regular-branch Minerbo pressure derivatives via
+ * the implicit-function theorem (ghl_m1_closure_private_radiation_derivatives),
+ * sharing the collision-linearization formulas for the differentiated comoving
+ * moments and frozen-rate source terms:
+ *
+ *   dJ    = W2*(de - 2 dF.V + dP:(V x V))
+ *   dHU   = W*(dF^i - dP^m_i V_m - dJ V^i),  dHn = -V_m dHU^m,  dHD = gammaDD dHU
+ *   dS_E  = -kappa_a_E W dJ + kappa_tr dHn
+ *   dS_i  = -kappa_a_E W V_i dJ - kappa_tr dHD_i
+ *
+ * At exact Eulerian rest this reduces to the diagonal frozen-rate matrix
+ * (1 + lapse*dt*kappa_a_E on the energy row, 1 + lapse*dt*kappa_tr on the
+ * flux rows), matching the grouped energy residual's preserved derivative.
+ *
+ * closure_in may supply the closure already solved for this exact trial
+ * state (deterministic: the residual entry points and this routine use the
+ * identical minerbo core), avoiding a repeated closure solve per Newton
+ * iteration. NULL solves it here instead.
+ *
+ * false requests the finite-difference path: a non-regular closure branch
+ * (endpoint or admissibility fallback), a nonrepresentable derivative, or a
+ * nonfinite assembly. There is no partial use of derivative columns, and the
+ * published matrix is unchanged when false is returned.
+ */
+bool ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure(
+      const ghl_m1_neutrino_implicit_context *restrict context,
+      const double dt,
+      const double U[4],
+      const ghl_m1_closure *restrict closure_in,
+      double jacobian[4][4]) {
+  if(context == NULL || context->m1_params == NULL || context->metric == NULL
+     || context->prims_frozen == NULL || context->rates == NULL || U == NULL
+     || jacobian == NULL) {
+    return false;
+  }
+
+  const ghl_metric_quantities *restrict metric = context->metric;
+  const ghl_primitive_quantities *restrict prims = context->prims_frozen;
+  const ghl_m1_neutrino_rates *restrict rates = context->rates;
+
+  ghl_m1_rad_state rad_state = { 0 };
+  if(ghl_m1_neutrino_build_trial_state(metric, U, &rad_state) != ghl_success) {
+    return false;
+  }
+
+  ghl_m1_closure closure;
+  if(closure_in != NULL) {
+    closure = *closure_in;
+  }
+  else if(
+        ghl_m1_compute_closure_with_primitives(
+              context->m1_params, metric, prims, &rad_state, &closure)
+        != ghl_success) {
+    return false;
+  }
+
+  double dP[4][3][3];
+  if(!ghl_m1_closure_private_radiation_derivatives(
+           metric, prims, &rad_state, &closure, dP)) {
+    return false;
+  }
+
+  double V[3], VD[3], W;
+  if(ghl_m1_compute_eulerian_velocity_validated(metric, prims, V, VD, &W)
+     != ghl_success) {
+    return false;
+  }
+  const double W2 = W * W;
+
+  if(!isfinite(dt) || dt < 0.0) {
+    return false;
+  }
+  const double dt_alpha = metric->lapse * dt;
+
+  double candidate[4][4];
+  for(int q = 0; q < 4; ++q) {
+    /* J = W2*(E - 2 F.V + P:(V x V)) */
+    double lower[3][3], pv = 0.0;
+    ghl_m1_lower_spatial_tensor(metric, (const double (*)[3])dP[q], lower);
+    for(int i = 0; i < 3; ++i) {
+      for(int j = 0; j < 3; ++j) {
+        pv += lower[i][j] * V[i] * V[j];
+      }
+    }
+    const double dJ = W2 * ((q == 0 ? 1.0 : 0.0) - 2.0 * (q > 0 ? V[q - 1] : 0.0) + pv);
+
+    /* HU[i] = W*(F^i - P^m_i V_m - J V^i); Hn = -V_m HU^m; HD = gammaDD HU */
+    double hu[3], dHn = 0.0, dHD[3];
+    for(int i = 0; i < 3; ++i) {
+      double pvi = 0.0;
+      for(int j = 0; j < 3; ++j) {
+        pvi += dP[q][i][j] * VD[j];
+      }
+      hu[i] = W * ((q > 0 ? metric->gammaUU[i][q - 1] : 0.0) - pvi - dJ * V[i]);
+    }
+    for(int i = 0; i < 3; ++i) {
+      dHn -= VD[i] * hu[i];
+    }
+    ghl_raise_lower_vector_3D(metric->gammaDD, hu, dHD);
+
+    const double dQ = -rates->kappa_a_E * dJ;
+    const double dS_E = dQ * W + rates->kappa_tr * dHn;
+    candidate[0][q] = (q == 0 ? 1.0 : 0.0) - dt_alpha * dS_E;
+    for(int i = 0; i < 3; ++i) {
+      const double dS_i = dQ * W * VD[i] - rates->kappa_tr * dHD[i];
+      candidate[i + 1][q] = (q == i + 1 ? 1.0 : 0.0) - dt_alpha * dS_i;
+    }
+  }
+
+  for(int i = 0; i < 4; ++i) {
+    for(int q = 0; q < 4; ++q) {
+      if(!isfinite(candidate[i][q])) {
+        return false;
+      }
+    }
+  }
+  for(int i = 0; i < 4; ++i) {
+    for(int q = 0; q < 4; ++q) {
+      jacobian[i][q] = candidate[i][q];
+    }
+  }
+  return true;
+}
+
+/* No pre-solved closure: solve it internally (the common verifier path). */
+bool ghl_m1_neutrino_compute_implicit_jacobian_analytic(
+      const ghl_m1_neutrino_implicit_context *restrict context,
+      const double dt,
+      const double U[4],
+      double jacobian[4][4]) {
+  return ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure(
+        context, dt, U, NULL, jacobian);
 }
 
 /*

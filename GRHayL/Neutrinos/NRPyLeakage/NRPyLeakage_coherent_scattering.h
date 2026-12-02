@@ -2,15 +2,57 @@
 #define NRPYLEAKAGE_COHERENT_SCATTERING_H_
 
 #include "ghl_radiation.h"
+#include "NRPyLeakage_coherent_reference_ratio.h"
 #include <float.h>
 #include <math.h>
 
-/* In the exponentially dilute tail F_k=k! exp(eta) to exponentially small
- * error. Cancel that common exponential before it becomes subnormal/zero.
- * At eta<log(DBL_MIN) the neglected corrections are far below binary64 eps. */
-static inline double nrpyl_coherent_moment_ratio(const double eta,
-      const double numerator, const double denominator, const double dilute_ratio) {
-  return eta < log(DBL_MIN) ? dilute_ratio : numerator/denominator;
+/* Only the coherent number and energy ratios use this table. The arguments
+ * retain the generic ratio for other callers and nonfinite inputs. */
+static inline double nrpyl_coherent_moment_ratio(
+      const double eta,
+      const double numerator,
+      const double denominator,
+      const double dilute_ratio) {
+  if((dilute_ratio != 12.0 && dilute_ratio != 20.0) || !robust_isfinite(eta)) {
+    return eta < log(DBL_MIN) ? dilute_ratio : numerator / denominator;
+  }
+  if(eta < -20.0) {
+    return dilute_ratio;
+  }
+
+  const int energy = dilute_ratio == 20.0;
+  if(eta <= 12.0) {
+    const double u = (eta + 20.0) * 64.0;
+    const int i = u < 2048.0 ? (int)u : 2047;
+    const double lo = nrpyl_coherent_exact_ratio[i][energy];
+    const double hi = nrpyl_coherent_exact_ratio[i + 1][energy];
+    return lo + (u - i) * (hi - lo);
+  }
+
+  /* Divide out the leading powers of eta in the reflection polynomials.
+   * At eta > 12 the reflected exponential terms are negligible here. */
+  const double pi_over_eta = M_PI / eta;
+  const double q = pi_over_eta * pi_over_eta;
+  const double eta_squared = eta * eta;
+  if(energy) {
+    return eta_squared
+           * (1.0 / 6.0 + q * (5.0 / 6.0 + q * (7.0 / 6.0 + q * 31.0 / 126.0)))
+           / (0.25 + q * (0.5 + q * 7.0 / 60.0));
+  }
+  return eta_squared * (0.2 + q * (2.0 / 3.0 + q * 7.0 / 15.0)) / (1.0 / 3.0 + q / 3.0);
+}
+
+/* Multiply the coherent coefficient by the selected grey FD moment ratio.
+ * The caller supplies C T² so both moments reuse the same temperature factor. */
+static inline double nrpyl_coherent_opacity(
+      const double coefficient_T_squared,
+      const double eta,
+      const double numerator,
+      const double denominator,
+      const bool energy) {
+  return coefficient_T_squared
+         * nrpyl_coherent_moment_ratio(
+               eta, numerator, denominator, energy ? 20.0 : 12.0);
 }
 
 /* Coherent elastic vector scattering on a representative heavy nucleus.
@@ -23,38 +65,61 @@ static inline double nrpyl_coherent_moment_ratio(const double eta,
  * Output is unchanged on error; disabled calls inspect no EOS quantities. */
 static inline ghl_error_codes_t nrpyl_coherent_scattering_coefficient(
       const ghl_nrpyleakage_medium *restrict m,
-      const double rho_cgs, const double X_n, const double X_p,
+      const double rho_cgs,
+      const double X_n,
+      const double X_p,
       double *restrict coefficient_cgs) {
-  if(coefficient_cgs == NULL) return ghl_error_nrpyleakage_medium_invalid;
-  if(m == NULL || !m->use_coherent_scattering) {
-    *coefficient_cgs=0.0;
+  if(coefficient_cgs == NULL) {
+    return ghl_error_nrpyleakage_medium_invalid;
+  }
+  const bool heavy = m != NULL && m->use_coherent_scattering;
+  const bool alpha = m != NULL && m->use_alpha_scattering;
+  if(!heavy && !alpha) {
+    *coefficient_cgs = 0.0;
     return ghl_success;
   }
-  if(!m->has_X_h) return ghl_error_nrpyleakage_medium_unavailable;
-  if(!isfinite(m->X_h) || m->X_h < 0.0 || m->X_h > 1.0
-     || !isfinite(X_n) || X_n < 0.0 || X_n > 1.0
-     || !isfinite(X_p) || X_p < 0.0 || X_p > 1.0
-     || !isfinite(rho_cgs) || rho_cgs < 0.0)
-    return ghl_error_nrpyleakage_medium_invalid;
-  /* Same interpolation-roundoff envelope as free-nucleon blocking. */
-  const double roundoff=27.0*(64.0*DBL_EPSILON/(1.0-64.0*DBL_EPSILON));
-  if(X_n+X_p+m->X_h > 1.0+roundoff)
-    return ghl_error_nrpyleakage_medium_invalid;
-  if(m->X_h == 0.0) {
-    *coefficient_cgs=0.0;
-    return ghl_success; /* Abar/Zbar may be undefined when nuclei are absent. */
-  }
-  if(!m->has_Abar || !m->has_Zbar)
+  if((heavy && !m->has_X_h) || (alpha && !m->has_X_a)) {
     return ghl_error_nrpyleakage_medium_unavailable;
-  if(!isfinite(m->Abar) || m->Abar <= 0.0 || !isfinite(m->Zbar)
-     || m->Zbar < 0.0 || m->Zbar > m->Abar)
+  }
+  const double X_h = heavy ? m->X_h : 0.0;
+  const double X_a = alpha ? m->X_a : 0.0;
+  if(!isfinite(X_h) || X_h < 0.0 || X_h > 1.0 || !isfinite(X_a) || X_a < 0.0 || X_a > 1.0
+     || !isfinite(X_n) || X_n < 0.0 || X_n > 1.0 || !isfinite(X_p) || X_p < 0.0
+     || X_p > 1.0 || !isfinite(rho_cgs) || rho_cgs < 0.0) {
     return ghl_error_nrpyleakage_medium_invalid;
-  const double Qw=m->Abar-(2.0-4.0*NRPyLeakage_sinthw2)*m->Zbar;
-  const double nh=(rho_cgs/NRPyLeakage_amu)*m->X_h/m->Abar;
-  const double result=nh*NRPyLeakage_sigma_0*Qw*Qw
-                   /(24.0*NRPyLeakage_m_e_c2*NRPyLeakage_m_e_c2);
-  if(!isfinite(result)) return ghl_error_nrpyleakage_medium_invalid;
-  *coefficient_cgs=result;
+  }
+  /* LS220's separately tabulated alpha fraction needs a larger sum
+   * tolerance than the interpolation envelope for free and heavy fractions. */
+  const double tolerance
+        = alpha ? 1.0e-9 : 27.0 * (64.0 * DBL_EPSILON / (1.0 - 64.0 * DBL_EPSILON));
+  if(X_n + X_p + X_h + X_a > 1.0 + tolerance) {
+    return ghl_error_nrpyleakage_medium_invalid;
+  }
+  double heavy_coefficient = 0.0;
+  if(X_h > 0.0) {
+    if(!m->has_Abar || !m->has_Zbar) {
+      return ghl_error_nrpyleakage_medium_unavailable;
+    }
+    if(!isfinite(m->Abar) || m->Abar <= 0.0 || !isfinite(m->Zbar) || m->Zbar < 0.0
+       || m->Zbar > m->Abar) {
+      return ghl_error_nrpyleakage_medium_invalid;
+    }
+    const double Qw = m->Abar - (2.0 - 4.0 * NRPyLeakage_sinthw2) * m->Zbar;
+    const double nh = (rho_cgs / NRPyLeakage_amu) * m->X_h / m->Abar;
+    heavy_coefficient = nh * NRPyLeakage_sigma_0 * Qw * Qw
+                        / (24.0 * NRPyLeakage_m_e_c2 * NRPyLeakage_m_e_c2);
+  }
+  double result = heavy_coefficient;
+  if(X_a > 0.0) {
+    const double charge = 8.0 * NRPyLeakage_sinthw2;
+    const double density = (rho_cgs / NRPyLeakage_amu) * X_a / 4.0;
+    result += density * NRPyLeakage_sigma_0 * charge * charge
+              / (24.0 * NRPyLeakage_m_e_c2 * NRPyLeakage_m_e_c2);
+  }
+  if(!isfinite(result)) {
+    return ghl_error_nrpyleakage_medium_invalid;
+  }
+  *coefficient_cgs = result;
   return ghl_success;
 }
 #endif

@@ -73,13 +73,31 @@ declared in
 The shared Newton driver, diagnostic callbacks, and diagnostic structs are
 the public surface in [`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h).
 
+## Analytic Jacobian
+
+Production homogeneous routes are analytic-first: the solver fills the same
+4-by-4 system from closed-form derivatives of the residual rather than from
+finite differences. The analytic builder reuses the closure and comoving
+state already produced by the residual evaluation instead of resolving the
+closure, so one Newton iteration performs one closure solve rather than one
+per Jacobian column. The closure carries an exact solve-status record from
+its internal root solve; when the trial state sits on a branch where the
+closed-form derivatives are not regular, the caller-observed status routes
+the whole matrix to the finite-difference path for that iteration. There is
+no row-by-row mixing of analytic and differenced columns.
+
+Thin/explicit entry points, seeded-guess helpers, and the spectral predictor
+select their Jacobian policy explicitly; the finite-difference entries and
+Newton trajectories remain pinned by the unit tests, which exercise both
+policies.
+
 ## Newton step and acceptance
 
 The shared driver:
 
 1. evaluates the residual and its mixed absolute/relative weighted merit;
 2. stops when the merit is at most one;
-3. builds the finite-difference Jacobian and solves the 4-by-4 linear system;
+3. builds the Jacobian and solves the 4-by-4 linear system;
 4. backtracks a trial step while its residual and admissibility are tested; and
 5. when the residual callback returns `ghl_error_m1_implicit_admissibility`,
    attempts to project the densitized trial E/F vector through the shared

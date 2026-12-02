@@ -34,11 +34,10 @@ evolution equations.
 @grhayl includes a \c configure script which sets up a Makefile. For a full
 list of options, use the `-h` option for a list of all compilation flags.
 
-The leakage build can opt into charged-current weak magnetism,
-free-nucleon-scattering weak magnetism, and finite charged-lepton mass with
-`--enable-weak-magnetism-cc`, `--enable-weak-magnetism-scattering`, and
-`--enable-charged-lepton-mass`. These options default off. `configure` writes
-the selected values to the generated `ghl_build_config.h`; `make install`
+The build enables neutral-current recoil and weak magnetism with
+momentum-dependent form factors by default. Use
+`--disable-nc-grey-recoil-form-factors` to omit the correction.
+`configure` writes the selected value to the generated `ghl_build_config.h`. `make install`
 installs that header with the public headers so inline helpers in consumers
 share the library's feature selection. Direct builds that bypass `configure`
 must apply the equivalent `NRPyLeakage_enable_*` macros to all library and

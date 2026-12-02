@@ -34,21 +34,20 @@ initialization, and `ghl_neutrino_rate_provider_compute_cell`.
 The context owns the channel mask, failure/table-bound policies,
 `nu_x_multiplicity`, EOS generation and equilibrium recovery opacity. It may
 also carry a caller-supplied `medium_eos_adapter` and read-only adapter context
-for state-dependent charged-current medium inputs. The adapter receives
-evaluated density in geometrized code units, temperature in MeV and
-dimensionless `Ye`, after temperature recovery and table-bound handling. It
-fills the enabled quantities in a copy of `context.medium`; it cannot change
-the `use_*` switches. The callback is invoked for each evaluated state before
-the rate-cache lookup, including calls that can reuse cached rates. The
-current StellarCollapse table reader does not provide `dU` or effective
-masses, so those switches still require an upstream adapter with real EOS
-data.
+for state-dependent medium data. The adapter receives evaluated density in
+geometrized code units, temperature in MeV, and dimensionless `Ye`. It runs
+after temperature recovery and bounds handling and before the rate-cache
+lookup. The adapter receives a copy of `context.medium` and must preserve
+the configured `use_*` switches. Coherent composition comes from the EOS.
 The production provider always uses a tabulated EOS and returns
 `ghl_error_used_disabled_hdf5` without publishing rates in a no-HDF5 build.
 Synthetic rates and reference-only scales belong to test-local support,
 not the installed API or libghl.
 
-Both initializers select the same production provider. The default failure
+Both initializers use the table-backed production provider. The default M1
+initializer adds heavy-flavor inelastic scattering within the material
+electron-degeneracy range of its lookup table. The explicit NRPyLeakage
+initializer starts with the leakage channels. The default failure
 and table-bound policies return the original error. `nu_x_multiplicity` is
 exactly four and the returned heavy-flavor bundle is already summed.
 
@@ -66,6 +65,10 @@ constructing the face opacity, as specified in the
 - `ghl_neutrino_rate_channel_pair`
 - `ghl_neutrino_rate_channel_bremsstrahlung`
 - `ghl_neutrino_rate_channel_plasmon`
+- `ghl_neutrino_rate_channel_inelastic_scattering` (grouped heavy flavors)
+- `ghl_neutrino_rate_channel_nue_inelastic_scattering`
+- `ghl_neutrino_rate_channel_anue_inelastic_scattering`
+- `ghl_neutrino_rate_channel_electron_inelastic_scattering` (both electron flavors)
 
 The production provider maps exposed Ruffert channels:
 charged-current channels contribute to electron flavors, nucleon scattering
@@ -81,7 +84,7 @@ number absorption.
 on heavy nuclei under the existing scattering channel mask. The table-backed
 provider obtains `Xh`, `Abar` and `Zbar` at its evaluated EOS coordinates;
 pointwise NRPyLeakage/backend callers supply explicit nuclear composition.
-The shared [NRPyLeakage helper](../../../GRHayL/include/ghl_nrpyleakage_coherent_scattering.h)
+The shared [NRPyLeakage helper](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_scattering.h)
 owns the weak charge and transport normalization. Missing/invalid enabled
 composition returns an error. The switch is part of cache provenance; nuclear
 EOS values follow the state/EOS generation key. It changes neither material
@@ -133,8 +136,7 @@ required, and obtains composition and chemical potentials through the
 initialized tabulated-EOS callbacks. The bounds policy either returns the
 underlying error or clamps inputs, recording the clamp in diagnostics. A
 configured medium adapter sees the final evaluated coordinates after either
-temperature recovery or clamping. Without an adapter, an explicit medium
-packet remains tied to the supplied primitive state and rejects those changes.
+temperature recovery or clamping.
 
 ## Failure and physical recovery
 
@@ -144,8 +146,10 @@ successful same-cell thermodynamic reconstruction and positive, finite
 physical Fermi equilibrium moments. The transparent bundle has zero
 interaction coefficients. The equilibrium bundle uses the configured
 `equilibrium_recovery_rate` and those physical number/energy targets, with
-Kirchhoff-consistent emissivities and charged-current electron-flavor number
-exchange. No fabricated mean energy or tiny equilibrium target is substituted.
+Kirchhoff-consistent emissivities. Electron flavors relax only when charged
+current is enabled. The heavy group relaxes only when pair annihilation,
+plasmon decay, or bremsstrahlung is enabled. If neither group can relax, the
+provider reports transparent recovery.
 
 Every recovery still returns the original error and records `last_recovery`.
 A host accepting a recovery must check that diagnostic. If thermodynamic or
@@ -212,25 +216,26 @@ and hosts do not consume the multiplicity field or reapply the factor.
 ## Physics inventory and limitations
 
 The opt-in [transported-spectrum opacity model](../../../docs/raw/Radiation_transported_spectrum.md)
-uses immutable material metadata from the provider to average charged-current
-and elastic nucleon-scattering kernels over a mean-energy-dependent FD spectrum.
-Effective coefficients belong to each radiation trial; the cached provider
-bundle remains an LTE material quantity. The option defaults to disabled.
+scales the stored grey coefficients by the squared ratio of transported
+to equilibrium mean energy. Effective coefficients belong to each radiation
+trial. The cached provider bundle remains an LTE material quantity.
+The option defaults to disabled.
 
 NRPyLeakage supplies its existing Ruffert charged-current, free-nucleon
 scattering, pair, bremsstrahlung, and plasmon algebra. Omitted physics includes
-heavy-nucleus capture, full inelastic recoil redistribution, inelastic
-neutrino-electron scattering, many-body corrections, and spectral
-thermalization. Electron-flavor pair number stoichiometry is enforced by the
-paired source operation, using the documented grey occupancy-product
-approximation. Spectral/angular pair kernels and a coupled matter/radiation
-implicit solve remain outside this collision model.
+heavy-nucleus capture, full inelastic recoil redistribution, many-body
+corrections, and full spectral
+thermalization. The paired source operation gives both electron flavors
+the same pair number increment. By default, inverse electron–positron
+annihilation uses the product of the comoving energies relative to their LTE
+targets in the instantaneous number source. Plasmon and bremsstrahlung terms
+use number occupancies. See the [pair source model](neutrino-pair-source-model.md)
+for the paired timestep and face opacity.
 
-Optional weak-magnetism and approximate recoil factors are owned by
-[NRPyLeakage](../../../GRHayL/Neutrinos/NRPyLeakage/WEAK_MAGNETISM.md).
-Legacy leakage and the M1 raw-rate adapter consume the same implementation.
-The charged-current and nucleon-scattering build flags default to disabled;
-they do not change grey transport or the source solver.
+Legacy leakage and the M1 raw-rate adapter share the opt-in
+[direct neutral-current recoil and weak-magnetism correction](../../../GRHayL/Neutrinos/NRPyLeakage/NC_RECOIL.md).
+The transported mean-energy closure scales the stored recoil-corrected
+material opacity by the same r² factor as the other grey opacities.
 
 ## Local Ground Truth
 
@@ -240,3 +245,55 @@ they do not change grey transport or the source solver.
 - [`GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_rates.c`](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_rates.c)
 - [`GRHayL/Radiation/Neutrinos/make.code.defn`](../../../GRHayL/Radiation/Neutrinos/make.code.defn)
 - [`docs/raw/Radiation_integration_contract.md`](../../../docs/raw/Radiation_integration_contract.md)
+
+## Optional Coherent Alpha Composition
+
+The provider can include point-alpha scattering when its medium opt-in and
+scattering-channel selection permit it and the EOS supplies a separate alpha
+fraction. Alpha abundance and selection are part of cache identity.
+See [alpha scattering](../../../docs/raw/Radiation_alpha_scattering.md)
+and the [transported-spectrum closure](../../../docs/raw/Radiation_transported_spectrum.md)
+for composition, normalization and the optional mean-energy-squared mode.
+
+## Transported Grey Opacity Completion
+
+`transported_spectrum` selects the r² mean-energy closure described in
+[the transported-opacity contract](../../../docs/raw/Radiation_transported_spectrum.md).
+Material-rate providers supply the equilibrium grey coefficients.
+
+## Inelastic scattering on electrons and positrons
+
+The default M1 channel adds trial-dependent fixed-number thermalization and
+momentum drag for the grouped heavy flavors. Independently selectable
+channels supply the same closure form for each electron flavor using its
+own scattering kernel. The M1 source exchanges energy and momentum with
+matter while conserving neutrino number. Pass the same caller-owned cache
+to reuse material rates on exact provider, EOS, and matter-state matches.
+`ghl_neutrino_rate_provider_compute_cell_with_inelastic_coefficients` evaluates
+scattering at the supplied comoving `J` and `n_com` on every call. Disabled
+species receive zero coefficients. Both output arrays publish on success,
+while cache and diagnostic updates follow the material-provider rules.
+The four heavy flavors share one spectrum.
+
+The default provider resolves the heavy-flavor lookup domain from the
+evaluated material state before assembling rates. Outside the
+electron-degeneracy interval it omits that channel, publishes the other rates,
+and records the omission in `heavy_inelastic_omitted` and
+`active_channel_mask`. Cache identity includes
+`omit_heavy_inelastic_outside_material_domain`. Clear this setting for strict
+lookup when selecting heavy-flavor scattering. Active default heavy packets
+skip scattering outside the radiation lookup domain, including the exact
+zero-temperature Fermi limit, and for zero number with positive floor
+energy. The coefficient output records this decision in
+`omitted_outside_radiation_domain`.
+
+Evidence (scientific/interface requirement): `ghl_neutrino_rate_provider.h::ghl_neutrino_rate_provider_compute_cell_with_inelastic_coefficients`.
+
+ See the
+[physics and integration contract](../../../docs/raw/Radiation_heavy_inelastic_scattering.md)
+for retained and omitted physics, map domain, rejection/fallback behavior and
+conservative source integration.
+
+See [M1 interaction closures](neutrino-interaction-closures.md) for the
+independent kernel comparison, the direct FD maps, and how this channel
+interacts with the analytic predictor and transport-opacity API.

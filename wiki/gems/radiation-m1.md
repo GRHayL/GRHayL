@@ -23,6 +23,8 @@ and carried forward by the [post-phase-1 roadmap](radiation-m1/post-phase1-roadm
 - [Neutrino M1 contract — failure and fallback](radiation-m1/neutrino-m1-contract.md#failure-and-fallback-behavior)
 - [Neutrino M1 contract — transport and rates](radiation-m1/neutrino-m1-contract.md)
 - [Neutrino rate provider](radiation-m1/rate-provider-contract.md)
+- [Neutrino interaction closures and comparisons](radiation-m1/neutrino-interaction-closures.md)
+- [Neutrino interaction cost, validation, and development decisions](neutrinos/interaction-development-decisions.md)
 - [Grey electron-flavor pair collision model](../../docs/raw/Radiation_pair_source_model.md)
   (`docs/raw/Radiation_pair_source_model.md`)
 - [Neutrino grey physics scope](radiation-m1/neutrino-grey-physics-scope.md)
@@ -84,7 +86,7 @@ and test references:
 - [Source-update branches and rollback](radiation-m1/m1-source-update-branches-and-rollback.md)
 - [Host stages and volume-weighted integration](radiation-m1/m1-host-stage-and-volume-weighted-integration.md)
 - [Optional complete local source integration](../../docs/raw/Radiation_source_integration.md)
-  describes frozen-grey BE/SDIRK2 evolution of E/F, number and physical exchange;
+  describes frozen-grey BE, SDIRK2 and ROS2-W evolution of E/F, number and physical exchange;
   it is separate from the default source dispatcher and host IMEX stages.
 - [Diagnostics and verification](radiation-m1/m1-diagnostics-and-verification.md)
 
@@ -191,9 +193,10 @@ Neutrino species keep the existing leakage naming `nue`, `anue`, `nux`
   diffusion helpers remain available and are tested separately.
 - The production NRPyLeakage backend computes one frozen rate bundle per grey
   neutrino species. Both public initializers — `ghl_neutrino_rate_provider_initialize_default`
-  and `ghl_neutrino_rate_provider_initialize_nrpyleakage` — select the same
-  production provider, accept only `nu_x_multiplicity == 4`, and return an
-  already-summed heavy-lepton bundle. The raw-rate bridge exposes one
+  and `ghl_neutrino_rate_provider_initialize_nrpyleakage` — use the same
+  production provider, require `nu_x_multiplicity == 4`, and return an
+  already-summed heavy-lepton bundle. The default M1 initializer also enables
+  heavy-lepton inelastic scattering. The raw-rate bridge exposes one
   single-species `nux` channel; the provider applies the multiplicity once
   when building the already-summed bundle. Hosts must not multiply the
   returned heavy-lepton state or exchange again.

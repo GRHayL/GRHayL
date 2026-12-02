@@ -1,8 +1,7 @@
 # Neutrino interaction channels
 
-The provider exposes five channel selectors, but the channel selector is not
-itself a source equation. It controls which provider physics contributes to a
-frozen rate bundle; the Radiation kernels then consume that bundle. The public
+The channel selector controls which provider physics contributes to a frozen
+rate bundle. The Radiation kernels then consume that bundle. The public
 channel enum and ownership rule are in
 [`ghl_neutrino_rate_provider.h`](../../../GRHayL/include/ghl_neutrino_rate_provider.h).
 
@@ -14,9 +13,16 @@ The current channel set is:
 | --- | --- | --- |
 | charged current | electron-flavor number and energy absorption/emission; a separate number subset `kappa_a_N_cc`, `eta_N_cc` | changes electron lepton number and therefore can change `Y_e` |
 | nucleon scattering | scalar `kappa_s`, described as isoenergetic scattering opacity | contributes to transport extinction; it is not a number-reaction or charged-current source |
-| pair | process-indexed electron-flavor `eta_N_pair` and `eta_E_pair` | requires the joint `nu_e`/`anti-nu_e` source operation |
+| pair | process-indexed electron-flavor emissivity fields and aggregate heavy-lepton scalar rates | joint source operation for the electron flavors and grey relaxation for `nu_x` |
 | plasmon | process-indexed pair emissivity fields for electron flavors; aggregate scalar contribution for `nu_x` | follows the same paired electron-flavor path when represented in process arrays |
 | bremsstrahlung | process-indexed pair emissivity fields for electron flavors; aggregate scalar contribution for `nu_x` | follows the same paired electron-flavor path when represented in process arrays |
+| inelastic scattering | default M1 heavy-flavor channel and independent electron-flavor opt-ins | trial-dependent electron/positron scattering changes energy and momentum at fixed neutrino number |
+
+The scattering selector can include coherent heavy-nucleus and point-alpha
+opacity alongside free-nucleon scattering. The
+[interaction closures](neutrino-interaction-closures.md) describe how the
+source and transport calls apply these rates and how the models compare
+with external kernels.
 
 The table describes the current provider/source contract, not a guarantee that
 every backend call enables every channel. `channel_mask` is provider state;

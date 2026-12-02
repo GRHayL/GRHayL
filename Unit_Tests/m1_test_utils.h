@@ -6,6 +6,13 @@
 #include <float.h>
 #include <math.h>
 
+#define M1_TEST_CHECK(condition)                                        \
+  do {                                                                  \
+    if(!(condition)) {                                                  \
+      ghl_error("Check failed at line %d: %s\n", __LINE__, #condition); \
+    }                                                                   \
+  } while(0)
+
 static inline void m1_setup_flat_metric(ghl_metric_quantities *restrict metric) {
 
   *metric = (ghl_metric_quantities){ 0 };

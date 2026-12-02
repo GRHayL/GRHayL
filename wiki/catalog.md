@@ -49,6 +49,10 @@ Search this table with `rg -n -i -F '<term>' wiki/catalog.md` when router titles
 | [Neutrinos Physics Model And Sources](gems/neutrinos/physics-model-and-sources.md) | Grey leakage rates, [0]/[1] slots, Valencia closure. | R_source, Q_source, nue, anue, nux, 6.0/NRPyLeakage_c_light |
 | [Neutrinos EOS Inputs And Chemical Potentials](gems/neutrinos/eos-inputs-and-chemical-potentials.md) | Six-output EOS callback, mu_e/muhat, munu, underflow. | muhat, mu_e, munu, NRPyLeakage_Q_npmass, gradual underflow |
 | [Nucleon Blocking And EOS Conventions](gems/neutrinos/nucleon-blocking-and-eos-conventions.md) | Density-derived blocking, expm1 overlaps, DD2 tests. | NRPyLeakage_nucleon_blocking.h, BNS_NURATES, DD2, ILEAS, FDINT |
+| [Neutrino Interaction Decisions](gems/neutrinos/interaction-development-decisions.md) | Selection, cost and validation of added or excluded reactions. | reduced NC, quasiparticle response, spectral blocking |
+| [Shared Interaction Microphysics](gems/neutrinos/interaction-microphysics.md) | Nuclear scattering and scalar nucleon decay. | coherent alpha, point nucleus, NC recoil |
+| [Runtime Interaction Selection](gems/neutrinos/runtime-interactions.md) | Leakage configuration and medium flags. | ghl_nrpyleakage_config, alpha_scattering |
+| [M1 Interaction Closures](gems/radiation-m1/neutrino-interaction-closures.md) | Trial-state opacities, scattering, sources and solver limits. | transported_spectrum, NEPS, collision Jacobian |
 | [Neutrinos Implementation Flow](gems/neutrinos/implementation-flow.md) | NRPyLeakage build list, link sets, per-file C flows. | NRPyLeakage_rate_helpers.h, EnsureFinite, PathOfLeastResistance |
 | [Neutrinos Generator Provenance](gems/neutrinos/generator-provenance.md) | Ancestral NRPy+ notebooks, tmp_* CSE, C corrections. | Tabulated_EOS_IllinoisGRMHD, tmp_0, NRPyLeakage_ZL_Q_npmass, Fukushima |
 | [CompOSE EOS Conversion And Regularization](gems/neutrinos/compose-eos-conversion-and-regularization.md) | Offline SRO-141 converter, preflight, CompOSE decode. | compose_to_grhayl.py, sro-sly4-sna-141-regularized-v1, eoscompose.h5, Q3 |
@@ -71,4 +75,3 @@ Search this table with `rg -n -i -F '<term>' wiki/catalog.md` when router titles
 | [ET Legacy Comparison](tests/et-legacy-comparison.md) | ET_Legacy regression drivers and pinned TestData ref. | et-legacy-testdata-ref, ET_Legacy |
 | [Expected Failure And Error Keys](tests/expected-failure-and-error-keys.md) | unit_test_code_error.c keys 0..90 and error paths. | unit_test_code_error, error keys, ghl_error_codes_t |
 | [Unit Test Coverage And Gap Matrix](tests/unit-test-coverage-and-gap-matrix.md) | Module-by-module test coverage and unverified gaps. | coverage matrix, test gaps, untested paths, no-HDF5 |
-| `ghl_nrpyleakage_config`, runtime interaction switches, `_with_config`, capture/absorption selection | [Runtime interaction selection](gems/neutrinos/runtime-interactions.md) | [Leakage public header](../GRHayL/include/ghl_nrpyleakage.h), [leakage source](../GRHayL/Neutrinos/NRPyLeakage/) | [Interaction tests](../Unit_Tests/unit_test_nrpyleakage_interactions.c) |

@@ -69,7 +69,7 @@ late arithmetic failures, leaves each non-NULL output argument unchanged.
 When the inputs are valid, it uses
 
 ```text
-a = tanh(1 / tau_face)
+a = exp(-tau_face)
 J_face = 0.5 * (J_thick_L + J_thick_R)
 F_adv = (4/3) W^2 V^d J_face
 F_diff = W D_face * (gamma^di grad_i J_face + V^d V^i grad_i J_face)
@@ -89,8 +89,14 @@ The published corrected energy flux is
 f_tilde = a * f_input_tilde + (1 - a) * f_asym_tilde.
 ```
 
-Thus the input numerical flux dominates at small optical depth and the
-thick-limit asymptotic flux dominates as `tau_face` grows. The helper validates
+Thus the input numerical flux dominates at small optical depth (`a -> 1` as
+`tau_face -> 0`) and the thick-limit asymptotic flux dominates as `tau_face`
+grows (`a ~ 4.5e-5` at `tau = 10`). The exponential blend law replaces the
+historical `tanh(1 / tau_face)`: with the implicit scattering source active,
+the slower tanh decay left a residual hyperbolic energy-flux dissipation of
+order `c/(2 chi_tr)` that stalled grid convergence in the Radice+2022 Sec. 4.2
+diffusion limit; `exp(-tau_face)` removes that floor (receipts:
+`development_handoffs/diffusion-limit-benchmark-20261123/investigation`). The helper validates
 the direction, finite scalar inputs, nonnegative opacity and diffusion
 coefficient, and positive length. On the active path it checks finite
 gradients, face-velocity timelike consistency with the supplied metric, and

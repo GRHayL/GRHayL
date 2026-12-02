@@ -1,8 +1,8 @@
 /* The leakage helpers require the shared GRHayL types before inclusion. */
 #include "ghl_unit_tests.h"
 
-#include "ghl_nrpyleakage_nucleon_blocking.h"
-#include "ghl_nrpyleakage_rate_helpers.h"
+#include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h"
+#include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h"
 
 /* Error returns must not turn invalid inputs into published beta moments. */
 static void check_beta_input_rejection(void) {

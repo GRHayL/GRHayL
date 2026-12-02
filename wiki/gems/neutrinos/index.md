@@ -13,7 +13,11 @@
 | [CompOSE EOS Conversion And Regularization](compose-eos-conversion-and-regularization.md) | You need offline StellarCollapse HDF5 conversion, the `sro-sly4-sna-141-regularized-v1` profile, table preflight checks, or raw vs. generated CompOSE decoding. |
 | [CompOSE EOS Leakage Callback](compose-eos-leakage-callback.md) | You need runtime `(rho, Y_e, T)` to `(T, n_b, Y_q)` mapping, chemical-potential zero points, safe six-output callback rules, or CompOSE validation steps. |
 | [Neutrinos Tests And Reference Data](tests-and-reference-data.md) | You need `nrpyleakage_main.h`, SLy4 table setup, binary comparison tolerances, table-free physics checks, or CI matrix commands. |
+| [Runtime Interaction Selection](runtime-interactions.md) | You need leakage switches, defaults, medium inputs, or disabled-channel behavior. |
+| [Shared Interaction Microphysics](interaction-microphysics.md) | You need coherent targets, scalar nucleon decay, or the neutral-current recoil model. |
+| [Interaction Development Decisions](interaction-development-decisions.md) | You need retained and excluded interactions, measured cost and agreement, or the reason for each decision. |
 
-| [Runtime Interaction Selection](runtime-interactions.md) | You need per-call flags, optional medium inputs, or optical-depth consistency. |
+For grey neutrino transport and its use of the NRPyLeakage rates, see the
+[Radiation M1 rate-provider contract](../radiation-m1/rate-provider-contract.md).
 
 Back to [GRHayL Gems](../index.md).

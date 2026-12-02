@@ -1,5 +1,5 @@
-#ifndef GHL_M1_UTILS_H
-#define GHL_M1_UTILS_H
+#ifndef GHL_M1_UTILS_H_
+#define GHL_M1_UTILS_H_
 
 #if defined(__clang__)
 /* Keep cancellation-sensitive M1 arithmetic on a consistent operation path
@@ -10,10 +10,35 @@
 #include "ghl_m1.h"
 #include <float.h>
 
+/* Range recovery for a validated product divided by one factor. The limiter
+ * uses the capped form to avoid materializing a possibly overflowing ratio. */
+static inline double ghl_m1_scaled_product_ratio(
+      const double a,
+      const double b,
+      const double c,
+      const double denominator,
+      const bool cap_at_one) {
+  int e_a, e_b, e_c, e_denominator;
+  const double m_a = frexp(a, &e_a);
+  const double m_b = frexp(b, &e_b);
+  const double m_c = frexp(c, &e_c);
+  const double m_denominator = frexp(denominator, &e_denominator);
+  const double mantissa = m_a * m_b * m_c / m_denominator;
+  const int exponent = e_a + e_b + e_c - e_denominator;
+  if(cap_at_one) {
+    int adjustment;
+    const double normalized = frexp(mantissa, &adjustment);
+    return exponent + adjustment >= 1 ? 1.0 : scalbn(normalized, exponent + adjustment);
+  }
+  return scalbn(mantissa, exponent);
+}
+
 /* Shared two-limb compensated addition for the Radiation flux, number-flux,
  * and neutrino residual expansions. sum is the exact TwoSum of a+b; add
  * retains both low limbs through the final renormalization. */
-typedef struct { double hi, lo; } ghl_m1_compensated_pair;
+typedef struct {
+  double hi, lo;
+} ghl_m1_compensated_pair;
 
 static inline ghl_m1_compensated_pair ghl_m1_compensated_sum(double a, double b) {
   const double s = a + b, v = s - a;
@@ -281,7 +306,7 @@ ghl_m1_validate_direction(const ghl_m1_direction_t direction) {
   return ghl_success;
 }
 
-static inline ghl_error_codes_t ghl_m1_compute_eulerian_velocity(
+static inline ghl_error_codes_t ghl_m1_compute_eulerian_velocity_validated(
       const ghl_metric_quantities *restrict metric,
       const ghl_primitive_quantities *restrict prims,
       double V_con[3],
@@ -324,12 +349,16 @@ static inline ghl_error_codes_t ghl_m1_compute_eulerian_velocity(
   return ghl_success;
 }
 
-static inline ghl_error_codes_t ghl_m1_validate_realizability_state(
+/* Same check, also exposing the unsquared flux factor it computes so a caller
+ * (for example the admissibility-fallback pressure construction) can reuse
+ * the validated norm instead of recomputing the identical value. */
+static inline ghl_error_codes_t ghl_m1_validate_realizability_state_flux(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_metric_quantities *restrict metric,
       const ghl_m1_rad_state *restrict rad_state,
       const double tol_factor,
-      double *restrict flux_factor_sq_out) {
+      double *restrict flux_factor_sq_out,
+      double *restrict flux_factor_out) {
 
   if(!isfinite(rad_state->E) || rad_state->E < m1_params->E_floor) {
     return ghl_error_m1_invalid_state;
@@ -357,8 +386,21 @@ static inline ghl_error_codes_t ghl_m1_validate_realizability_state(
   if(flux_factor_sq_out != NULL) {
     *flux_factor_sq_out = flux_factor * flux_factor;
   }
+  if(flux_factor_out != NULL) {
+    *flux_factor_out = flux_factor;
+  }
 
   return ghl_success;
+}
+
+static inline ghl_error_codes_t ghl_m1_validate_realizability_state(
+      const ghl_m1_parameters *restrict m1_params,
+      const ghl_metric_quantities *restrict metric,
+      const ghl_m1_rad_state *restrict rad_state,
+      const double tol_factor,
+      double *restrict flux_factor_sq_out) {
+  return ghl_m1_validate_realizability_state_flux(
+        m1_params, metric, rad_state, tol_factor, flux_factor_sq_out, NULL);
 }
 
 /* A metric congruence tests a covariant tensor in an orthonormal basis.
@@ -628,4 +670,4 @@ ghl_error_codes_t ghl_m1_compute_closure_minerbo_validated(
       const ghl_m1_rad_state *restrict rad_state,
       ghl_m1_closure *restrict closure);
 
-#endif // GHL_M1_UTILS_H
+#endif // GHL_M1_UTILS_H_

@@ -21,8 +21,8 @@ The canonical M1 production surfaces are:
 | `ghl_m1_compute_neutrino_four_point_transport_flux` and its limiter, opacity, and blend helpers | `GRHayL/Radiation/ghl_m1_four_point_blended_rusanov.c` | Canonical four-point host-prepared face operation; metric light-cone speeds; `{N,E,Fx,Fy,Fz}`; exactly-once face densitization; no separate diffusion correction. |
 | `ghl_m1_solve_neutrino_source_update` and `ghl_m1_try_neutrino_explicit_thin_update` | `GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_source_update.c` and the existing neutrino source/implicit files | Frozen-input, transactional source update; transport state is the source base; existing finite-difference/Newton implicit solver; separate total-number and charged-current exchange. |
 | `ghl_m1_solve_neutrino_pair_source_update` | `GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_pair_source.c` | Independent charged-current/scattering stage followed by a shared electron-pair number reaction and grey E/F solve; equal pair number increments, zero pair electron-fraction exchange, and atomic two-species publication. The approximation is specified in [the pair source model](Radiation_pair_source_model.md). |
-| `ghl_m1_compute_neutrino_collision_rhs` | `GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_pair_source.c` | Simultaneous trial-state ordinary and pair RHS for three species; equal pair number reactions, separate charged-current lepton source, exact negative matter partners, and atomic publication. No timestep, lapse or densitization is applied. |
-| `ghl_m1_compute_neutrino_transport_opacities` | `GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_transport_opacity.c` | Complete prepared endpoint opacities from scalar coefficients and partner-dependent pair extinction; no cache-generation or face-averaging policy. |
+| `ghl_m1_compute_neutrino_collision_rhs` | `GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_collision_rhs.c` | Simultaneous trial-state ordinary and pair RHS for three species; equal pair number reactions, separate charged-current lepton source, exact negative matter partners, and atomic publication. No timestep, lapse or densitization is applied. |
+| `ghl_m1_compute_neutrino_transport_opacities` | `GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_transport_opacity.c` | Endpoint opacity from scalar coefficients and partner number densities for plasmon decay and bremsstrahlung. Occupied electron–positron annihilation requires `ghl_m1_compute_neutrino_transport_opacities_from_states`. |
 | `ghl_neutrino_rate_provider_initialize_nrpyleakage` and `ghl_neutrino_rate_provider_compute_cell` | `GRHayL/Radiation/Neutrinos/ghl_neutrino_rate_provider.c`, private `ghl_m1_neutrino_rate_backend.c`, and `ghl_m1_nrpyleakage_kernel.c` | Production table-backed NRPyLeakage rates with separated electron pair number/energy emissivities, aggregate heavy-flavor rates, stable finite-tail evaluation, positive equilibrium targets before detailed-balance division, and final bundle validation. The adapter consumes the NRPyLeakage-owned installed inline blocking, beta-moment, reaction-shift, and bremsstrahlung helpers; it does not copy those formulas. |
 | Prepared-transport low-flux wrapper | Private `ghl_m1_compute_neutrino_four_point_rusanov_flux` in `GRHayL/Radiation/ghl_m1_four_point_blended_rusanov.c` | Componentwise Rusanov wrapper for the volume-weighted operands of the prepared four-point face operation; it remains private because its operand units differ from the undensitized component-wise helper. It shares the unit-agnostic scalar arithmetic in `GRHayL/Radiation/ghl_calculate_Rusanov_flux.c` declared in `ghl_m1.h`, with inline arithmetic in private `GRHayL/Radiation/ghl_m1_rusanov_private.h`. |
 
@@ -51,8 +51,8 @@ validation; downstream consumers own any such campaign.
 
 The private M1 adapter includes the shared NRPyLeakage-owned headers:
 
-- `GRHayL/include/ghl_nrpyleakage_nucleon_blocking.h`
-- `GRHayL/include/ghl_nrpyleakage_rate_helpers.h`
+- `GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h`
+- `GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h`
 - `GRHayL/Radiation/Neutrinos/make.code.defn`
 - `GRHayL/Radiation/Neutrinos/ghl_m1_nrpyleakage_kernel.c`
 
@@ -66,3 +66,13 @@ standalone leakage helper. The M1 rate bundle remains tau-free. In
 particular, NRPyLeakage optical-depth suppression, leakage luminosity/source
 assembly, and legacy leakage finite-output fallback policies remain outside
 the M1 adapter; M1 retains its own validation and provider recovery contract.
+
+## Heavy-flavor inelastic electron/positron scattering
+
+- Contract: [optional heavy inelastic model](Radiation_heavy_inelastic_scattering.md).
+- Runtime: `GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_inelastic.c`,
+  provider/channel selection, trial source and coupled spectral source solve.
+- Integration proof: `Unit_Tests/unit_test_m1_heavy_inelastic.c`.
+- Independent microscopic reference: `Unit_Tests/neps_reference/`.
+- Measured public/branch comparisons and limitations:
+  [delivery report](../../tasks/heavy-flavor-inelastic/report.md).

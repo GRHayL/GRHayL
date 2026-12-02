@@ -187,4 +187,4 @@ maintenance tools, never normal test dependencies.
 - [`docs/raw/Radiation.dox`](../../../docs/raw/Radiation.dox)
 - [`docs/raw/Radiation_unit_tests.md`](../../../docs/raw/Radiation_unit_tests.md)
 - [`.github/run_tests.sh`](../../../.github/run_tests.sh)
-- [`wiki/test-map.md`](../../tests/unit-test-catalog.md)
+- [Test index](../../tests/index.md)

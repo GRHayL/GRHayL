@@ -2853,7 +2853,42 @@ static void check_upward_rounding_overflows(void) {
   }
 }
 
+static void check_closure_decomposition_basis(void) {
+  ghl_m1_parameters params;
+  require_error_code(
+        ghl_m1_initialize(
+              1.0e-12, 1.0e-15, 1.0e-12, 1.0e-6, 1.0e-8, 100, 1.0e-10, &params),
+        ghl_success, "decomposition initialize");
+  ghl_metric_quantities metric;
+  m1_setup_flat_metric(&metric);
+  const ghl_primitive_quantities moving = { .vU = { 0.3, 0.1, -0.2 } };
+  const ghl_m1_rad_state isotropic = { .E = 1.0 };
+  ghl_m1_closure_decomposition_diagnostic diagnostic;
+  require_error_code(
+        ghl_m1_compute_closure_decomposition_diagnostic(
+              &params, &metric, &moving, &isotropic, &diagnostic),
+        ghl_success, "moving zero-flux decomposition");
+  const double pressure_xx = diagnostic.dthin_scalar * diagnostic.Pthin_DD[0][0]
+                             + diagnostic.dthick_scalar * diagnostic.Pthick_DD[0][0];
+  if(!m1_nearly_equal(pressure_xx, 1.0 / 3.0, 1.0e-13, 0.0)) {
+    fail_test("decomposition did not reconstruct Eulerian fallback pressure");
+  }
+
+  ghl_initialize_metric(1.0, 0.0, 0.0, 0.0, 1.0e-155, 0.0, 0.0, 1.0, 0.0, 1.0, &metric);
+  const ghl_primitive_quantities rest = { .u0 = 1.0 };
+  const ghl_m1_rad_state streaming = { .E = 1.0, .F = { 0.5 / sqrt(1.0e155) } };
+  require_error_code(
+        ghl_m1_compute_closure_decomposition_diagnostic(
+              &params, &metric, &rest, &streaming, &diagnostic),
+        ghl_success, "extreme metric decomposition");
+  if(!m1_nearly_equal(diagnostic.Pthin_DD[0][0], 1.0e-155, 1.0e-13, 0.0)
+     || !m1_nearly_equal(diagnostic.Pthick_trace_over_3, 1.0 / 3.0, 1.0e-13, 0.0)) {
+    fail_test("decomposition lost the native covariant basis at extreme metric scale");
+  }
+}
+
 int main(void) {
+  check_closure_decomposition_basis();
   check_closure_covariance_boundaries();
   check_jacobi_iteration_contract();
   check_upward_rounding_overflows();

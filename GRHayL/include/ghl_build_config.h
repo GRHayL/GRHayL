@@ -9,14 +9,8 @@
  */
 #define GHL_BUILD_CONFIG_CONFIGURED 0
 
-#ifndef NRPyLeakage_enable_weak_magnetism_ab
-#define NRPyLeakage_enable_weak_magnetism_ab 0
-#endif
-#ifndef NRPyLeakage_enable_weak_magnetism_sc
-#define NRPyLeakage_enable_weak_magnetism_sc 0
-#endif
-#ifndef NRPyLeakage_enable_charged_lepton_mass
-#define NRPyLeakage_enable_charged_lepton_mass 0
+#ifndef NRPyLeakage_enable_nc_recoil_form_factors
+#define NRPyLeakage_enable_nc_recoil_form_factors 1
 #endif
 
 #endif

@@ -48,6 +48,10 @@ The additive `ghl_m1_compute_neutrino_collision_rhs` operation evaluates
 simultaneous ordinary/pair trial-state sources for all species with negative
 matter partners.
 
+For the state-based face opacities, prepared collision RHS, analytic
+Jacobian fallbacks, and optional local source methods, see
+[M1 interaction closures](neutrino-interaction-closures.md#state-based-transport-and-collision-interfaces).
+
 - Realizability: `ghl_m1_apply_energy_floor` and
   `ghl_m1_realizability_repair` — see
   [realizability repair](m1-realizability-repair.md).

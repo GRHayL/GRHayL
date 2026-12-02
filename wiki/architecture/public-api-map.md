@@ -46,10 +46,6 @@ Claim status: contested; contradiction: CONTR-0009. See [CONTR-0009](../contradi
 
 Evidence (descriptive behavior): `GRHayLib.h::ghl_params`; corroboration: `ghl_radiation.h::ghl_nrpyleakage.h`.
 
-### Configured Leakage Header
-
-`ghl_build_config.h` supplies the leakage feature flags used by the compiled library. See [Build and Configure](build-and-configure.md#optional-leakage-corrections).
-
 ## Sources
 
 - [GRHayL/include/make.code.defn](../../GRHayL/include/make.code.defn) - `install_headers` list

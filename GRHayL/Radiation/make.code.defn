@@ -6,6 +6,7 @@
 SRCS = ghl_calculate_Rusanov_flux.c \
        ghl_m1_initialize.c \
        ghl_m1_realizability_repair.c \
+       ghl_m1_transport_limiter.c \
        ghl_m1_closure.c \
        ghl_m1_closure_decomposition_diagnostic.c \
        ghl_m1_comoving_moments.c \
