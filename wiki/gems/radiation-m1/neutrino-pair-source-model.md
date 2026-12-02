@@ -26,8 +26,10 @@ eta_E_pair[c] / eta_N_pair[c] = J_eq / n_eq.
 ```
 
 That difference matters because number and energy are separate grey moments.
-Absent channels must be represented by zero process fields in the complete
-rate struct. The provider-side mapping is in
+An absent channel has zero process fields in the complete rate struct.
+For annihilation this includes `inverse_annihilation`. An active inverse
+coefficient can remain finite when forward emission underflows in cold
+matter. The provider-side mapping is in
 [`ghl_neutrino_rate_provider.c`](../../../GRHayL/Radiation/Neutrinos/ghl_neutrino_rate_provider.c),
 and the field contract is in
 [`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h).
@@ -82,12 +84,14 @@ and implemented at
 ## Energy and momentum after number
 
 After the number reaction, the partner's updated comoving number is frozen for
-the E/F solve. For species `s` with partner `p`, let `w_s[c]` and `g_s[c]`
-be the inverse and forward energy factors. Both are one for plasmon decay and
-bremsstrahlung. Annihilation uses the factors described below. Then
+the E/F solve. For species `s` with partner `p`, let `A_s[c]` be the
+inverse energy coefficient and `g_s[c]` the forward energy factor. For
+plasmon decay and bremsstrahlung, `A_s[c] = eta_E_pair_s[c]` and
+`g_s[c] = 1`. Annihilation evaluates the inverse coefficient using the
+incident moments and charged-lepton blocking.
 
 ```text
-K_s = sum_c(w_s[c]*eta_E_pair_s[c]/J_eq_s) * (n_p_new/n_eq_p)
+K_s = sum_c(A_s[c]/J_eq_s) * (n_p_new/n_eq_p)
 Q_s = sum_c(g_s[c]*eta_E_pair_s[c]) - K_s*J_s.
 ```
 
@@ -114,7 +118,7 @@ coefficient
 
 ```text
 kappa_transport_s = rates_s.kappa_tr
-  + sum_c(w_s[c]*eta_E_pair_s[c]/J_eq_s) * (n_p/n_eq_p).
+  + sum_c(A_s[c]/J_eq_s) * (n_p/n_eq_p).
 ```
 
 The partner density uses the same current normalization as the number update,

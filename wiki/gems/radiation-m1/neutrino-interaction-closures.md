@@ -27,6 +27,13 @@ emissivities remain fixed through the source solve. Scattering uses the
 provider's stored material opacity, including any neutral-current
 recoil correction already applied there.
 
+For pure elastic scattering in matter at rest with respect to the Eulerian
+observer, the energy and number densities are conserved, so the effective
+opacity is constant over the substep. The solver evaluates
+`F_i,new = F_i,old / (1 + alpha*dt*kappa_tr)` with scaled arithmetic when
+the denominator exceeds binary64 range.
+[Transported-spectrum solver](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_spectral_solve.c)
+
 The `r²` law is exact for a fixed-shape spectrum and an energy-squared
 kernel, including point coherent scattering on heavy nuclei and alpha
 particles. For charged-current capture thresholds, blocking, and free-nucleon
@@ -74,12 +81,18 @@ records the evaluated refinement.
 
 The default energy-weighted annihilation model uses the product of the
 two comoving energies relative to their LTE targets in the inverse number
-reaction. It also scales inverse energy extinction by the product of the
-two mean-energy dilations. In the sampled cold-irradiation cases its
-largest inverse-loss error relative to nuX_NuRates is 3.21%, and it
-recovers net loss for the hot dilute case. The 15.6% asymmetric
-same-spectrum energy-loss discrepancy remains. The density-only annihilation
-calculation is retained in the reference records as a historical comparator.
+reaction. In degenerate matter, both the number and energy sinks use an
+absolute inverse coefficient and the vacancy above the charged-lepton Fermi
+surface. The energy moment weights the neutrinos removed by the reaction.
+With unknown spectral widths the model assumes a Fermi–Dirac width for hard
+irradiation. Both supplied widths constrain the narrow-spectrum limit.
+[Pair model and limits](../../../docs/raw/NRPyLeakage_pair_rates.md#degenerate-electrons-and-positrons) ·
+[M1 and leakage comparisons](../../../Unit_Tests/README.neutrino_replay.md#electron-flavor-pair-annihilation-in-degenerate-matter)
+
+The earlier energy-weighted model recovered net loss for the hot dilute
+case. Its sampled cold-irradiation panel had a maximum inverse-loss error
+of 3.21% relative to nuX_NuRates. The density-only annihilation calculation
+is retained in the reference records as a historical comparator.
 The M1 face opacity for occupied annihilation uses the state-aware interface.
 The paired timestep freezes
 the mean-energy factors within each substep, and the instantaneous RHS
