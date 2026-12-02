@@ -5,6 +5,7 @@
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_decay.h"
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_rate_backend.h"
 #include "ghl_neutrino_rate_provider.h"
+#include "ghl_neutrino_rate_provider.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -172,8 +173,54 @@ static double microscopic_pair_error[2][2];
 #ifndef GHL_DISABLE_HDF5
 static double stimulated_exact_fd_error;
 
-/* Cold matter with two hot, dilute incident spectra. Assemble the material
- * rates through the production M1 backend, including forward blocking. */
+/* Return the number source per flavor and, when requested, the two energy
+ * sources for isotropic incident radiation in cgs and MeV units. */
+static double m1_pair_source(
+      const replay *r,
+      const ghl_primitive_quantities *prims,
+      const ghl_m1_neutrino_rates rates[3],
+      const ghl_nrpyleakage_pair_radiation *radiation,
+      double *vacuum_number,
+      double energy[2]) {
+  ghl_m1_parameters m1;
+  require_success(
+        r, ghl_m1_initialize_with_newton_tolerances(
+                 1.e-10, 1.e-60, 1.e-6, 1.e-8, 1.e-10, 40, 1.e-10, 1.e-12, &m1));
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+  const double L = NRPyLeakage_units_geom_to_cgs_L, volume = L * L * L;
+  const double energy_unit
+        = NRPyLeakage_units_geom_to_cgs_M * NRPyLeakage_c_light * NRPyLeakage_c_light;
+  ghl_m1_neutrino_state state[3] = { { 0 }, { 0 }, { .N = 1., .E = 1. } };
+  ghl_m1_neutrino_parameters params[3] = { { 0 } };
+  for(int s = 0; s < 2; ++s) {
+    params[s].pair_max_occupation = radiation->max_occupation[s];
+    params[s].pair_spectral_width = radiation->spectral_width[s];
+    state[s].N = radiation->n[s] * volume;
+    state[s].E = radiation->J[s] * (volume * NRPyLeakage_MeV_to_erg / energy_unit);
+  }
+  ghl_m1_neutrino_collision_rhs rhs[3];
+  require_success(
+        r, ghl_m1_compute_neutrino_collision_rhs(
+                 &m1, params, &metric, prims, state, rates, rhs));
+  if(rhs[0].N_rad_rhs != rhs[1].N_rad_rhs) {
+    ghl_error("Unequal pair number sources\n");
+  }
+  const double number_unit = volume * NRPyLeakage_units_geom_to_cgs_T;
+  if(energy != NULL) {
+    const double to_cgs = energy_unit / (number_unit * NRPyLeakage_MeV_to_erg);
+    for(int s = 0; s < 2; ++s) {
+      energy[s] = rhs[s].E_rad_rhs * to_cgs;
+    }
+  }
+  if(vacuum_number != NULL) {
+    const double *odds = rates[0].annihilation_vacuum.unblocking;
+    *vacuum_number = rates[0].eta_N_pair[ghl_m1_neutrino_pair_process_pair]
+                     * (1. + odds[0]) * (1. + odds[1]) / number_unit;
+  }
+  return rhs[0].N_rad_rhs / number_unit;
+}
+
 static double hot_pair_m1_source(
       const replay *r,
       const ghl_nrpyleakage_pair_radiation *radiation,
@@ -185,37 +232,141 @@ static double hot_pair_m1_source(
         r, ghl_m1_neutrino_rate_backend_assemble(
                  ghl_neutrino_rate_channel_pair, 4., 1.e-5, 2., .5, 0., 0., 0., 0., .5,
                  .5, rates, mismatch, valid));
-  ghl_m1_parameters m1;
-  require_success(
-        r, ghl_m1_initialize_with_newton_tolerances(
-                 1.e-10, 1.e-60, 1.e-6, 1.e-8, 1.e-10, 40, 1.e-10, 1.e-12, &m1));
-  ghl_metric_quantities metric;
-  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
   const ghl_primitive_quantities prims = { .rho = 1.e-5 };
-  const double L = NRPyLeakage_units_geom_to_cgs_L, volume = L * L * L;
-  const double energy_unit
-        = NRPyLeakage_units_geom_to_cgs_M * NRPyLeakage_c_light * NRPyLeakage_c_light;
-  ghl_m1_neutrino_state state[3] = { { 0 }, { 0 }, { .N = 1., .E = 1. } };
-  ghl_m1_neutrino_parameters params[3] = { { 0 } };
-  for(int s = 0; s < 2; ++s) {
-    params[s].pair_max_occupation = radiation->max_occupation[s];
-    state[s].N = radiation->n[s] * volume;
-    state[s].E = radiation->J[s] * (volume * NRPyLeakage_MeV_to_erg / energy_unit);
+  return m1_pair_source(r, &prims, rates, radiation, vacuum_number, NULL);
+}
+
+/* Only the chemical potentials enter this pair-only material calculation.
+ * Use the LS220 values in the record for both public entry points. */
+static double pair_muhat, pair_mue;
+
+static ghl_error_codes_t pair_chemistry(
+      const ghl_eos_parameters *restrict eos,
+      double rho,
+      double ye,
+      double T,
+      double *restrict muhat,
+      double *restrict mue,
+      double *restrict mup,
+      double *restrict mun,
+      double *restrict xn,
+      double *restrict xp) {
+  (void)eos;
+  (void)rho;
+  (void)T;
+  *muhat = pair_muhat;
+  *mue = pair_mue;
+  *mup = 0.;
+  *mun = pair_muhat;
+  *xn = 1. - ye;
+  *xp = ye;
+  return ghl_success;
+}
+
+static void read_number_and_energy(const replay *r, double moments[2]) {
+  moments[0] = read_double(r);
+  moments[1] = read_double(r);
+}
+
+static double degenerate_pair_annihilation(const replay *r) {
+  const double rho = read_double(r) / NRPyLeakage_units_geom_to_cgs_D;
+  const double ye = read_double(r);
+  const double T = read_double(r);
+  pair_muhat = read_double(r);
+  pair_mue = read_double(r);
+  const double n = read_double(r);
+  const double J = read_double(r);
+  const double peak = read_double(r);
+  const double width = read_double(r);
+  const double free_number = read_double(r);
+  double inverse[2], forward_upper[2], nurates[2];
+  read_number_and_energy(r, inverse);
+  read_number_and_energy(r, forward_upper);
+  read_number_and_energy(r, nurates);
+  for(int m = 0; m < 2; ++m) {
+    /* Forward emission contributes less than 0.1% of inverse loss here. */
+    if(!(inverse[m] > 0. && forward_upper[m] >= 0.
+         && forward_upper[m] < .001 * inverse[m] && nurates[m] < 0.)) {
+      ghl_error(
+            "Invalid pair number or energy reference in %s at row %llu\n", r->path,
+            (unsigned long long)r->row);
+    }
   }
-  ghl_m1_neutrino_collision_rhs rhs[3];
+
+  const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated,
+                                   .table_type = ghl_eos_table_stellarcollapse,
+                                   .table_rho_min = 1.e-12,
+                                   .table_rho_max = 1.,
+                                   .table_T_min = 1.e-3,
+                                   .table_T_max = 100.,
+                                   .table_Y_e_max = 1. };
+  const ghl_primitive_quantities prims
+        = { .rho = rho, .u0 = 1., .Y_e = ye, .temperature = T };
+  /* The default M1 provider uses the beta-equilibrium chemical potential.
+   * At tau = 40 the leakage interpolation reaches that value in binary64. */
+  const ghl_neutrino_optical_depths tau
+        = { .nue = { 40., 40. }, .anue = { 40., 40. }, .nux = { 40., 40. } };
+  const ghl_nrpyleakage_config config = { .pair_nue_anue = true };
+  ghl_nrpyleakage_pair_coefficients coefficients;
+  ghl_neutrino_opacities opacities, transport;
+  double R, Q;
   require_success(
-        r, ghl_m1_compute_neutrino_collision_rhs(
-                 &m1, params, &metric, &prims, state, rates, rhs));
-  if(rhs[0].N_rad_rhs != rhs[1].N_rad_rhs) {
-    ghl_error("Unequal pair number sources\n");
+        r,
+        NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coefficients(
+              &config, NULL, &eos, rho, ye, T, &tau, &opacities, &R, &Q, &coefficients));
+  ghl_neutrino_rate_provider_context provider;
+  require_success(r, ghl_neutrino_rate_provider_initialize_nrpyleakage(&provider));
+  provider.channel_mask = ghl_neutrino_rate_channel_pair;
+  ghl_m1_neutrino_rates rates[3];
+  require_success(
+        r, ghl_neutrino_rate_provider_compute_cell(
+                 &provider, NULL, NULL, &eos, &prims, rates));
+
+  /* Maximum relative errors for number and total energy, first against
+   * independent inverse loss and then against the signed NuRates net rate. */
+  static const double tolerance[][4] = {
+    { .02, .01, .001, .02 },  /* diluted FD */
+    { .04, .30, .025, .32 },  /* shell, width unknown */
+    { .001, .001, .02, .02 }, /* shell, width supplied */
+  };
+  ghl_nrpyleakage_pair_radiation radiation = { .n = { n, n }, .J = { J, J } };
+  double maximum = 0.;
+  for(int supplied = 0; supplied <= 1; ++supplied) {
+    if(supplied) {
+      radiation.spectral_width[0] = radiation.spectral_width[1] = width;
+      radiation.max_occupation[0] = radiation.max_occupation[1] = peak;
+    }
+    ghl_nrpyleakage_pair_sources source;
+    require_success(
+          r, NRPyLeakage_compute_energy_weighted_pair_sources(
+                   &coefficients, &radiation, &opacities, &source, &transport));
+    double m1_energy[2];
+    const double m1_number
+          = m1_pair_source(r, &prims, rates, &radiation, NULL, m1_energy);
+    compare(r, m1_number, source.number_source, 1.e-11);
+    for(int s = 0; s < 2; ++s) {
+      compare(r, m1_energy[s], source.energy_source[s], 1.e-11);
+    }
+    const double net[2]
+          = { source.number_source, source.energy_source[0] + source.energy_source[1] };
+    if(!(net[0] < 0. && -net[0] <= free_number && source.energy_source[0] < 0.
+         && source.energy_source[1] < 0.)) {
+      ghl_error(
+            "Pair loss exceeded its unblocked limit or reversed sign in %s at row "
+            "%llu\n",
+            r->path, (unsigned long long)r->row);
+    }
+    const double *tol = tolerance[r->row == 1 ? 0 : 1 + supplied];
+    for(int m = 0; m < 2; ++m) {
+      maximum = fmax(maximum, compare(r, -net[m], inverse[m], tol[m]));
+      maximum = fmax(maximum, compare(r, net[m], nurates[m], tol[m + 2]));
+    }
+    printf(
+          "Pair annihilation at T=%g MeV, %s width: net number %.9g cm^-3 s^-1, "
+          "total energy %.9g MeV cm^-3 s^-1\n",
+          T, supplied ? "supplied" : "default", net[0], net[1]);
   }
-  const double number_unit = volume * NRPyLeakage_units_geom_to_cgs_T;
-  if(vacuum_number != NULL) {
-    const double *odds = rates[0].annihilation_vacuum.unblocking;
-    *vacuum_number = rates[0].eta_N_pair[ghl_m1_neutrino_pair_process_pair]
-                     * (1. + odds[0]) * (1. + odds[1]) / number_unit;
-  }
-  return rhs[0].N_rad_rhs / number_unit;
+  return maximum;
 }
 
 /* The thin and mixed spectra have identical number and energy densities. */
@@ -459,5 +610,10 @@ int main(int argc, char **argv) {
         "archived number-only (%.9g, %.9g), default (%.9g, %.9g)\n",
         microscopic_pair_error[0][0], microscopic_pair_error[0][1],
         microscopic_pair_error[1][0], microscopic_pair_error[1][1]);
+#ifndef GHL_DISABLE_HDF5
+  ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = pair_chemistry;
+  run(argv[1], "pair_annihilation_energy_reference.bin", "GHLPEA01", 2,
+      degenerate_pair_annihilation);
+#endif
   return 0;
 }

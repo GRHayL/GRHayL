@@ -26,6 +26,7 @@ fields and unsigned 64-bit integers for species, mode, and flags.
 | `stimulated_cc_reference.bin` | 6 | Both electron flavors at the three fixed-material electron degeneracies from `unit_test_m1_charged_current_coefficients`. The independent analytic spectral integral and the matched NuRates `j+χ` integral provide opacity ratios relative to zero degeneracy. The test reports exact-FD discrepancies and checks the production assembly after accounting for the inherited FD fits. |
 | `electron_pair_annihilation_reference.bin` | 22 | Admitted blocked electron-pair states from the pair campaign's `model_comparison.csv` and `reference_channels_raw.log`. The test checks the default inverse rates against the independent weighted expressions and reports the differences from microscopic NuRates. The stored number-only results document the retired model, including its wrong sign in the hot, dilute state. |
 | `electron_pair_occupation_reference.bin` | 2 | Isotropic electron-flavor spectra in 2 MeV matter with identical number and energy densities. Each record holds the per-species number density (cm⁻³), energy density (MeV cm⁻³), dimensionless occupation bound, and independent forward and inverse number rates (cm⁻³ s⁻¹). The M1 replay checks the thin-spectrum inverse loss against the analytic blocking bound and the net rate against independent quadrature. The cold/hot mixture exercises a loose bound. |
+| `pair_annihilation_energy_reference.bin` | 2 | LS220 matter at 10¹³ g cm⁻³ and electron fraction 0.04. The 2 MeV case contains a dilute 10 MeV Fermi–Dirac spectrum. The 0.05 MeV case contains a 60–80 MeV shell. Both carry signed NuRates net sources, independent two-body integrals for inverse number and total energy loss, and upper bounds on forward emission. |
 
 CI runs the required replays through `.github/run_neutrino_reference_replays.sh`.
 The default replay uses the commit in `.github/neutrino-replay-testdata-ref`.
@@ -74,3 +75,52 @@ With HDF5, the hot, dilute pair case also runs the M1 material provider and
 collision source for 2 MeV matter. It uses the moments and microscopic net
 rate in the same binary record. This exercises forward blocking and the
 hard-spectrum inverse number rate together.
+
+## Electron-flavor pair annihilation in degenerate matter
+
+The degenerate pair fixture starts with `GHLPEA01` and a 64-bit row count.
+Each row stores 16 binary64 values in the following order. The material
+fields are density, electron fraction, temperature, nuclear chemical potential
+difference and electron chemical potential. The incident spectrum supplies
+per-flavor number and energy density, peak occupation and width. The rates
+are unblocked inverse number, blocked inverse number and total energy,
+upper bounds on forward number and total energy, and signed NuRates net
+number and total energy.
+Number rates are per flavor in cm⁻³ s⁻¹. Total energy rates sum the electron
+neutrino and antineutrino in MeV cm⁻³ s⁻¹. The M1 collision source and the
+energy-weighted NRPyLeakage source replay both records, first from the two
+grey moments, then with the analytic width and peak occupation. The leakage
+optical depth is 40 so both APIs use the same beta-equilibrium chemical
+potentials for the material coefficients.
+
+The signed relative errors below compare the magnitude of the GRHayL net
+loss with the magnitude of each reference. NuRates integrates the net source.
+The independent quadrature integrates inverse loss and separately bounds
+the forward gain. On the diluted spectrum that bound amounts to 0.086% of
+inverse number loss and 0.035% of inverse energy loss. On the shell the
+forward gain is negligible at the displayed precision.
+
+| Incident spectrum | Number vs. NuRates | Total energy vs. NuRates | Number vs. independent inverse loss | Total energy vs. independent inverse loss |
+| --- | ---: | ---: | ---: | ---: |
+| Dilute Fermi–Dirac, grey moments | +0.0092% | +1.17% | −1.60% | −0.41% |
+| Cold shell, grey moments | −2.12% | +30.68% | −3.61% | +28.68% |
+| Cold shell, supplied width and peak | +1.57% | +1.57% | +0.019% | +0.020% |
+
+A Fermi–Dirac spectrum at 22.5127 MeV with zero chemical potential and
+dilution factor 0.0004795914 has the same number and energy densities as
+the 60–80 MeV shell. Independent integration in the same cold matter gives
+total inverse energy losses of 1.9632 × 10³⁶ and 1.5210 × 10³⁶ MeV cm⁻³ s⁻¹,
+respectively. Both spectra have mean energy 70.946 MeV.
+
+To regenerate this fixture, use NumPy, SciPy, h5py, a C++17 compiler, the
+LS220 stellar-collapse table and the `nuX_NuRates/src` headers. The C++ driver
+calls `PairKernels` in `kernel_pair.hpp`. The independent Python quadrature
+integrates the incoming energies, relative angle, and final charged-lepton
+direction separately. Both integrals are checked at two quadrature orders.
+[NuRates reference revision](https://github.com/jaykalinani/nuX/tree/80dbfa9a819a21bd217c6c1ab250346947e921d6/nuX_NuRates/src)
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 Unit_Tests/data_gen/pair_annihilation_energy_reference.py \
+  OUTPUT.bin --eos LS220_234r_136t_50y_analmu_20091212_SVNr26.h5 \
+  --nurates-include /path/to/nuX_NuRates/src
+```

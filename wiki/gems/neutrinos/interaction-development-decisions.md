@@ -126,7 +126,11 @@ still annihilate into available charged-lepton states. The number and energy
 sinks use the same Fermi surface with the appropriate energy weighting.
 Two supplied spectral widths also constrain the narrow-spectrum limit.
 The source, implicit update, and transport opacity use the same extinction.
-[Degenerate pair model](../../../docs/raw/NRPyLeakage_pair_rates.md#degenerate-electrons-and-positrons)
+The default Fermi–Dirac width overestimates the energy removed from a narrow
+band of incident neutrinos with the same mean energy. A host that measures
+the second energy moment can supply the widths of both electron flavors.
+[Degenerate pair model](../../../docs/raw/NRPyLeakage_pair_rates.md#degenerate-electrons-and-positrons) ·
+[Comparison with NuRates and independent quadrature](../../../Unit_Tests/README.neutrino_replay.md#electron-flavor-pair-annihilation-in-degenerate-matter)
 
 Evidence (scientific/interface requirement): `ghl_nrpyleakage.h::NRPyLeakage_compute_pair_sources`; corroboration: `ghl_m1.h::ghl_m1_neutrino_parameters.pair_max_occupation`.
 
@@ -135,8 +139,9 @@ In the hot, dilute case, NuRates and independent Pons quadrature give
 known peak of 1.95945 × 10⁻⁵. The net error fell from 0.205% to 0.0314%.
 The corrected rate differs from NuLib by 0.0313% with matched weak
 constants and 0.0965% with native constants. The Pons error is 0.845% with
-grey moments alone and 0.526% for the same-moment cold/hot mixture. All nine hot spectra improved. Four of 549 NuRates net rates
-changed and each improved. The largest error on that panel belongs to
+grey moments alone and 0.526% for the same-moment cold/hot mixture. In the
+earlier test of the analytic number bound, all nine hot spectra improved.
+Four of 549 NuRates net rates changed and each improved. The largest error on that panel belongs to
 forward emission. [Reference fixture and replay](../../../Unit_Tests/README.neutrino_replay.md)
 
 On that panel, paired CPU timings for the bound gave +1.3% for M1,
@@ -149,8 +154,8 @@ The earlier complete leakage comparison measured **+12.26%**,
 **+15.53%**, and **+17.02%** for ordinary grey, energy weighting, and energy
 weighting with widths already supplied, respectively.
 
-For inverse annihilation energy loss against spectral nuX_NuRates, mean and
-maximum absolute relative discrepancies were **34.73% / 120.72%** for ordinary
+Before the degenerate-matter correction, the comparison of inverse annihilation
+energy loss with spectral nuX_NuRates gave mean and maximum relative errors of **34.73% / 120.72%** for ordinary
 grey, **7.61% / 24.51%** with energy weighting, and **6.32% / 22.09%** with
 supplied widths. On the cold irradiation subset, the maxima were **99.24%**,
 **3.22%**, and **0.0384%**. An independent evaluation of the same closure

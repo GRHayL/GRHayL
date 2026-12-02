@@ -26,6 +26,7 @@ members=(
 if [[ $hdf5 == enabled ]]; then
   members+=(
     electron_pair_occupation_reference.bin
+    pair_annihilation_energy_reference.bin
     stimulated_cc_reference.bin
     grey_pair_cold_nurates.bin
     nrpyleakage_default_interactions_reference.bin
