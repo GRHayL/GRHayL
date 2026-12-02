@@ -35,3 +35,16 @@ BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
 CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY
 WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGE.
+
+nuX reference headers (test-only)
+=================================
+
+The pinned, unmodified nuX headers vendored under
+Unit_Tests/neps_reference/vendor/ are reference-only test assets; they are not
+linked into libghl and are not part of any production build.
+
+Copyright and license: GNU Lesser General Public License version 3; a verbatim
+copy is preserved as Unit_Tests/neps_reference/vendor/LICENSE.nuX.md.
+
+Upstream source (immutable, commit-pinned):
+https://github.com/jaykalinani/nuX/tree/80dbfa9a819a21bd217c6c1ab250346947e921d6/nuX_NuRates/src

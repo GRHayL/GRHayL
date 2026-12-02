@@ -23,7 +23,7 @@ Evidence (descriptive behavior): `compute_smallb_and_b2.c::ghl_compute_smallb_an
 - **`ghl_compute_TUPmunu` (`compute_TUPmunu.c`):** computes upper-index `T^{\mu\nu}` from upper `uUP`, upper `smallb`, and `metric_aux->g4UU`.
 - **Upper-triangle-only writes:** both compute routines populate only the ten entries `[0][0]`, `[0][1]`, `[0][2]`, `[0][3]`, `[1][1]`, `[1][2]`, `[1][3]`, `[2][2]`, `[2][3]`, `[3][3]` of `Tmunu->T4[4][4]`. The six lower-triangle entries retain prior/uninitialized contents; calling `ghl_initialize_stress_energy` beforehand does **not** mirror newly computed upper-triangle values afterward.
 - **Packing/unpacking:** `ghl_initialize_stress_energy` (`initialize_stress_energy.c`) copies ten symmetric components into `T4[4][4]` and mirrors off-diagonals; `ghl_return_stress_energy` (`return_stress_energy.c`) reads the same ten upper-triangle components back.
-- **Test coverage:** `Unit_Tests/unit_test_compute_conservs_and_Tmunu.c` (with `pert_test_fail_stress_energy.c`) checks combined conservative/stress-energy output and standalone `ghl_compute_TDNmunu`, exercising `ghl_compute_smallb_and_b2` indirectly. Neither `ghl_compute_TUPmunu` nor standalone `ghl_compute_smallb_and_b2` has a direct reference-data assertion.
+- The [Core tests](tests-and-reference-data.md#direct-core-tests-and-reference-data-generation) check the contravariant tensor against analytic states. The conservative replay checks the covariant tensor and exercises `ghl_compute_smallb_and_b2` indirectly.
 
 Evidence (descriptive behavior): `compute_TDNmunu.c::ghl_compute_TDNmunu`; corroboration: `compute_TUPmunu.c::ghl_compute_TUPmunu` and `unit_test_compute_conservs_and_Tmunu.c`.
 

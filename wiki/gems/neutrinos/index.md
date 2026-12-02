@@ -13,5 +13,10 @@
 | [CompOSE EOS Conversion And Regularization](compose-eos-conversion-and-regularization.md) | You need offline StellarCollapse HDF5 conversion, the `sro-sly4-sna-141-regularized-v1` profile, table preflight checks, or raw vs. generated CompOSE decoding. |
 | [CompOSE EOS Leakage Callback](compose-eos-leakage-callback.md) | You need runtime `(rho, Y_e, T)` to `(T, n_b, Y_q)` mapping, chemical-potential zero points, safe six-output callback rules, or CompOSE validation steps. |
 | [Neutrinos Tests And Reference Data](tests-and-reference-data.md) | You need `nrpyleakage_main.h`, SLy4 table setup, binary comparison tolerances, table-free physics checks, or CI matrix commands. |
+| [Runtime Interaction Selection](runtime-interactions.md) | You need the leakage and M1 defaults or want to enable or disable individual reactions and corrections. |
+| [Shared Interaction Microphysics](interaction-microphysics.md) | You need coherent targets, scalar nucleon decay, or the neutral-current recoil model. |
+| [Neutrino Interaction Choices for Binary Neutron Star Mergers](bns-interaction-selection.md) | You need to know where each reaction matters in a merger and why it was included, approximated, or deferred. |
+| [Interaction Development Decisions](interaction-development-decisions.md) | You need measured costs, reference comparisons, or the history of a specific implementation. |
+| [Agreement with Independent References](reference-agreement.md) | You need the cause of a reference discrepancy, the retained approximation, its cost, or the reason for omitting a correction. |
 
 Back to [GRHayL Gems](../index.md).

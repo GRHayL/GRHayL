@@ -11,23 +11,38 @@
 
 ### Build Manifest And Smallest Link Sets
 
-Every `.c` file listed in `GRHayL/Neutrinos/NRPyLeakage/make.code.defn` matches a public declaration in `GRHayL/include/ghl_nrpyleakage.h`, with no unbuilt `.c` files in the directory. Private headers `NRPyLeakage_nucleon_blocking.h` and `NRPyLeakage_rate_helpers.h` are not installed publicly and serve every EOS-dependent entry point. Individual operations require narrower link sets than the full module:
+The library manifest compiles the following operations. When compiling sources
+directly, include the GRHayL headers and link the math library. Each material
+driver uses the tabulated chemistry callback, the Fermi integrals, and the
+blocking and rate helpers. In an HDF5 build with recoil tables enabled,
+all three material drivers must link the evaluator in
+`NRPyLeakage_nc_recoil.c`, even when the per-call configuration leaves recoil off.
 
-| Operation | Required implementation files | Additional GRHayL dependencies | Not required to link |
-| --- | --- | --- | --- |
-| Fermi-Dirac approximation | `NRPyLeakage_Fermi_Dirac_integrals.c` | Radiation/leakage headers, error enum, `-lm` | EOS, HDF5, opacity, depth, source, luminosity files |
-| Standalone opacities | `NRPyLeakage_compute_neutrino_opacities.c`, `NRPyLeakage_nucleon_blocking.h`, `NRPyLeakage_rate_helpers.h`, `NRPyLeakage_Fermi_Dirac_integrals.c` | Radiation structs, constants/macros, tabulated-EOS callback, HDF5 guard, `-lm` | Combined source/opacity, optical-depth, luminosity files |
-| GRMHD sources + opacities | `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c`, `NRPyLeakage_nucleon_blocking.h`, `NRPyLeakage_rate_helpers.h`, `NRPyLeakage_Fermi_Dirac_integrals.c` | Same EOS, type, constant, error/HDF5, `-lm` dependencies | Standalone-opacity, optical-depth, luminosity files |
-| One optical-depth update | `NRPyLeakage_optical_depths_PathOfLeastResistance.c` | Opacity/depth typedefs, `-lm` | EOS, HDF5, Fermi helper, source, opacity, luminosity files |
-| Pointwise luminosities | `NRPyLeakage_compute_neutrino_luminosities.c`, `NRPyLeakage_nucleon_blocking.h`, `NRPyLeakage_rate_helpers.h`, `NRPyLeakage_Fermi_Dirac_integrals.c` | Radiation structs, constants/macros, tabulated-EOS callback, metric inputs, `-lm` | Source, standalone-opacity, optical-depth files |
+Evidence (descriptive behavior): `NRPyLeakage_interactions.h::nrpyl_select_nc_recoil`; corroboration: `NRPyLeakage_nc_recoil.c::nrpyl_nc_recoil_factors_extended`.
 
-The optical-depth routine consumes opacity and neighbor-depth data without calling any opacity routine, and the combined source/opacity routine carries its own opacity write path rather than calling `NRPyLeakage_compute_neutrino_opacities`.
+After regenerating the cold recoil table, use a clean build. Changing only
+`NRPyLeakage_nc_recoil_cold_table.h` can leave the previous factors in an
+incrementally built library. [Cold-table build dependency](../../contradictions.md#contr-0014)
 
-Evidence (descriptive behavior): `GRHayL/Neutrinos/NRPyLeakage/make.code.defn::SRCS`; corroboration: `GRHayL/Neutrinos/NRPyLeakage/make.code.defn::NRPyLeakage_nucleon_blocking.h`.
+Claim status: stale; contradiction: CONTR-0014.
+
+| Operation | Implementation | Additional inputs or linkage |
+| --- | --- | --- |
+| Material opacity | `NRPyLeakage_compute_neutrino_opacities.c` | Optical depths and shared material dependencies |
+| Material luminosity | `NRPyLeakage_compute_neutrino_luminosities.c` | Optical depths, metric, Lorentz factor and shared material dependencies |
+| GRMHD sources, opacities and optional pair coefficients | `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c` | Shared material dependencies plus `NRPyLeakage_pair_corrections.c` for the coefficient packet. (Ev: `NRPyLeakage_pair_corrections.c::NRPyLeakage_pair_vacuum_energy_asymmetry`) |
+| Instantaneous electron-pair sources | `NRPyLeakage_compute_pair_sources.c`, `NRPyLeakage_pair_corrections.c` | Supplied coefficients, comoving radiation moments and base opacities. (Ev: `NRPyLeakage_compute_pair_sources.c::NRPyLeakage_compute_pair_sources`) |
+| Fermi integrals | `NRPyLeakage_Fermi_Dirac_integrals.c` | Order and degeneracy |
+| Optical-depth stencil | `NRPyLeakage_optical_depths_PathOfLeastResistance.c` | Geometry, opacity and neighboring depths |
+
+The include manifest installs the nucleon-blocking and rate-helper headers
+through symlinks to their implementations.
+
+Evidence (descriptive behavior): `GRHayL/Neutrinos/NRPyLeakage/make.code.defn::SRCS`; corroboration: `GRHayL/include/make.code.defn::ghl_nrpyleakage_nucleon_blocking.h`.
 
 ### Shared Failure And Finite-Value Boundaries
 
-Every EOS-dependent routine runs the same three checks first, in this order, before writing public outputs: (1) return `ghl_error_used_disabled_hdf5` under `GHL_DISABLE_HDF5`, (2) call `ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T` and return any EOS error unchanged, and (3) convert `rho` to cgs via `NRPyLeakage_units_geom_to_cgs_D` and run `NRPyLeakage_nucleon_blocking.h` validation and inversion (returning `ghl_error_nrpyleakage_blocking` on out-of-range inputs or nonfinite results). The remaining pre-writeback exits, `ghl_error_nrpyleakage_blocking` from the shifted beta-moment helpers and Fermi-Dirac errors from `NRPYLEAKAGE_FD_OR_RETURN`, follow in each routine's own order ([EOS-Dependent Routine Flows](#eos-dependent-routine-flows)): every routine makes some `NRPYLEAKAGE_FD_OR_RETURN` calls before its shifted beta moments and the rest after them. All of these exits leave caller output structs untouched.
+With valid pointers, each material driver returns `ghl_error_used_disabled_hdf5` in a no-HDF5 build. With HDF5 enabled, `nrpyl_prepare_material` calls `ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T`, propagates any EOS error, converts density to cgs and computes the free-nucleon populations. Medium, recoil, Fermi-integral or reaction-moment errors can then end the call before output publication. The pair-coefficient wrapper also checks its required pointers before entering the driver. See [error behavior and writeback](api-and-data.md#error-behavior-and-writeback-guarantees).
 
 After roundoff normalization of `X_n` and `X_p`, both-zero composition takes a neutral path, while an exactly-one-zero state retains occupied-species scattering and non-beta channels and applies the analytic zero limit to charged-current products without constructing divergent $q$. Final-output sanitizers run after ordinary writeback: `nrpyl_sanitize_opacities` replaces nonfinite opacities with the converted cgs inverse-length floor, while `nrpyl_sanitize_sources` and `nrpyl_sanitize_luminosities` replace nonfinite sources or luminosities with `0.0`, returning `ghl_error_nrpyleakage_nonfinite_output` while keeping finite siblings intact. Local `EnsureFinite` wrappers replace selected nonfinite intermediate expressions with a small positive value without setting `ghl_error_nrpyleakage_nonfinite_output`.
 
@@ -52,6 +67,12 @@ Evidence (descriptive behavior): `NRPyLeakage_compute_neutrino_opacities.c::NRPy
 Evidence (descriptive behavior): `NRPyLeakage_optical_depths_PathOfLeastResistance.c::NRPyLeakage_optical_depths_PathOfLeastResistance`; corroboration: `NRPyLeakage_Fermi_Dirac_integrals.c::NRPyLeakage_Fermi_Dirac_integrals`.
 
 ## Sources
+
+- [Material preparation and recoil dispatch](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_interactions.h)
+- [Neutral-current recoil evaluator](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil.c)
+- [Pair corrections](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_pair_corrections.c) - shared vacuum, width and blocking factors
+- [Instantaneous pair sources](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_pair_sources.c)
+- [Include manifest](../../../GRHayL/include/make.code.defn) - leakage header installation
 
 - [GRHayL/Neutrinos/make.code.defn](../../../GRHayL/Neutrinos/make.code.defn) - `SUBDIRS` routing to `NRPyLeakage`
 - [GRHayL/Neutrinos/NRPyLeakage/make.code.defn](../../../GRHayL/Neutrinos/NRPyLeakage/make.code.defn) - `SRCS`, `#! INCS` private header tracking

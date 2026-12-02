@@ -5,7 +5,7 @@
 
 ## Summary
 
-`configure` generates `tests` (`test/`) and `datagen` (`test/data_gen/`) targets from `Unit_Tests/unit_test_*.c` and `Unit_Tests/data_gen/unit_test_data_*.c`, filtered by `--disable-hdf5`. `.github/run_tests.sh` runs a broad local replay pass (downloading missing `GRHayL/TestData` files and StellarCollapse tables into repo root and cleaning tracked downloads on `EXIT`), but omits WENO-z reconstruction, the CompOSE integration test, and manual Con2Prim debug binaries.
+`configure` generates `tests` (`test/`) and `datagen` (`test/data_gen/`) targets from `Unit_Tests/unit_test_*.c` and `Unit_Tests/data_gen/unit_test_data_*.c`, filtered by `--disable-hdf5`. The default `.github/run_tests.sh all` suite runs the table-backed GRMHD and leakage replays, followed by the M1 tests. Use `.github/run_tests.sh m1` for the [M1 suite and its fixture options](../gems/radiation-m1/tests-and-fixtures.md#build-and-execution).
 
 ## Detail
 
@@ -16,7 +16,7 @@
 | Output class | Location | Cleanup & provenance boundary |
 | --- | --- | --- |
 | Library & test binaries | `<builddir>/`, `<builddir>/lib/`, `test/`, `test/data_gen/` | `make clean` and `make realclean` scope: [Generated Boundaries](../architecture/generated-boundaries.md#build-cleanup-and-grhaylib-symlink-boundaries). |
-| Downloaded root data | Repo root (`*.bin`, `*.h5`, `*.bz2`) | `.github/run_tests.sh` tracks only files it downloads/decompresses plus its private `code_error_workdir` for `EXIT` cleanup. (Ev: `run_tests.sh::code_error_workdir`) |
+| Downloaded root data | Repo root (`*.bin`, `*.h5`, `*.bz2`) | The `EXIT` trap removes files the runner downloaded or decompressed and private directories it created for error tests or M1 fixtures. (Ev: `run_tests.sh::cleanup_created_paths`) |
 | Generation-mode outputs | Repo root (`*_unperturbed.bin`, `*_perturbed.bin`) | Written only when generators or key-`0` modes (`nrpyleakage_main.h`, `unit_test_con2prim_tabulated.c`) are invoked manually. (Ev: `nrpyleakage_main.h`) |
 | Checked-in sample data | `Unit_Tests/sample_table/` | Tracked repository inputs, not `configure` outputs. (Ev: `generate_simple_table.py`) |
 
@@ -24,16 +24,20 @@
 
 Claim status: contested; contradiction: CONTR-0003. See [CONTR-0003](../contradictions.md#contr-0003).
 
-`.github/run_tests.sh` executes `./configure -r`, `make tests datagen`, exports `LD_LIBRARY_PATH`, downloads missing root-level `*.bin` files, `simple_table.h5`, and EOS `.h5.bz2` archives (reusing any preexisting regular files without checking provenance), decompresses `.bz2` archives, runs compiled tests including `unit_test_c2p_nn_guess`, runs `unit_test_code_error` over keys `0`–`90` inside its private `code_error_workdir`, runs `pyghl append SLy4_3335_rho391_temp163_ye66.h5` before `./test/unit_test_con2prim_tabulated SLy4_3335_rho391_temp163_ye66.h5 1`, and cleans tracked downloads on `EXIT`. Always run `.github/run_tests.sh` inside a disposable checkout: `pyghl append` mutates a reused SLy4 table (while key `85` requires an unmodified SLy4 table without `grhayl_nn_c2p`), and `unit_test_nrpyleakage_optically_thin_gas` writes and removes a fixed marker filename in cwd. In HDF5 mode, `unit_test_c2p_nn_guess` manages and removes its own private temporary directory.
+Both modes forward configure arguments to `./configure -r` and prepend the configured build's `lib/` directory to `LD_LIBRARY_PATH` and `DYLD_LIBRARY_PATH`. The `all` mode runs `make tests datagen`. The `m1` mode runs `make tests`, executes the M1 group, and exits before the GRMHD and leakage table downloads.
+
+Evidence (descriptive behavior): `run_tests.sh::configured_lib_dir`; corroboration: `run_tests.sh::run_m1_tests`.
+
+The `all` runner reuses existing input files, downloads missing binaries, `simple_table.h5` and compressed EOS tables, and decompresses the tables. It runs `unit_test_code_error` over keys `0`–`90` in a private directory before running `pyghl append SLy4_3335_rho391_temp163_ye66.h5` and `./test/unit_test_con2prim_tabulated SLy4_3335_rho391_temp163_ye66.h5 1`. Use a disposable checkout for `all`. Key `85` requires an SLy4 table without `grhayl_nn_c2p`, and `pyghl append` later changes that table even if the caller supplied it. The optically thin gas test writes and removes a fixed marker in the current directory. The HDF5 version of `unit_test_c2p_nn_guess` manages its own temporary directory.
 
 - **TestData reference selectors:** `.github/run_tests.sh` reads `.github/con2prim-testdata-ref` for shared hybrid Con2Prim/Core and tabulated Con2Prim data, and `.github/et-legacy-testdata-ref` for ET_Legacy, analytic EOS, Core, Flux_Source, PLM, Neutrinos, and Induction data. Workflows use those selectors for Con2Prim/ET_Legacy/Flux_Source while downloading standalone Core, analytic EOS, Reconstruction, Induction, and Neutrinos files from `TestData` `main`.
-- **Omissions from `run_tests.sh`:** Default `make tests` builds every `Unit_Tests/unit_test_*.c`, whereas `.github/run_tests.sh` skips `unit_test_WENOZ_reconstruction` (run in CI `reconstruction` jobs), `unit_test_tabulated_eos_compose` (run in Ubuntu-GCC `compose-regularized-eos`), and `unit_test_con2prim_debug` (manual-only).
+- **Additional executables.** CI selects `unit_test_WENOZ_reconstruction` in the `reconstruction` jobs and `unit_test_tabulated_eos_compose` in Ubuntu GCC's `compose-regularized-eos` job. Run `unit_test_con2prim_debug` manually. The [interaction replay script](../gems/radiation-m1/tests-and-fixtures.md#neutrino-interaction-reference-replays) runs the archived neutrino interaction tests against their own TestData revision.
 
 Evidence (CI behavior): `run_tests.sh::con2prim-testdata-ref`; corroboration: `et-legacy-testdata-ref`.
 
 ### `--disable-hdf5` Test Filtering
 
-Passing `./configure --disable-hdf5` applies the library-source, test, and data-generator filters defined in [Build And Configure](../architecture/build-and-configure.md#hdf5-detection-and---disable-hdf5-filtering). In that build, `test/unit_test_c2p_nn_guess` stays built with its HDF5 paths compiled out, and `test/unit_test_code_error` skips HDF5-only keys internally ([Expected Failure And Error Keys](expected-failure-and-error-keys.md)). `.github/run_tests.sh` uses default HDF5 `./configure -r` and is not a no-HDF5 driver.
+Passing `./configure --disable-hdf5` applies the library-source, test, and data-generator filters defined in [Build And Configure](../architecture/build-and-configure.md#hdf5-detection-and---disable-hdf5-filtering). In that build, `test/unit_test_c2p_nn_guess` stays built with its HDF5 paths compiled out, and `test/unit_test_code_error` skips HDF5-only keys internally ([Expected Failure And Error Keys](expected-failure-and-error-keys.md)). Use `.github/run_tests.sh m1 --disable-hdf5` to run the M1 suite in this configuration. The `all` suite requires HDF5 for its table-backed tests.
 
 Evidence (descriptive behavior): `configure::GHL_DISABLE_HDF5`; corroboration: `github-actions-Ubuntu-clang.yml::c2p_nn_guess`.
 

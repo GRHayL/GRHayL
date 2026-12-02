@@ -1,0 +1,46 @@
+# Subdirectory make.code.defn for Radiation/Neutrinos (neutrino-specific M1 kernels).
+# This is a SUBDIR of the Radiation gem, not a separate build subsystem: the
+# neutrino code reuses the shared M1 transport kernels in place (no duplication),
+# shares the Radiation build unit, and shares the ghl_m1.h public header.
+#! INCS = ghl_m1_neutrino_fermi_dirac.h \
+          ghl_m1_neutrino_fermi_dirac_seed.h \
+          ghl_m1_neutrino_implicit.h \
+          ghl_m1_neutrino_inelastic.h \
+          ghl_m1_neutrino_inelastic_cold_table.h \
+          ghl_m1_neutrino_inelastic_direct_map.h \
+          ghl_m1_neutrino_inelastic_projected.h \
+          ghl_m1_neutrino_inelastic_projected_anue.h \
+          ghl_m1_neutrino_inelastic_projected_nue.h \
+          ghl_m1_neutrino_inelastic_table.h \
+          ghl_m1_neutrino_inelastic_transport_tail.h \
+          ghl_m1_neutrino_pair_extinction.h \
+          ghl_m1_neutrino_rate_backend.h \
+          ghl_m1_neutrino_spectral_solve.h \
+          ghl_m1_nrpyleakage_kernel.h \
+          ghl_neutrino_rate_provider_private.h
+
+# Source files in this directory that need compiled:
+SRCS = ghl_m1_nrpyleakage_kernel.c \
+       ghl_m1_neutrino_rate_backend.c \
+       ghl_neutrino_rate_provider.c \
+       ghl_m1_neutrino_rates.c \
+       ghl_m1_neutrino_fermi_dirac.c \
+       ghl_m1_neutrino_inelastic.c \
+       ghl_m1_neutrino_spectral_opacity.c \
+       ghl_m1_neutrino_spectral_solve.c \
+       ghl_m1_neutrino_transport_opacity.c \
+       ghl_m1_neutrino_repair.c \
+       ghl_m1_neutrino_number_flux.c \
+       ghl_m1_neutrino_rusanov_flux.c \
+       ghl_m1_neutrino_sources.c \
+       ghl_m1_neutrino_source_update.c \
+       ghl_m1_neutrino_lepton_increment.c \
+       ghl_m1_neutrino_implicit_residual.c \
+       ghl_m1_neutrino_implicit_jacobian.c \
+       ghl_m1_neutrino_implicit_solve.c \
+       ghl_m1_neutrino_time_integrator.c \
+       ghl_m1_neutrino_collision_rhs.c \
+       ghl_m1_neutrino_collision_jacobian.c \
+       ghl_m1_neutrino_pair_source.c \
+       ghl_m1_neutrino_exchange.c \
+       ghl_m1_covariant_stress_energy.c

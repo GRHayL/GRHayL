@@ -1,6 +1,6 @@
 # GRHayL Gems
 
-> Router for the physics modules (`GRHayL/` gems): Atmosphere, Con2Prim, EOS, Flux_Source, Induction, Neutrinos, and Reconstruction.
+> Physics modules under `GRHayL/`, including NRPyLeakage and Radiation M1.
 
 | Page | Go here when... |
 | --- | --- |
@@ -11,5 +11,6 @@
 | [Induction](induction/index.md) | You need vector-potential HLL fluxes (`B`/`Btilde`), ADM/BSSN staggered interpolators, Lorenz scalar-potential gauge RHS, or Induction tests. |
 | [Neutrinos](neutrinos/index.md) | You need NRPyLeakage API/data, emission/absorption physics, EOS chemical potentials, nucleon blocking, CompOSE conversion/callbacks, or provenance. |
 | [Reconstruction](reconstruction/index.md) | You need left-face stencil conventions, PLM limiters, PPM flattening/steepening, WENO-z reconstruction, or Reconstruction tests. |
+| [Radiation M1](radiation-m1.md) | You need grey neutrino transport, interaction closures, provider options, collision updates, or host integration. |
 
 Back to [AGENTS.md](../../AGENTS.md).

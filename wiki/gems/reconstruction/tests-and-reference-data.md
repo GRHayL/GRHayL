@@ -5,7 +5,7 @@
 
 ## Summary
 
-Reconstruction tests comprise `unit_test_PLM_reconstruction.c`, `unit_test_WENOZ_reconstruction.c`, and `unit_test_ET_Legacy_reconstruction.c` (which provides GRHayL's only PPM coverage). PLM and WENO-z generators evaluate the same public wrappers as replay, whereas ET_Legacy reconstruction compares against externally supplied legacy outputs and never consumes its locally generated perturbed input.
+PLM and WENO-z replay data come from generators that call the same public wrappers as the tests. ET_Legacy checks the PPM face states against externally supplied outputs. The boundary tests also exercise individual PPM flattening and steepening functions.
 
 ## Detail
 
@@ -18,6 +18,7 @@ Claim status: contested; contradiction: CONTR-0012. See [CONTR-0012](../../contr
 | `unit_test_PLM_reconstruction.c` / `data_gen/unit_test_data_PLM_reconstruction.c` | `PLM_reconstruction_{input,output,output_pert}.bin` | Minmod, MC, superbee over `2 <= index < arraylength - 1` (requires length `>= 4`); boundary slots zeroed by generator and ignored by replay; implementation-derived regression. (Ev: `unit_test_PLM_reconstruction.c`) |
 | `unit_test_WENOZ_reconstruction.c` / `data_gen/unit_test_data_WENOZ_reconstruction.c` | `WENOZ_reconstruction_{input,output,output_pert}.bin` | `ghl_wenoz_reconstruction` over `3 <= index < arraylength - 2` (requires length `>= 6`); boundary slots zeroed; 5-point helper untested directly; does not prove positivity. (Ev: `unit_test_WENOZ_reconstruction.c`) |
 | `unit_test_ET_Legacy_reconstruction.c` / `data_gen/unit_test_data_ET_Legacy_reconstruction.c` | `ET_Legacy_reconstruction_{input,output,output_pert}.bin` | 3-direction density/pressure/velocity PPM replay (requires direction length `>= 8` and checked cubic allocation); default PPM params and `Gamma = 2`; generator writes unused `*_input_pert.bin`; no dedicated PPM test/generator exists. (Ev: `unit_test_ET_Legacy_reconstruction.c`) |
+| `unit_test_coverage_flux_reconstruction.c` | Local stencils | Exercises `ghl_maxmod`, shock flattening under compression and expansion, and contact steepening for jumps and constant data. (Ev: `unit_test_coverage_flux_reconstruction.c::check_steepening`) |
 
 Each replay binary branches on `ghl_pert_test_fail` and calls `ghl_error` on mismatch, rejecting missing binary headers and undersized stencils.
 
@@ -31,6 +32,7 @@ Evidence (CI behavior): `run_tests.sh::unit_test_PLM_reconstruction`; corroborat
 ## Sources
 
 - [Unit_Tests/unit_test_PLM_reconstruction.c](../../../Unit_Tests/unit_test_PLM_reconstruction.c) - PLM replay test
+- [Unit_Tests/unit_test_coverage_flux_reconstruction.c](../../../Unit_Tests/unit_test_coverage_flux_reconstruction.c) - maxmod, flattening and contact steepening checks
 - [Unit_Tests/data_gen/unit_test_data_PLM_reconstruction.c](../../../Unit_Tests/data_gen/unit_test_data_PLM_reconstruction.c) - PLM generator
 - [Unit_Tests/unit_test_WENOZ_reconstruction.c](../../../Unit_Tests/unit_test_WENOZ_reconstruction.c) - WENO-z replay test
 - [Unit_Tests/data_gen/unit_test_data_WENOZ_reconstruction.c](../../../Unit_Tests/data_gen/unit_test_data_WENOZ_reconstruction.c) - WENO-z generator

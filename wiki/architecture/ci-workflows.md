@@ -14,7 +14,7 @@ GRHayL defines compiler/OS GitHub Actions workflows under `.github/workflows/`, 
 | Workflow | Compiler | OS matrix | Coverage invocation |
 | --- | --- | --- | --- |
 | `github-actions-Ubuntu-gcc.yml` | `gcc` | `ubuntu-22.04`, `ubuntu-24.04` | Existing job groups invoke `code-coverage`; `compose-regularized-eos` uploads `compose-coverage.xml` directly. (Ev: `github-actions-Ubuntu-gcc.yml::compose-regularized-eos`) |
-| `github-actions-Ubuntu-clang.yml` | `clang` | `ubuntu-22.04`, `ubuntu-24.04` | Every job invokes `code-coverage`; `c2p-failure` Ubuntu 24.04 `c2p_nn_guess` runs `--disable-hdf5` and inspects tabulated HLLE symbols without running a tabulated flux test. (Ev: `github-actions-Ubuntu-clang.yml::c2p-failure`) |
+| `github-actions-Ubuntu-clang.yml` | `clang` | `ubuntu-22.04`, `ubuntu-24.04` | `radiation-m1` runs the M1 suite. Other test groups invoke `code-coverage`. The Ubuntu 24.04 `c2p-failure` job exercises `c2p_nn_guess` with HDF5 disabled and inspects tabulated HLLE symbols. (Ev: `github-actions-Ubuntu-clang.yml::c2p-failure`) |
 | `github-actions-Ubuntu-intel.yml` | `intel` / `icx` | `ubuntu-22.04`, `ubuntu-24.04` | Selected jobs invoke `code-coverage`; Intel collection body is commented out. (Ev: `github-actions-Ubuntu-intel.yml`) |
 | `github-actions-MacOS-gcc.yml` | Homebrew GCC | `macos-15`, `macos-26` | Jobs invoke `code-coverage`; local collection body is commented out. (Ev: `github-actions-MacOS-gcc.yml`) |
 | `github-actions-MacOS-clang.yml` | Homebrew LLVM clang | `macos-15`, `macos-26` | No job invokes `code-coverage`. (Ev: `github-actions-MacOS-clang.yml`) |
@@ -35,8 +35,18 @@ Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::paths-ignore`; corrobora
 | `grhayl-core` / `code-failure` | Core EOS/default, atmosphere, metric, routine-name suite; expected error-code keys |
 | `flux` / `reconstruction` | `hybrid_flux`, `tabulated_flux` (pinned via `.github/et-legacy-testdata-ref`; only `tabulated_flux` fetches LS220); `PLM_reconstruction`, `WENOZ_reconstruction` |
 | `neutrinos` | Table-free physics/classifier fallback plus optically thin gas, constant density sphere, and luminosities |
+| `radiation-m1` | Each compiler workflow runs the [M1 suite](../gems/radiation-m1/tests-and-fixtures.md#build-and-execution) with and without HDF5. Ubuntu GCC also runs the interaction references and M1 coverage. (Ev: `github-actions-Ubuntu-gcc.yml::radiation-m1`) |
 | `induction-interpolators` / `induction-flux` | Cell/vertex interpolation variants and vector-potential HLL flux variants |
 | `compose-regularized-eos` (Ubuntu-GCC only) | Python CompOSE 100% line/branch coverage, synthetic conversion, and StellarCollapse C integration |
+
+The separate `neutrino-interactions.yml` workflow runs on pushes, pull
+requests and manual dispatch. Its `nc-direct-factor` job crosses the
+neutral-current recoil form-factor switch with HDF5 availability. Its
+`leakage-feature-build` job exercises the provider and compiles an
+installed-header consumer with alpha scattering off and on. See the
+[interaction replay commands](../gems/radiation-m1/tests-and-fixtures.md#neutrino-interaction-reference-replays).
+
+Evidence (CI behavior): `neutrino-interactions.yml::nc-direct-factor`; corroboration: `configured_consumer_smoke.c::SMOKE_ALPHA`.
 
 ### Composite Actions, Coverage Caveats, And `codecov.yml`
 
@@ -74,6 +84,8 @@ for p in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
 
 ## Sources
 
+- [.github/workflows/neutrino-interactions.yml](../../.github/workflows/neutrino-interactions.yml) - recoil/HDF5 matrix and installed-consumer checks
+- [.github/tests/configured_consumer_smoke.c](../../.github/tests/configured_consumer_smoke.c) - configured recoil and runtime alpha selections
 - [.github/workflows/github-actions-Ubuntu-gcc.yml](../../.github/workflows/github-actions-Ubuntu-gcc.yml) - Ubuntu GCC matrix, `paths-ignore`, `compose-regularized-eos`, `codecov-finalize`
 - [.github/workflows/github-actions-Ubuntu-clang.yml](../../.github/workflows/github-actions-Ubuntu-clang.yml) - Ubuntu Clang matrix and `--disable-hdf5` `c2p_nn_guess` leg
 - [.github/workflows/github-actions-Ubuntu-intel.yml](../../.github/workflows/github-actions-Ubuntu-intel.yml) - Ubuntu Intel/ICX matrix

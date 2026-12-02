@@ -34,7 +34,7 @@ GRHayL adapts the ancestral outputs into struct-based public calls with `ghl_err
 - `NRPyLeakage_compute_neutrino_opacities.c` and `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c` retain recognizable `tmp_*` blocks from the standalone NRPy-constant kernels.
 - `NRPyLeakage_compute_neutrino_luminosities.c` corresponds to upstream `NRPyLeakageET_compute_neutrino_luminosities_nrpy_constants.c` (no luminosity generator notebook exists upstream).
 - `NRPyLeakage_optical_depths_PathOfLeastResistance.c` extracts the pointwise face-average minimum-path calculation from the ET routine.
-- `NRPyLeakage_nucleon_blocking.h` and `NRPyLeakage_rate_helpers.h` are hand-maintained GRHayL headers tracked via `#! INCS`.
+- `NRPyLeakage_nucleon_blocking.h` and `NRPyLeakage_rate_helpers.h` are hand-maintained headers. The include manifest tracks their symlinks.
 
 `GRHayL/include/ghl_nrpyleakage.h` exposes one active NRPy constant family and retains dormant `NRPyLeakage_ZL_*` macros unused by current C; GRHayL has no runtime NRPy/HARM constant-set selector.
 
@@ -46,10 +46,19 @@ Evidence (descriptive behavior): `NRPyLeakage_rate_helpers.h::nrpyl_effective_em
 
 `NRPyLeakage_nucleon_blocking.h` follows Ardevol-Pulpillo et al. (ILEAS, *MNRAS* 485, 2019, `doi:10.1093/mnras/stz613`) Appendix B Eqs. (69)-(71) for density-derived free-nucleon degeneracies and Appendix C Eqs. (100)-(109) for thresholded shifted reaction pairing (implemented as an algebraic grey reduction without finite charged-lepton mass, EOS effective masses, or mean-field shifts). Scalar `fdm1h` and `ifd1h` rational fits are ported from Scott Maddox's `fdint/_fdint.pyx` (implementing T. Fukushima's 2015 minimax fits) with FDINT's full BSD-3 license retained in the header. Common density normalization, fraction ordering, `expm1` overlap, and equal-population limits are GRHayL adaptations relying on Sterbenz's exact-subtraction theorem (P. H. Sterbenz, *Floating-Point Computation*, 1974, Sec. 4.3).
 
-Evidence (descriptive behavior): `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_population`; corroboration: `GRHayL/Neutrinos/NRPyLeakage/make.code.defn::NRPyLeakage_rate_helpers.h`.
+Evidence (descriptive behavior): `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_population`; corroboration: `GRHayL/include/make.code.defn::ghl_nrpyleakage_rate_helpers.h`.
+
+### Inelastic Scattering Tables
+
+The [NEPS generation instructions](../../../tools/neps/README.md) describe the
+heavy-flavor kernel integration and the electron-flavor table projection,
+including the archived projection inputs and the coefficient encoding. The
+[independent nuX replay](../../../Unit_Tests/neps_reference/README.md) compares
+the library against separately integrated rates.
 
 ## Sources
 
+- [GRHayL/include/make.code.defn](../../../GRHayL/include/make.code.defn) - installation and header dependencies
 - [GRHayL/Neutrinos/NRPyLeakage/make.code.defn](../../../GRHayL/Neutrinos/NRPyLeakage/make.code.defn) - built C files and `#! INCS` private headers
 - [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_opacities.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_opacities.c) - `tmp_0` CSE sequence
 - [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_luminosities.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_luminosities.c) - `tmp_0` CSE sequence

@@ -4,6 +4,32 @@
 #include <math.h>
 
 #include "ghl_nrpyleakage.h"
+#include "ghl_nrpyleakage_nc_recoil.h"
+
+/* Apply the direct NC factor for the species, moment, and free target.
+ * Disabled builds evaluate the original opacity expression as supplied. */
+#if NRPyLeakage_enable_nc_recoil_form_factors
+#define NRPYL_WM_SCATTER(factors, value, species, moment, target) \
+  ((value) * (factors)[(species)][(moment)][(target)])
+#else
+#define NRPYL_WM_SCATTER(factors, value, species, moment, target) (value)
+#endif
+
+/* Four-point Lagrange stencil for a uniform lookup coordinate. Shift the
+ * stencil at the endpoints so the enclosing cell always stays in the table. */
+static inline int nrpyl_cubic_weights(
+      const int cell,
+      const double fraction,
+      const int size,
+      double weights[4]) {
+  const int first = cell == 0 ? 0 : (cell < size - 2 ? cell - 1 : size - 4);
+  const double x = (cell - first) + fraction;
+  weights[0] = -(x - 1) * (x - 2) * (x - 3) / 6;
+  weights[1] = x * (x - 2) * (x - 3) / 2;
+  weights[2] = -x * (x - 1) * (x - 3) / 2;
+  weights[3] = x * (x - 1) * (x - 2) / 6;
+  return first;
+}
 
 /** Small positive fallback used by generated cgs leakage expressions. */
 static const double nrpyl_cgs_numerical_floor = 1.0e-15;

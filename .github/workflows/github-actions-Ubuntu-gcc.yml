@@ -11,6 +11,30 @@ on:
     - cron: '33 15 1,15 * *'
 
 jobs:
+  radiation-m1:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+        hdf5: [enabled, disabled]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/OS_setup
+        with:
+          compiler: 'gcc'
+      - uses: ./.github/actions/run_m1
+        with:
+          compiler: 'gcc'
+          hdf5: ${{ matrix.hdf5 }}
+      - name: Replay neutrino interaction references
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/build/lib
+          NEPS_GHL_LIB: ${{ github.workspace }}/build/lib
+        run: bash .github/run_neutrino_reference_replays.sh "${{ matrix.hdf5 }}" enabled
+      - name: Generate Radiation M1 coverage report
+        uses: ./.github/actions/m1-code-coverage
+
   ET-Legacy:
     strategy:
       fail-fast: false
@@ -526,6 +550,7 @@ jobs:
     name: Codecov final status
     if: ${{ always() }}
     needs:
+      - radiation-m1
       - ET-Legacy
       - c2p-routines
       - c2p-failure
