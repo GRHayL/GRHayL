@@ -305,6 +305,27 @@ static ghl_error_codes_t ghl_m1_spectral_solve_step(
   memcpy(x, c->base, sizeof(x));
   ghl_error_codes_t error = ghl_m1_spectral_compute_residual(c, x, r);
   if(error != ghl_success) {
+    /* At Eulerian rest elastic scattering conserves E and N, so even the
+     * transported opacity is constant over the substep. If h*kappa exceeds
+     * binary64, solve the flux equation directly in the original units. */
+    if(error == ghl_error_m1_invalid_state && !c->rates->inelastic_scattering
+       && c->rates->kappa_a_E == 0.0 && c->rates->kappa_a_N == 0.0
+       && c->prims->vU[0] + c->metric->betaU[0] == 0.0
+       && c->prims->vU[1] + c->metric->betaU[1] == 0.0
+       && c->prims->vU[2] + c->metric->betaU[2] == 0.0) {
+      ghl_m1_neutrino_opacities opacity;
+      if(ghl_m1_compute_neutrino_spectral_opacities(
+               c->nu, c->rates, initial->E, initial->N, &opacity) == ghl_success
+         && isinf(c->h * opacity.kappa_tr)) {
+        *endpoint = *initial;
+        for(int i = 0; i < 3; ++i) {
+          ghl_m1_neutrino_compute_be_damping(
+                initial->F[i], c->h, opacity.kappa_tr, &endpoint->F[i]);
+        }
+        diag->residual_scaled_norm = diag->residual_max_norm = 0.0;
+        return ghl_success;
+      }
+    }
     return error;
   }
   diag->residual_scaled_norm

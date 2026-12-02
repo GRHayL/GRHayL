@@ -537,6 +537,10 @@ static inline bool ghl_m1_neutrino_absorption_number(
   return true;
 }
 
+/* Signed flux divided by 1 + dtau*opacity, including overflowing products. */
+void ghl_m1_neutrino_compute_be_damping(
+      double initial, double dtau, double opacity, double *restrict damped);
+
 /* Compare two nonnegative finite products without forming a range-limited
  * intermediate. This is shared by source-policy selection and endpoint-number
  * policy selection; inclusive controls whether equality selects the policy. */

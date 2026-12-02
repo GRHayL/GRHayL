@@ -401,6 +401,51 @@ int main(void) {
     CHECK(!memcmp(&state_out, &depleted, sizeof state_out));
   }
 
+  /* Elastic scattering at rest conserves E and N. The backward-Euler
+   * flux remains representable even when dt times opacity overflows. */
+  {
+    static const struct {
+      double kappa_s, dt, number;
+    } elastic_cases[]
+          = { { 1e2, 1.0, 1.0 }, { 1e10, 1.0, 1.0 }, { 1e305, 1e2, 1.0 },
+              { 1e305, 1e6, 1.0 }, { 1e305, 1e6, 0.5 } };
+    for(size_t i_case = 0; i_case < sizeof elastic_cases / sizeof elastic_cases[0];
+        ++i_case) {
+      const ghl_m1_neutrino_rates elastic
+            = { .species = ghl_m1_neutrino_nux,
+                .n_eq = 1.0,
+                .J_eq = 1.0,
+                .mean_energy = 1.0,
+                .kappa_s = elastic_cases[i_case].kappa_s,
+                .kappa_tr = elastic_cases[i_case].kappa_s };
+      const ghl_m1_neutrino_state elastic_in
+            = { .E = 1.0, .F = { 0.2, -0.2, 0.0 }, .N = elastic_cases[i_case].number };
+      ghl_m1_neutrino_state state_out;
+      ghl_m1_neutrino_exchange exchange;
+      ghl_m1_neutrino_source_diagnostics src = { 0 };
+      ghl_m1_neutrino_diagnostics nd = { 0 };
+      CHECK(ghl_m1_solve_neutrino_source_update(
+                  NULL, &m1, &nu, &metric, &prims, &elastic, &elastic_in, &elastic_in,
+                  elastic_cases[i_case].dt, 1.0, &state_out, &exchange, &src, &nd)
+            == ghl_success);
+      /* At rest kappa_eff / kappa_s is the squared ratio of mean energies.
+       * Divide through by kappa_eff to keep the reference in binary64 range. */
+      const double mean_ratio = elastic_in.E / (elastic_in.N * elastic.mean_energy);
+      const double opacity = elastic.kappa_s * mean_ratio * mean_ratio;
+      const double expected = (elastic_in.F[0] / opacity)
+                              / (elastic_cases[i_case].dt + 1.0 / opacity);
+      CHECK(state_out.E == elastic_in.E && state_out.N == elastic_in.N);
+      CHECK(expected > 0.0 && fabs(state_out.F[0] / expected - 1.0) <= 1e-9);
+      CHECK(fabs(state_out.F[1] / expected + 1.0) <= 1e-9 && state_out.F[2] == 0.0);
+      CHECK((src.implicit.solution_path_flags & ghl_m1_solution_path_terminal_failure)
+            == 0);
+      CHECK(src.implicit.fallback_substeps == 1);
+      CHECK(nd.source_converged == 1 && nd.source_failures == 0
+            && nd.source_terminal_fallbacks == 0);
+      CHECK(exchange.dE_rad == 0.0 && exchange.dN_rad_total == 0.0);
+    }
+  }
+
   if(failures) {
     return 1;
   }

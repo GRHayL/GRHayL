@@ -64,12 +64,12 @@ static bool ghl_m1_neutrino_compute_be_ratio(
   return ghl_m1_scaled_positive_divide(&numerator_scaled, &denominator_scaled, ratio);
 }
 
-static void ghl_m1_neutrino_compute_be_damping(
+void ghl_m1_neutrino_compute_be_damping(
       const double initial,
       const double dtau,
       const double opacity,
       double *restrict damped) {
-  /* The stiff predictor supplies finite initial data and nonnegative factors. */
+  /* Callers supply a finite flux component and nonnegative stiffness factors. */
 
   const double opacity_product = dtau * opacity;
   const double denominator = 1.0 + opacity_product;
