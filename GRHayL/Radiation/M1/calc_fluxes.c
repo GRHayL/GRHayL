@@ -144,7 +144,7 @@ int ghl_m1_calc_flux(
                 &cur_rF4);
 
             ghl_radiation_con_flux_vector fnu4 = {0};
-            assemble_fnu(&stencil_adm_aux[__k], &u4U, J, &H4, &fnu4);
+            assemble_fnu(&stencil_adm_aux[__k], &u4U, J, &H4, thc_params->rad_E_floor, &fnu4);
 
             // Note that nnu is densitized here
             double nnu = stencil_rN[i4D]/Gamma;
@@ -157,9 +157,9 @@ int ghl_m1_calc_flux(
             stencil_flux[IDX_FLUX(ig, __k, 3)] = calc_F_flux(&stencil_metric[__k], &cur_rF4, &cur_rP4, dir4, 3);
             stencil_flux[IDX_FLUX(ig, __k, 4)] = calc_E_flux(&stencil_metric[__k], cur_rE, &cur_rF4, dir4);
             
-            // Speed of light -- note that gammaUU has NDIM not 3 from THC but 4 here
-            double clam_1 =  stencil_metric[__k].lapse*sqrt(stencil_metric[__k].gammaUU[dir4][dir4]) - stencil_metric[__k].betaU[dir4];
-            double clam_2 = -stencil_metric[__k].lapse*sqrt(stencil_metric[__k].gammaUU[dir4][dir4]) - stencil_metric[__k].betaU[dir4];
+            // Speed of light
+            double clam_1 =  stencil_metric[__k].lapse*sqrt(stencil_metric[__k].gammaUU[dir][dir]) - stencil_metric[__k].betaU[dir];
+            double clam_2 = -stencil_metric[__k].lapse*sqrt(stencil_metric[__k].gammaUU[dir][dir]) - stencil_metric[__k].betaU[dir];
             // In some cases the eigenvalues in the thin limit
             // overestimate the actual characteristic speed and can
             // become larger than c
@@ -198,16 +198,16 @@ int ghl_m1_calc_flux(
             double const dumm = ujm  - ujmm;
 
             // Remove dissipation at high Peclet numbers
-            double kapam = 0.5*(abs_1[1] + abs_1[0] +
-                    scat_1[1] + scat_1[0]);
+            double kapam = 0.5*(abs_1[IDX_CMAX(ig, 0)] + abs_1[IDX_CMAX(ig, 1)] +
+                    scat_1[IDX_CMAX(ig, 0)] + scat_1[IDX_CMAX(ig, 1)]);
             double Am = 1.0;
             if (kapam*delta[dir] > 1.0) {
                 Am = fmin(1.0, 1.0/(delta[dir]*kapam));
                 Am = fmax(Am, thc_params->mindiss);
             }
 
-            double kapap = 0.5*(abs_1[2] + abs_1[1] +
-                    scat_1[2] + scat_1[1]);
+            double kapap = 0.5*(abs_1[IDX_CMAX(ig, 2)] + abs_1[IDX_CMAX(ig, 1)] +
+                    scat_1[IDX_CMAX(ig, 2)] + scat_1[IDX_CMAX(ig, 1)]);
             double Ap = 1.0;
             if (kapap*delta[dir] > 1.0) {
                 Ap = fmin(1.0, 1.0/(delta[dir]*kapap));
@@ -265,8 +265,8 @@ int ghl_m1_calc_flux(
                 flux_jp[i4D_rhs]);
             
             // if(uj != ujm || uj != ujp) {
-            //     if(iv == 1) {
-            //         printf("stencil_Fx: ujmm = %e, ujm = %e, uj = %e,ujp = %e, ujpp = %e\n", ujmm, ujm, uj, ujp, ujpp);
+            //     if(iv == 0) {
+            //         printf("stencil_N: ujmm = %e, ujm = %e, uj = %e,ujp = %e, ujpp = %e\n", ujmm, ujm, uj, ujp, ujpp);
             //         printf("fjm = %e, fj = %e, fjp = %e\n", fjm, fj, fjp);
             //         printf("Fx: flux_jm[%d] = %e, flux_jp[%d] = %e\n", i4D_rhs, flux_jm[i4D_rhs], i4D_rhs, flux_jp[i4D_rhs]);
             //         printf("Fx: flux_m_low = %e, flux_m_high = %e\n", flux_m_low, flux_m_high);
@@ -274,15 +274,16 @@ int ghl_m1_calc_flux(
             //         printf("phi_m = %e, phi_p = %e\n", phi_m, phi_p);
             //         printf("cmxp = %e, cmxm = %e\n", cmxp, cmxm);
             //         printf("rhs[%d] = %e\n", i4D_rhs, rhs[i4D_rhs]);
-            //     } else if (iv == 4){
-            //         printf("stencil_E: ujmm = %e, ujm = %e, uj = %e,ujp = %e, ujpp = %e\n", ujmm, ujm, uj, ujp, ujpp);
+            //     } 
+            // }
+            // if(rhs[i4D_rhs] != 0.0) {
+            //     if(iv==0) {
+            //         printf("stencil_N: ujmm = %e, ujm = %e, uj = %e,ujp = %e, ujpp = %e\n", ujmm, ujm, uj, ujp, ujpp);
             //         printf("fjm = %e, fj = %e, fjp = %e\n", fjm, fj, fjp);
-            //         printf("E: flux_jm[%d] = %e, flux_jp[%d] = %e\n", i4D_rhs, flux_jm[i4D_rhs], i4D_rhs, flux_jp[i4D_rhs]);
-            //         printf("E: flux_m_low = %e, flux_m_high = %e\n", flux_m_low, flux_m_high);
-            //         printf("E: flux_p_low = %e, flux_p_high = %e\n", flux_p_low, flux_p_high);
+            //         printf("Fx: flux_jm[%d] = %e, flux_jp[%d] = %e\n", i4D_rhs, flux_jm[i4D_rhs], i4D_rhs, flux_jp[i4D_rhs]);
+            //         printf("Fx: flux_m_low = %e, flux_m_high = %e\n", flux_m_low, flux_m_high);
+            //         printf("Fx: flux_p_low = %e, flux_p_high = %e\n", flux_p_low, flux_p_high);
             //         printf("phi_m = %e, phi_p = %e\n", phi_m, phi_p);
-            //         printf("cmxp = %e, cmxm = %e\n", cmxp, cmxm);
-            //         printf("rhs[%d] = %e\n", i4D_rhs, rhs[i4D_rhs]);
             //     }
             // }
         } // for iv

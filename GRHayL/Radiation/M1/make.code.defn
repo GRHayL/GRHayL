@@ -9,4 +9,6 @@ SRCS = compute_radiation_closure.c \
        flavor_mix_adjustment.c \
        set_equilibrium.c \
        calc_update.c \ 
-       m1_update_grid.c
+       m1_update_grid.c \
+       calc_opacity.c \ 
+       fake_rates.c

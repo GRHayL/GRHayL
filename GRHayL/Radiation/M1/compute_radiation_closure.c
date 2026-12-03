@@ -257,9 +257,9 @@ int ghl_radiation_rootSolve_closure(m1_root_params *restrict fparams_in) {
   // m1_root_params * fparams = (m1_root_params*) fparams_in;
 
   // make sure F4[0] is properly defined
-  fparams_in->F4->D[0] = fparams_in->metric->betaU[1] * fparams_in->F4->D[1]
-                       + fparams_in->metric->betaU[2] * fparams_in->F4->D[2]
-                       + fparams_in->metric->betaU[3] * fparams_in->F4->D[3];
+  fparams_in->F4->D[0] = fparams_in->metric->betaU[0] * fparams_in->F4->D[1]
+                       + fparams_in->metric->betaU[1] * fparams_in->F4->D[2]
+                       + fparams_in->metric->betaU[2] * fparams_in->F4->D[3];
 
   // Step 2: set min and max for xi
   double xi_low = 0;

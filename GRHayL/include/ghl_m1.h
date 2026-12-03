@@ -150,6 +150,7 @@ void assemble_fnu(
     const double *u4U,
     const double J,
     const ghl_radiation_flux_vector *H4,
+    const double rad_E_floor,
     ghl_radiation_con_flux_vector *fnu4);
 
 double compute_Gamma(
@@ -424,6 +425,32 @@ void ghl_m1_set_equilibrium(
     ghl_radiation_pressure_tensor *restrict rP4);
 
 
+/*
+ * Function      : calc_opacity.c functions
+ * Description   : Calculates the opacity
+ * Documentation :
+ */
+void ghl_M1_calc_opacity(
+      const ghl_eos_parameters *restrict eos,
+      const double rho,
+      const double Y_e,
+      const double T,
+      const int use_fake_rates,
+      const double eta_nue,
+      const double eta_anue,
+      const double eta_nux,
+      const double kappa_scat_nue,
+      const double kappa_scat_anue,
+      const double kappa_scat_nux,
+      const double kappa_abs_nue,
+      const double kappa_abs_anue,
+      const double kappa_abs_nux,
+      double abs_0[3],
+      double abs_1[3],
+      double eta_0[3],
+      double eta_1[3],
+      double scat_0[3],
+      double scat_1[3]);
 
 
 

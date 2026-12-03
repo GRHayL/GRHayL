@@ -9,6 +9,7 @@ void assemble_fnu(
       const double *u4U,
       const double J,
       const ghl_radiation_flux_vector *H4,
+      const double rad_E_floor,
       ghl_radiation_con_flux_vector *fnu4) {
 
   double H4U[4] = { 0, 0, 0, 0 };
@@ -18,7 +19,7 @@ void assemble_fnu(
     }
   }
   for(int a = 0; a < 4; a++) {
-    fnu4->U[a] = u4U[a] + H4U[a] / J;
+    fnu4->U[a] = u4U[a] + (J>rad_E_floor ? H4U[a] / J : 0);
   }
 }
 
@@ -43,6 +44,9 @@ double compute_Gamma(
     return W * (E / J) * (1 - f_dot_v);
   }
   else {
+    if(E > 0  && J < 0){
+      printf("E = %e, J = %e\n", E, J);
+    }
     return 1;
   }
 }

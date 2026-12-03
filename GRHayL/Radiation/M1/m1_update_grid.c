@@ -99,10 +99,9 @@ int ghl_m1_update_grid(
       // const double *restrict rN_grid,
       const double *restrict abs_0_grid,
       const double *restrict abs_1_grid,
-      const double *restrict scat_0_grid,
       const double *restrict eta_0_grid,
       const double *restrict eta_1_grid,
-      
+      const double *restrict scat_0_grid,
       const double *restrict scat_1_grid,
       ghl_m1_conservative_quantities *restrict rU_grid,
       ghl_m1_conservative_quantities *restrict rU_p_grid) {

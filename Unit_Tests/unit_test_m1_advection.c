@@ -44,6 +44,9 @@ void test_advection_grid() {
   const double h = 0.01;
   double cdt = 0.3 * h; // timestep
   printf("gridsize h = %e, timestep = %e\n", h, cdt);
+
+  const double final_time = 1.0;
+  const int nsteps = (int) (final_time / cdt);
   
   // This section sets up the initial prims, does not matter in this test case
   const int backup_routine[3] = {None,None,None};
@@ -84,7 +87,7 @@ void test_advection_grid() {
   thc_params.source_epsabs = 1.0e-15;
   thc_params.source_epsrel = 1.0e-5;
   thc_params.minmod_theta = 1.0;
-  thc_params.mindiss = 1.0;
+  thc_params.mindiss = 0.0;
 
   #define NGROUPS 1
   #define NSPECIES 1
@@ -133,11 +136,12 @@ void test_advection_grid() {
           double E0 = (z >= -0.5) ? 1.0 : 0.0;
 
           E_grid[idx] = E0;
+          F4_grid[idx].D[0] = 0.0;  // F0
           F4_grid[idx].D[1] = 0.0;  // Fx
           F4_grid[idx].D[2] = 0.0;  // Fy
           F4_grid[idx].D[3] = E0;   // Fz = E
 
-          N_grid[idx] = 1.0;         // A simple choice; N is not specified by this test
+          N_grid[idx] = E0;         // A simple choice; N is not specified by this test
           get_FU(&adm_aux, &F4_grid[idx]);
         }
       }
@@ -225,15 +229,14 @@ void test_advection_grid() {
   // Run several update steps and write the requested 1D slice files.
   // x-slice keeps y = z = 0, y-slice keeps x = z = 0, z-slice keeps x = y = 0.
   double *rhs_grid = (double*) calloc(grid_Nx*grid_Ny*grid_Nz*5, sizeof(double));
-  FILE *fp_x = fopen("/media/miguel/localdata/bt22824/simulations/m1_advection_thin_x.asc", "w");
-  FILE *fp_y = fopen("/media/miguel/localdata/bt22824/simulations/m1_advection_thin_y.asc", "w");
-  FILE *fp_z = fopen("/media/miguel/localdata/bt22824/simulations/m1_advection_thin_z.asc", "w");
+  FILE *fp_x = fopen("/mnt/localdata/bt22824/simulations/m1_advection_thin_x.asc", "w");
+  FILE *fp_y = fopen("/mnt/localdata/bt22824/simulations/m1_advection_thin_y.asc", "w");
+  FILE *fp_z = fopen("/mnt/localdata/bt22824/simulations/m1_advection_thin_z.asc", "w");
   if(fp_x == NULL || fp_y == NULL || fp_z == NULL) {
     fprintf(stderr, "Failed to open one or more slice output files for writing\n");
     exit(1);
   }
-  const double final_time = 1.0;
-  const int nsteps = (int) (final_time / cdt);
+
   // const int nsteps = 4;
   printf("Total time steps = %d\n", nsteps);
   for(int istep = 0; istep < nsteps; ++istep) {

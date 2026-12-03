@@ -86,7 +86,7 @@ void apply_floor(
   }
   const double lim = (*E) * (*E) * (1 - rad_eps);
   if(F2 > lim) {
-    double fac = lim / F2;
+    double fac = lim / F2; // TODO: check if this is correct, or if we need to take sqrt
     for(int a = 0; a < 4; ++a) {
       F4->D[a] *= fac;
     }
@@ -248,9 +248,6 @@ int prepare_closure(gsl_vector const * q, ghl_m1_powell_params * p) {
                     -p->metric->betaU[1] * p->metric->lapseinv,
                     -p->metric->betaU[2] * p->metric->lapseinv };
     p->E = fmax(gsl_vector_get(q, 0), 0.0);
-    if (p->E < 0) {
-        return GSL_EBADFUNC;
-    }
     p->F4->D[1] = gsl_vector_get(q, 1);
     p->F4->D[2] = gsl_vector_get(q, 2);
     p->F4->D[3] = gsl_vector_get(q, 3);
@@ -352,8 +349,8 @@ void evaluate_zjac(ghl_m1_powell_params * p, gsl_matrix *J){
   double m_Fup[4] = { p->F4->U[0], p->F4->U[1], p->F4->U[2], p->F4->U[3] };
   double m_F2 = (p->F4->D[0]*p->F4->U[0] + p->F4->D[1]*p->F4->U[1] + p->F4->D[2]*p->F4->U[2] + p->F4->D[3]*p->F4->U[3]);
   double m_chi = p->chi;
-  double m_kscat = p->kscat;
   double m_kabs = p->kabs;
+  double m_kscat = p->kscat;
   double m_vup[4] = { p->vU[0], p->vU[1], p->vU[2], p->vU[3] };
   double m_vdw[4] = { p->vD[0], p->vD[1], p->vD[2], p->vD[3] };
   double m_v2 = (p->vU[0]*p->vD[0] + p->vU[1]*p->vD[1] + p->vU[2]*p->vD[2] + p->vU[3]*p->vD[3]);
@@ -362,7 +359,7 @@ void evaluate_zjac(ghl_m1_powell_params * p, gsl_matrix *J){
   double m_cdt = p->cdt;
   // double m_qstar[4] = { p->E_star, p->F4_star->D[1], p->F4_star->D[2], p->F4_star->D[3] };
   __source_jacobian_low_level(                                                      \
-    m_q, m_Fup, m_F2, m_chi, m_kscat, m_kabs, m_vup, m_vdw, m_v2, m_W, m_alpha, \
+    m_q, m_Fup, m_F2, m_chi, m_kabs, m_kscat, m_vup, m_vdw, m_v2, m_W, m_alpha, \
     m_cdt, J);
   
 }
@@ -403,7 +400,7 @@ int impl_func_jac(gsl_vector const * q, void * params, gsl_matrix * J) {
   double m_qstar[] = { p->E_star, p->F4_star->D[1], p->F4_star->D[2], p->F4_star->D[3] };  \
                                                                                     \
   __source_jacobian_low_level(                                                      \
-        m_q, m_Fup, m_F2, m_chi, m_kscat, m_kabs, m_vup, m_vdw, m_v2, m_W, m_alpha, \
+        m_q, m_Fup, m_F2, m_chi, m_kabs, m_kscat, m_vup, m_vdw, m_v2, m_W, m_alpha, \
         m_cdt, J);
 
   // EVALUATE_ZJAC
