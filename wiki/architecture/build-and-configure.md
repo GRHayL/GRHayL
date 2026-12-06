@@ -44,7 +44,7 @@ Default builds enable HDF5: without custom paths, `configure` tries `pkg-config 
 
 - adds `-DGHL_DISABLE_HDF5` to `CFLAGS`;
 - filters implementation sources with its path/name predicate while explicitly retaining `Con2Prim/Tabulated/tabulated_primitive_guess_helpers.c`, `Con2Prim/Tabulated/neural_network_guess/`, and direct tabulated HLLE flux sources; the non-mutating disabled-feature direct tabulated Con2Prim stubs (`Con2Prim/hdf5_disabled_stubs.c`) pass the same predicate because their path carries no `tabulated` token;
-- excludes `unit_test_*tabulated*.c`, `unit_test_con2prim_debug.c`, and table-backed NRPyLeakage tests (`constant_density_sphere`, `luminosities`, `optically_thin_gas`) while keeping `physics` and `classifier_fallback`;
+- excludes `unit_test_*tabulated*.c`, `unit_test_con2prim_debug.c`, and table-backed NRPyLeakage tests (`constant_density_sphere`, `luminosities`, `optically_thin_gas`) while keeping the [focused executables](../gems/neutrinos/tests-and-reference-data.md#focused-tests);
 - excludes tabulated data generators from `DGEXES`.
 
 Manual or downstream no-HDF5 builds must define `GHL_DISABLE_HDF5` and mirror this exact source-selection predicate (`README.md` documents the retained helpers and exclusion tokens). Direct tabulated HLLE flux routines remain linkable in no-HDF5 mode for link compatibility only, not supported execution; see [HLLE Flux Variant Matrix](../gems/flux-source/hlle-flux-variant-matrix.md). By contrast, [GRHayLib Cactus Build](../implementations/grhaylib-cactus-build.md) hard-codes `requires HDF5`.

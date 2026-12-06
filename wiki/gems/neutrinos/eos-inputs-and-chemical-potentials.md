@@ -50,6 +50,10 @@ Adapter validation must check all six callback outputs in declaration order, `mu
 
 Evidence (descriptive behavior): `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_population`.
 
+### Composition For Optional Nuclear Targets
+
+The six-output chemistry callback still supplies the free populations and chemical potentials. For the optional coherent terms, pass the nuclear composition separately in `ghl_nrpyleakage_medium` using data from the same EOS state. Heavy scattering uses the representative heavy mass fraction, with mean mass and charge required when that fraction is positive. Alpha scattering uses the alpha mass fraction. [Composition fields](../../../GRHayL/include/ghl_nrpyleakage_medium.h) · [Selections and examples](api-and-data.md#interaction-selection)
+
 ## Sources
 
 - [GRHayL/include/ghl_eos_functions_declaration.h](../../../GRHayL/include/ghl_eos_functions_declaration.h) - `ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T`

@@ -3,8 +3,12 @@
 // clang-format off: the private header requires GRHayL's public type setup.
 #include "ghl_unit_tests.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h"
+#include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_private.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h"
+#include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_scattering.h"
 // clang-format on
+
+#include "neutrino_fixture_io.h"
 
 /**
  * @file unit_test_nrpyleakage_physics.c
@@ -169,6 +173,18 @@ static void check_all_fermi_dirac_keys(void) {
       check_close(
             "Fermi integral branch/key", computed, expected[branch][key],
             16.0 * DBL_EPSILON * fabs(expected[branch][key]));
+    }
+  }
+
+  const int unsupported[] = { -1, 6 };
+  for(size_t i = 0; i < sizeof unsupported / sizeof unsupported[0]; ++i) {
+    double computed = -1.0;
+    const ghl_error_codes_t error
+          = NRPyLeakage_Fermi_Dirac_integrals(unsupported[i], 0.0, &computed);
+    if(error != ghl_error_invalid_fermi_dirac_integral_key || computed != 0.0) {
+      ghl_error(
+            "Unsupported Fermi integral key %d returned status %d and value %g\n",
+            unsupported[i], error, computed);
     }
   }
 }
@@ -367,6 +383,44 @@ static void check_output_fallbacks(void) {
       ghl_error("Emission or source output did not use the neutral fallback\n");
     }
   }
+
+  for(int species = 0; species < 3; ++species) {
+    lum = (ghl_neutrino_luminosities){ .nue = 1., .anue = 2., .nux = 3. };
+    double *const parts[] = { &lum.nue, &lum.anue, &lum.nux };
+    *parts[species] = NAN;
+    if(!nrpyl_sanitize_luminosities(&lum) || nrpyl_sanitize_luminosities(&lum)) {
+      ghl_error(
+            "Luminosity fallback did not replace exactly once for species %d\n",
+            species);
+    }
+    for(int s = 0; s < 3; ++s) {
+      if(*parts[s] != (s == species ? 0. : s + 1.)) {
+        ghl_error(
+              "Repair of luminosity %d changed component %d incorrectly\n", species, s);
+      }
+    }
+  }
+
+#if NRPyLeakage_enable_nc_recoil_form_factors
+  for(int targets = 0; targets <= 1; ++targets) {
+    double factors[3][2][2];
+    /* Suppressed recoil needs no table access, even outside its T domain. */
+    ghl_abort_if_error(
+          nrpyl_nc_recoil_for_active_targets(targets, true, 0., 0., 0., factors));
+    for(int s = 0; s < 3; ++s) {
+      for(int m = 0; m < 2; ++m) {
+        for(int t = 0; t < 2; ++t) {
+          if(factors[s][m][t] != targets) {
+            ghl_error(
+                  "Invalid disabled recoil factor for species %d, moment %d, target "
+                  "%d\n",
+                  s, m, t);
+          }
+        }
+      }
+    }
+  }
+#endif
 }
 
 #ifndef GHL_DISABLE_HDF5
@@ -579,16 +633,18 @@ static void check_public_api_contracts(void) {
   if(error != ghl_success) {
     ghl_error("Finite-depth luminosity mock returned error %d\n", error);
   }
+  const double thick_nux_reference = 7.42012378328398818e-15;
   check_close(
-        "public heavy-lepton luminosity suppression", lum.nux, 7.42012378328398818e-15,
+        "public heavy-lepton luminosity suppression", lum.nux, thick_nux_reference,
         1.0e-12 * 7.42012378328398818e-15);
   error = NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms(
         &eos, 1.0e-5, 0.1, 3.0, &thick_tau, &combined, &R_source, &Q_source);
   if(error != ghl_success) {
     ghl_error("Finite-depth combined leakage mock returned error %d\n", error);
   }
+  const double thick_source_reference = -8.44271649383971011e-13;
   check_close(
-        "public heavy-lepton source suppression", Q_source, -8.44271649383971011e-13,
+        "public heavy-lepton source suppression", Q_source, thick_source_reference,
         1.0e-12 * 8.44271649383971011e-13);
 
   ghl_neutrino_luminosities free_lum = { 0 }, oracle_lum = { 0 };
@@ -778,6 +834,7 @@ static void evaluate_mock_public_outputs(double outputs[17]) {
               &eos, 1.0e-5, 0.1, 3.0, &tau, &combined, &R_source, &Q_source)
               != ghl_success) {
     ghl_error("Public leakage API rejected an endpoint-limit state\n");
+    return;
   }
 
   const double values[17] = {
@@ -920,6 +977,87 @@ static void check_mass_fraction_validation(void) {
   }
 }
 
+/**
+ * Check the nucleon-fraction roundoff envelope and its blocking-evaluator call site.
+ *
+ * Nonfinite fractions and fractions beyond the interpolation-roundoff bound are
+ * rejected with every output unchanged; fractions inside the bound, including the
+ * bound itself, clamp to [0,1]. The evaluator likewise rejects a nonfinite or
+ * nonpositive density or temperature without touching its outputs.
+ */
+static void check_nucleon_fraction_normalization(void) {
+  const double fraction_roundoff
+        = 27.0 * (64.0 * DBL_EPSILON / (1.0 - 64.0 * DBL_EPSILON));
+  const struct {
+    double X_n;
+    double X_p;
+  } rejected[] = {
+    { NAN, 0.5 },
+    { -2.0 * fraction_roundoff, 0.5 },
+    { 1.0 + 2.0 * fraction_roundoff, 0.5 },
+    { 0.5, NAN },
+    { 0.5, -2.0 * fraction_roundoff },
+    { 0.5, 1.0 + 2.0 * fraction_roundoff },
+  };
+  for(size_t i = 0; i < sizeof(rejected) / sizeof(rejected[0]); i++) {
+    double B_n = 1.0, B_p = 2.0, Y_np = 3.0, Y_pn = 4.0, eta_n_minus_eta_p = 5.0;
+    if(NRPyLeakage_compute_nucleon_blocking(
+             1.0e14, 1.0, rejected[i].X_n, rejected[i].X_p, &B_n, &B_p, &Y_np, &Y_pn,
+             &eta_n_minus_eta_p)
+             != ghl_error_nrpyleakage_blocking
+       || B_n != 1.0 || B_p != 2.0 || Y_np != 3.0 || Y_pn != 4.0
+       || eta_n_minus_eta_p != 5.0) {
+      ghl_error("Blocking evaluator did not propagate a rejected nucleon fraction\n");
+    }
+  }
+
+  const struct {
+    double rho_cgs;
+    double T;
+  } invalid_state[] = {
+    { INFINITY, 1.0 },
+    { 0.0, 1.0 },
+    { 1.0e14, INFINITY },
+    { 1.0e14, 0.0 },
+  };
+  for(size_t i = 0; i < sizeof(invalid_state) / sizeof(invalid_state[0]); i++) {
+    double B_n = 1.0, B_p = 2.0, Y_np = 3.0, Y_pn = 4.0, eta_n_minus_eta_p = 5.0;
+    if(NRPyLeakage_compute_nucleon_blocking(
+             invalid_state[i].rho_cgs, invalid_state[i].T, 0.5, 0.5, &B_n, &B_p, &Y_np,
+             &Y_pn, &eta_n_minus_eta_p)
+             != ghl_error_nrpyleakage_blocking
+       || B_n != 1.0 || B_p != 2.0 || Y_np != 3.0 || Y_pn != 4.0
+       || eta_n_minus_eta_p != 5.0) {
+      ghl_error("Blocking evaluator accepted a nonphysical density or temperature\n");
+    }
+  }
+
+  const struct {
+    double X_n;
+    double X_p;
+    double expected_X_n;
+    double expected_X_p;
+  } accepted[] = {
+    { -8.237492054256009e-17, 0.5, 0.0, 0.5 },
+    { -fraction_roundoff, 1.0 + fraction_roundoff, 0.0, 1.0 },
+    { 1.0 + fraction_roundoff, -fraction_roundoff, 1.0, 0.0 },
+  };
+  for(size_t i = 0; i < sizeof(accepted) / sizeof(accepted[0]); i++) {
+    double actual[5], expected[5];
+    if(NRPyLeakage_compute_nucleon_blocking(
+             1.0e14, 1.0, accepted[i].X_n, accepted[i].X_p, &actual[0], &actual[1],
+             &actual[2], &actual[3], &actual[4])
+             != ghl_success
+       || NRPyLeakage_compute_nucleon_blocking(
+                1.0e14, 1.0, accepted[i].expected_X_n, accepted[i].expected_X_p,
+                &expected[0], &expected[1], &expected[2], &expected[3], &expected[4])
+                != ghl_success
+       || memcmp(actual, expected, sizeof(actual)) != 0) {
+      ghl_error("Blocking evaluator did not normalize interpolation roundoff\n");
+    }
+  }
+}
+
 /** Check neighbor ordering with distinct data and unequal face metrics. */
 static void check_asymmetric_optical_depth_stencil(void) {
   const double dxx[3] = { 1.0, 1.0, 1.0 };
@@ -1056,6 +1194,21 @@ static void check_shifted_moments(void) {
      || neutrino_threshold.number != lepton_shift.number
      || !(neutrino_threshold.energy > lepton_shift.energy)) {
     ghl_error("Shifted beta moments violate threshold identities\n");
+  }
+  nrpyl_fermi_integrals prefetched = { .F4 = F4, .F5 = F5 };
+  ghl_abort_if_error(NRPyLeakage_Fermi_Dirac_integrals(2, eta, &prefetched.F2));
+  ghl_abort_if_error(NRPyLeakage_Fermi_Dirac_integrals(3, eta, &prefetched.F3));
+  for(int sign = -1; sign <= 1; sign += 2) {
+    nrpyl_beta_moments cached, direct;
+    ghl_abort_if_error(nrpyl_compute_beta_absorption_moments_with_fermi(
+          1., 0., eta, sign, 2., &prefetched, &cached));
+    ghl_abort_if_error(nrpyl_compute_beta_absorption_moments_with_fermi(
+          1., 0., eta, sign, 2., NULL, &direct));
+    if(cached.number != direct.number || cached.energy != direct.energy) {
+      ghl_error(
+            "Prefetched Fermi integrals changed the absorption moments for sign %d\n",
+            sign);
+    }
   }
 }
 
@@ -1261,17 +1414,182 @@ static void check_strongly_blocked_channel_limit(void) {
         ratio_tolerance * 6.60463190730837778e3);
 }
 
+/* Separate angular/provider/source controls qualify the point-alpha model. */
+static void check_point_alpha_state(double rho, double reference) {
+  const double Xn = .3, Xp = .2;
+  ghl_nrpyleakage_medium m = { .use_coherent_scattering = true,
+                               .has_X_h = true,
+                               .has_Abar = true,
+                               .has_Zbar = true,
+                               .X_h = .1,
+                               .Abar = 50.,
+                               .Zbar = 20.,
+                               .has_X_a = true,
+                               .X_a = .4 };
+  double heavy = NAN, combined = NAN, alpha = NAN;
+  if(nrpyl_coherent_scattering_coefficient(&m, rho, Xn, Xp, &heavy) != ghl_success) {
+    ghl_error("Disabled alpha changed valid heavy scattering\n");
+  }
+  m.use_alpha_scattering = true;
+  if(nrpyl_coherent_scattering_coefficient(&m, rho, Xn, Xp, &combined) != ghl_success) {
+    ghl_error("Simultaneous heavy and alpha scattering failed\n");
+  }
+  check_close(
+        "independent alpha increment", combined - heavy, reference, 2.e-13 * reference);
+  m.use_coherent_scattering = false;
+  m.has_Abar = m.has_Zbar = false;
+  m.Abar = m.Zbar = NAN;
+  if(nrpyl_coherent_scattering_coefficient(&m, rho, Xn, Xp, &alpha) != ghl_success) {
+    ghl_error("Alpha incorrectly requires disabled heavy data\n");
+  }
+  check_close(
+        "alpha-only transport normalization", alpha, reference, 2.e-13 * reference);
+  m.X_a = 0.;
+  if(nrpyl_coherent_scattering_coefficient(&m, rho, Xn, Xp, &alpha) != ghl_success
+     || alpha != 0.) {
+    ghl_error("Zero alpha has nonzero transport opacity\n");
+  }
+  m.X_a = .6;
+  alpha = -17.;
+  if(nrpyl_coherent_scattering_coefficient(&m, rho, Xn, Xp, &alpha)
+           != ghl_error_nrpyleakage_medium_invalid
+     || alpha != -17.) {
+    ghl_error("Overcounted alpha must fail transactionally\n");
+  }
+  m.X_a = .4;
+  m.has_X_a = false;
+  if(nrpyl_coherent_scattering_coefficient(&m, rho, Xn, Xp, &alpha)
+           != ghl_error_nrpyleakage_medium_unavailable
+     || alpha != -17.) {
+    ghl_error("Unknown alpha population must fail transactionally\n");
+  }
+}
+
+static void check_point_alpha_scattering(const char *path) {
+  double rho = 1.e12;
+  if(path == NULL) {
+    const long double charge = 8.0L * NRPyLeakage_sinthw2 / NRPyLeakage_m_e_c2;
+    const long double density = 0.1L * rho / NRPyLeakage_amu;
+    check_point_alpha_state(
+          rho, (double)(density * charge * charge * NRPyLeakage_sigma_0 / 24.0L));
+    return;
+  }
+  FILE *file = fopen_with_check(path, "rb");
+  const unsigned int endpoints = neutrino_fixture_endpoints(file, "GHLALP01", 1);
+  if(!endpoints) {
+    ghl_error("Invalid point-alpha reference %s\n", path);
+  }
+  double baseline_rho = 0.;
+  for(unsigned int i = 0; i < endpoints; ++i) {
+    double reference = NAN;
+    if((endpoints == 2 && !neutrino_fixture_read_double(file, &rho)) || !isfinite(rho)
+       || rho <= 0. || rho == baseline_rho
+       || !neutrino_fixture_read_double(file, &reference) || !isfinite(reference)
+       || reference <= 0.) {
+      ghl_error("Invalid point-alpha endpoint in %s\n", path);
+    }
+    check_point_alpha_state(rho, reference);
+    baseline_rho = rho;
+  }
+  if(fgetc(file) != EOF || ferror(file)) {
+    ghl_error("Trailing data in %s\n", path);
+  }
+  fclose(file);
+}
+
 /**
  * Run all table-free NRPyLeakage physics checks.
  *
  * @return Zero after every check passes.
  */
-int main(void) {
+static void check_coherent_domain(void) {
+  const ghl_nrpyleakage_medium valid = { .use_coherent_scattering = true,
+                                         .use_alpha_scattering = true,
+                                         .has_X_h = true,
+                                         .has_X_a = true,
+                                         .has_Abar = true,
+                                         .has_Zbar = true,
+                                         .X_h = 0.2,
+                                         .X_a = 0.1,
+                                         .Abar = 40,
+                                         .Zbar = 18 };
+  double coefficient = -1.0;
+  if(nrpyl_coherent_scattering_coefficient(&valid, 1.e12, 0.2, 0.1, NULL)
+     != ghl_error_nrpyleakage_medium_invalid) {
+    ghl_error("Coherent scattering accepted a missing output\n");
+  }
+  double total = -1.0, components[2] = { -2.0, -3.0 };
+  ghl_abort_if_error(
+        nrpyl_coherent_scattering_coefficients(NULL, NAN, NAN, NAN, &total, components));
+  if(total != 0.0 || components[0] != 0.0 || components[1] != 0.0) {
+    ghl_error("Disabled coherent scattering retained total or component opacity\n");
+  }
+  for(int missing = 0; missing < 4; ++missing) {
+    ghl_nrpyleakage_medium m = valid;
+    bool *fields[] = { &m.has_X_h, &m.has_X_a, &m.has_Abar, &m.has_Zbar };
+    *fields[missing] = false;
+    if(nrpyl_coherent_scattering_coefficient(&m, 1.e12, 0.2, 0.1, &coefficient)
+             != ghl_error_nrpyleakage_medium_unavailable
+       || coefficient != -1.0) {
+      ghl_error("Missing coherent composition field %d\n", missing);
+    }
+  }
+  for(int field = 0; field < 4; ++field) {
+    const double invalid[] = { -0.1, 1.1, NAN };
+    for(int i = 0; i < 3; ++i) {
+      ghl_nrpyleakage_medium m = valid;
+      double xn = 0.2, xp = 0.1;
+      double *fractions[] = { &m.X_h, &m.X_a, &xn, &xp };
+      *fractions[field] = invalid[i];
+      if(nrpyl_coherent_scattering_coefficient(&m, 1.e12, xn, xp, &coefficient)
+               != ghl_error_nrpyleakage_medium_invalid
+         || coefficient != -1.0) {
+        ghl_error(
+              "Coherent scattering accepted mass fraction %d = %g\n", field, invalid[i]);
+      }
+    }
+  }
+  const struct {
+    double rho, A, Z;
+  } invalid[] = { { NAN, 40, 18 },   { -1, 40, 18 },     { 1.e12, NAN, 18 },
+                  { 1.e12, 0, 0 },   { 1.e12, 40, NAN }, { 1.e12, 40, -1 },
+                  { 1.e12, 40, 41 }, { DBL_MAX, 40, 18 } };
+  for(size_t i = 0; i < sizeof invalid / sizeof invalid[0]; ++i) {
+    ghl_nrpyleakage_medium m = valid;
+    m.Abar = invalid[i].A;
+    m.Zbar = invalid[i].Z;
+    if(nrpyl_coherent_scattering_coefficient(&m, invalid[i].rho, 0.2, 0.1, &coefficient)
+             != ghl_error_nrpyleakage_medium_invalid
+       || coefficient != -1.0) {
+      ghl_error("Invalid coherent EOS state %zu\n", i);
+    }
+  }
+
+  if(nrpyl_moment_ratio(-INFINITY, 3., 2., 9.) != 9.
+     || nrpyl_moment_ratio(0., 3., 2., 9.) != 1.5) {
+    ghl_error("Incorrect generic moment ratio or dilute limit\n");
+  }
+  const double number_ratio = nrpyl_coherent_moment_ratio(INFINITY, 3., 2., false);
+  const double energy_ratio = nrpyl_coherent_moment_ratio(12., 3., 2., true);
+  if(number_ratio != 1.5 || !(isfinite(energy_ratio) && energy_ratio > 0.0)) {
+    ghl_error(
+          "Incorrect coherent-scattering moment ratios F4/F2=%g, F5/F3=%g\n",
+          number_ratio, energy_ratio);
+  }
+}
+
+int main(int argc, char **argv) {
+  if(argc > 2) {
+    fprintf(stderr, "Usage: %s [ALPHA_FIXTURE.bin]\n", argv[0]);
+    return 2;
+  }
+  check_point_alpha_scattering(argc == 2 ? argv[1] : NULL);
   check_robust_classifiers();
   check_emission_rate_identities();
   check_fermi_dirac_zero_order();
   check_all_fermi_dirac_keys();
   check_fdm1h_references();
+  check_coherent_domain();
   check_blocking_helper_contracts();
   check_output_fallbacks();
   check_public_api_contracts();
@@ -1279,6 +1597,7 @@ int main(void) {
   check_public_single_species_endpoints();
 #endif
   check_mass_fraction_validation();
+  check_nucleon_fraction_normalization();
   check_asymmetric_optical_depth_stencil();
   check_blocking_state(
         1.0e14, 10.0, 0.5, 0.5, 0.260084127753509933, 0.260084127753509933,

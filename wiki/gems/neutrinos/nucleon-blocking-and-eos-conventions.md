@@ -1,17 +1,17 @@
 # Nucleon Blocking And EOS Conventions
 
-> Density-derived free-nucleon blocking in `NRPyLeakage_nucleon_blocking.h`, Kirchhoff reaction-energy pairing, dense-matter limitations, and BNS_NURATES/DD2 qualification. · Status: confirmed
+> Density-derived free-nucleon blocking in `NRPyLeakage_nucleon_blocking.h`, Kirchhoff reaction-energy pairing, and dense-matter limitations. · Status: confirmed
 > Up: [Neutrinos](index.md)
 
 ## Summary
 
-`GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h` reconstructs free-neutron and free-proton kinetic degeneracies $\eta_n, \eta_p$ from $(\rho_{\rm cgs}, T, X_n, X_p)$ using a common bare nucleon mass and evaluates scattering and charged-current transition overlaps with stable `expm1` algebra and analytic endpoint limits. This eliminates dependence on arbitrary chemical-potential energy zeros and removes the old equal-population pole without hot-path quadrature or root solves, while preserving the EOS thermodynamic $\widehat\mu$ in equilibrium degeneracies and the paired reaction shift $q = \widehat\mu - T(\eta_n - \eta_p)$. External qualification against BNS_NURATES establishes `2.0--4.0%` dilute emission agreement and exposes large dense-matter discrepancies on DD2 in a comparison that includes nucleon effective masses, mean fields, weak magnetism/recoil, and decay corrections, none of which GRHayL includes.
+The density-derived blocking model reconstructs free-neutron and free-proton kinetic degeneracies from $(\rho_{\rm cgs},T,X_n,X_p)$ using a common bare nucleon mass. The EOS value $\widehat\mu$ sets the equilibrium neutrino chemical potential and enters the reaction shift. Blocking and the scalar shift are active under the default configuration. The medium can request unblocked scattering populations and capture overlaps or zero reaction shift for comparison runs.
 
 ## Detail
 
 ### Installed Density-Derived Blocking Model
 
-Every EOS-dependent NRPyLeakage entry point includes the source-private header `GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h`. For each free species $N \in \{n, p\}$, it inverts the nonrelativistic ideal-gas density relation with common bare mass $m_N = 938.91872\,\mathrm{MeV}$ (following ILEAS Appendix B, Eqs. (69)-(71)):
+The EOS-dependent leakage and material calculations use the private blocking implementation in `NRPyLeakage_nucleon_blocking.h`. For each free species $N \in \{n, p\}$, it inverts the nonrelativistic ideal-gas density relation with common bare mass $m_N = 938.91872\,\mathrm{MeV}$ (following ILEAS Appendix B, Eqs. (69)-(71)):
 
 $$n_N = N_A \rho X_N = C(T) F_{1/2}(\eta_N), \qquad C(T) = \frac{4\pi(2 m_N T)^{3/2}}{(hc)^3}, \qquad B_N = \frac{X_N}{1 + \frac{2}{3}\max(\eta_N, 0)}.$$
 
@@ -31,46 +31,15 @@ The EOS thermodynamic difference $\widehat\mu = \mu_n - \mu_p$ still defines $\e
 
 $$q = \widehat\mu - T(\eta_n - \eta_p),$$
 
-with opposite threshold orientations and algebraic shifted Fermi moments derived from a common spectral parent satisfying Kirchhoff detailed balance (ILEAS Appendix B and Appendix C, Eqs. (100)-(109), distinguishing ordinary and stimulated absorption). Production uses a grey reduction that neglects charged-lepton mass in the phase-space polynomial and evaluates final-state lepton blocking at a representative energy.
+with opposite threshold orientations and algebraic shifted Fermi moments derived from a common spectral parent satisfying Kirchhoff detailed balance (ILEAS Appendix B and Appendix C, Eqs. (100)-(109), distinguishing ordinary and stimulated absorption). Production uses a grey reduction that neglects charged-lepton mass in the phase-space polynomial and evaluates final-state blocking at representative energies.
 
-In a nonrelativistic quasiparticle EOS, $\mu_i^{\rm table} = \mu_i^{\rm full} - E_{\rm ref}$ and $\eta_i^{\rm kin} = (\mu_i^{\rm table} + E_{\rm ref} - m_i - U_i) / T$, where $E_{\rm ref}$ is a producer zero-point shift and $U_i$ is the interaction mean field. Because the six-output callback exposes neither $E_{\rm ref}$, $U_i$, nor effective masses (and the table's `energy_shift` is strictly for logarithmic internal-energy storage), absolute `mu_n / T` and `mu_p / T` cannot serve as kinetic degeneracies. The legacy implementation fed raw `mu_n`, `mu_p` to scattering and full `muhat / T` to a transition quotient, creating zero-point dependence and a pole near equal populations; subtracting a vacuum mass gap alone cannot fix that quotient because even a classical unequal-mass gas adds a temperature-dependent kinetic term.
+In a nonrelativistic quasiparticle EOS, $\mu_i^{\rm table} = \mu_i^{\rm full} - E_{\rm ref}$ and $\eta_i^{\rm kin} = (\mu_i^{\rm table} + E_{\rm ref} - m_i - U_i) / T$, where $E_{\rm ref}$ is a producer zero-point shift and $U_i$ is the interaction mean field. Because the six-output callback exposes neither $E_{\rm ref}$, $U_i$, nor effective masses (and the table's `energy_shift` is strictly for logarithmic internal-energy storage), absolute `mu_n / T` and `mu_p / T` cannot serve as kinetic degeneracies. An earlier blocking implementation fed raw `mu_n`, `mu_p` to scattering and full `muhat / T` to a transition quotient, creating zero-point dependence and a pole near equal populations; subtracting a vacuum mass gap alone cannot fix that quotient because even a classical unequal-mass gas adds a temperature-dependent kinetic term.
 
 Evidence (descriptive behavior): `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_beta_emission_moments`; corroboration: `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_beta_absorption_moments_with_fermi`.
 
 ### Free Populations And Dense-Matter Effective-Mass Limitation
 
-Using free fractions `X_n`, `X_p` instead of total `1 - Y_e`, `Y_e` prevents counting bound nucleons as free targets. In legacy SLy4 at $\rho = 10^{14}\,\mathrm{g\,cm^{-3}}, T = 1\,\mathrm{MeV}$: at $Y_e = 0.1$, $X_n \approx 0.33682542, X_p \approx 3.1828 \times 10^{-9}$; at $Y_e = 0.5$, $X_n \approx 1.7645 \times 10^{-10}, X_p \approx 2.1357 \times 10^{-8}$. Regularized CompOSE SRO-141 converter fractions are surrogate inputs rather than microscopic truth: at $\rho = 10^{14}\,\mathrm{g\,cm^{-3}}, T = 1\,\mathrm{MeV}, Y_e = 0.1$, raw $X_p \approx 3.1734 \times 10^{-9}$ vs. regularized $3.1254 \times 10^{-7}$; at $Y_e = 0.5$, raw $(1.7662 \times 10^{-10}, 2.1389 \times 10^{-8})$ vs. regularized $(0, 3.8423 \times 10^{-6})$.
-
-Common-bare-mass inversion does not reproduce interacting dense matter. At raw SRO-141 $\rho = 10^{14}\,\mathrm{g\,cm^{-3}}, T = 10\,\mathrm{MeV}, Y_e = 0.1$, correcting the chemical reference and subtracting microscopic mean fields yields kinetic degeneracies $(3.17720, -0.60888)$, matching effective-mass density inversion $(3.17579, -0.60776)$, whereas common bare mass shifts the minority transition overlap by `28.47%` (and `10.27%` occupancy shift at $Y_e = 0.5$).
-
-### Independent BNS_NURATES Qualification And Runtime Cost
-
-External qualification compared GRHayL's blocking evaluator against BNS_NURATES beta kernels and six published DD2 merger states (Chiesa et al., *Phys. Rev. D* **111**, 063053, 2025). Scratch drivers, DD2 tables, and modified BNS_NURATES quadrature are external and absent from this repository.
-
-At the dilute SLy4 state (with BNS_NURATES mean-field, effective-mass, weak-magnetism, and decay corrections disabled), the four $\nu_e$ and $\bar\nu_e$ emission moments differed by `2.0--4.0%`, and a `0.5 s` optically thin evolution (RK4 refinement from 2,000 to 4,000 steps changed final $Y_e$ by `3.4e-12`) yielded:
-
-| Quantity | GRHayL | BNS_NURATES | Difference |
-| --- | ---: | ---: | ---: |
-| `Ye` | `0.6081532252` | `0.6025608998` | `+0.0055923` abs |
-| specific energy | `0.6585731569` | `0.6584636022` | `+0.0166%` |
-| temperature [MeV] | `0.9951385806` | `0.9950932673` | `+0.00455%` |
-
-With full BNS_NURATES DD2 physics enabled (mean fields, effective masses, weak magnetism/recoil, decay), candidate-minus-reference differences for `(number emission, energy emission, number opacity, energy opacity)` were:
-
-| Point | `rho` [g cm^-3] | `T` [MeV] | `Ye` | electron neutrino [%] | electron antineutrino [%] |
-| --- | ---: | ---: | ---: | --- | --- |
-| A | `6.92e14` | `12.41` | `0.0716` | `+35482, +17680, +19254, +5668` | `+1010, +2535, +1013, +2532` |
-| B | `9.95e13` | `16.89` | `0.0576` | `+13.23, +12.74, +31.93, +14.37` | `+102.57, +157.66, +100.49, +155.69` |
-| C | `9.89e12` | `8.92` | `0.0569` | `+0.48, +0.65, +18.58, +1.49` | `+45.84, +54.94, +42.61, +53.40` |
-| D | `1.01e12` | `6.70` | `0.1153` | `-0.33, -0.28, +12.14, +2.98` | `+32.19, +38.71, +30.48, +38.02` |
-| E | `9.99e10` | `3.59` | `0.1350` | `+0.25, +0.15, +9.71, +2.90` | `+17.71, +20.77, +16.18, +20.15` |
-| F | `1.02e10` | `2.14` | `0.1874` | `+0.89, +0.77, +6.62, +2.52` | `+11.54, +13.10, +10.02, +12.46` |
-
-At Point A, the full-model comparison differs by factors of ~`58--356` ($\nu_e$) and `11--26` ($\bar\nu_e$). Common-bare-mass inversion gives `q = 117.10 MeV` vs. `20.22 MeV` from DD2 mean fields and effective masses (DD2 effective masses are about `280 MeV`); this ~`96.9 MeV` gap in $q$ is a likely contributor that the comparison does not isolate. Quadrature refinement from 96 to 128 nodes shifted reference channels by at most `6.4e-6` relative, so the disagreement is not reference quadrature error. Published M1 Eddington factors classify A-D as diffusion-like and E-F as transitioning without providing leakage optical depths, so optical-depth-aware evolution tests remain needed. Neither project policy, ILEAS, nor BNS_NURATES defines a formal per-kernel acceptance threshold; regenerated replay binaries serve as implementation-derived regression baselines for this approximate model.
-
-Whole-BNS runtime overhead is unmeasured: an alternating 500-invocation whole-process test of the optically thin generator vs. an `LD_PRELOAD` stub (`3.315 s` vs. `3.205 s`, `3.43%`) included loading an ~`879 MB` EOS table and cannot be scaled by a `35%` leakage share. Replacing common bare mass or adding coherent nuclear scattering requires an extended EOS interface exposing effective masses, mean-field shifts, or bound nuclear composition.
-
-Evidence (descriptive behavior): `unit_test_nrpyleakage_physics.c::main`; corroboration: `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_population`.
+Free fractions exclude bound nucleons from free-target rates. The optional coherent channels use separate nuclear composition fields. The common-bare-mass model approximates degeneracy and transition overlaps in interacting dense matter. The EOS can influence the scalar shift, while consistent quasiparticle effective masses and energy-resolved blocking would require additional microphysical inputs. The optional weak-magnetism and recoil correction applies to free-target neutral-current transport. The charged-current treatment still uses the grey shifted phase-space model. [Interaction limits](physics-model-and-sources.md#static-blocking-and-shifted-capture) · [NuRates dense-matter model](https://arxiv.org/abs/2412.04570)
 
 ## Sources
 

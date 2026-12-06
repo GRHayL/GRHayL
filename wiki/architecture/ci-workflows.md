@@ -34,7 +34,7 @@ Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::paths-ignore`; corrobora
 | `tabulated-eos` / `piecewise-polytrope-eos` / `con-to-prim-tabulated` | Tabulated EOS read/interpolation, piecewise-polytrope EOS, tabulated Con2Prim |
 | `grhayl-core` / `code-failure` | Core EOS/default, atmosphere, metric, routine-name suite; expected error-code keys |
 | `flux` / `reconstruction` | `hybrid_flux`, `tabulated_flux` (pinned via `.github/et-legacy-testdata-ref`; only `tabulated_flux` fetches LS220); `PLM_reconstruction`, `WENOZ_reconstruction` |
-| `neutrinos` | Table-free physics/classifier fallback plus optically thin gas, constant density sphere, and luminosities |
+| `neutrinos` | Optically thin gas, constant-density sphere, and luminosity replays. Selected Ubuntu legs also run the [focused interaction tests](../gems/neutrinos/tests-and-reference-data.md#focused-tests). |
 | `induction-interpolators` / `induction-flux` | Cell/vertex interpolation variants and vector-potential HLL flux variants |
 | `compose-regularized-eos` (Ubuntu-GCC only) | Python CompOSE 100% line/branch coverage, synthetic conversion, and StellarCollapse C integration |
 
@@ -42,7 +42,7 @@ Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::paths-ignore`; corrobora
 
 - `.github/actions/OS_setup/action.yml` on Linux runners deletes each regular file under `/etc/apt/sources.list.d` that contains `packages.microsoft.com` or `dl.google.com`, then installs compiler and HDF5 dependencies.
 - `.github/actions/compile_GRHayL/action.yml` runs `configure`, `make tests datagen`, and `make install` (data generators are compiled only, not executed).
-- `.github/actions/code-coverage/action.yml` selects compiler/OS collection commands—Linux GCC uses `gcovr`; Linux clang runs `llvm-profdata` and `llvm-cov` to export `coverage.lcov` (under a comment noting expected coverage files are still not generated); Linux Intel and macOS bodies are commented out—then runs `codecov/codecov-action@v5` under the default `success()` step condition, so a failed collection step skips the upload.
+- On Linux the coverage action writes `coverage.xml` with gcovr for GCC and `coverage.lcov` with LLVM tools for Clang. It qualifies the Codecov upload copy and retains raw reports as artifacts for focused NRPyLeakage jobs. The Intel and macOS collection bodies in the composite action are commented out.
 - `codecov.yml` defines per-gem components, ignores test paths, targets 100% global patch coverage and 100% zero-threshold CompOSE project/patch coverage, defers notifications until explicit finalization, and documents validation via `curl -X POST --data-binary @codecov.yml https://codecov.io/validate`. The Ubuntu-GCC `compose-regularized-eos` job uploads only `compose-coverage.xml` under flag `compose` with search disabled and fail-on-error enabled.
 
 Evidence (CI behavior): `.github/actions/OS_setup/action.yml::sources.list.d`.

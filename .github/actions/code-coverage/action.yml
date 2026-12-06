@@ -4,39 +4,105 @@ inputs:
   compiler:
     description: compiler for test
     required: true
+  nrpyleakage-tests:
+    description: Include focused NRPyLeakage coverage and publish the raw report
+    default: 'false'
+  nrpyleakage-configuration:
+    description: Name of the Clang feature configuration for aggregate branch coverage
+    default: ''
 
 runs:
   using: "composite"
   steps:
     - if: runner.os == 'Linux' && inputs.compiler == 'gcc'
       run: |
-        sudo apt-get install gcovr
-        # Newer versions need a new flag; we can get rid of
-        # this once we move past Ubuntu 22
-        if [ $ImageOS == "ubuntu22" ]; then
-          gcovr -r . --keep
-        else
-          gcovr -r . --keep --gcov-ignore-errors no_working_dir_found
+        # Use the same gcovr parser on both Ubuntu images.
+        env_dir=$(mktemp -d)
+        python3 -m venv "$env_dir"
+        "$env_dir/bin/python" -m pip --disable-pip-version-check install gcovr==8.9
+        version=$(gcc -dumpversion)
+        major=${version%%.*}
+        "$env_dir/bin/gcovr" -r . --keep --xml coverage.xml --print-summary \
+          --gcov-executable "gcov-$major" --gcov-ignore-errors no_working_dir_found
+      shell: bash
+
+    - if: runner.os == 'Linux' && inputs.compiler == 'clang'
+      env:
+        NRPYLEAKAGE_CONFIGURATION: ${{ inputs.nrpyleakage-configuration }}
+      run: |
+        version=$(clang -dumpversion)
+        major=${version%%.*}
+        if ! LLVM_PROFDATA=$(command -v "llvm-profdata-$major") ||
+           ! LLVM_COV=$(command -v "llvm-cov-$major"); then
+          echo "Coverage collection requires llvm-profdata and llvm-cov from Clang $major." >&2
+          exit 1
+        fi
+
+        profiles=(coverage-profiles/*.profraw)
+        if [[ ! -f "${profiles[0]}" ]]; then
+          profiles=(default.profraw)
+        fi
+        "$LLVM_PROFDATA" merge -sparse "${profiles[@]}" -o coverage.profdata
+        objects=()
+        if [[ "${{ inputs.nrpyleakage-tests }}" == 'true' ]]; then
+          for test in archived_kernels classifier_fallback interactions legacy_rates material_rates nc_recoil physics; do
+            objects+=(-object "./test/unit_test_nrpyleakage_$test")
+          done
+        fi
+        "$LLVM_COV" export ./build/lib/libghl.so "${objects[@]}" \
+          -instr-profile=coverage.profdata -format=lcov > coverage.lcov
+        if [[ -n "$NRPYLEAKAGE_CONFIGURATION" ]]; then
+          "$LLVM_COV" export ./build/lib/libghl.so "${objects[@]}" \
+            -instr-profile=coverage.profdata -format=text > "nrpyleakage-$NRPYLEAKAGE_CONFIGURATION.json"
         fi
       shell: bash
 
-    # This still doesn't generate expected cov. files
-    - if: runner.os == 'Linux' && inputs.compiler == 'clang'
+    - uses: actions/upload-artifact@v4
+      if: runner.os == 'Linux' && inputs.compiler == 'clang' && inputs.nrpyleakage-configuration != ''
+      with:
+        name: nrpyleakage-branches-${{ inputs.nrpyleakage-configuration }}
+        path: nrpyleakage-${{ inputs.nrpyleakage-configuration }}.json
+        if-no-files-found: error
+
+    - if: runner.os == 'Linux' && (inputs.compiler == 'gcc' || inputs.compiler == 'clang')
       run: |
-        LLVM_PROFDATA="$(ls /usr/bin/llvm-profdata-* | sort -V | tail -n 1)"
-        LLVM_COV="$(ls /usr/bin/llvm-cov-* | sort -V | tail -n 1)"
-
-        test -x "$LLVM_PROFDATA"
-        test -x "$LLVM_COV"
-
-        "$LLVM_PROFDATA" merge -sparse default.profraw -o coverage.profdata
-        "$LLVM_COV" export ./build/lib/libghl.so -instr-profile=coverage.profdata -format=lcov > coverage.lcov
+        # Map installed header symlinks back to their tracked source paths.
+        for header in build/include/ghl/*.h; do
+          if [[ ! -L "$header" ]]; then
+            continue
+          fi
+          source_path=$(realpath --relative-to="$PWD" "$header")
+          if [[ "${{ inputs.compiler }}" == 'gcc' ]]; then
+            sed -i "s|filename=\"$header\"|filename=\"$source_path\"|g" coverage.xml
+          else
+            sed -i "s|^SF:$PWD/$header$|SF:$source_path|" coverage.lcov
+          fi
+        done
       shell: bash
+
+    - id: qualify
+      if: runner.os == 'Linux' && (inputs.compiler == 'gcc' || inputs.compiler == 'clang')
+      env:
+        REPORT: ${{ inputs.compiler == 'gcc' && 'coverage.xml' || 'coverage.lcov' }}
+      run: |
+        mv "$REPORT" "raw-$REPORT"
+        python3 "${{ github.action_path }}/qualify_nrpyleakage.py" "raw-$REPORT" "$REPORT"
+        artifact_id=$(python3 -c 'import uuid; print(uuid.uuid4())')
+        echo "artifact-id=$artifact_id" >> "$GITHUB_OUTPUT"
+        echo "raw-report=raw-$REPORT" >> "$GITHUB_OUTPUT"
+      shell: bash
+
+    - uses: actions/upload-artifact@v4
+      if: runner.os == 'Linux' && (inputs.compiler == 'gcc' || inputs.compiler == 'clang') && inputs.nrpyleakage-tests == 'true'
+      with:
+        name: nrpyleakage-raw-coverage-${{ github.job }}-${{ steps.qualify.outputs.artifact-id }}
+        path: ${{ steps.qualify.outputs.raw-report }}
+        if-no-files-found: error
 
     # Try Intel's codecov tool? Not sure if this is compatible with gcovr
     - if: runner.os == 'Linux' && inputs.compiler == 'intel'
       run: |
-        #sudo apt-get install gcovr
+        #sudo apt-get install -y gcovr
         #if [ $ImageOS == "ubuntu22" ]; then
         #  gcovr -r . --keep
         #else
@@ -60,3 +126,6 @@ runs:
       shell: bash
 
     - uses: codecov/codecov-action@v5
+      with:
+        files: ${{ runner.os == 'Linux' && (inputs.compiler == 'gcc' && 'coverage.xml' || inputs.compiler == 'clang' && 'coverage.lcov') || '' }}
+        disable_search: ${{ runner.os == 'Linux' && (inputs.compiler == 'gcc' || inputs.compiler == 'clang') }}

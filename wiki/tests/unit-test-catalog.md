@@ -41,6 +41,7 @@ Every standalone C unit-test driver (`Unit_Tests/unit_test_*.c`) and CompOSE Pyt
 | --- | --- | --- |
 | `unit_test_nrpyleakage_physics.c` | Table-free blocking, Fermi, detailed-balance, stencil checks. | Default + no-HDF5; [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md) |
 | `unit_test_nrpyleakage_classifier_fallback.c` | Portable finite/Inf/NaN classifier value matrix. | Default + no-HDF5; [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md) |
+| `unit_test_nrpyleakage_{archived_kernels,interactions,legacy_rates,material_rates,nc_recoil}.c` | Independent reference panels, interaction selection, historical channel rates, local material coefficients, and recoil interpolation. | [Focused runner and feature configurations](../gems/neutrinos/tests-and-reference-data.md#focused-tests) |
 | `unit_test_nrpyleakage_optically_thin_gas.c` | Optically thin leakage evolution + RK lookup fault checks. | HDF5 (SLy4); [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md) |
 | `unit_test_nrpyleakage_constant_density_sphere.c` | Sphere opacities, optical-depth iteration, neighbor gather. | HDF5 (SLy4); [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md) |
 | `unit_test_nrpyleakage_luminosities.c` | Fermi branch checks and neutrino luminosity replay. | HDF5 (SLy4); [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md) |

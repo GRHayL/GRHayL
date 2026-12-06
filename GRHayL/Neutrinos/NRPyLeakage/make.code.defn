@@ -1,7 +1,20 @@
-SRCS = NRPyLeakage_compute_neutrino_luminosities.c \
+SRCS = NRPyLeakage_legacy_rates.c \
+       NRPyLeakage_nc_recoil.c \
+       NRPyLeakage_compute_neutrino_luminosities.c \
        NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c \
        NRPyLeakage_compute_neutrino_opacities.c \
        NRPyLeakage_Fermi_Dirac_integrals.c \
+       NRPyLeakage_compute_pair_sources.c \
+       NRPyLeakage_pair_corrections.c \
        NRPyLeakage_optical_depths_PathOfLeastResistance.c
 
-#! INCS = NRPyLeakage_nucleon_blocking.h NRPyLeakage_rate_helpers.h
+#! INCS = NRPyLeakage_coherent_reference_ratio.h \
+          NRPyLeakage_material_rates_private.h \
+          NRPyLeakage_coherent_scattering.h \
+          NRPyLeakage_interactions.h \
+          NRPyLeakage_nc_recoil_cold_table.h \
+          NRPyLeakage_nc_recoil_form_factors_table.h \
+          NRPyLeakage_nc_recoil_private.h \
+          NRPyLeakage_nucleon_blocking.h \
+          NRPyLeakage_pair_range.h \
+          NRPyLeakage_rate_helpers.h

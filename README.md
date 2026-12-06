@@ -23,6 +23,14 @@ infrastructure-agnostic functions for computing quantities for GRMHD simulations
 More information about the details of the library functions are provided in the
 [online wiki](https://github.com/GRHayL/GRHayL/wiki).
 
+### Standalone NRPyLeakage interactions
+
+NRPyLeakage supports optional coherent nuclear scattering, free-nucleon recoil,
+static blocking, shifted capture, and explicit grey pair sources. It also
+provides local material coefficients for a caller's transport scheme.
+[Interaction options and API examples](wiki/gems/neutrinos/api-and-data.md#interaction-selection) ·
+[TestData and reference tests](Unit_Tests/nrpyleakage_reference/README.md)
+
 ## Building and Installing `GRHayL`
 
 `GRHayL` includes a `configure` script which sets up a Makefile. For a full list of options,

@@ -33,7 +33,7 @@ Reference data arrives via these routes: local `Unit_Tests/data_gen/unit_test_da
 | EOS | `simple_table.h5`, checked-in Hempel SFHo | Input tables, not perturbation bars ([HDF5 Sample Tables](hdf5-sample-tables.md)). |
 | Flux_Source | `hybrid_flux_*`, `tabulated_flux_*` | Tabulated flux also reads `LS220` table ([Flux_Source Tests](../gems/flux-source/tests-and-reference-data.md)). |
 | Induction | `induction_interpolation_*`, `HLL_flux_*` | Vector-potential HLL, distinct from Flux_Source HLLE ([Induction Tests](../gems/induction/tests-and-reference-data.md)). |
-| Neutrinos | `nrpyleakage_{optically_thin_gas,constant_density_sphere,luminosities}_*` | Uses `*_unperturbed.bin`/`*_perturbed.bin` and `SLy4` ([Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md)). |
+| Neutrinos | `nrpyleakage_{optically_thin_gas,constant_density_sphere,luminosities}_*` | Legacy replays use `*_unperturbed.bin`/`*_perturbed.bin` and `SLy4`. The focused suite also checks separate checksum-verified TestData panels ([Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md)). |
 | Reconstruction & ET_Legacy | `PLM_reconstruction_*`, `WENOZ_reconstruction_*`, `ET_Legacy_*` | ET_Legacy outputs are externally supplied ([ET Legacy Comparison](et-legacy-comparison.md)). |
 
 Evidence (descriptive behavior): `pert_test_fail_conservatives.c`; corroboration: `pert_test_fail_stress_energy.c`.

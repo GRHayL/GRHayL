@@ -1,62 +1,67 @@
 # Neutrinos Tests And Reference Data
 
-> Shared `nrpyleakage_main.h` CLI, binary reference pairs, SLy4 setup, no-HDF5 filtering, per-test coverage, replay tolerances, and CI routes. · Status: confirmed
+> Focused kernel and interaction tests, SLy4 regression replays, fixture ownership, and CI routes. · Status: confirmed
 > Up: [Neutrinos](index.md)
 
 ## Summary
 
-NRPyLeakage verification combines table-free analytic/error checks (`unit_test_nrpyleakage_physics.c`, `unit_test_nrpyleakage_classifier_fallback.c`, and `unit_test_code_error.c`) with HDF5 table-backed binary replays (`unit_test_nrpyleakage_optically_thin_gas.c`, `unit_test_nrpyleakage_constant_density_sphere.c`, and `unit_test_nrpyleakage_luminosities.c`) driven through `Unit_Tests/nrpyleakage_main.h`. External BNS_NURATES/DD2 qualification and runtime-cost measurements are defined in [Nucleon Blocking And EOS Conventions](nucleon-blocking-and-eos-conventions.md).
+The focused tests check numerical kernels, enabled and disabled interaction paths, the public material-rate contract, and reference panels. Three inherited SLy4 replays exercise the full leakage path with tabulated EOS data.
 
 ## Detail
 
 ### Shared Driver And Binary Reference Pairs
 
-The table-backed NRPyLeakage tests include `Unit_Tests/nrpyleakage_main.h`, which provides the CLI `./test/unit_test_<name> <EOS table path> <test key>` (`0` calls `generate_test_data(&eos)` to write local binaries; `1` calls `run_unit_test(&eos)` to compare against existing binaries; any other key aborts). The driver zero-initializes `eos`, calls `ghl_initialize_tabulated_eos_functions_and_params` with StellarCollapse backend and sound-speed cleaning disabled, sets atmosphere `(rho_b, Y_e, T)`, and calls `ghl_tabulated_free_memory(&eos)` on exit. `unit_test_nrpyleakage_physics.c` and `unit_test_nrpyleakage_classifier_fallback.c` define their own argument-free `main(void)`.
-
-Reference generators live inside the test translation units (no matching `Unit_Tests/data_gen/unit_test_data_nrpyleakage_*.c` files exist) and read or write hard-coded pairs:
-
-- `nrpyleakage_optically_thin_gas_{unperturbed,perturbed}.bin`
-- `nrpyleakage_constant_density_sphere_{unperturbed,perturbed}.bin`
-- `nrpyleakage_luminosities_{unperturbed,perturbed}.bin`
-
-`.github/run_tests.sh` fetches Neutrinos binaries using `.github/et-legacy-testdata-ref`, whereas compiler workflows fetch the Neutrinos directory from `GRHayL/TestData` `main`. Locally regenerated key-`0` binaries detect implementation drift against installed formulas rather than independently validating physics.
+The inherited optically thin gas, constant-density sphere, and luminosity tests use `nrpyleakage_main.h`. Pass the SLy4 HDF5 table path and key `1` to replay the unperturbed/perturbed binary pairs. Key `0` generates local regression data from the library. The three replays check optically thin evolution and EOS failure propagation, sphere opacities and optical depths, and pointwise luminosities. Sphere and luminosity comparisons retain a relative roundoff allowance and zero absolute tolerance.
 
 Evidence (descriptive behavior): `nrpyleakage_main.h::main`; corroboration: `run_tests.sh::nrpyleakage_optically_thin_gas`.
 
-### HDF5 Setup And `--disable-hdf5` Build Filtering
+### Focused Tests
 
-Table-backed tests require an unpacked HDF5 EOS table; CI and `.github/run_tests.sh` download `SLy4_3335_rho391_temp163_ye66.h5.bz2`, decompress it to `SLy4_3335_rho391_temp163_ye66.h5`, fetch the binary pairs, and run the table-free executables alongside key-`1` table-backed replays:
+| Executable suffix after `unit_test_nrpyleakage_` | Main checks |
+| --- | --- |
+| `physics` | Fermi fits and seams, blocking and shifted-beta limits, spectral detailed balance, diffusion and the optical-depth stencil. Accepts an optional alpha reference. EOS-enabled cases also exercise lookups and writeback. |
+| `classifier_fallback` | Portable floating-point classification. |
+| `interactions` | Configuration and composition selection, legacy defaults, coherent opacity additions, pair extraction and cold irradiation. |
+| `legacy_rates` | Historical channel-rate compatibility and failure handling. |
+| `material_rates` | Number and energy coefficients, capture eligibility, scattering groups, pair packet, subnormal limits, and unchanged outputs on failure. |
+| `nc_recoil` | Number and energy factors, target and species selections, domain limits, and disabled-build behavior. |
+| `archived_kernels` | Independent angular, WeakRates, NuLib, and pair reference panels, including supported historical fixture versions. |
 
-```sh
-./test/unit_test_nrpyleakage_physics
-./test/unit_test_nrpyleakage_classifier_fallback
-./test/unit_test_nrpyleakage_optically_thin_gas SLy4_3335_rho391_temp163_ye66.h5 1
-./test/unit_test_nrpyleakage_constant_density_sphere SLy4_3335_rho391_temp163_ye66.h5 1
-./test/unit_test_nrpyleakage_luminosities SLy4_3335_rho391_temp163_ye66.h5 1
-```
-
-Under `--disable-hdf5`, `configure` sets `GHL_DISABLE_HDF5`, retains every guarded NRPyLeakage implementation `.c` file (so `ghl_error_used_disabled_hdf5` return paths remain linkable), excludes `unit_test_nrpyleakage_optically_thin_gas.c`, `unit_test_nrpyleakage_constant_density_sphere.c`, and `unit_test_nrpyleakage_luminosities.c`, and keeps `unit_test_nrpyleakage_physics.c` and `unit_test_nrpyleakage_classifier_fallback.c` built and runnable.
+`unit_test_code_error` separately exercises invalid Fermi keys and abort handling for leakage error codes. `--disable-hdf5` omits the inherited SLy4 replay executables. The focused suite still checks table-free calculations and disabled-EOS statuses. The recoil build option independently selects the table-backed or unsupported-query path.
 
 Evidence (descriptive behavior): `configure::unit_test_nrpyleakage_optically_thin_gas`; corroboration: `unit_test_nrpyleakage_classifier_fallback.c::main`.
 
-### Per-Test Coverage And Assertion Strength
+### Agreement With Independent References
 
-- **`Unit_Tests/unit_test_nrpyleakage_physics.c`:** Runs without HDF5 or binary reference files. Compares nucleon blocking and ordinary beta moments against high-precision references across equal, near-equal (cancellation), degenerate, and asymmetric dilute-proton states; checks every Fukushima $F_{-1/2}$ fit interval and dispatcher seam, stable order-zero `log1p`, roundoff-sized fraction normalization, population bounds, transition normalization, zero-shift recovery, threshold orientation, and spectral Kirchhoff pairing.
-  Also verifies analytic identities for `6/c` diffusion scaling, `rho^2` bremsstrahlung scaling, the factor of four for heavy leptons in `Q_source`, public-API thick-limit reconstruction, standalone vs. combined opacity equality, single-species endpoint limits, strongly blocked trace-population subnormal ratios (including the luminosity replay's most strongly blocked antineutrino case), all-direction asymmetric optical-depth stencils, exact binary64 bit patterns (infinities, quiet/signaling NaNs, signed zeros, signed minimum subnormals), injected EOS callbacks, output sanitizer fallbacks, and every `ghl_error_used_disabled_hdf5` path under no-HDF5 builds.
-- **`Unit_Tests/unit_test_nrpyleakage_optically_thin_gas.c`:** Integrates $dY_e/dt = R_{\rm source}/\rho$ and $d\epsilon/dt = Q_{\rm source}/\rho$ via RK4 using `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms`, recomputing $T$ via `ghl_tabulated_compute_T_from_eps` at each substep. Propagates every EOS inversion status through `ghl_abort_if_error`, tests failure injection before RHS calls and before output file truncation, and compares `time`, `Y_e`, `eps`, and `T` via `ghl_pert_test_fail` (aborting with evolution time on first mismatch).
-- **`Unit_Tests/unit_test_nrpyleakage_constant_density_sphere.c`:** Computes interior/exterior opacities via `NRPyLeakage_compute_neutrino_opacities` (deriving exterior temperature margin above the table lower bound), iterates `NRPyLeakage_optical_depths_PathOfLeastResistance`, runs `check_sphere_caller_neighbor_order` on the gather helper with unequal x-face metrics, and compares all six opacity and six depth arrays in a serial loop using `ghl_pert_test_fail_with_tolerance` (`1024 * DBL_EPSILON` relative floor, `0.0` absolute tolerance), aborting with grid coordinates on first mismatch.
-- **`Unit_Tests/unit_test_nrpyleakage_luminosities.c`:** Checks selected `NRPyLeakage_Fermi_Dirac_integrals` branches (rejecting nonfinite computed or reference values), then compares `nue`, `anue`, and `nux` from `NRPyLeakage_compute_neutrino_luminosities` using `ghl_pert_test_fail_with_tolerance` (`1024 * DBL_EPSILON` relative floor, `0.0` absolute tolerance), aborting with row index on first mismatch. Generation draws each base state once, checks perturbation distance and bounds, and writes row-matched unperturbed/perturbed pairs.
-- **`Unit_Tests/unit_test_code_error.c`:** Keys `2` and `3` check `NRPyLeakage_Fermi_Dirac_integrals(-1, ...)` on both `z < 1e-3` and `z > 1e-3`; keys `86` and `87` pass `ghl_error_nrpyleakage_blocking` and `ghl_error_nrpyleakage_nonfinite_output` directly into `expect_error_code` / `ghl_abort_if_error` (without asserting message strings or invoking leakage routines).
+An analytical check tests the implemented approximation. A provider comparison also needs matching units, species multiplicity, weak charges, phase space, and spectral averages. The historical leakage regressions check compatibility with an earlier implementation. These three checks answer different questions about the rates.
 
-Because sphere and luminosity replays set absolute tolerance to `0.0`, tiny opacities, depths, and luminosities are not masked by the generic `1e-30` floor; when both unperturbed and perturbed reference values are exactly `0.0`, the computed value must be `0.0` (a negative control rejects `DBL_MIN`).
+| Interaction | Analytical or independent numerical reference | External code comparison and scope |
+| --- | --- | --- |
+| Coherent heavy-nucleus scattering | Independent angular integral and exact Fermi–Dirac number and energy means. The sampled grey replay uses a relative tolerance of $2.05\times10^{-6}$. | The matched WeakRates column converts its neutron-only charge and total cross section to GRHayL's weak charge and transport conventions. The roundoff check compares this column with the historical GRHayL result using the same archived spectral fit. The replay reports the current and exact Fermi–Dirac results against matched WeakRates separately so the spectral-fit difference is visible. |
+| Coherent alpha scattering | Independent point-alpha normalization, linear density response, and exact FD grey means in the supplemental panel. | The canonical replay compares the current point-alpha opacity to NuLib with matched constants. The native NuLib result uses its own constants. |
+| Free-nucleon recoil and weak magnetism | Independent invariant cross section with Sachs form factors and angular and energy quadrature. The warm and supplemental cold replays use $3.836\times10^{-5}$ relative for interpolation. | The documented external comparison integrates NuLib's recoil expression with nuX NuRates form factors at matched momentum transfer. It validates a grey transport correction for stationary targets. |
+| Free-nucleon scattering and static blocking | High-precision free-gas inversion, occupation and transition identities, and blocked-to-free opacity ratios at supplemental LS220 states. | Native WeakRates uses different elastic coefficients and target populations. Compare the absolute scattering model and the blocking ratio separately. ILEAS gives the free-gas blocking prescription. |
+| Shifted charged-current capture and absorption | High-precision shifted moments, spectral detailed balance, and independent integration of shifted and zero-shift absorption on supplemental LS220 states. The latter uses a sampled 1% relative allowance for the inherited FD fits and representative-energy vacancy. | Native WeakRates uses different transition populations and beta kinematics. Energy-resolved NuRates also changes the underlying dense-matter model. The scalar-model checks qualify that approximation in sampled states. |
+| Electron–positron emission and explicit grey pair sources | Archived forward gains, independent FD moments, and a supplemental grey reference for forward vacancy, reciprocal plasmon and bremsstrahlung terms, extinction, and equilibrium limits. | WeakRates can be compared to the inherited thermal forward rates after matching heavy-flavor multiplicity. The archived NuRates irradiation cases supply microscopic inverse loss and illustrate where the forward-only annihilation model cannot reproduce the signed net rate. |
+| Plasmon decay and nucleon bremsstrahlung | Independent grey thermal and reciprocal expressions, including number and energy weights and analytic scaling limits. | Isolate each forward channel before comparing to WeakRates and convert its grouped heavy output to one species. Native bremsstrahlung kernels with a different nuclear response test model sensitivity. |
 
-Evidence (descriptive behavior): `unit_test_nrpyleakage_constant_density_sphere.c::check_sphere_caller_neighbor_order`; corroboration: `unit_test_nrpyleakage_luminosities.c::luminosity_pert_test_fail`.
+The recoil provider adapter evaluates nuX NuRates' `NucFrmFac` at the actual momentum transfer by inverting its incident-energy mapping. It then supplies the matched form factors to the NuLib differential expression. In the archived warm-table comparison, both this calculation and the separate Sachs-form-factor quadrature gave maximum relative interpolation errors of $7.59\times10^{-6}$ on the expanded panel and $7.98\times10^{-6}$ on the separate fixture panel. The references agreed within $3.82\times10^{-14}$ across both panels. The specific nuX NuRates source used for this comparison is unavailable from its public repository. [NuLib recoil expression](https://github.com/evanoconnor/NuLib/blob/master/src/weak_magnetism_correction.F90) · [Recoil test](../../../Unit_Tests/unit_test_nrpyleakage_nc_recoil.c)
+
+The focused runner exercises the canonical panels. The supplemental LS220, cold recoil, and grey pair panels require their own readers and fixtures. Agreement with the matching grey equations supports the numerical implementation over the sampled domain. Native provider differences and comparisons with energy-resolved rates describe the approximation's limits. [Fixture and provider provenance](../../../Unit_Tests/nrpyleakage_reference/README.md) · [Coherent model](physics-model-and-sources.md#coherent-nuclear-and-alpha-scattering) · [Recoil model](physics-model-and-sources.md#free-nucleon-recoil-and-weak-magnetism) · [Pair model](../../../docs/raw/NRPyLeakage_pair_rates.md)
+
+### TestData Ownership And Replay
+
+TestData owns the nine canonical fixture files and their provenance and SHA-256 manifest under `Neutrinos/`. The panels include independent quadrature and provider comparisons, approximate pair-model comparisons, and an exact historical default regression. The fixture inventory identifies the provider and conventions for each panel. V1 readers support historical single-endpoint records where applicable. V2 pairs baseline and perturbed endpoints. V3 NuLib and WeakRates panels retain one copy of each distinct complete pair. [Fixture inventory, formats, and build commands](../../../Unit_Tests/nrpyleakage_reference/README.md)
+
+The focused runner takes the configured HDF5 and recoil modes in that order. It verifies required checksums before replay. Set `NEUTRINO_FIXTURE_DIR` to a local canonical fixture directory with its manifest. The download path retrieves the manifest and required fixtures from `Neutrinos/` at the [pinned TestData revision](../../../.github/neutrino-replay-testdata-ref). The SLy4 replays use separate legacy fixtures.
 
 ### CI Workflow Selection
 
-Every compiler/OS workflow under `.github/workflows/` (Ubuntu GCC, Ubuntu Clang, Ubuntu Intel, macOS GCC, macOS Clang) defines a `neutrinos` job executing the table-free tests and key-`1` replays directly rather than calling `.github/run_tests.sh`. Ubuntu GCC, Ubuntu Clang, and macOS GCC `neutrinos` jobs invoke `.github/actions/code-coverage` (while Intel and macOS Clang comment out the step); for compiler-specific `code-coverage/action.yml` collection behavior and caveats, see [CI Workflows](../../architecture/ci-workflows.md). `.github/run_tests.sh` tracks downloaded/unpacked files in its `EXIT` trap and skips downloads when regular files already exist (see [Runner And Build Outputs](../../tests/runner-and-build-outputs.md)).
+The aggregate runner and selected Ubuntu GCC and Clang jobs run the focused suite. Ubuntu Clang also exercises disabled-feature configurations. Instrumented Linux jobs collect GCC coverage with gcovr and Clang coverage with LLVM tools. The coverage action preserves raw reports for focused jobs and qualifies the reports it uploads. Codecov targets 100% patch line coverage. The Ubuntu Clang pull-request job combines the three feature configurations, requires coverage records for changed source files and headers with function definitions, and fails on uncovered changed source-level branch outcomes after qualification. The hosted patch result depends on the Codecov upload. [Focused runner](../../../.github/run_nrpyleakage_tests.sh) · [Coverage action](../../../.github/actions/code-coverage/action.yml) · [Codecov policy](../../../codecov.yml)
 
-Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::neutrinos`; corroboration: `et-legacy-testdata-ref`.
+Use both reports when reviewing coverage. The raw report retains the compiler's line mappings. The upload copy removes specified non-executable mapping rows and unreachable outcomes backed by numerical bounds. The unreachable-outcome checks apply only to the audited source and table contents. A change to those inputs requires reviewing the applicable bound before updating its digest. Report the raw and qualified counts together. [Coverage qualification](../../../.github/actions/code-coverage/qualify_nrpyleakage.py)
+
+Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::neutrinos`; corroboration: `github-actions-Ubuntu-clang.yml::neutrinos`.
 
 ## Sources
 

@@ -1,0 +1,309 @@
+#ifndef NRPYLEAKAGE_MATERIAL_RATES_PRIVATE_H_
+#define NRPYLEAKAGE_MATERIAL_RATES_PRIVATE_H_
+
+#include "NRPyLeakage_interactions.h"
+#include "NRPyLeakage_pair_range.h"
+#include "ghl_nrpyleakage_material.h"
+
+static double nrpyl_material_log_add(double a, double b) {
+  if(a == -INFINITY) {
+    return b;
+  }
+  return fmax(a, b) + log1p(exp(-fabs(a - b)));
+}
+
+/*
+ * Convert only after the dimensional factors and the range-limited moment
+ * have been combined. A positive result smaller than binary64 permits
+ * rounds to zero. A nonrepresentable LTE target is rejected by the caller.
+ */
+static bool nrpyl_material_from_log(double logarithm, double *value) {
+  if(logarithm == -INFINITY) {
+    *value = 0.0;
+    return true;
+  }
+  if(!robust_isfinite(logarithm) || logarithm > log(DBL_MAX)) {
+    return false;
+  }
+  *value = nrpyl_pair_exp(logarithm);
+  return robust_isfinite(*value);
+}
+
+static double nrpyl_material_log_fermi(int order, double eta, double fd) {
+  if(eta < -40.0 && !isnormal(fd)) {
+    /* At eta < -40 the next fugacity term is below binary64 precision. */
+    return lgamma(order + 1.0) + eta;
+  }
+  return log(fd);
+}
+
+static double
+nrpyl_material_log_equilibrium(double T, double eta, double fd, int order) {
+  return log(4.0 * M_PI / NRPyLeakage_hc3) + (order + 1) * log(T)
+         + nrpyl_material_log_fermi(order, eta, fd);
+}
+
+static bool nrpyl_material_equilibrium(
+      double T,
+      double eta,
+      double fd,
+      double scale,
+      int order,
+      double *out) {
+  if(isnormal(fd) && isnormal(scale)) {
+    const double value = scale * fd;
+    if(isnormal(value)) {
+      *out = value;
+      return true;
+    }
+  }
+  return nrpyl_material_from_log(nrpyl_material_log_equilibrium(T, eta, fd, order), out);
+}
+
+/*
+ * A shifted Boltzmann moment has a common fugacity. Take it out before
+ * combining terms so neither F2 nor the raw emissivity need round first.
+ */
+static bool nrpyl_material_shifted_logs(double a, double b, double eta, double logs[2]) {
+  // The caller supplies nonnegative thresholds from a finite reaction shift.
+  if(!robust_isfinite(eta)) {
+    return false;
+  }
+  nrpyl_fermi_integrals fermi = { 2.0, 6.0, 24.0, 120.0 };
+  const double fugacity = eta < -40.0 ? eta : 0.0;
+  if(eta >= -40.0) {
+    (void)NRPyLeakage_Fermi_Dirac_integrals(2, eta, &fermi.F2);
+    (void)NRPyLeakage_Fermi_Dirac_integrals(3, eta, &fermi.F3);
+    (void)NRPyLeakage_Fermi_Dirac_integrals(4, eta, &fermi.F4);
+    (void)NRPyLeakage_Fermi_Dirac_integrals(5, eta, &fermi.F5);
+  }
+  nrpyl_beta_moments scaled;
+  if(nrpyl_combine_shifted_fermi_moments(a, b, &fermi, &scaled) == ghl_success) {
+    logs[0] = log(scaled.number) + fugacity;
+    logs[1] = log(scaled.energy) + fugacity;
+    return true;
+  }
+
+  /*
+   * The same positive polynomial can exceed binary64 before it is
+   * multiplied by a dilute target or the dimensional prefactor.
+   */
+  const double la = log(a), lb = log(b);
+  const double l2 = log(fermi.F2), l3 = log(fermi.F3);
+  const double l4 = log(fermi.F4), l5 = log(fermi.F5);
+  const double log2 = log(2.0), log3 = log(3.0);
+  const double log_linear = nrpyl_material_log_add(la, lb);
+  const double log_quadratic = nrpyl_material_log_add(2.0 * la, 2.0 * lb);
+  const double number = nrpyl_material_log_add(
+        l4, nrpyl_material_log_add(log2 + log_linear + l3, log_quadratic + l2));
+  const double energy = nrpyl_material_log_add(
+        nrpyl_material_log_add(l5, nrpyl_material_log_add(log3 + la, log2 + lb) + l4),
+        nrpyl_material_log_add(
+              nrpyl_material_log_add(log3 + 2.0 * la, 2.0 * lb) + l3, 3.0 * la + l2));
+  logs[0] = number + fugacity;
+  logs[1] = energy + fugacity;
+  return robust_isfinite(logs[0]) && robust_isfinite(logs[1]);
+}
+
+/*
+ * The inherited capture averages use a representative-energy vacancy for
+ * each direction. Keep those definitions on the range-recovery path.
+ */
+static bool nrpyl_material_capture_logs(
+      double T,
+      double mu_e,
+      double eta,
+      int sign,
+      double gap,
+      const nrpyl_fermi_integrals *fermi,
+      double unblocked[2],
+      double blocked[2],
+      double absorption[2]) {
+  const double shift = sign * gap / T;
+  if(!robust_isfinite(shift)) {
+    return false;
+  }
+  const double a = fmax(0.0, -shift);
+  const double b = fmax(0.0, shift);
+  const double eta_e = sign * mu_e / T;
+  double incoming[2];
+  if(!nrpyl_material_shifted_logs(a, b, eta_e - b, unblocked)
+     || !nrpyl_material_shifted_logs(a, b, eta - a, incoming)) {
+    return false;
+  }
+  const double emission_mean = exp(unblocked[1] - unblocked[0]);
+  const double absorption_mean = exp(incoming[1] - incoming[0]);
+  const double log_neutrino_vacancy = -nrpyl_pair_softplus(eta - emission_mean);
+  const double log_lepton_vacancy
+        = -nrpyl_pair_softplus(eta_e - (absorption_mean + shift));
+  blocked[0] = unblocked[0] + log_neutrino_vacancy;
+  blocked[1] = unblocked[1] + log_neutrino_vacancy;
+  absorption[0]
+        = incoming[0] + log_lepton_vacancy - nrpyl_material_log_fermi(2, eta, fermi->F2);
+  absorption[1]
+        = incoming[1] + log_lepton_vacancy - nrpyl_material_log_fermi(3, eta, fermi->F3);
+  return true;
+}
+
+static bool nrpyl_material_cc_moment(
+      double T,
+      int weight,
+      double eta,
+      double fd,
+      double rho,
+      double emit_target,
+      double absorb_target,
+      double emission_scale,
+      double opacity_scale,
+      bool eligible,
+      double equilibrium,
+      double blocked,
+      double unblocked,
+      double absorption,
+      const double *logs,
+      double *eta_blocked,
+      double *eta_unblocked,
+      double *ordinary,
+      double *relaxation) {
+  const double temp_weight = weight == 0 ? 1.0 : T;
+  const double factor = temp_weight * emission_scale * emit_target;
+  *eta_blocked = factor * blocked;
+  *eta_unblocked = factor * unblocked;
+  *ordinary = opacity_scale * absorb_target * absorption;
+  *relaxation = eligible ? *eta_unblocked / equilibrium / NRPyLeakage_c_light : 0.0;
+  if(logs == NULL && isnormal(*eta_blocked) && isnormal(*eta_unblocked)
+     && isnormal(*ordinary)
+     && (!eligible || (isnormal(equilibrium) && isnormal(*relaxation)))) {
+    return true;
+  }
+  const double log_opacity
+        = log(NRPyLeakage_N_A * NRPyLeakage_sigma_0 * nrpyl_cc_strength()
+              / (NRPyLeakage_m_e_c2 * NRPyLeakage_m_e_c2))
+          + log(rho) + 2.0 * log(T);
+  const double log_emission = log_opacity
+                              + log(4.0 * M_PI * NRPyLeakage_c_light / NRPyLeakage_hc3)
+                              + (3 + weight) * log(T) + log(emit_target);
+  const double log_unblocked = log_emission + (logs ? logs[0] : log(unblocked));
+  /*
+   * A subnormal population can be published, but its rounded value can
+   * lose most of the precision of the stimulated slope.
+   */
+  const double log_equilibrium
+        = !eligible ? 0.0
+          : isnormal(equilibrium)
+                ? log(equilibrium)
+                : nrpyl_material_log_equilibrium(T, eta, fd, 2 + weight);
+  return nrpyl_material_from_log(
+               log_emission + (logs ? logs[1] : log(blocked)), eta_blocked)
+         && nrpyl_material_from_log(log_unblocked, eta_unblocked)
+         && nrpyl_material_from_log(
+               log_opacity + log(absorb_target) + (logs ? logs[2] : log(absorption)),
+               ordinary)
+         && (!eligible
+             || nrpyl_material_from_log(
+                   log_unblocked - log_equilibrium - log(NRPyLeakage_c_light),
+                   relaxation));
+}
+
+static ghl_error_codes_t nrpyl_material_publish_cc(
+      double T,
+      double eta,
+      const nrpyl_fermi_integrals *fermi,
+      double rho,
+      double emit_target,
+      double absorb_target,
+      double emission_scale,
+      double opacity_scale,
+      bool eligible,
+      const ghl_nrpyleakage_moment_pair_v1 *lte,
+      nrpyl_beta_moments blocked,
+      nrpyl_beta_moments unblocked,
+      nrpyl_beta_moments absorption,
+      double logs[2][3],
+      ghl_nrpyleakage_cc_rates_v1 *out) {
+  if(!nrpyl_material_cc_moment(
+           T, 0, eta, fermi->F2, rho, emit_target, absorb_target, emission_scale,
+           opacity_scale, eligible, lte->number, blocked.number, unblocked.number,
+           absorption.number, logs ? logs[0] : NULL, &out->eta_blocked.number,
+           &out->eta_unblocked.number, &out->kappa_absorption.number,
+           &out->kappa_relaxation.number)
+     || !nrpyl_material_cc_moment(
+           T, 1, eta, fermi->F3, rho, emit_target, absorb_target, emission_scale,
+           opacity_scale, eligible, lte->energy, blocked.energy, unblocked.energy,
+           absorption.energy, logs ? logs[1] : NULL, &out->eta_blocked.energy,
+           &out->eta_unblocked.energy, &out->kappa_absorption.energy,
+           &out->kappa_relaxation.energy)) {
+    return ghl_error_nrpyleakage_nonfinite_output;
+  }
+  return ghl_success;
+}
+
+static ghl_error_codes_t nrpyl_material_capture(
+      const nrpyl_material_state *state,
+      const nrpyl_fermi_integrals *fermi,
+      double T,
+      double eta,
+      int sign,
+      double shift,
+      double emission_scale,
+      double opacity_scale,
+      bool eligible,
+      const ghl_nrpyleakage_moment_pair_v1 *lte,
+      ghl_nrpyleakage_cc_rates_v1 *out) {
+  nrpyl_beta_moments blocked = { 0 }, unblocked = { 0 }, absorption = { 0 };
+  const double emit = sign > 0 ? state->Y_pn : state->Y_np;
+  const double absorb = sign > 0 ? state->Y_np : state->Y_pn;
+  ghl_error_codes_t err = nrpyl_capture_emission_moments(
+        T, state->mu_e, eta, sign, shift, &blocked, &unblocked);
+  if(err == ghl_success) {
+    err = nrpyl_compute_beta_absorption_moments_with_fermi(
+          T, state->mu_e, eta, sign, shift, fermi, &absorption);
+  }
+  double logs[2][3];
+  double (*log_moments)[3] = NULL;
+  // Successful emission validates the unblocked moments. Multiplying them
+  // by a vacancy in [0, 1] cannot turn a subnormal moment into a normal one.
+  if(err != ghl_success || !isnormal(blocked.number) || !isnormal(blocked.energy)
+     || !isnormal(absorption.number) || !isnormal(absorption.energy)) {
+    double log_unblocked[2], log_blocked[2], log_absorption[2];
+    if(!nrpyl_material_capture_logs(
+             T, state->mu_e, eta, sign, shift, fermi, log_unblocked, log_blocked,
+             log_absorption)) {
+      return err == ghl_success ? ghl_error_nrpyleakage_nonfinite_output : err;
+    }
+    for(int weight = 0; weight < 2; ++weight) {
+      logs[weight][0] = log_unblocked[weight];
+      logs[weight][1] = log_blocked[weight];
+      logs[weight][2] = log_absorption[weight];
+    }
+    log_moments = logs;
+  }
+  return nrpyl_material_publish_cc(
+        T, eta, fermi, state->rho_cgs, emit, absorb, emission_scale, opacity_scale,
+        eligible, lte, blocked, unblocked, absorption, log_moments, out);
+}
+
+static ghl_error_codes_t nrpyl_material_fill_cc(
+      const ghl_nrpyleakage_config *config,
+      const ghl_nrpyleakage_medium *medium,
+      const nrpyl_material_state *state,
+      double T,
+      double eta,
+      const nrpyl_fermi_integrals *fermi,
+      int species,
+      double emission_scale,
+      double opacity_scale,
+      ghl_nrpyleakage_material_rates_v1 *out) {
+  const int sign = species == 0 ? 1 : -1;
+  const ghl_nrpyleakage_moment_pair_v1 *lte = &out->species[species].equilibrium;
+  if((species == 0 ? config->beta_nue : config->beta_anue)
+     && nrpyl_evaluate_beta_targets(medium, state->X_n, state->X_p)) {
+    return nrpyl_material_capture(
+          state, fermi, T, eta, sign, nrpyl_capture_shift(medium, state->reaction_gap),
+          emission_scale, opacity_scale, out->capture_relaxation_eligible, lte,
+          &out->capture[species]);
+  }
+  return ghl_success;
+}
+
+#endif

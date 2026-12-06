@@ -292,11 +292,10 @@ jobs:
             -I./GRHayL/include \
             -c Unit_Tests/unit_test_nrpyleakage_physics.c \
             -o "$RUNNER_TEMP/unit_test_nrpyleakage_physics.o"
-      - name: Run table-free neutrino physics checks
+      - name: Run standalone NRPyLeakage reference tests
         if: matrix.test-function == 'nrpyleakage_optically_thin_gas'
         run: |
-          LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_nrpyleakage_physics
-          LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_nrpyleakage_classifier_fallback
+          LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH:-}" bash .github/run_nrpyleakage_tests.sh enabled enabled
       - name: Copy test data to working directory
         run: |
           curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/Neutrinos/${{ matrix.test-function }}_unperturbed.bin
@@ -310,6 +309,7 @@ jobs:
         uses: ./.github/actions/code-coverage
         with:
           compiler: 'gcc'
+          nrpyleakage-tests: ${{ matrix.test-function == 'nrpyleakage_optically_thin_gas' }}
 
   con-to-prim-tabulated:
     strategy:
