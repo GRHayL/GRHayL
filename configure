@@ -801,10 +801,12 @@ fi
 nrpyleakage_test_dl_lib=""
 if [ "$unames" = "Linux" ] && [ "$usehdf5" = 1 ]; then
     code='
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
 #include <dlfcn.h>
-int main(int argc, char **argv) {
-  return dlsym(RTLD_NEXT, argv[argc - 1]) == 0;
+int main(void) {
+  return dlsym(RTLD_NEXT, "NRPyLeakage_Fermi_Dirac_integrals") == 0;
 }
 '
     if ! c_compiles "$code" "$CC" " $cflags " " $clibs" "Checking NRPyLeakage test loader linkage... "; then
