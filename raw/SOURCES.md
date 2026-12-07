@@ -97,3 +97,13 @@ Add an exact local path here only when no Source Map `Glob pattern` covers it.
 - `Makefile`, `build/`, `test/`, `lib/`, `docs/html/`, `docs/latex/`, and `nrpy/`.
 - Compiled object files (`*.o`), executables, generated binary/ASCII reference outputs (`*.bin`, `*.asc`), and downloaded `*.h5` tables.
 - Tool caches (`__pycache__/`, `.mypy_cache/`, `.pytest_cache/`), scratch logs, transcripts, audit/scan/token/latest reports, and uncommissioned planning or ranking files.
+| `https://arxiv.org/abs/2412.04570` | background | Dense-matter neutrino rates preprint. | frozen | partial | Neutrinos physics and reference comparisons. |
+| `https://arxiv.org/abs/astro-ph/0109209` | background | Horowitz weak magnetism and recoil preprint. | frozen | partial | Neutrinos physics and reference comparisons. |
+| `https://arxiv.org/abs/astro-ph/0404432` | background | Neutrino pair rates in dense matter preprint. | frozen | partial | Neutrinos physics and reference comparisons. |
+| `https://doi.org/10.1007/s41115-023-00016-y` | background | Compact-object neutrino transport review. | frozen | partial | Neutrinos physics and reference comparisons. |
+| `https://doi.org/10.1093/mnras/stab2861` | background | Neutrino microphysics in neutron star merger remnants. | frozen | partial | Neutrinos physics and reference comparisons. |
+| `https://doi.org/10.1093/mnras/stad1336` | background | Neutrino transport and interaction reference. | frozen | partial | Neutrinos physics and reference comparisons. |
+| `https://doi.org/10.1103/PhysRevC.68.025803` | background | Interaction rates in nuclear matter. | frozen | partial | Neutrinos physics and reference comparisons. |
+| `https://doi.org/10.1103/PhysRevD.65.043001` | background | Horowitz weak magnetism and recoil. | frozen | partial | Neutrinos physics and reference comparisons. |
+| `https://doi.org/10.1140/epja/s10050-022-00743-5` | background | Weak interaction and transport discussion. | frozen | partial | Neutrinos physics and reference comparisons. |
+| `https://github.com/evanoconnor/NuLib/blob/master/src/weak_magnetism_correction.F90` | background | NuLib weak magnetism correction. | living | partial | Neutrinos physics and reference comparisons. |

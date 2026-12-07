@@ -39,7 +39,9 @@ Evidence (descriptive behavior): `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_
 
 ### Free Populations And Dense-Matter Effective-Mass Limitation
 
-Free fractions exclude bound nucleons from free-target rates. The optional coherent channels use separate nuclear composition fields. The common-bare-mass model approximates degeneracy and transition overlaps in interacting dense matter. The EOS can influence the scalar shift, while consistent quasiparticle effective masses and energy-resolved blocking would require additional microphysical inputs. The optional weak-magnetism and recoil correction applies to free-target neutral-current transport. The charged-current treatment still uses the grey shifted phase-space model. [Interaction limits](physics-model-and-sources.md#static-blocking-and-shifted-capture) · [NuRates dense-matter model](https://arxiv.org/abs/2412.04570)
+Free fractions exclude bound nucleons from free-target rates. The optional coherent channels use separate nuclear composition fields. The common-bare-mass model approximates degeneracy and transition overlaps in interacting dense matter. The EOS can influence the scalar shift, while consistent quasiparticle effective masses and energy-resolved blocking would require additional microphysical inputs. The optional weak-magnetism and recoil correction applies to free-target neutral-current transport. The charged-current treatment still uses the grey shifted phase-space model. [Interaction limits](optional-interaction-physics.md#static-blocking-and-shifted-capture) · [NuRates dense-matter model](https://arxiv.org/abs/2412.04570)
+
+Evidence (descriptive behavior): `NRPyLeakage_nucleon_blocking.h::nrpyl_prepare_nucleon_targets`.
 
 ## Sources
 
@@ -53,6 +55,7 @@ Free fractions exclude bound nucleons from free-target rates. The optional coher
 - [FDINT _fdint.pyx](https://github.com/scott-maddox/fdint/blob/master/fdint/_fdint.pyx) - ported `fdm1h` and `ifd1h` rational fits
 - [Fukushima (2015) Half-Odd Fermi Integrals](https://doi.org/10.1016/j.amc.2015.03.009) - $F_{-1/2}$ minimax fit
 - [Fukushima (2015) Inverse Fermi Integrals](https://doi.org/10.1016/j.amc.2015.03.015) - inverse $F_{1/2}$ minimax fit
+- [NuRates dense-matter model](https://arxiv.org/abs/2412.04570)
 
 ## See Also
 

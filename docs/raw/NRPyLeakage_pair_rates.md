@@ -47,7 +47,7 @@ emissivities together if a standalone vacancy product would overflow. This
 preserves representable sources, including the number source in caller-selected
 units. An unrepresentable result leaves both outputs unchanged.
 
-Set the medium's `pair_inverse` flags before extracting coefficients. Inverse plasmon decay and inverse bremsstrahlung can each be disabled while retaining forward emission. The forward annihilation vacancy and energy split have separate controls. [Selectors and defaults](../../GRHayL/include/ghl_nrpyleakage_medium.h)
+Set the medium's `pair_inverse` flags before extracting coefficients. Inverse plasmon decay and inverse bremsstrahlung can each be disabled while retaining forward emission. The forward annihilation vacancy and energy split have separate controls. \ref ghl_nrpyleakage_medium.h "Selectors and defaults"
 
 The packet is caller-owned. Reuse it only while EOS identity/generation,
 material state, optical depths, config, optional medium and build-time model
@@ -124,7 +124,7 @@ For plasmon decay and bremsstrahlung, number equilibrium is the product conditio
 difference rather than independently resetting each member to its target.
 An empty partner has zero inverse loss, while forward production remains.
 Nonnegative opacity and instantaneous rates do not guarantee positivity after
-a large explicit timestep. The host owns timestep stability, realizability,
+a large explicit timestep. The host enforces timestep stability, realizability,
 conservative matter exchange and rollback.
 
 ## Error behavior
@@ -188,4 +188,4 @@ inverse losses even at low radiation occupation because forward emission
 is thermally suppressed. Optical depth alone cannot determine that limit.
 A stiff implicit collision update requires a model for the omitted inverse
 reaction and a solver that preserves the appropriate equilibrium.
-[Reference pair comparisons](../../Unit_Tests/nrpyleakage_reference/README.md)
+`Unit_Tests/nrpyleakage_reference/README.md`

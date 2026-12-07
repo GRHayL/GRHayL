@@ -17,7 +17,7 @@ The installed radiation headers expose the historical leakage calls, configurabl
 - `ghl_neutrino_opacities` holds two-element arrays `nue[2]`, `anue[2]`, and `nux[2]`.
 - `ghl_neutrino_optical_depths` is a `typedef` alias of `ghl_neutrino_opacities`.
 
-Opacity and optical-depth slot `[0]` is number-weighted and slot `[1]` is energy-weighted. Luminosity replay records include raw structs, so field order also matters to those files. See [Tests And Reference Data](tests-and-reference-data.md) for the separate fixture families.
+Opacity and optical-depth slot `[0]` is number-weighted and slot `[1]` is energy-weighted. Luminosity replay records include raw structs, so field order also matters to those files. See [Tests And Reference Data](tests-and-reference-data.md) for the separate reference data file families.
 
 Evidence (scientific/interface requirement): `ghl_radiation.h::ghl_neutrino_opacities`; corroboration: `ghl_radiation.h::ghl_neutrino_luminosities`.
 
@@ -25,23 +25,25 @@ Evidence (scientific/interface requirement): `ghl_radiation.h::ghl_neutrino_opac
 
 | Interface | Role |
 | --- | --- |
-| `ghl_radiation.h` and `ghl_nrpyleakage.h` | Historical opacity, luminosity, combined opacity and GRMHD source calls, Fermi–Dirac integrals, and the optical-depth stencil. The opacity, luminosity, and combined calls also have `_with_medium` and `_with_config` variants. |
+| `ghl_radiation.h` and `ghl_nrpyleakage.h` | Historical opacity, luminosity, combined opacity and GRMHD source calls, Fermi–Dirac integrals, and the optical-depth stencil. The opacity, luminosity, and combined calls have `_with_config` variants. Pass a null configuration pointer to use the default interactions with a supplied medium. |
 | `ghl_nrpyleakage_medium.h` | Composition flags, medium vetoes, pair inverse selection, and pair data used by the leakage API. |
 | `ghl_nrpyleakage_material.h` | `NRPyLeakage_compute_material_rates_v1` and its local coefficient structures. |
 | `ghl_nrpyleakage_nc_recoil.h` | `NRPyLeakage_compute_nc_recoil_factors` for material-spectrum factors ordered by species, number/energy, then proton/neutron. |
 | `ghl_nrpyleakage_legacy_rates.h` | Channel-resolved raw rates from supplied thermochemistry and degeneracies for transport callers that need the legacy grey prescription. |
 
-`NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coefficients` extracts an optical-depth-dependent packet alongside leakage outputs. The explicit evaluator `NRPyLeakage_compute_pair_sources` consumes a packet, supplied radiation moments, and base opacities that exclude the additional inverse-pair extinction. `NRPyLeakage_compute_pair_sources_with_number_scale` also accepts a positive number-source unit conversion factor. See the [public declarations](../../../GRHayL/include/ghl_nrpyleakage.h) and [pair conventions](physics-model-and-sources.md#grey-electron-flavor-pair-sources).
+`NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coefficients` extracts an optical-depth-dependent packet alongside leakage outputs. The explicit evaluator `NRPyLeakage_compute_pair_sources` consumes a packet, supplied radiation moments, and base opacities that exclude the additional inverse-pair extinction. `NRPyLeakage_compute_pair_sources_with_number_scale` also accepts a positive number-source unit conversion factor. See the [public declarations](../../../GRHayL/include/ghl_nrpyleakage.h) and [pair conventions](optional-interaction-physics.md#grey-electron-flavor-pair-sources).
 
 A transport rate backend can reuse the legacy grey kernel with caller-supplied thermochemistry, spectral degeneracies, and a channel mask. This preserves the historical rate convention when selecting components for transport. The material-rate v1 interface evaluates the EOS state with its own LTE spectral anchor. [Legacy raw-rate inputs and outputs](../../../GRHayL/include/ghl_nrpyleakage_legacy_rates.h)
 
-A port needs the EOS callback and the species, units, metric, finite-value, and writeback conventions documented here. The application owns mesh traversal, global optical-depth iteration, spatial transport, metric projections where needed, and time integration.
+A port needs the EOS callback and the species, units, metric, finite-value, and writeback conventions documented here. The application handles mesh traversal, global optical-depth iteration, spatial transport, metric projections where needed, and time integration.
 
 Evidence (descriptive behavior): `ghl_nrpyleakage.h::NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms`; corroboration: `ghl_nrpyleakage.h::NRPYLEAKAGE_FD_OR_RETURN`.
 
 ### Interaction Selection
 
 Start with `NRPyLeakage_default_config()` and a zero-initialized medium. Use compatible selections when computing optical depths and leakage rates.
+
+Evidence (descriptive behavior): `ghl_nrpyleakage.h::NRPyLeakage_default_config`.
 
 | Interaction | Selection and default |
 | --- | --- |
@@ -53,7 +55,7 @@ Start with `NRPyLeakage_default_config()` and a zero-initialized medium. Use com
 | Grey pair sources | Request the coefficient packet explicitly. The forward selections are `pair_nue_anue`, `plasmon_nue_anue`, `brems_nui_anui`, and `brems_nue_anue`. A zero `medium.pair_inverse` mask selects reciprocal plasmon and bremsstrahlung losses by default. Electron–positron annihilation is forward only. |
 
 Recoil tables are compiled in by default. Omit them with `--disable-nc-grey-recoil-form-factors`.
-Configured consumers obtain the setting from `ghl_build_config.h`.
+Configured applications obtain the setting from `ghl_build_config.h`.
 For a direct build without recoil tables, set `NRPyLeakage_enable_nc_recoil_form_factors=0` consistently across library and caller translation units.
 
 With `ghl_radiation.h` included, the following example selects both coherent targets.
@@ -84,6 +86,8 @@ if(status != ghl_success) {
 
 Call `NRPyLeakage_compute_material_rates_v1` with optional configuration and medium pointers, an initialized tabulated EOS, geometrized rest-mass density, dimensionless electron fraction, and temperature in MeV. Supply a rates output and optionally a pair packet output. Both use the same comoving LTE anchor. Electron-flavor degeneracies are $\pm(\mu_e-\widehat\mu)/T$ and the representative heavy flavor has zero degeneracy. The material calculation uses no optical depth. Include the installed material header. [Material-rate declarations](../../../GRHayL/include/ghl_nrpyleakage_material.h)
 
+Evidence (descriptive behavior): `ghl_nrpyleakage_material.h::NRPyLeakage_compute_material_rates_v1`.
+
 | Output | Number units | Energy units |
 | --- | --- | --- |
 | Equilibrium moments | cm⁻³ | MeV cm⁻³ |
@@ -105,7 +109,7 @@ if(material_status != ghl_success) {
 }
 ```
 
-Null configuration and medium pointers select leakage defaults. Configure individual channels with the public flags and masks, including the free-target and inverse-pair selections. Disabled terms are zero, and sufficiently small positive rates can round to zero. Ordinary absorption and stimulated relaxation have separate outputs. Use the latter only when `capture_relaxation_eligible` is true. Its slope is the unblocked emissivity divided by the LTE moment and the speed of light. Disabling blocking or the shift clears eligibility and both slopes. The `capture_selected` flags record the requested electron-flavor channels even at zero target abundance. The material coefficients are available to radiation consumers for their own closure and evolution.
+Null configuration and medium pointers select leakage defaults. Configure individual channels with the public flags and masks, including the free-target and inverse-pair selections. Disabled terms are zero, and sufficiently small positive rates can round to zero. Ordinary absorption and stimulated relaxation have separate outputs. Use the latter only when `capture_relaxation_eligible` is true. Its slope is the unblocked emissivity divided by the LTE moment and the speed of light. Disabling blocking or the shift clears eligibility and both slopes. The `capture_selected` flags record the requested electron-flavor channels even at zero target abundance. The material coefficients are available to radiation calling codes for their own closure and evolution.
 
 ### Input Preconditions, Constants, And Floating-Point Discipline
 

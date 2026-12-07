@@ -11,7 +11,7 @@ The Neutrinos make definition delegates to the NRPyLeakage make definition for c
 
 ### Build Manifest And Installed Headers
 
-Link consumers against the configured GRHayL library. The leakage opacity, luminosity, and combined source files register alongside the legacy-rate evaluator, Fermi–Dirac and optical-depth kernels, recoil table evaluator, and two pair translation units. The private headers cover material preparation, interaction selection, scattering, blocking, and rate assembly. Public headers are installed through the separate include make definition.
+Link applications against the configured GRHayL library. The leakage opacity, luminosity, and combined source files register alongside the legacy-rate evaluator, Fermi–Dirac and optical-depth kernels, recoil table evaluator, and two pair translation units. The private headers cover material preparation, interaction selection, scattering, blocking, and rate assembly. Public headers are installed through the separate include make definition.
 
 Evidence (descriptive behavior): `GRHayL/Neutrinos/NRPyLeakage/make.code.defn::SRCS`; corroboration: `GRHayL/Neutrinos/NRPyLeakage/make.code.defn::NRPyLeakage_nucleon_blocking.h`.
 
@@ -34,7 +34,7 @@ Evidence (descriptive behavior): `NRPyLeakage_Fermi_Dirac_integrals.c::NRPyLeaka
 
 ### Interaction Cost
 
-Time each optional capability through the complete public leakage call on matched material states, including composition lookup when the caller needs it. The enabled-minus-disabled time relative to the historical public call isolates incremental cost. Comparing enabled time directly with that public call also includes any baseline difference. Evaluate the added-cost ceiling per capability. Timing a bundle describes that bundle on the measured platform.
+Time each optional capability through the complete public leakage call on matched material states, including composition lookup when the caller needs it. The enabled-minus-disabled time relative to the historical public call isolates incremental cost. Comparing enabled time directly with that public call also includes any baseline difference. Evaluate the added-cost ceiling per capability. Timing a group of interactions measures their combined cost on the measured platform.
 
 ## Sources
 

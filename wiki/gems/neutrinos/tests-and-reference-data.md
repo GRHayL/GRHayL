@@ -1,11 +1,11 @@
 # Neutrinos Tests And Reference Data
 
-> Focused kernel and interaction tests, SLy4 regression replays, fixture ownership, and CI routes. · Status: confirmed
+> Focused kernel and interaction tests, SLy4 regression replays, reference data provenance, and CI routes. · Status: confirmed
 > Up: [Neutrinos](index.md)
 
 ## Summary
 
-The focused tests check numerical kernels, enabled and disabled interaction paths, the public material-rate contract, and reference panels. Three inherited SLy4 replays exercise the full leakage path with tabulated EOS data.
+The focused tests check numerical kernels, enabled and disabled interaction paths, the public material-rate interface and units, and reference panels. Three inherited SLy4 replays exercise the full leakage path with tabulated EOS data.
 
 ## Detail
 
@@ -25,7 +25,7 @@ Evidence (descriptive behavior): `nrpyleakage_main.h::main`; corroboration: `run
 | `legacy_rates` | Historical channel-rate compatibility and failure handling. |
 | `material_rates` | Number and energy coefficients, capture eligibility, scattering groups, pair packet, subnormal limits, and unchanged outputs on failure. |
 | `nc_recoil` | Number and energy factors, target and species selections, domain limits, and disabled-build behavior. |
-| `archived_kernels` | Independent angular, WeakRates, NuLib, and pair reference panels, including supported historical fixture versions. |
+| `archived_kernels` | Independent angular, WeakRates, NuLib, and pair reference panels, including supported historical reference data file versions. |
 
 `unit_test_code_error` separately exercises invalid Fermi keys and abort handling for leakage error codes. `--disable-hdf5` omits the inherited SLy4 replay executables. The focused suite still checks table-free calculations and disabled-EOS statuses. The recoil build option independently selects the table-backed or unsupported-query path.
 
@@ -34,6 +34,8 @@ Evidence (descriptive behavior): `configure::unit_test_nrpyleakage_optically_thi
 ### Agreement With Independent References
 
 An analytical check tests the implemented approximation. A provider comparison also needs matching units, species multiplicity, weak charges, phase space, and spectral averages. The historical leakage regressions check compatibility with an earlier implementation. These three checks answer different questions about the rates.
+
+Evidence (descriptive behavior): `unit_test_nrpyleakage_archived_kernels.c::main`.
 
 | Interaction | Analytical or independent numerical reference | External code comparison and scope |
 | --- | --- | --- |
@@ -45,15 +47,17 @@ An analytical check tests the implemented approximation. A provider comparison a
 | Electron–positron emission and explicit grey pair sources | Archived forward gains, independent FD moments, and a supplemental grey reference for forward vacancy, reciprocal plasmon and bremsstrahlung terms, extinction, and equilibrium limits. | WeakRates can be compared to the inherited thermal forward rates after matching heavy-flavor multiplicity. The archived NuRates irradiation cases supply microscopic inverse loss and illustrate where the forward-only annihilation model cannot reproduce the signed net rate. |
 | Plasmon decay and nucleon bremsstrahlung | Independent grey thermal and reciprocal expressions, including number and energy weights and analytic scaling limits. | Isolate each forward channel before comparing to WeakRates and convert its grouped heavy output to one species. Native bremsstrahlung kernels with a different nuclear response test model sensitivity. |
 
-The recoil provider adapter evaluates nuX NuRates' `NucFrmFac` at the actual momentum transfer by inverting its incident-energy mapping. It then supplies the matched form factors to the NuLib differential expression. In the archived warm-table comparison, both this calculation and the separate Sachs-form-factor quadrature gave maximum relative interpolation errors of $7.59\times10^{-6}$ on the expanded panel and $7.98\times10^{-6}$ on the separate fixture panel. The references agreed within $3.82\times10^{-14}$ across both panels. The specific nuX NuRates source used for this comparison is unavailable from its public repository. [NuLib recoil expression](https://github.com/evanoconnor/NuLib/blob/master/src/weak_magnetism_correction.F90) · [Recoil test](../../../Unit_Tests/unit_test_nrpyleakage_nc_recoil.c)
+The recoil provider adapter evaluates nuX NuRates' `NucFrmFac` at the actual momentum transfer by inverting its incident-energy mapping. It then supplies the matched form factors to the NuLib differential expression. In the archived warm-table comparison, both this calculation and the separate Sachs-form-factor quadrature gave maximum relative interpolation errors of $7.59\times10^{-6}$ on the expanded panel and $7.98\times10^{-6}$ on the separate reference data file panel. The references agreed within $3.82\times10^{-14}$ across both panels. The specific nuX NuRates source used for this comparison is unavailable from its public repository. [NuLib recoil expression](https://github.com/evanoconnor/NuLib/blob/master/src/weak_magnetism_correction.F90) · [Recoil test](../../../Unit_Tests/unit_test_nrpyleakage_nc_recoil.c)
 
-The focused runner exercises the canonical panels. The supplemental LS220, cold recoil, and grey pair panels require their own readers and fixtures. Agreement with the matching grey equations supports the numerical implementation over the sampled domain. Native provider differences and comparisons with energy-resolved rates describe the approximation's limits. [Fixture and provider provenance](../../../Unit_Tests/nrpyleakage_reference/README.md) · [Coherent model](physics-model-and-sources.md#coherent-nuclear-and-alpha-scattering) · [Recoil model](physics-model-and-sources.md#free-nucleon-recoil-and-weak-magnetism) · [Pair model](../../../docs/raw/NRPyLeakage_pair_rates.md)
+The focused runner exercises the canonical panels. The supplemental LS220, cold recoil, and grey pair panels require their own readers and reference data files. Agreement with the matching grey equations supports the numerical implementation over the sampled domain. Native provider differences and comparisons with energy-resolved rates describe the approximation's limits. [Fixture and provider provenance](../../../Unit_Tests/nrpyleakage_reference/README.md) · [Coherent model](optional-interaction-physics.md#coherent-nuclear-and-alpha-scattering) · [Recoil model](optional-interaction-physics.md#free-nucleon-recoil-and-weak-magnetism) · [Pair model](../../../docs/raw/NRPyLeakage_pair_rates.md)
 
-### TestData Ownership And Replay
+### TestData Reference Files And Replay
 
-TestData owns the nine canonical fixture files and their provenance and SHA-256 manifest under `Neutrinos/`. The panels include independent quadrature and provider comparisons, approximate pair-model comparisons, and an exact historical default regression. The fixture inventory identifies the provider and conventions for each panel. V1 readers support historical single-endpoint records where applicable. V2 pairs baseline and perturbed endpoints. V3 NuLib and WeakRates panels retain one copy of each distinct complete pair. [Fixture inventory, formats, and build commands](../../../Unit_Tests/nrpyleakage_reference/README.md)
+TestData stores the canonical reference data files and their provenance and SHA-256 manifest under `Neutrinos/`. The panels include independent quadrature and provider comparisons, approximate pair-model comparisons, and an exact historical default regression. The reference data file inventory identifies the provider and conventions for each panel. V1 readers support historical single-endpoint records where applicable. V2 pairs baseline and perturbed endpoints. V3 NuLib and WeakRates panels retain one copy of each distinct complete pair. [Fixture inventory, formats, and build commands](../../../Unit_Tests/nrpyleakage_reference/README.md)
 
-The focused runner takes the configured HDF5 and recoil modes in that order. It verifies required checksums before replay. Set `NEUTRINO_FIXTURE_DIR` to a local canonical fixture directory with its manifest. The download path retrieves the manifest and required fixtures from `Neutrinos/` at the [pinned TestData revision](../../../.github/neutrino-replay-testdata-ref). The SLy4 replays use separate legacy fixtures.
+Evidence (descriptive behavior): `.github/run_nrpyleakage_tests.sh`.
+
+The focused runner takes the configured HDF5 and recoil modes in that order. It verifies required checksums before replay. Set `NEUTRINO_FIXTURE_DIR` to a local canonical reference data file directory with its manifest. The download path retrieves the manifest and required reference data files from `Neutrinos/` at the [pinned TestData revision](../../../.github/neutrino-replay-testdata-ref). The SLy4 replays use separate legacy reference data files.
 
 ### CI Workflow Selection
 
@@ -77,6 +81,15 @@ Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::neutrinos`; corroboratio
 - [.github/run_tests.sh](../../../.github/run_tests.sh) - local aggregate SLy4/reference download and invocation
 - [.github/et-legacy-testdata-ref](../../../.github/et-legacy-testdata-ref) - pinned TestData reference for aggregate runner
 - [.github/workflows/github-actions-Ubuntu-gcc.yml](../../../.github/workflows/github-actions-Ubuntu-gcc.yml) - `neutrinos` CI matrix job
+- [NuLib recoil expression](https://github.com/evanoconnor/NuLib/blob/master/src/weak_magnetism_correction.F90)
+- [Recoil test](../../../Unit_Tests/unit_test_nrpyleakage_nc_recoil.c)
+- [Fixture and provider provenance](../../../Unit_Tests/nrpyleakage_reference/README.md)
+- [Pair model](../../../docs/raw/NRPyLeakage_pair_rates.md)
+- [pinned TestData revision](../../../.github/neutrino-replay-testdata-ref)
+- [Focused runner](../../../.github/run_nrpyleakage_tests.sh)
+- [Coverage action](../../../.github/actions/code-coverage/action.yml)
+- [Codecov policy](../../../codecov.yml)
+- [Coverage qualification](../../../.github/actions/code-coverage/qualify_nrpyleakage.py)
 
 ## See Also
 

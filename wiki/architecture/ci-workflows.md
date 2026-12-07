@@ -42,7 +42,7 @@ Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::paths-ignore`; corrobora
 
 - `.github/actions/OS_setup/action.yml` on Linux runners deletes each regular file under `/etc/apt/sources.list.d` that contains `packages.microsoft.com` or `dl.google.com`, then installs compiler and HDF5 dependencies.
 - `.github/actions/compile_GRHayL/action.yml` runs `configure`, `make tests datagen`, and `make install` (data generators are compiled only, not executed).
-- On Linux the coverage action writes `coverage.xml` with gcovr for GCC and `coverage.lcov` with LLVM tools for Clang. It qualifies the Codecov upload copy and retains raw reports as artifacts for focused NRPyLeakage jobs. The Intel and macOS collection bodies in the composite action are commented out.
+- On Linux the coverage action writes `coverage.xml` with gcovr for GCC and `coverage.lcov` with LLVM tools for Clang. It qualifies the Codecov upload copy and retains raw reports for download for focused NRPyLeakage jobs. The Intel and macOS collection bodies in the composite action are commented out.
 - `codecov.yml` defines per-gem components, ignores test paths, targets 100% global patch coverage and 100% zero-threshold CompOSE project/patch coverage, defers notifications until explicit finalization, and documents validation via `curl -X POST --data-binary @codecov.yml https://codecov.io/validate`. The Ubuntu-GCC `compose-regularized-eos` job uploads only `compose-coverage.xml` under flag `compose` with search disabled and fail-on-error enabled.
 
 Evidence (CI behavior): `.github/actions/OS_setup/action.yml::sources.list.d`.
