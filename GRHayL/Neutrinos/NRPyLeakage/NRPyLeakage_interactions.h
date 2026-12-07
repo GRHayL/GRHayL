@@ -59,6 +59,7 @@ typedef struct {
   double Y_np;
   double Y_pn;
   double reaction_gap;
+  double log_targets[2];
 } nrpyl_material_state;
 
 /*
@@ -71,6 +72,7 @@ static inline ghl_error_codes_t nrpyl_prepare_material(
       const double rho,
       const double Y_e,
       const double T,
+      const bool capture_logs,
       nrpyl_material_state *restrict material) {
   double mu_p, mu_n;
   ghl_error_codes_t error = ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T(
@@ -85,7 +87,7 @@ static inline ghl_error_codes_t nrpyl_prepare_material(
   error = nrpyl_prepare_nucleon_targets(
         medium, material->rho_cgs, T, material->X_n, material->X_p, &material->B_n,
         &material->B_p, &material->Y_np, &material->Y_pn, &eta_n_minus_eta_p,
-        &material->X_n, &material->X_p);
+        &material->X_n, &material->X_p, capture_logs ? material->log_targets : NULL);
   if(error == ghl_success) {
     material->reaction_gap
           = material->X_n > 0.0 && material->X_p > 0.0

@@ -618,6 +618,30 @@ static inline int robust_isfinite(const double x) {
 #endif
 }
 
+/* Preserve normal-range and log-zero checks under finite-math assumptions. */
+static inline int nrpyl_isnormal(const double x) {
+#if GHL_NRPYLEAKAGE_HAVE_UINT64_BITS && FLT_RADIX == 2 && DBL_MANT_DIG == 53 \
+      && DBL_MIN_EXP == -1021 && DBL_MAX_EXP == 1024
+  uint64_t bits;
+  memcpy(&bits, &x, sizeof(bits));
+  const uint64_t exponent = (bits >> 52) & UINT64_C(0x7ff);
+  return exponent != 0 && exponent != UINT64_C(0x7ff);
+#else
+  return isnormal(x) != 0;
+#endif
+}
+
+static inline int nrpyl_is_negative_infinity(const double x) {
+#if GHL_NRPYLEAKAGE_HAVE_UINT64_BITS && FLT_RADIX == 2 && DBL_MANT_DIG == 53 \
+      && DBL_MIN_EXP == -1021 && DBL_MAX_EXP == 1024
+  uint64_t bits;
+  memcpy(&bits, &x, sizeof(bits));
+  return bits == UINT64_C(0xfff0000000000000);
+#else
+  return isinf(x) && signbit(x);
+#endif
+}
+
 #undef GHL_NRPYLEAKAGE_HAVE_UINT64_BITS
 
 // Helper macro for Fermi-Dirac integrals

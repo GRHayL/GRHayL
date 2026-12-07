@@ -1565,6 +1565,24 @@ static void check_coherent_domain(void) {
     }
   }
 
+  ghl_nrpyleakage_medium dissociated = valid;
+  dissociated.X_h = dissociated.X_a = -8.24e-17;
+  dissociated.has_Abar = dissociated.has_Zbar = false;
+  ghl_abort_if_error(nrpyl_coherent_scattering_coefficient(
+        &dissociated, 1.e12, 0.2, 0.1, &coefficient));
+  if(coefficient != 0.0) {
+    ghl_error("Dissociation roundoff produced a coherent opacity\n");
+  }
+  const double fraction_roundoff
+        = 27.0 * (64.0 * DBL_EPSILON / (1.0 - 64.0 * DBL_EPSILON));
+  dissociated.X_h = nextafter(-fraction_roundoff, -INFINITY);
+  if(nrpyl_coherent_scattering_coefficient(
+           &dissociated, 1.e12, 0.2, 0.1, &coefficient)
+           != ghl_error_nrpyleakage_medium_invalid
+     || coefficient != 0.0) {
+    ghl_error("Invalid nuclear fraction published a coherent opacity\n");
+  }
+
   if(nrpyl_moment_ratio(-INFINITY, 3., 2., 9.) != 9.
      || nrpyl_moment_ratio(0., 3., 2., 9.) != 1.5) {
     ghl_error("Incorrect generic moment ratio or dilute limit\n");

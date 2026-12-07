@@ -73,7 +73,8 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   const bool enable_anue_cc = config->beta_anue;
 
   nrpyl_material_state material;
-  ghl_error_codes_t error = nrpyl_prepare_material(medium, eos, rho, Y_e, T, &material);
+  ghl_error_codes_t error = nrpyl_prepare_material(
+        medium, eos, rho, Y_e, T, resolved != NULL && (enable_nue_cc || enable_anue_cc), &material);
   if(error != ghl_success) {
     return error;
   }
@@ -96,8 +97,8 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   if(resolved != NULL && (has_heavy || has_alpha)
      && (error == ghl_error_nrpyleakage_medium_invalid
          || (error == ghl_success
-             && (!isnormal(coherent_prefactor_cgs)
-                 || !isnormal(coherent_prefactor_cgs * T * T))))) {
+             && (!nrpyl_isnormal(coherent_prefactor_cgs)
+                 || !nrpyl_isnormal(coherent_prefactor_cgs * T * T))))) {
     /*
      * Validate the same composition and recover the coefficient at unit
      * density before introducing the dimensional density and temperature.
@@ -140,7 +141,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
     brems_number = resolved ? number : EnsureFinite(number);
     const double energy = nrpyl_bremsstrahlung_energy_rate(T, brems_number);
     brems_energy = resolved ? energy : EnsureFinite(energy);
-    if(resolved && !(isnormal(number) && isnormal(energy))) {
+    if(resolved && !(nrpyl_isnormal(number) && nrpyl_isnormal(energy))) {
       const double scale = fmax(X_n, X_p);
       if(scale > 0.0) {
         const double log_number
@@ -466,7 +467,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
       double elastic[2], scalable[2];
       for(int m = 0; m < 2; ++m) {
         const double denom = m ? fermi[s].F3 : fermi[s].F2;
-        const double moment = eta[s] < -40.0 && !isnormal(denom)
+        const double moment = eta[s] < -40.0 && !nrpyl_isnormal(denom)
                                     ? (m ? 20.0 : 12.0)
                                     : (m ? fermi[s].F5 : fermi[s].F4) / denom;
         const double n
@@ -478,7 +479,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
                                : 0.0;
         elastic[m] = n + p;
         double log_elastic = -INFINITY;
-        if((!isnormal(elastic[m]) || !isnormal(tmp_42))
+        if((!nrpyl_isnormal(elastic[m]) || !nrpyl_isnormal(tmp_42))
            && (scatter_neutrons || scatter_protons)) {
           /*
            * Restore the target and spectral weights before rounding. The
@@ -514,8 +515,8 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
            * The two contributions can both round to zero while their sum
            * is representable. Round only after combining in that regime.
            */
-          if(!isnormal(scalable[m]) && coherent_unit_density > 0.0
-             && log_elastic != -INFINITY
+          if(!nrpyl_isnormal(scalable[m]) && coherent_unit_density > 0.0
+             && !nrpyl_is_negative_infinity(log_elastic)
              && !nrpyl_material_from_log(
                    nrpyl_material_log_add(coherent_logs[s][m], log_elastic),
                    &scalable[m])) {
@@ -557,7 +558,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
       heavy_pair_number = NRPyLeakage_C1pC2_nux_anux * tmp_28
                           / ((exp(tmp_21) + 1) * (exp(tmp_21) + 1));
       heavy_pair_energy = tmp_68 * heavy_pair_number;
-      if(!isnormal(heavy_pair_number) || !isnormal(heavy_pair_energy)) {
+      if(!nrpyl_isnormal(heavy_pair_number) || !nrpyl_isnormal(heavy_pair_energy)) {
         ghl_nrpyleakage_pair_coefficients auxiliary = { 0 };
         error = nrpyl_pair_extract_log_annihilation_weighted(
               T, tmp_1, (double[2]){ 0.0, 0.0 }, (double[2]){ tmp_16, tmp_19 },
@@ -573,7 +574,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
     if(config->plasmon_nux_anux) {
       heavy_plasmon_number = tmp_36 * tmp_47 / ((exp(tmp_35) + 1) * (exp(tmp_35) + 1));
       heavy_plasmon_energy = tmp_69 * heavy_plasmon_number;
-      if(!isnormal(heavy_plasmon_number) || !isnormal(heavy_plasmon_energy)) {
+      if(!nrpyl_isnormal(heavy_plasmon_number) || !nrpyl_isnormal(heavy_plasmon_energy)) {
         nrpyl_pair_extract_log_plasmon(
               T, tmp_1, 0.0, 0.0, tmp_47, &heavy_plasmon_number, &heavy_plasmon_energy);
       }
@@ -613,10 +614,10 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
     double energy[ghl_nrpyleakage_pair_process_count]
           = { pair_energy_nue_anue, plasmon_energy_nue_anue, electron_brems_energy };
     if(config->plasmon_nue_anue
-       && !(isnormal(plasmon_number_raw) && isnormal(plasmon_energy_raw)
+       && !(nrpyl_isnormal(plasmon_number_raw) && nrpyl_isnormal(plasmon_energy_raw)
             && tmp_32 <= -log(DBL_MIN))) {
       const int channel = ghl_nrpyleakage_pair_plasmon;
-      if(isnormal(tmp_36 * NRPyLeakage_alpha_fs) && isnormal(tmp_26)
+      if(nrpyl_isnormal(tmp_36 * NRPyLeakage_alpha_fs) && nrpyl_isnormal(tmp_26)
          && tmp_32 <= -log(DBL_MIN)) {
         /*
          * Reuse the ordinary numerator and spectral mean when only
@@ -628,7 +629,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
         const double vacancy_half = exp(log_half);
         const double first = (NRPyLeakage_C_V * NRPyLeakage_C_V) * tmp_36 * vacancy_half;
         const double weighted = first * tmp_69;
-        if(isnormal(vacancy_half) && isnormal(first) && isnormal(weighted)) {
+        if(nrpyl_isnormal(vacancy_half) && nrpyl_isnormal(first) && nrpyl_isnormal(weighted)) {
           packet.eta_N[channel] = first * vacancy_half;
           energy[channel] = weighted * vacancy_half;
         }
@@ -647,9 +648,9 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
     }
     const bool log_annihilation
           = config->pair_nue_anue
-            && !(isnormal(pair_prefactor) && isnormal(pair_phase_space)
-                 && isnormal(tmp_26) && isnormal(tmp_67) && isnormal(pair_number_raw)
-                 && isnormal(pair_energy_raw) && pair_blocking <= DBL_MAX / 2.);
+            && !(nrpyl_isnormal(pair_prefactor) && nrpyl_isnormal(pair_phase_space)
+                 && nrpyl_isnormal(tmp_26) && nrpyl_isnormal(tmp_67) && nrpyl_isnormal(pair_number_raw)
+                 && nrpyl_isnormal(pair_energy_raw) && pair_blocking <= DBL_MAX / 2.);
     if(log_annihilation) {
       error = nrpyl_pair_extract_log_annihilation(
             T, tmp_1, (double[2]){ tmp_6, tmp_15 }, (double[2]){ tmp_16, tmp_19 },

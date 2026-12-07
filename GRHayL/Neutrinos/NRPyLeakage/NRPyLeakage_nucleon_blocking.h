@@ -917,6 +917,7 @@ static inline ghl_error_codes_t ghl_nrpyleakage_normalize_nucleon_fractions(
  * the charged-current products have their analytic zero limit.
  * @param[out] normalized_X_n Optional neutron fraction after endpoint clamping.
  * @param[out] normalized_X_p Optional proton fraction after endpoint clamping.
+ * @param[out] log_targets Optional logarithms of Y_np and Y_pn, in that order.
  * @return `ghl_success` on success, otherwise a blocking-evaluator error.
  */
 static inline ghl_error_codes_t nrpyl_prepare_nucleon_targets(
@@ -931,7 +932,8 @@ static inline ghl_error_codes_t nrpyl_prepare_nucleon_targets(
       double *restrict Y_pn,
       double *restrict eta_n_minus_eta_p,
       double *restrict normalized_X_n,
-      double *restrict normalized_X_p) {
+      double *restrict normalized_X_p,
+      double *log_targets) {
   double physical_X_n, physical_X_p;
   if(!robust_isfinite(rho_cgs) || !(rho_cgs > 0.0) || !robust_isfinite(T) || !(T > 0.0)
      || ghl_nrpyleakage_normalize_nucleon_fractions(
@@ -947,10 +949,18 @@ static inline ghl_error_codes_t nrpyl_prepare_nucleon_targets(
   }
 
   *B_n = *B_p = *Y_np = *Y_pn = *eta_n_minus_eta_p = 0.0;
+  if(log_targets != NULL) {
+    log_targets[0] = -INFINITY;
+    log_targets[1] = -INFINITY;
+  }
   const bool unblocked = medium && medium->disable_nucleon_blocking;
   if(unblocked) {
     *B_n = *Y_np = physical_X_n;
     *B_p = *Y_pn = physical_X_p;
+    if(log_targets != NULL) {
+      log_targets[0] = physical_X_n > 0 ? log(physical_X_n) : -INFINITY;
+      log_targets[1] = physical_X_p > 0 ? log(physical_X_p) : -INFINITY;
+    }
     if(physical_X_n == 0.0 || physical_X_p == 0.0 || medium->disable_reaction_shift) {
       return ghl_success;
     }
@@ -1002,10 +1012,16 @@ static inline ghl_error_codes_t nrpyl_prepare_nucleon_targets(
    */
   if(physical_X_n == 0.0) {
     *Y_pn = physical_X_p;
+    if(log_targets != NULL) {
+      log_targets[1] = log(physical_X_p);
+    }
     return ghl_success;
   }
   if(physical_X_p == 0.0) {
     *Y_np = physical_X_n;
+    if(log_targets != NULL) {
+      log_targets[0] = log(physical_X_n);
+    }
     return ghl_success;
   }
 
@@ -1019,7 +1035,10 @@ static inline ghl_error_codes_t nrpyl_prepare_nucleon_targets(
   double a = high.eta - low.eta;
 
   const double population_difference = X_high - X_low;
-  if(population_difference <= sqrt(DBL_EPSILON) * X_high) {
+  if(!unblocked && log_targets != NULL && population_difference == 0.) {
+    a = 0.0;
+  }
+  else if(population_difference <= sqrt(DBL_EPSILON) * X_high) {
     /*
      * Independent inverse-fit rounding dominates a direct subtraction as the
      * populations converge. A midpoint derivative gives the centered inverse
@@ -1036,10 +1055,13 @@ static inline ghl_error_codes_t nrpyl_prepare_nucleon_targets(
     const double log_midpoint_overlap
           = log_C - log_number_density + nrpyl_log_fd1h_derivative(midpoint_eta);
     const double midpoint_overlap = exp(log_midpoint_overlap);
-    if(!(midpoint_overlap > 0.0) || !robust_isfinite(midpoint_overlap)) {
+    if(!robust_isfinite(midpoint_overlap)
+       || (!(midpoint_overlap > 0.0) && (log_targets == NULL || unblocked))) {
       return ghl_error_nrpyleakage_blocking;
     }
-    a = population_difference / midpoint_overlap;
+    a = log_targets != NULL && !unblocked && !nrpyl_isnormal(midpoint_overlap)
+            ? exp(log(population_difference) - log_midpoint_overlap)
+            : population_difference / midpoint_overlap;
   }
   *eta_n_minus_eta_p = neutron_is_high ? a : -a;
   if(unblocked) {
@@ -1051,6 +1073,9 @@ static inline ghl_error_codes_t nrpyl_prepare_nucleon_targets(
     // lim_{a->0} C*J/n_b = C*F'_{1/2}(eta)/n_b.
     const double log_overlap
           = log_C - log_number_density + nrpyl_log_fd1h_derivative(high.eta);
+    if(log_targets != NULL) {
+      log_targets[0] = log_targets[1] = log_overlap;
+    }
     Y_high_to_low = exp(log_overlap);
     Y_low_to_high = Y_high_to_low;
   }
@@ -1067,6 +1092,11 @@ static inline ghl_error_codes_t nrpyl_prepare_nucleon_targets(
      */
     const double overlap = population_difference / (-expm1(-a));
     const double reverse_overlap = overlap * exp(-a);
+    if(log_targets != NULL) {
+      const double log_overlap = log(population_difference) - log(-expm1(-a));
+      log_targets[neutron_is_high ? 0 : 1] = log_overlap;
+      log_targets[neutron_is_high ? 1 : 0] = log_overlap - a;
+    }
     Y_high_to_low = overlap;
     Y_low_to_high = reverse_overlap;
   }
@@ -1097,7 +1127,7 @@ static inline ghl_error_codes_t nrpyl_compute_nucleon_blocking_with_fractions(
       double *normalized_X_p) {
   return nrpyl_prepare_nucleon_targets(
         NULL, rho_cgs, T, X_n, X_p, B_n, B_p, Y_np, Y_pn, eta_n_minus_eta_p,
-        normalized_X_n, normalized_X_p);
+        normalized_X_n, normalized_X_p, NULL);
 }
 
 /* The blocking-only path needs no copies of the normalized fractions. */

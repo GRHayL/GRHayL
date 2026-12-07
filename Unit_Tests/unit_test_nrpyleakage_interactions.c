@@ -1861,7 +1861,7 @@ static void check_pair_input_domains(void) {
   c.annihilation_vacuum.unblocking[0] = c.annihilation_vacuum.unblocking[1] = DBL_MAX;
   require(
         NRPyLeakage_compute_pair_sources(&c, &vacuum, &base, &sources, &opacity)
-              == ghl_error_nrpyleakage_pair_invalid,
+              == ghl_error_nrpyleakage_nonfinite_output,
         "unrepresentable vacuum gain");
   c.annihilation_vacuum = (ghl_nrpyleakage_pair_vacuum){ 0 };
   c.eta_N[ann] = 0.;
@@ -1893,6 +1893,17 @@ static void check_pair_input_domains(void) {
   close_value(
         sources.number_source, 1., "overflowing vacancy product: scaled number gain");
 
+  c.eta_N[ann] = 1.e-10;
+  const ghl_nrpyleakage_pair_sources saved_sources = sources;
+  const ghl_neutrino_opacities saved_opacity = opacity;
+  require(
+        NRPyLeakage_compute_pair_sources_with_number_scale(
+              &c, &vacuum, &base, 1.e20, &sources, &opacity)
+              == ghl_error_nrpyleakage_pair_number_range
+        && !memcmp(&sources, &saved_sources, sizeof sources)
+        && !memcmp(&opacity, &saved_opacity, sizeof opacity),
+        "overflowing converted number gain published pair outputs");
+
   /* A finite vacancy product can still overflow after the energy split. */
   c.annihilation_vacuum.unblocking[0] = 0x1p1023;
   c.annihilation_vacuum.unblocking[1] = 0.5;
@@ -1914,7 +1925,7 @@ static void check_pair_input_domains(void) {
   const ghl_neutrino_opacities finite_opacity = opacity;
   require(
         NRPyLeakage_compute_pair_sources(&c, &vacuum, &base, &sources, &opacity)
-              == ghl_error_nrpyleakage_pair_invalid,
+              == ghl_error_nrpyleakage_nonfinite_output,
         "unrepresentable energy gain accepted");
   require(
         !memcmp(&sources, &finite_sources, sizeof sources)

@@ -17,7 +17,7 @@ ghl_error_codes_t NRPyLeakage_normalize_free_fractions(
 
 static double
 ghl_nrpyleakage_legacy_record_nonfinite_rate(const double x, bool *const rate_failure) {
-  *rate_failure |= !isfinite(x);
+  *rate_failure |= !robust_isfinite(x);
   return x;
 }
 
@@ -30,12 +30,12 @@ ghl_nrpyleakage_legacy_record_nonfinite_rate(const double x, bool *const rate_fa
  */
 static ghl_error_codes_t
 evaluate_fermi_dirac_integral(const int k, const double z, double *const integral) {
-  if(!isfinite(z)) {
+  if(!robust_isfinite(z)) {
     return ghl_error_nrpyleakage_nonfinite_output;
   }
   /* Call sites supply a local output and one of the supported keys 2--5. */
   (void)NRPyLeakage_Fermi_Dirac_integrals(k, z, integral);
-  const bool invalid_integral = !isfinite(*integral) || (*integral <= 0.0);
+  const bool invalid_integral = !robust_isfinite(*integral) || (*integral <= 0.0);
   if(invalid_integral) {
     return ghl_error_nrpyleakage_nonfinite_output;
   }
@@ -54,7 +54,7 @@ static ghl_error_codes_t evaluate_fermi_factor(const double x, double *const fac
    * have nonpositive arguments and cannot overflow.
    */
   *factor = 0.0;
-  if(!isfinite(x)) {
+  if(!robust_isfinite(x)) {
     return ghl_error_nrpyleakage_nonfinite_output;
   }
   if(x > 0.0) {
@@ -82,7 +82,7 @@ validate_raw_species(const ghl_nrpyleakage_legacy_species_raw_rates *restrict r)
    * bounds T*F3 when T >= 1 (T < 1 already bounds it by finite F3). For the
    * exponential tail F3/F2 <= 4, while successful T^5 evaluation bounds T.
    */
-  const bool invalid = !isfinite(r->n_eq_cgs) || !isfinite(r->J_eq_mev_cgs)
+  const bool invalid = !robust_isfinite(r->n_eq_cgs) || !robust_isfinite(r->J_eq_mev_cgs)
                        || r->mean_energy_mev <= 0.0;
   if(invalid) {
     return ghl_error_nrpyleakage_nonfinite_output;
@@ -113,7 +113,7 @@ validate_kernel_result(const ghl_nrpyleakage_legacy_kernel_result *restrict resu
   bool validation_failure = false;
   for(size_t a = 0; a < sizeof(arrays) / sizeof(arrays[0]); ++a) {
     for(int s = 0; s < ghl_nrpyleakage_legacy_species_count; ++s) {
-      const bool invalid = !isfinite(arrays[a][s]);
+      const bool invalid = !robust_isfinite(arrays[a][s]);
       validation_failure |= invalid;
     }
   }
@@ -136,8 +136,8 @@ ghl_error_codes_t NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
   if(thermo == NULL) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
-  const bool invalid_input = !isfinite(rho) || (rho <= 0.0) || !isfinite(T) || (T <= 0.0)
-                             || !isfinite(Ye) || (Ye < 0.0) || (Ye > 1.0);
+  const bool invalid_input = !robust_isfinite(rho) || (rho <= 0.0) || !robust_isfinite(T) || (T <= 0.0)
+                             || !robust_isfinite(Ye) || (Ye < 0.0) || (Ye > 1.0);
   if(invalid_input) {
     return ghl_error_nrpyleakage_nonfinite_output;
   }
@@ -155,7 +155,7 @@ ghl_error_codes_t NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
   const double values[] = { candidate.muhat, candidate.mu_e, candidate.mu_p,
                             candidate.mu_n,  candidate.X_n,  candidate.X_p };
   for(size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i) {
-    if(!isfinite(values[i])) {
+    if(!robust_isfinite(values[i])) {
       return ghl_error_nrpyleakage_nonfinite_output;
     }
   }
@@ -201,7 +201,7 @@ static ghl_error_codes_t compute_kernel(
   }
   bool rate_failure = false;
   for(int s = 0; s < ghl_nrpyleakage_legacy_species_count; ++s) {
-    if(!isfinite(eta[s])) {
+    if(!robust_isfinite(eta[s])) {
       return ghl_error_nrpyleakage_nonfinite_output;
     }
   }
@@ -460,7 +460,7 @@ static ghl_error_codes_t compute_kernel(
   const double F5[3] = { tmp_51, tmp_63, tmp_71_fd };
   for(int s = 0; s < 3; ++s) {
     ghl_nrpyleakage_legacy_species_raw_rates *const r = &candidate.raw.species[s];
-    r->neutrino_degeneracy = eta[s];
+    r->neutrino_degeneracy = s == ghl_nrpyleakage_legacy_nux ? 0.0 : eta[s];
     r->F2 = F2[s];
     r->F3 = F3[s];
     r->F4 = F4[s];
@@ -545,7 +545,7 @@ ghl_error_codes_t NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
         = { thermo->rho,  thermo->T,    thermo->Ye,  thermo->muhat, thermo->mu_e,
             thermo->mu_p, thermo->mu_n, thermo->X_n, thermo->X_p };
   for(size_t i = 0; i < sizeof(state_values) / sizeof(state_values[0]); ++i) {
-    if(!isfinite(state_values[i])) {
+    if(!robust_isfinite(state_values[i])) {
       return ghl_error_nrpyleakage_nonfinite_output;
     }
   }

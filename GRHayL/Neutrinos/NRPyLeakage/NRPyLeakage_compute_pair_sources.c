@@ -134,8 +134,8 @@ static ghl_error_codes_t nrpyl_pair_log_forward(
   const double log_number = coefficients->log_annihilation_number;
   const double log_energy = coefficients->log_annihilation_energy;
   const double *odds = coefficients->log_annihilation_odds;
-  if(!(log_number < INFINITY) || !(log_energy < INFINITY) || isnan(odds[0])
-     || isnan(odds[1])) {
+  if((!robust_isfinite(log_number) && !nrpyl_is_negative_infinity(log_number)) || (!robust_isfinite(log_energy) && !nrpyl_is_negative_infinity(log_energy)) || robust_isnan(odds[0])
+     || robust_isnan(odds[1])) {
     return ghl_error_nrpyleakage_pair_invalid;
   }
   double dilution[2];
@@ -204,7 +204,7 @@ static bool nrpyl_pair_evaluate_scaled(
      */
     const ghl_scaled_positive one = ghl_scaled_positive_from_double(1.0);
     const double balance = ghl_scaled_positive_difference(one, loss_weight);
-    if(isfinite(balance)) {
+    if(robust_isfinite(balance)) {
       const ghl_scaled_positive net = ghl_scaled_positive_multiply(
             reciprocal, ghl_scaled_positive_from_double(fabs(balance)));
       energy_source[s] = balance < 0.0 ? ghl_scaled_positive_difference(emission, net)
@@ -366,11 +366,11 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
     number_source = ghl_pair_number_source_scaled_times(
           selection, eta_N, gain, radiation->n[0], radiation->n[1],
           coefficients->n_eq[0], coefficients->n_eq[1], number_scale);
-    if(!robust_isfinite(number_source)
+    if((number_scale == 1.0 && !robust_isfinite(number_source))
        || !nrpyl_pair_evaluate_scaled(
              coefficients, radiation, forward, energy_active, energy_source,
              extinction)) {
-      return ghl_error_nrpyleakage_pair_invalid;
+      return ghl_error_nrpyleakage_nonfinite_output;
     }
     final_number_scale = 1.0;
     goto publish;
@@ -385,7 +385,7 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
     const double mean_energy = nrpyl_pair_exp(log_forward[1]);
     const double gains[3] = { nrpyl_pair_exp(log_forward[0]), mean_energy * (1. + split),
                               mean_energy * (1. - split) };
-    if(isnormal(gains[0]) && isnormal(gains[1]) && isnormal(gains[2])) {
+    if(nrpyl_isnormal(gains[0]) && nrpyl_isnormal(gains[1]) && nrpyl_isnormal(gains[2])) {
       /*
        * The logarithms recovered ordinary forward coefficients. Use the
        * same reciprocal fast path as an ordinary material packet.
@@ -416,7 +416,7 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
                energy_source, extinction)) {
         return ghl_error_nrpyleakage_nonfinite_output;
       }
-      if(number_scale != 1.0 && !isnormal(number_source)) {
+      if(number_scale != 1.0 && !nrpyl_isnormal(number_source)) {
         number_source = ghl_pair_number_source_scaled_times(
               selection, eta_N, forward[0], radiation->n[0], radiation->n[1],
               coefficients->n_eq[0], coefficients->n_eq[1], number_scale);
@@ -436,7 +436,7 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
   if(number_scale == 1.0 && !robust_isfinite(number_source)) {
     return ghl_error_nrpyleakage_nonfinite_output;
   }
-  if(number_scale != 1.0 && !isnormal(number_source)
+  if(number_scale != 1.0 && !nrpyl_isnormal(number_source)
      && (eta_N[0] != 0.0 || eta_N[1] != 0.0 || eta_N[2] != 0.0)) {
     /*
      * A linear coefficient can also lose a representable gain or loss

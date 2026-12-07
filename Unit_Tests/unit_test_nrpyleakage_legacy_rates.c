@@ -147,6 +147,10 @@ static void test_nrpyleakage_raw_kernel(void) {
         NRPyLeakage_compute_legacy_raw_rates_from_thermo(&thermo, eta, &raw),
         ghl_success, "direct NRPyLeakage strict raw rates", 3071);
   require_condition(
+        raw.species[ghl_nrpyleakage_legacy_nux].neutrino_degeneracy == 0.,
+        "legacy heavy-lepton rate did not report its effective degeneracy", 3071);
+
+  require_condition(
         raw.nux_single_species_multiplicity == 1,
         "direct NRPyLeakage raw multiplicity is not one", 3071);
   for(int species = 0; species < ghl_nrpyleakage_legacy_species_count; ++species) {

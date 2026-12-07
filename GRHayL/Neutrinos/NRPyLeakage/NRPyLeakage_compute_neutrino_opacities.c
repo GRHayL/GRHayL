@@ -36,7 +36,8 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
   const bool enable_anue_cc = config->beta_anue;
 
   nrpyl_material_state material;
-  ghl_error_codes_t error = nrpyl_prepare_material(medium, eos, rho, Y_e, T, &material);
+  ghl_error_codes_t error = nrpyl_prepare_material(
+        medium, eos, rho, Y_e, T, false, &material);
   if(error != ghl_success) {
     return error;
   }

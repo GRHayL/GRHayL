@@ -19,6 +19,7 @@ static void check_shifted_degeneracy_overflow(void) {
                                        .X_p = .5,
                                        .Y_np = .5,
                                        .Y_pn = .5,
+                                      .log_targets = { log(.5), log(.5) },
                                        .reaction_gap = -.75 * DBL_MAX };
   const nrpyl_fermi_integrals fermi = { 0 };
   ghl_nrpyleakage_material_rates_v1 rates
@@ -868,6 +869,39 @@ static void check_material_capture_limits(const ghl_eos_parameters *eos) {
   allow_large_rho = false;
 }
 
+static void check_reverse_overlap_underflow(const ghl_eos_parameters *eos) {
+  const double temperatures[] = { .1260, .1255, .1250 };
+  const double expected[] = { .55027201, .54652582, .54276487 };
+  const double rho = 8.1e14 / NRPyLeakage_units_geom_to_cgs_D;
+  for(int flavor = 0; flavor < 2; ++flavor) {
+    X_n = flavor == 0 ? .92 : .08;
+    X_p = 1.0 - X_n;
+    mu_e = flavor == 0 ? 207.1 : -207.1;
+    muhat = flavor == 0 ? 300.1 : -300.1;
+    for(size_t i = 0; i < sizeof temperatures / sizeof temperatures[0]; ++i) {
+      ghl_nrpyleakage_material_rates_v1 rates;
+      REQUIRE(NRPyLeakage_compute_material_rates_v1(
+                    NULL, NULL, eos, rho, .08, temperatures[i], &rates, NULL)
+              == ghl_success);
+      REQUIRE(rates.capture_relaxation_eligible);
+      const ghl_nrpyleakage_cc_rates_v1 capture = rates.capture[flavor];
+      REQUIRE(close_relative(capture.kappa_relaxation.number, expected[i], 2.e-8));
+      REQUIRE(capture.kappa_relaxation.energy >= capture.kappa_absorption.energy);
+      REQUIRE(capture.eta_unblocked.number > 0.0 && capture.eta_unblocked.energy > 0.0);
+    }
+  }
+
+  X_n = X_p = nextafter(0., 1.);
+  mu_e = muhat = 0.;
+  allow_large_rho = true;
+  ghl_nrpyleakage_material_rates_v1 rates;
+  REQUIRE(NRPyLeakage_compute_material_rates_v1(
+                NULL, NULL, eos, 1.e289, .2, 1.e-20, &rates, NULL)
+          == ghl_success);
+  REQUIRE(close_relative(rates.capture[0].eta_unblocked.number, 8.77635e-95, 2.e-6));
+  allow_large_rho = false;
+}
+
 #endif
 
 int main(void) {
@@ -1053,6 +1087,7 @@ int main(void) {
               NULL, NULL, &eos, rho, .2, 3., &rates, NULL)
         == ghl_error_invalid_eos_type);
 
+  check_reverse_overlap_underflow(&eos);
 #endif
   return 0;
 }

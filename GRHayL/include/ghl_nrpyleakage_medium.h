@@ -47,7 +47,9 @@ typedef struct ghl_nrpyleakage_medium {
    * Enable coherent heavy-nucleus scattering.
    *
    * Set `has_X_h` and supply `X_h` from the same EOS state as the free
-   * neutron and proton fractions. For `X_h > 0`, also set `has_Abar` and
+   * neutron and proton fractions. Enabled nuclear fractions accept the same
+   * interpolation roundoff at zero and one as the free nucleon fractions.
+   * For positive `X_h` after clamping, also set `has_Abar` and
    * `has_Zbar` and supply the mean mass and charge numbers. The scattering
    * term adds transport opacity. The free and enabled nuclear fractions
    * must sum to at most one, up to the EOS interpolation tolerance.

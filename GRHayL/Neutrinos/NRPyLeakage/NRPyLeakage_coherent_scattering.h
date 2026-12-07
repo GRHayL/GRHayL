@@ -101,19 +101,24 @@ static inline ghl_error_codes_t nrpyl_coherent_scattering_coefficients(
   if((heavy && !m->has_X_h) || (alpha && !m->has_X_a)) {
     return ghl_error_nrpyleakage_medium_unavailable;
   }
-  const double X_h = heavy ? m->X_h : 0.0;
-  const double X_a = alpha ? m->X_a : 0.0;
-  if(!isfinite(X_h) || X_h < 0.0 || X_h > 1.0 || !isfinite(X_a) || X_a < 0.0 || X_a > 1.0
-     || !isfinite(X_n) || X_n < 0.0 || X_n > 1.0 || !isfinite(X_p) || X_p < 0.0
-     || X_p > 1.0 || !isfinite(rho_cgs) || rho_cgs < 0.0) {
+  double X_h = heavy ? m->X_h : 0.0;
+  double X_a = alpha ? m->X_a : 0.0;
+  const double gamma_64 = 64.0 * DBL_EPSILON / (1.0 - 64.0 * DBL_EPSILON);
+  const double fraction_roundoff = 27.0 * gamma_64;
+  if(!robust_isfinite(X_h) || X_h < -fraction_roundoff || X_h > 1.0 + fraction_roundoff
+     || !robust_isfinite(X_a) || X_a < -fraction_roundoff || X_a > 1.0 + fraction_roundoff
+     || !robust_isfinite(X_n) || X_n < 0.0 || X_n > 1.0 || !robust_isfinite(X_p) || X_p < 0.0
+     || X_p > 1.0 || !robust_isfinite(rho_cgs) || rho_cgs < 0.0) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
+  X_h = fmin(1.0, fmax(0.0, X_h));
+  X_a = fmin(1.0, fmax(0.0, X_a));
   /*
    * LS220's separately tabulated alpha fraction needs a larger sum
    * tolerance than the interpolation envelope for free and heavy fractions.
    */
   const double tolerance
-        = alpha ? 1.0e-9 : 27.0 * (64.0 * DBL_EPSILON / (1.0 - 64.0 * DBL_EPSILON));
+        = alpha ? 1.0e-9 : fraction_roundoff;
   if(X_n + X_p + X_h + X_a > 1.0 + tolerance) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
@@ -122,12 +127,12 @@ static inline ghl_error_codes_t nrpyl_coherent_scattering_coefficients(
     if(!m->has_Abar || !m->has_Zbar) {
       return ghl_error_nrpyleakage_medium_unavailable;
     }
-    if(!isfinite(m->Abar) || m->Abar <= 0.0 || !isfinite(m->Zbar) || m->Zbar < 0.0
+    if(!robust_isfinite(m->Abar) || m->Abar <= 0.0 || !robust_isfinite(m->Zbar) || m->Zbar < 0.0
        || m->Zbar > m->Abar) {
       return ghl_error_nrpyleakage_medium_invalid;
     }
     const double Qw = m->Abar - (2.0 - 4.0 * NRPyLeakage_sinthw2) * m->Zbar;
-    const double nh = (rho_cgs / NRPyLeakage_amu) * m->X_h / m->Abar;
+    const double nh = (rho_cgs / NRPyLeakage_amu) * X_h / m->Abar;
     heavy_coefficient = nh * NRPyLeakage_sigma_0 * Qw * Qw
                         / (24.0 * NRPyLeakage_m_e_c2 * NRPyLeakage_m_e_c2);
   }
@@ -139,7 +144,7 @@ static inline ghl_error_codes_t nrpyl_coherent_scattering_coefficients(
                         / (24.0 * NRPyLeakage_m_e_c2 * NRPyLeakage_m_e_c2);
   }
   const double result = heavy_coefficient + alpha_coefficient;
-  if(!isfinite(result)) {
+  if(!robust_isfinite(result)) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
   *coefficient_cgs = result;

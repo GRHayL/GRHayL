@@ -16,6 +16,7 @@ extern "C" {
  * @brief Channel flags for the legacy grey rate calculation.
  */
 typedef enum {
+  /** Accepted for compatibility. Beta and Kirchhoff diagnostics are unconditional. */
   ghl_nrpyleakage_legacy_channel_charged_current = 1 << 0,
   ghl_nrpyleakage_legacy_channel_nucleon_scattering = 1 << 1,
   ghl_nrpyleakage_legacy_channel_pair = 1 << 2,
@@ -56,6 +57,7 @@ typedef struct {
   double neutrino_degeneracy;
   double F2;
   double F3;
+  /** Both higher moments are zero when nucleon scattering is unselected. */
   double F4;
   double F5;
 
@@ -120,7 +122,9 @@ ghl_error_codes_t NRPyLeakage_compute_legacy_raw_rates_from_thermo(
  * @ingroup Neutrinos
  * @brief Evaluate legacy grey rates for the selected channels.
  *
- * The caller supplies the neutrino degeneracies. Rates use cgs units with
+ * Supply the electron neutrino and antineutrino degeneracies in the first
+ * two entries. The third entry must be finite. The legacy heavy-lepton model
+ * uses and reports zero degeneracy. Rates use cgs units with
  * energies in MeV. Heavy-lepton rates are per physical species. Disabled
  * thermal and scattering channels contribute zero. Equilibrium moments and
  * beta/Kirchhoff diagnostics are available for all masks. The output is

@@ -142,8 +142,10 @@ For a different number-source unit, call
 conversion factor. It applies the conversion before final rounding so a cgs
 result outside the normal binary64 range can still be converted. Energy,
 extinction, and transport opacity retain their original units. If the
-converted number rate cannot be represented, the evaluator returns
+converted number rate cannot be represented at a nonunit scale, the evaluator returns
 `ghl_error_nrpyleakage_pair_number_range` and leaves both outputs unchanged.
+A scale of one uses the unscaled CGS error convention. Unrepresentable energy,
+extinction, or transport opacity takes precedence over converted number overflow.
 
 The coefficient entry stages legacy and coefficient outputs and leaves all of
 them untouched on any error, including a legacy sanitization error. Existing
