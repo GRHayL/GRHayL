@@ -419,6 +419,7 @@ jobs:
               echo "Failed successfully!"
             fi
           done
+          bash .github/run_nrpyleakage_error_tests.sh
       - name: Generate coverage report
         uses: ./.github/actions/code-coverage
         with:

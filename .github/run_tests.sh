@@ -205,6 +205,7 @@ for i in {0..90}; do
     echo "Failed successfully!"
   fi
 done
+bash .github/run_nrpyleakage_error_tests.sh
 
 pyghl append SLy4_3335_rho391_temp163_ye66.h5
 ./test/unit_test_con2prim_tabulated SLy4_3335_rho391_temp163_ye66.h5 1

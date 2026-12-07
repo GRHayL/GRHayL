@@ -28,7 +28,6 @@ def in_scope(path):
         "GRHayL/include/ghl_pair_",
     )) or path in (
         "GRHayL/include/ghl_scaled_positive.h",
-        "GRHayL/GRHayL_Core/abort_if_error.c",
     )
 
 

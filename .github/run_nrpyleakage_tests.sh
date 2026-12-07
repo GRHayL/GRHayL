@@ -72,6 +72,9 @@ done
 
 ./test/unit_test_nrpyleakage_material_rates
 ./test/unit_test_nrpyleakage_legacy_rates
+if [[ $1 == disabled ]]; then
+  bash .github/run_nrpyleakage_error_tests.sh
+fi
 ./test/unit_test_nrpyleakage_classifier_fallback
 ./test/unit_test_nrpyleakage_archived_kernels "$fixtures"
 ./test/unit_test_nrpyleakage_physics "$fixtures/alpha_scattering_independent.bin"

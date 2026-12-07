@@ -1,3 +1,7 @@
+#if defined(__linux__) && !defined(GHL_DISABLE_HDF5) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE
+#endif
+
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_pair_range.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h"
 #include "ghl_nrpyleakage_material.h"

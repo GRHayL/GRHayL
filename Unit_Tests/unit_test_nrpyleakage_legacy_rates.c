@@ -1,12 +1,8 @@
-#define _POSIX_C_SOURCE 200809L
-
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h"
 #include "ghl_nrpyeos_tabulated.h"
 #include "ghl_nrpyleakage_legacy_rates.h"
 #include <float.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 static void require_condition(
       const bool condition,
@@ -114,53 +110,6 @@ static void require_value_close(
       const char *restrict label,
       const int case_index) {
   require_condition(provider_values_close(actual, expected), label, case_index);
-}
-
-static void test_error_diagnostics(void) {
-  const struct {
-    ghl_error_codes_t code;
-    const char *message;
-  } cases[] = { { ghl_error_nrpyleakage_medium_unavailable,
-                  "requires additional EOS composition data" },
-                { ghl_error_nrpyleakage_medium_invalid,
-                  "invalid EOS composition data or reaction inputs" },
-                { ghl_error_nrpyleakage_pair_invalid,
-                  "Invalid NRPyLeakage pair coefficients" },
-                { ghl_error_nrpyleakage_pair_number_range,
-                  "pair number source is outside binary64 range" } };
-  for(size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
-    FILE *diagnostic = tmpfile();
-    if(diagnostic == NULL) {
-      ghl_error("Cannot open temporary file for error %d\n", cases[i].code);
-    }
-    const pid_t child = fork();
-    if(child < 0) {
-      ghl_error("Cannot start subprocess for error %d\n", cases[i].code);
-    }
-    if(child == 0) {
-      if(dup2(fileno(diagnostic), STDERR_FILENO) == -1) {
-        _exit(127);
-      }
-      ghl_abort_if_error(cases[i].code);
-      _exit(0);
-    }
-    int status;
-    if(waitpid(child, &status, 0) != child || !WIFEXITED(status)
-       || WEXITSTATUS(status) != cases[i].code) {
-      ghl_error("Unexpected exit status for error %d\n", cases[i].code);
-    }
-    rewind(diagnostic);
-    char line[256];
-    bool matched = false;
-    while(fgets(line, sizeof line, diagnostic) != NULL) {
-      matched |= strstr(line, cases[i].message) != NULL;
-    }
-    fclose(diagnostic);
-    if(!matched) {
-      ghl_error(
-            "Expected diagnostic for error %d: %s\n", cases[i].code, cases[i].message);
-    }
-  }
 }
 
 static void test_normalize_free_fractions(void) {
@@ -1138,7 +1087,6 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
 }
 
 int main(void) {
-  test_error_diagnostics();
   test_normalize_free_fractions();
   test_masked_kernel_validation();
   test_nrpyleakage_raw_kernel();
