@@ -47,7 +47,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
 
   nrpyl_material_state material;
   ghl_error_codes_t error = nrpyl_prepare_material(
-        medium, eos, rho, Y_e, T, false, &material);
+        medium, eos, rho, Y_e, T, false, false, &material);
   if(error != ghl_success) {
     return error;
   }
@@ -290,29 +290,8 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities(
       const double W,
       const ghl_neutrino_optical_depths *restrict tau,
       ghl_neutrino_luminosities *restrict lum) {
-  return NRPyLeakage_compute_neutrino_luminosities_with_medium(
-        NULL, eos, alpha, gammaxx, gammaxy, gammaxz, gammayy, gammayz, gammazz, rho, Y_e,
+  return NRPyLeakage_compute_neutrino_luminosities_with_config(NULL, NULL, eos, alpha, gammaxx, gammaxy, gammaxz, gammayy, gammayz, gammazz, rho, Y_e,
         T, W, tau, lum);
 }
 
 /* Evaluate luminosities with the default leakage selection and the supplied medium. */
-ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_medium(
-      const ghl_nrpyleakage_medium *restrict medium,
-      const ghl_eos_parameters *restrict eos,
-      const double alpha,
-      const double gammaxx,
-      const double gammaxy,
-      const double gammaxz,
-      const double gammayy,
-      const double gammayz,
-      const double gammazz,
-      const double rho,
-      const double Y_e,
-      const double T,
-      const double W,
-      const ghl_neutrino_optical_depths *restrict tau,
-      ghl_neutrino_luminosities *restrict lum) {
-  return NRPyLeakage_compute_neutrino_luminosities_with_config(
-        NULL, medium, eos, alpha, gammaxx, gammaxy, gammaxz, gammayy, gammayz, gammazz,
-        rho, Y_e, T, W, tau, lum);
-}

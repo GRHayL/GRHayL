@@ -40,7 +40,7 @@ def coverage_rules():
     # bounds of 0.938515770 (cold) and 0.000422651 (warm).
     recoil_inputs = {
         RECOIL: "6416c07ee958f2500f8c65979d19d74f40aae5371360a47e22704631f0ccf5a4",
-        RECOIL.with_name("NRPyLeakage_rate_helpers.h"): "3ab2e8d3a9da61a24c8b2c46fafd975958d63727c8e4d7dd51c37a3f1b2009db",
+        RECOIL.with_name("NRPyLeakage_rate_helpers.h"): "4324eac48c8aefe35a7d6fa550b0703a1e5dbfdc4f81b7ade1f510e5d36cd32f",
         **{RECOIL.with_name(f"NRPyLeakage_nc_recoil_{name}_table.h"): digest
            for name, digest in TABLES.items()},
     }
@@ -48,8 +48,8 @@ def coverage_rules():
     # calculation, which returns a finite sum or an error. With both targets
     # absent the sum is zero. Keep coverage for the negative-sum check.
     elastic_inputs = {
-        SOURCES: "c60b587785c854f6c420335bdbd82590a99f9c27230c2c7d014acef8591e58e3",
-        RECOIL.with_name("NRPyLeakage_material_rates_private.h"): "1731bdd2d18ff2e30be7c554ccdb4f6e0373185d057977f493c84916147cd11a",
+        SOURCES: "c3b713333b73ad887108c00a58dae9b6ba742f94489920ba3bc90df2a32a3d06",
+        RECOIL.with_name("NRPyLeakage_material_rates_private.h"): "6af444f4c46f21aef70d596d65ec25d35a919ba70a890871ca42ad985c134d37",
     }
     checks = (
         (RECOIL, recoil_inputs,

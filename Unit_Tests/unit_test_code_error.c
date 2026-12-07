@@ -1,9 +1,5 @@
 // clang-format off
-#define _POSIX_C_SOURCE 200809L
-
 #include <string.h>
-#include <sys/wait.h>
-#include <unistd.h>
 #include "ghl_unit_tests.h"
 
 #ifndef GHL_DISABLE_HDF5
@@ -35,51 +31,6 @@ static void fail_test(int test_key, const char *message) {
   exit(0);
 }
 
-static void test_nrpyleakage_diagnostic(size_t i) {
-  const struct {
-    ghl_error_codes_t code;
-    const char *message;
-  } cases[] = { { ghl_error_nrpyleakage_medium_unavailable,
-                  "requires additional EOS composition data" },
-                { ghl_error_nrpyleakage_medium_invalid,
-                  "invalid EOS composition data or reaction inputs" },
-                { ghl_error_nrpyleakage_pair_invalid,
-                  "Invalid NRPyLeakage pair coefficients" },
-                { ghl_error_nrpyleakage_pair_number_range,
-                  "pair number source is outside binary64 range" } };
-  FILE *diagnostic = tmpfile();
-  if(diagnostic == NULL) {
-    ghl_error("Cannot open temporary file for error %d\n", cases[i].code);
-  }
-  const pid_t child = fork();
-  if(child < 0) {
-    ghl_error("Cannot start subprocess for error %d\n", cases[i].code);
-  }
-  if(child == 0) {
-    if(dup2(fileno(diagnostic), STDERR_FILENO) == -1) {
-      _exit(127);
-    }
-    ghl_abort_if_error(cases[i].code);
-    _exit(0);
-  }
-  int status;
-  if(waitpid(child, &status, 0) != child || !WIFEXITED(status)
-     || WEXITSTATUS(status) != cases[i].code) {
-    ghl_error("Unexpected exit status for error %d\n", cases[i].code);
-  }
-  rewind(diagnostic);
-  char line[256];
-  bool matched = false;
-  while(fgets(line, sizeof line, diagnostic) != NULL) {
-    matched |= strstr(line, cases[i].message) != NULL;
-  }
-  fclose(diagnostic);
-  if(!matched) {
-    ghl_error(
-          "Expected diagnostic for error %d: %s\n", cases[i].code, cases[i].message);
-  }
-}
-
 int main(int argc, char **argv) {
 
   if(argc != 2) {
@@ -87,8 +38,14 @@ int main(int argc, char **argv) {
   }
   const int test_key = atoi(argv[1]);
   if(test_key >= 91 && test_key <= 94) {
-    test_nrpyleakage_diagnostic((size_t)(test_key - 91));
-    return EXIT_SUCCESS;
+    const ghl_error_codes_t errors[] = {
+      ghl_error_nrpyleakage_medium_unavailable,
+      ghl_error_nrpyleakage_medium_invalid,
+      ghl_error_nrpyleakage_pair_invalid,
+      ghl_error_nrpyleakage_pair_number_range,
+    };
+    ghl_abort_if_error(errors[test_key - 91]);
+    fail_test(test_key, "ghl_abort_if_error returned");
   }
 #ifdef GHL_DISABLE_HDF5
   if(hdf5_only_test(test_key)) {

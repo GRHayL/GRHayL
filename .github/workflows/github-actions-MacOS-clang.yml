@@ -256,6 +256,7 @@ jobs:
         run: |
           ./test/unit_test_nrpyleakage_physics
           ./test/unit_test_nrpyleakage_classifier_fallback
+          ./test/unit_test_nrpyleakage_interactions
       - name: Copy test data to working directory
         run: |
           curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/Neutrinos/${{ matrix.test-function }}_unperturbed.bin

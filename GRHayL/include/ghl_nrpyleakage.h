@@ -325,62 +325,6 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms(
 
 /**
  * @ingroup Neutrinos
- * @brief Compute neutrino opacities with the default configuration and a medium.
- *
- * Use medium inputs from the same EOS state and chemical-potential convention.
- * A NULL medium selects the legacy calculation. Missing or invalid composition
- * leaves the output unchanged.
- */
-ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_medium(
-      const ghl_nrpyleakage_medium *restrict medium,
-      const ghl_eos_parameters *restrict eos,
-      const double rho,
-      const double Y_e,
-      const double T,
-      const ghl_neutrino_optical_depths *restrict tau,
-      ghl_neutrino_opacities *restrict kappa);
-
-/**
- * @ingroup Neutrinos
- * @brief Compute neutrino luminosities with the default configuration and a medium.
- * @see NRPyLeakage_compute_neutrino_opacities_with_medium()
- */
-ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_medium(
-      const ghl_nrpyleakage_medium *restrict medium,
-      const ghl_eos_parameters *restrict eos,
-      const double alpha,
-      const double gammaxx,
-      const double gammaxy,
-      const double gammaxz,
-      const double gammayy,
-      const double gammayz,
-      const double gammazz,
-      const double rho,
-      const double Y_e,
-      const double T,
-      const double W,
-      const ghl_neutrino_optical_depths *restrict tau,
-      ghl_neutrino_luminosities *restrict lum);
-
-/**
- * @ingroup Neutrinos
- * @brief Compute leakage opacities and sources with an optional medium.
- * @see NRPyLeakage_compute_neutrino_opacities_with_medium()
- */
-ghl_error_codes_t
-NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_medium(
-      const ghl_nrpyleakage_medium *restrict medium,
-      const ghl_eos_parameters *restrict eos,
-      const double rho,
-      const double Y_e,
-      const double T,
-      const ghl_neutrino_optical_depths *restrict tau,
-      ghl_neutrino_opacities *restrict kappa,
-      double *restrict R_source,
-      double *restrict Q_source);
-
-/**
- * @ingroup Neutrinos
  * @brief Compute neutrino opacities for the selected interactions.
  *
  * A NULL `config` selects the legacy defaults, which disable alpha scattering

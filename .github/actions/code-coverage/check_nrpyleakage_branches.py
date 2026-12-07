@@ -25,10 +25,7 @@ def in_scope(path):
     return path.startswith((
         "GRHayL/Neutrinos/NRPyLeakage/",
         "GRHayL/include/ghl_nrpyleakage",
-        "GRHayL/include/ghl_pair_",
-    )) or path in (
-        "GRHayL/include/ghl_scaled_positive.h",
-    )
+    ))
 
 
 def changed_source(base):

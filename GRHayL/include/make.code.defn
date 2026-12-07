@@ -23,7 +23,4 @@
 # configure installs the generated build config in place of the source fallback.
 #! INCS = ghl_build_config.h \
           ghl_eos_functions_declaration.h \
-          ghl_pair_forward_blocking.h \
-          ghl_pair_number_source.h \
-          ghl_scaled_positive.h \
           ghl_unit_tests.h

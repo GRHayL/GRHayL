@@ -2,7 +2,7 @@
 #define GHL_PAIR_NUMBER_SOURCE_H_
 
 #include "ghl_nrpyleakage_medium.h"
-#include "ghl_scaled_positive.h"
+#include "NRPyLeakage_scaled_positive.h"
 
 /*
  * Use separate exponents when an intermediate can exceed binary64 range

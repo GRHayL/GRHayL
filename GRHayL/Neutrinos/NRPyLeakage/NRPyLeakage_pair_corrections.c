@@ -1,5 +1,5 @@
 #include "NRPyLeakage_pair_range.h"
-#include "ghl_pair_forward_blocking.h"
+#include "NRPyLeakage_pair_forward_blocking.h"
 #include "ghl_radiation.h"
 #include <float.h>
 
@@ -98,18 +98,4 @@ ghl_error_codes_t nrpyl_pair_extract_log_annihilation_weighted(
           = NRPyLeakage_pair_vacuum_energy_asymmetry(mean[0], mean[1]);
   }
   return ghl_success;
-}
-
-ghl_error_codes_t nrpyl_pair_extract_log_annihilation(
-      const double T,
-      const double eta_e,
-      const double eta_nu[2],
-      const double lepton_F3[2],
-      const double lepton_F4[2],
-      const ghl_nrpyleakage_medium *medium,
-      ghl_nrpyleakage_pair_coefficients *packet,
-      double *energy) {
-  return nrpyl_pair_extract_log_annihilation_weighted(
-        T, eta_e, eta_nu, lepton_F3, lepton_F4, NRPyLeakage_C1pC2_nue_anue, medium,
-        packet, energy);
 }

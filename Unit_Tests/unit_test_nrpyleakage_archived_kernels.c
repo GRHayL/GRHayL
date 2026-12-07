@@ -78,7 +78,7 @@ static double heavy_nucleus(replay *r) {
                                           .Zbar = Zbar };
   const double energy = read_double(r);
   const double reference = read_double(r);
-  double opacity;
+  double opacity = NAN;
   require_success(
         r, nrpyl_coherent_scattering_coefficient(&medium, rho, 0., 0., &opacity));
   /* Compare two evaluations of the same point-target formula. */
@@ -108,7 +108,7 @@ static double heavy_nucleus_grey(replay *r) {
                                           .X_h = Xh,
                                           .Abar = Abar,
                                           .Zbar = Zbar };
-  double coefficient;
+  double coefficient = NAN;
   require_success(
         r, nrpyl_coherent_scattering_coefficient(&medium, rho, 0., 0., &coefficient));
   const double actual = nrpyl_coherent_opacity(coefficient * T * T, eta, 0., 1., energy);
@@ -128,7 +128,8 @@ static double heavy_nucleus_grey(replay *r) {
   nuclear_matched_error
         = fmax(nuclear_matched_error, reference_relative_error(actual, matched));
   nuclear_exact_fd_vs_matched_error = fmax(
-        nuclear_exact_fd_vs_matched_error, reference_relative_error(analytical, matched));
+        nuclear_exact_fd_vs_matched_error, reference_relative_error(analytical,
+            matched));
   /*
    * The archived comparison converted WeakRates to the GRHayL angular and
    * weak-charge convention with its then-current FD fit. The roundoff check
@@ -148,7 +149,7 @@ static double alpha_scattering(replay *r) {
   const double native = read_double(r);
   const ghl_nrpyleakage_medium medium
         = { .use_alpha_scattering = true, .has_X_a = true, .X_a = Xa };
-  double coefficient;
+  double coefficient = NAN;
   require_success(
         r, nrpyl_coherent_scattering_coefficient(&medium, rho, 0., 0., &coefficient));
   const double actual = coefficient * energy * energy;

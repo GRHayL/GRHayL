@@ -32,14 +32,4 @@ ghl_error_codes_t nrpyl_pair_extract_log_annihilation_weighted(
       ghl_nrpyleakage_pair_coefficients *packet,
       double *energy);
 
-ghl_error_codes_t nrpyl_pair_extract_log_annihilation(
-      double T,
-      double eta_e,
-      const double eta_nu[2],
-      const double lepton_F3[2],
-      const double lepton_F4[2],
-      const ghl_nrpyleakage_medium *medium,
-      ghl_nrpyleakage_pair_coefficients *packet,
-      double *energy);
-
 #endif // NRPYLEAKAGE_PAIR_RANGE_H_

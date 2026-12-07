@@ -1,6 +1,6 @@
 #include "NRPyLeakage_pair_range.h"
-#include "ghl_pair_forward_blocking.h"
-#include "ghl_pair_number_source.h"
+#include "NRPyLeakage_pair_forward_blocking.h"
+#include "NRPyLeakage_pair_number_source.h"
 #include <float.h>
 #include <math.h>
 #include <stdbool.h>
@@ -8,7 +8,7 @@
 #include <string.h>
 
 #include "ghl_radiation.h"
-#include "ghl_scaled_positive.h"
+#include "NRPyLeakage_scaled_positive.h"
 
 /*
  * Instantaneous isotropic grey electron-flavor pair sources. This pure helper
@@ -17,7 +17,7 @@
  *   K_s = sum_{plasmon,brems} eta_E[s][c]/J_eq[s] * n_partner/n_eq[partner],
  *   Q_s = sum_c eta_E[s][c] - K_s*J[s],
  * and copies the base opacities, adding K_s/c converted to inverse GRHayL
- * length to the electron energy slots. It owns no material state, timestep,
+ * length to the electron energy slots. It stores no material state, timestep,
  * closure, EOS query or cache and links no M1 or EOS symbols.
  *
  * Check the pointers, scalar inputs, and required equilibrium moments

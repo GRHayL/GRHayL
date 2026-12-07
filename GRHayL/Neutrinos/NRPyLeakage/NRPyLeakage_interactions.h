@@ -7,47 +7,6 @@
 #include "NRPyLeakage_rate_helpers.h"
 #include "ghl_nrpyeos_tabulated.h"
 
-/*
- * Shared free-nucleon and charged-current coefficients for leakage opacity
- * assembly. Callers supply their Fermi-integral ratios,
- * per-species per-moment products, neutral-current recoil factors,
- * active-channel guards, and nonfinite policy.
- */
-
-/* Common cgs opacity scale N_A sigma_0 (k_B T)^2 rho / (m_e c^2)^2. */
-static inline double nrpyl_nucleon_opacity_scale(const double T, const double rho_cgs) {
-  return NRPyLeakage_N_A * NRPyLeakage_sigma_0 * ((T) * (T)) * rho_cgs
-         / ((NRPyLeakage_m_e_c2) * (NRPyLeakage_m_e_c2));
-}
-
-/* Neutral-current free-neutron transport strength with blocking weight B_n. */
-static inline double nrpyl_free_neutron_strength(const double B_n) {
-  return B_n * ((5.0 / 24.0) * ((NRPyLeakage_alpha) * (NRPyLeakage_alpha)) + 1.0 / 24.0);
-}
-
-/* Neutral-current free-proton transport strength with blocking weight B_p. */
-static inline double nrpyl_free_proton_strength(const double B_p) {
-  const double vector2 = (NRPyLeakage_C_V - 1) * (NRPyLeakage_C_V - 1);
-  return B_p
-         * ((1.0 / 6.0) * vector2
-            + (5.0 / 24.0) * ((NRPyLeakage_alpha) * (NRPyLeakage_alpha)));
-}
-
-/* Charged-current strength of the electron-flavor absorption terms. */
-static inline double nrpyl_cc_strength(void) {
-  return (3.0 / 4.0) * ((NRPyLeakage_alpha) * (NRPyLeakage_alpha)) + 1.0 / 4.0;
-}
-
-/*
- * Raw charged-current absorption opacity: opacity scale times the free
- * target abundance (Y_np for nue, Y_pn for anue), the CC strength, and the
- * selected number or energy absorption moment.
- */
-static inline double
-nrpyl_cc_opacity(const double scale, const double target, const double beta_moment) {
-  return scale * target * nrpyl_cc_strength() * beta_moment;
-}
-
 typedef struct {
   double muhat;
   double mu_e;
@@ -60,6 +19,7 @@ typedef struct {
   double Y_pn;
   double reaction_gap;
   double log_targets[2];
+  double log_scattering[2];
 } nrpyl_material_state;
 
 /*
@@ -73,6 +33,7 @@ static inline ghl_error_codes_t nrpyl_prepare_material(
       const double Y_e,
       const double T,
       const bool capture_logs,
+      const bool scattering_logs,
       nrpyl_material_state *restrict material) {
   double mu_p, mu_n;
   ghl_error_codes_t error = ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T(
@@ -87,7 +48,8 @@ static inline ghl_error_codes_t nrpyl_prepare_material(
   error = nrpyl_prepare_nucleon_targets(
         medium, material->rho_cgs, T, material->X_n, material->X_p, &material->B_n,
         &material->B_p, &material->Y_np, &material->Y_pn, &eta_n_minus_eta_p,
-        &material->X_n, &material->X_p, capture_logs ? material->log_targets : NULL);
+        &material->X_n, &material->X_p, capture_logs ? material->log_targets : NULL,
+        scattering_logs ? material->log_scattering : NULL);
   if(error == ghl_success) {
     material->reaction_gap
           = material->X_n > 0.0 && material->X_p > 0.0

@@ -1427,12 +1427,36 @@ static void check_extreme_pair_extraction(void) {
     require(
           NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coefficients(
                 &plasmon, NULL, &eos, 1.e-12, .1, T, &thin, &opacity, &R, &Q, &packet)
-                      == ghl_error_nrpyleakage_pair_invalid
+                      == ghl_error_nrpyleakage_nonfinite_output
                 && !memcmp(&packet, &saved_packet, sizeof packet)
                 && !memcmp(&opacity, &saved_opacity, sizeof opacity) && R == saved_R
                 && Q == saved_Q,
           "overflowing plasmon coefficient published material outputs");
   }
+
+  const ghl_nrpyleakage_config brems = { .brems_nue_anue = true };
+  test_mue = test_muhat = 0.;
+  const ghl_neutrino_optical_depths vacuum = { 0 };
+  ghl_neutrino_opacities legacy_opacity;
+  double legacy_R, legacy_Q;
+  ghl_abort_if_error(NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_config(
+        &brems, NULL, &eos, 5.e104, .2, 1.e10, &vacuum, &legacy_opacity, &legacy_R, &legacy_Q));
+  ghl_abort_if_error(
+        NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coefficients(
+              &brems, NULL, &eos, 5.e104, .2, 1.e10, &vacuum, &opacity, &R, &Q, &packet));
+  require(packet.eta_E[0][ghl_nrpyleakage_pair_bremsstrahlung] > 5.e307
+                && R == legacy_R && Q == legacy_Q
+                && !memcmp(&opacity, &legacy_opacity, sizeof opacity),
+          "bremsstrahlung packet recovery changed legacy outputs");
+  const ghl_nrpyleakage_pair_coefficients recovered_packet = packet;
+  require(
+        NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coefficients(
+              &brems, NULL, &eos, 1.e140, .2, 1.e10, &vacuum, &opacity, &R, &Q, &packet)
+              == ghl_error_nrpyleakage_nonfinite_output
+        && !memcmp(&packet, &recovered_packet, sizeof packet)
+        && !memcmp(&opacity, &legacy_opacity, sizeof opacity) && R == legacy_R
+        && Q == legacy_Q,
+        "overflowing bremsstrahlung packet published outputs");
 
   test_muhat = 5.;
   test_mue = 2.;
@@ -1524,8 +1548,7 @@ static void check_pair_vacuum(void) {
 #endif
 
 #ifndef GHL_DISABLE_HDF5
-static double
-check_cold_pair_state(double T, double number, double energy) {
+static double check_cold_pair_state(double T, double number, double energy) {
   const ghl_eos_parameters eos = { 0 };
   const ghl_neutrino_optical_depths tau = { 0 };
   const ghl_nrpyleakage_config config = { .pair_nue_anue = true };
@@ -2019,8 +2042,8 @@ static void check_log_pair_packets(void) {
     ghl_nrpyleakage_pair_coefficients extracted = initial;
     double energy = 42.;
     require(
-          nrpyl_pair_extract_log_annihilation(
-                .01, eta[0], eta + 1, lepton_F3, lepton_F4, NULL, &extracted, &energy)
+          nrpyl_pair_extract_log_annihilation_weighted(
+                .01, eta[0], eta + 1, lepton_F3, lepton_F4, NRPyLeakage_C1pC2_nue_anue, NULL, &extracted, &energy)
                       == ghl_error_nrpyleakage_pair_invalid
                 && !memcmp(&extracted, &initial, sizeof extracted) && energy == 42.,
           "nonfinite degeneracy changed the logarithmic packet");

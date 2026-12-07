@@ -90,38 +90,6 @@ validate_raw_species(const ghl_nrpyleakage_legacy_species_raw_rates *restrict r)
   return ghl_success;
 }
 
-typedef struct {
-  ghl_nrpyleakage_legacy_raw_rates raw;
-  double eta_N[ghl_nrpyleakage_legacy_species_count];
-  double eta_E[ghl_nrpyleakage_legacy_species_count];
-  double kappa_N[ghl_nrpyleakage_legacy_species_count];
-  double kappa_E[ghl_nrpyleakage_legacy_species_count];
-  double n_eq[ghl_nrpyleakage_legacy_species_count];
-  double J_eq[ghl_nrpyleakage_legacy_species_count];
-} ghl_nrpyleakage_legacy_kernel_result;
-
-static ghl_error_codes_t
-validate_kernel_result(const ghl_nrpyleakage_legacy_kernel_result *restrict result) {
-  for(int s = 0; s < ghl_nrpyleakage_legacy_species_count; ++s) {
-    const ghl_error_codes_t err = validate_raw_species(&result->raw.species[s]);
-    if(err != ghl_success) {
-      return err;
-    }
-  }
-  const double *const arrays[] = { result->eta_N,   result->eta_E, result->kappa_N,
-                                   result->kappa_E, result->n_eq,  result->J_eq };
-  bool validation_failure = false;
-  for(size_t a = 0; a < sizeof(arrays) / sizeof(arrays[0]); ++a) {
-    for(int s = 0; s < ghl_nrpyleakage_legacy_species_count; ++s) {
-      const bool invalid = !robust_isfinite(arrays[a][s]);
-      validation_failure |= invalid;
-    }
-  }
-  const ghl_error_codes_t error_codes[]
-        = { ghl_success, ghl_error_nrpyleakage_nonfinite_output };
-  return error_codes[validation_failure];
-}
-
 ghl_error_codes_t NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
       const double rho,
       const double Ye,
@@ -190,7 +158,7 @@ static ghl_error_codes_t compute_kernel(
       const ghl_nrpyleakage_legacy_thermo_state *restrict thermo,
       const double eta[ghl_nrpyleakage_legacy_species_count],
       const int channel_mask,
-      ghl_nrpyleakage_legacy_kernel_result *restrict result) {
+      ghl_nrpyleakage_legacy_raw_rates *restrict result) {
   const int valid_channels = ghl_nrpyleakage_legacy_channel_charged_current
                              | ghl_nrpyleakage_legacy_channel_nucleon_scattering
                              | ghl_nrpyleakage_legacy_channel_pair
@@ -220,8 +188,8 @@ static ghl_error_codes_t compute_kernel(
   if(err != ghl_success) {
     return ghl_error_nrpyleakage_nonfinite_output;
   }
-  ghl_nrpyleakage_legacy_kernel_result candidate = { 0 };
-  candidate.raw.nux_single_species_multiplicity = 1;
+  *result = (ghl_nrpyleakage_legacy_raw_rates){ 0 };
+  result->nux_single_species_multiplicity = 1;
 
   const bool compute_pair = (channel_mask & ghl_nrpyleakage_legacy_channel_pair) != 0;
   const bool compute_plasmon
@@ -279,11 +247,9 @@ static ghl_error_codes_t compute_kernel(
       return ghl_error_nrpyleakage_nonfinite_output;
     }
   }
-  const double tmp_11 = NRPyLeakage_enable_beta_nue
-                        * EnsureFinite(Y_pn * tmp_10 * beta_nue_emission.number);
+  const double tmp_11 = EnsureFinite(Y_pn * tmp_10 * beta_nue_emission.number);
   const double tmp_12 = compute_bremsstrahlung
-                              ? NRPyLeakage_enable_brems_nui_anui
-                                      * EnsureFinite(nrpyl_bremsstrahlung_number_rate(
+                              ? EnsureFinite(nrpyl_bremsstrahlung_number_rate(
                                             T, rho_cgs, X_n, X_p))
                               : 0.0;
   const double tmp_22 = ((M_PI) * (M_PI));
@@ -316,12 +282,10 @@ static ghl_error_codes_t compute_kernel(
           = (1.0 / 64.0) * ((NRPyLeakage_hc3) * (NRPyLeakage_hc3)) * tmp_17 * tmp_20
             * (tmp_18 * tmp_25 * tmp_67 + tmp_19 * tmp_2 * tmp_22 * tmp_24 * tmp_67)
             / (tmp_22 * tmp_26);
-    tmp_29 = NRPyLeakage_enable_pair_nue_anue
-             * EnsureFinite(
+    tmp_29 = EnsureFinite(
                    NRPyLeakage_C1pC2_nue_anue * tmp_28 * tmp_29_factor_anue
                    * tmp_29_factor_nue);
-    pair_N_nux = NRPyLeakage_enable_pair_nux_anux
-                 * EnsureFinite(
+    pair_N_nux = EnsureFinite(
                        NRPyLeakage_C1pC2_nux_anux * tmp_28 * pair_N_nux_factor
                        * pair_N_nux_factor);
   }
@@ -344,18 +308,15 @@ static ghl_error_codes_t compute_kernel(
     if(helper_failure) {
       return ghl_error_nrpyleakage_nonfinite_output;
     }
-    tmp_37 = NRPyLeakage_enable_plasmon_nue_anue
-             * EnsureFinite(
+    tmp_37 = EnsureFinite(
                    ((NRPyLeakage_C_V) * (NRPyLeakage_C_V)) * tmp_36 * tmp_37_factor_anue
                    * tmp_37_factor_nue);
-    plasmon_N_nux = NRPyLeakage_enable_plasmon_nux_anux
-                    * EnsureFinite(
+    plasmon_N_nux = EnsureFinite(
                           tmp_36 * tmp_47 * plasmon_N_nux_factor * plasmon_N_nux_factor);
   }
   const double tmp_38 = tmp_12 + tmp_29 + tmp_37;
-  const double tmp_41 = B_n * ((5.0 / 24.0) * tmp_7 + 1.0 / 24.0);
-  const double tmp_42 = NRPyLeakage_N_A * NRPyLeakage_sigma_0 * ((T) * (T)) * rho_cgs
-                        / ((NRPyLeakage_m_e_c2) * (NRPyLeakage_m_e_c2));
+  const double tmp_41 = nrpyl_free_neutron_strength(B_n);
+  const double tmp_42 = nrpyl_nucleon_opacity_scale(T, rho_cgs);
   double tmp_43_fd = 0.0, tmp_44_fd = 0.0, tmp_51_fd = 0.0, tmp_60_fd = 0.0,
          tmp_61_fd = 0.0, tmp_63_fd = 0.0, tmp_70_fd, tmp_71_fd = 0.0, tmp_78_fd,
          tmp_83_fd, tmp_87_fd4 = 0.0, tmp_87_fd2;
@@ -379,19 +340,17 @@ static ghl_error_codes_t compute_kernel(
   const double tmp_43 = tmp_43_fd;
   const double tmp_44 = tmp_44_fd;
   const double tmp_45 = compute_scattering ? tmp_44_fd / tmp_43 : 0.0;
-  const double tmp_48 = B_p * ((1.0 / 6.0) * tmp_47 + (5.0 / 24.0) * tmp_7);
+  const double tmp_48 = nrpyl_free_proton_strength(B_p);
   const double tmp_49 = tmp_42 * tmp_48;
-  const double tmp_50 = (3.0 / 4.0) * tmp_7 + 1.0 / 4.0;
   const double tmp_51 = tmp_51_fd;
   const double nue_N_p = compute_scattering ? EnsureFinite(tmp_45 * tmp_49) : 0.0;
   const double nue_N_n
         = compute_scattering ? EnsureFinite(tmp_41 * tmp_42 * tmp_45) : 0.0;
   const double nue_N_cc
-        = EnsureFinite(tmp_42 * Y_np * tmp_50 * beta_nue_absorption.number);
+        = EnsureFinite(nrpyl_cc_opacity(tmp_42, Y_np, beta_nue_absorption.number));
   const double tmp_53 = nue_N_p + nue_N_n + nue_N_cc;
   const double tmp_55 = 4 * ((T) * (T) * (T)) * tmp_8;
-  const double tmp_58 = NRPyLeakage_enable_beta_anue
-                        * EnsureFinite(Y_np * tmp_10 * beta_anue_emission.number);
+  const double tmp_58 = EnsureFinite(Y_np * tmp_10 * beta_anue_emission.number);
   const double tmp_60 = tmp_60_fd;
   const double tmp_61 = tmp_61_fd;
   const double tmp_62 = compute_scattering ? tmp_42 * tmp_61_fd / tmp_60_fd : 0.0;
@@ -399,7 +358,7 @@ static ghl_error_codes_t compute_kernel(
   const double anue_N_n = compute_scattering ? EnsureFinite(tmp_41 * tmp_62) : 0.0;
   const double anue_N_p = compute_scattering ? EnsureFinite(tmp_48 * tmp_62) : 0.0;
   const double anue_N_cc
-        = EnsureFinite(tmp_42 * Y_pn * tmp_50 * beta_anue_absorption.number);
+        = EnsureFinite(nrpyl_cc_opacity(tmp_42, Y_pn, beta_anue_absorption.number));
   const double tmp_65 = anue_N_n + anue_N_p + anue_N_cc;
   const double tmp_66 = compute_bremsstrahlung
                               ? EnsureFinite(nrpyl_bremsstrahlung_energy_rate(T, tmp_12))
@@ -416,8 +375,7 @@ static ghl_error_codes_t compute_kernel(
   const double plasmon_E
         = compute_plasmon ? EnsureFinite(tmp_37 * plasmon_energy_coefficient) : 0.0;
   const double tmp_75 = tmp_66 + pair_E + plasmon_E;
-  const double beta_E_nue = NRPyLeakage_enable_beta_nue
-                            * EnsureFinite(T * Y_pn * tmp_10 * beta_nue_emission.energy);
+  const double beta_E_nue = EnsureFinite(T * Y_pn * tmp_10 * beta_nue_emission.energy);
   const double tmp_76 = tmp_75 + beta_E_nue;
   const double tmp_78 = tmp_78_fd;
   const double tmp_79 = compute_scattering ? tmp_51_fd / tmp_78_fd : 0.0;
@@ -425,11 +383,10 @@ static ghl_error_codes_t compute_kernel(
   const double nue_E_n
         = compute_scattering ? EnsureFinite(tmp_41 * tmp_42 * tmp_79) : 0.0;
   const double nue_E_cc
-        = EnsureFinite(tmp_42 * Y_np * tmp_50 * beta_nue_absorption.energy);
+        = EnsureFinite(nrpyl_cc_opacity(tmp_42, Y_np, beta_nue_absorption.energy));
   const double tmp_81 = nue_E_p + nue_E_n + nue_E_cc;
   const double beta_E_anue
-        = NRPyLeakage_enable_beta_anue
-          * EnsureFinite(T * Y_np * tmp_10 * beta_anue_emission.energy);
+        = EnsureFinite(T * Y_np * tmp_10 * beta_anue_emission.energy);
   const double tmp_82 = tmp_75 + beta_E_anue;
   const double tmp_83 = tmp_83_fd;
   const double tmp_84 = compute_scattering ? tmp_63_fd / tmp_83_fd : 0.0;
@@ -437,7 +394,7 @@ static ghl_error_codes_t compute_kernel(
   const double anue_E_n
         = compute_scattering ? EnsureFinite(tmp_41 * tmp_42 * tmp_84) : 0.0;
   const double anue_E_cc
-        = EnsureFinite(tmp_42 * Y_pn * tmp_50 * beta_anue_absorption.energy);
+        = EnsureFinite(nrpyl_cc_opacity(tmp_42, Y_pn, beta_anue_absorption.energy));
   const double tmp_86 = anue_E_p + anue_E_n + anue_E_cc;
   const double tmp_87 = compute_scattering ? tmp_87_fd4 / tmp_87_fd2 : 0.0;
   const double nux_N_p = compute_scattering ? EnsureFinite(tmp_49 * tmp_87) : 0.0;
@@ -451,15 +408,15 @@ static ghl_error_codes_t compute_kernel(
                           : 0.0;
 
   const double eta_E_nux = tmp_66 + pair_E_nux + plasmon_E_nux;
-  ghl_nrpyleakage_legacy_species_raw_rates *const nue = &candidate.raw.species[0];
-  ghl_nrpyleakage_legacy_species_raw_rates *const anue = &candidate.raw.species[1];
-  ghl_nrpyleakage_legacy_species_raw_rates *const nux = &candidate.raw.species[2];
+  ghl_nrpyleakage_legacy_species_raw_rates *const nue = &result->species[0];
+  ghl_nrpyleakage_legacy_species_raw_rates *const anue = &result->species[1];
+  ghl_nrpyleakage_legacy_species_raw_rates *const nux = &result->species[2];
   const double F2[3] = { tmp_43, tmp_60, tmp_87_fd2 };
   const double F3[3] = { tmp_78, tmp_83, tmp_70 };
   const double F4[3] = { tmp_44, tmp_61, tmp_87_fd4 };
   const double F5[3] = { tmp_51, tmp_63, tmp_71_fd };
   for(int s = 0; s < 3; ++s) {
-    ghl_nrpyleakage_legacy_species_raw_rates *const r = &candidate.raw.species[s];
+    ghl_nrpyleakage_legacy_species_raw_rates *const r = &result->species[s];
     r->neutrino_degeneracy = s == ghl_nrpyleakage_legacy_nux ? 0.0 : eta[s];
     r->F2 = F2[s];
     r->F3 = F3[s];
@@ -500,33 +457,36 @@ static ghl_error_codes_t compute_kernel(
   nux->kappa_s_E_neutron_cgs = nux_E_n;
   nux->kappa_s_E_proton_cgs = nux_E_p;
 
-  candidate.eta_N[0] = tmp_11 + tmp_38;
-  candidate.eta_N[1] = tmp_38 + tmp_58;
-  candidate.eta_N[2] = tmp_12 + pair_N_nux + plasmon_N_nux;
-  candidate.eta_E[0] = tmp_76;
-  candidate.eta_E[1] = tmp_82;
-  candidate.eta_E[2] = eta_E_nux;
-  candidate.kappa_N[0] = tmp_53;
-  candidate.kappa_N[1] = tmp_65;
-  candidate.kappa_N[2] = nux_N;
-  candidate.kappa_E[0] = tmp_81;
-  candidate.kappa_E[1] = tmp_86;
-  candidate.kappa_E[2] = tmp_73;
-  candidate.n_eq[0] = tmp_43 * tmp_55;
-  candidate.n_eq[1] = tmp_55 * tmp_60;
-  candidate.n_eq[2] = tmp_87_fd2 * tmp_55;
-  candidate.J_eq[0] = tmp_74 * tmp_78;
-  candidate.J_eq[1] = tmp_74 * tmp_83;
-  candidate.J_eq[2] = tmp_70 * tmp_74;
+  bool aggregate_invalid = false;
+  aggregate_invalid |= !robust_isfinite(tmp_11 + tmp_38);
+  aggregate_invalid |= !robust_isfinite(tmp_38 + tmp_58);
+  aggregate_invalid |= !robust_isfinite(tmp_12 + pair_N_nux + plasmon_N_nux);
+  aggregate_invalid |= !robust_isfinite(tmp_76);
+  aggregate_invalid |= !robust_isfinite(tmp_82);
+  aggregate_invalid |= !robust_isfinite(eta_E_nux);
+  aggregate_invalid |= !robust_isfinite(tmp_53);
+  aggregate_invalid |= !robust_isfinite(tmp_65);
+  aggregate_invalid |= !robust_isfinite(nux_N);
+  aggregate_invalid |= !robust_isfinite(tmp_81);
+  aggregate_invalid |= !robust_isfinite(tmp_86);
+  aggregate_invalid |= !robust_isfinite(tmp_73);
+  aggregate_invalid |= !robust_isfinite(tmp_43 * tmp_55);
+  aggregate_invalid |= !robust_isfinite(tmp_55 * tmp_60);
+  aggregate_invalid |= !robust_isfinite(tmp_87_fd2 * tmp_55);
+  aggregate_invalid |= !robust_isfinite(tmp_74 * tmp_78);
+  aggregate_invalid |= !robust_isfinite(tmp_74 * tmp_83);
+  aggregate_invalid |= !robust_isfinite(tmp_70 * tmp_74);
   if(rate_failure) {
     return ghl_error_nrpyleakage_nonfinite_output;
   }
-  const ghl_error_codes_t validation_err = validate_kernel_result(&candidate);
-  if(validation_err != ghl_success) {
-    return validation_err;
+  for(int i = 0; i < ghl_nrpyleakage_legacy_species_count; ++i) {
+    const ghl_error_codes_t err = validate_raw_species(&result->species[i]);
+    if(err != ghl_success) {
+      return err;
+    }
   }
-  *result = candidate;
-  return ghl_success;
+  const ghl_error_codes_t status[] = { ghl_success, ghl_error_nrpyleakage_nonfinite_output };
+  return status[aggregate_invalid];
 }
 #undef EnsureFinite
 #undef EvaluateFermiDirac
@@ -537,7 +497,7 @@ ghl_error_codes_t NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
       const double eta[ghl_nrpyleakage_legacy_species_count],
       const int channel_mask,
       ghl_nrpyleakage_legacy_raw_rates *restrict raw) {
-  ghl_nrpyleakage_legacy_kernel_result result;
+  ghl_nrpyleakage_legacy_raw_rates result;
   if((raw == NULL) || (thermo == NULL) || (eta == NULL)) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
@@ -559,7 +519,7 @@ ghl_error_codes_t NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
     return err;
   }
   /* Kernel evaluation validates every published raw species. */
-  *raw = result.raw;
+  *raw = result;
   return ghl_success;
 }
 

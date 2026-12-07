@@ -1,4 +1,5 @@
-SRCS = NRPyLeakage_legacy_rates.c \
+SRCS = NRPyLeakage_coherent_ratio.c \
+       NRPyLeakage_legacy_rates.c \
        NRPyLeakage_nc_recoil.c \
        NRPyLeakage_compute_neutrino_luminosities.c \
        NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c \
@@ -17,4 +18,7 @@ SRCS = NRPyLeakage_legacy_rates.c \
           NRPyLeakage_nc_recoil_private.h \
           NRPyLeakage_nucleon_blocking.h \
           NRPyLeakage_pair_range.h \
-          NRPyLeakage_rate_helpers.h
+          NRPyLeakage_rate_helpers.h \
+          NRPyLeakage_pair_forward_blocking.h \
+          NRPyLeakage_pair_number_source.h \
+          NRPyLeakage_scaled_positive.h

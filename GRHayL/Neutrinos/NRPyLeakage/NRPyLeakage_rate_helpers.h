@@ -187,4 +187,38 @@ nrpyl_sanitize_sources(double *restrict R_source, double *restrict Q_source) {
   return replaced;
 }
 
+/* Common cgs opacity scale N_A sigma_0 (k_B T)^2 rho / (m_e c^2)^2. */
+static inline double nrpyl_nucleon_opacity_scale(const double T, const double rho_cgs) {
+  return NRPyLeakage_N_A * NRPyLeakage_sigma_0 * ((T) * (T)) * rho_cgs
+         / ((NRPyLeakage_m_e_c2) * (NRPyLeakage_m_e_c2));
+}
+
+/* Neutral-current free-neutron transport strength with blocking weight B_n. */
+static inline double nrpyl_free_neutron_strength(const double B_n) {
+  return B_n * ((5.0 / 24.0) * ((NRPyLeakage_alpha) * (NRPyLeakage_alpha)) + 1.0 / 24.0);
+}
+
+/* Neutral-current free-proton transport strength with blocking weight B_p. */
+static inline double nrpyl_free_proton_strength(const double B_p) {
+  const double vector2 = (NRPyLeakage_C_V - 1) * (NRPyLeakage_C_V - 1);
+  return B_p
+         * ((1.0 / 6.0) * vector2
+            + (5.0 / 24.0) * ((NRPyLeakage_alpha) * (NRPyLeakage_alpha)));
+}
+
+/* Charged-current strength of the electron-flavor absorption terms. */
+static inline double nrpyl_cc_strength(void) {
+  return (3.0 / 4.0) * ((NRPyLeakage_alpha) * (NRPyLeakage_alpha)) + 1.0 / 4.0;
+}
+
+/*
+ * Raw charged-current absorption opacity: opacity scale times the free
+ * target abundance (Y_np for nue, Y_pn for anue), the CC strength, and the
+ * selected number or energy absorption moment.
+ */
+static inline double
+nrpyl_cc_opacity(const double scale, const double target, const double beta_moment) {
+  return scale * target * nrpyl_cc_strength() * beta_moment;
+}
+
 #endif // NRPYLEAKAGE_RATE_HELPERS_H_

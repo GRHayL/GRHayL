@@ -5,6 +5,16 @@
 #include "NRPyLeakage_pair_range.h"
 #include "ghl_nrpyleakage_material.h"
 
+/* A linear product can conceal a range-limited intermediate. */
+static bool nrpyl_material_all_normal(const double *values, size_t count) {
+  for(size_t i = 0; i < count; ++i) {
+    if(!nrpyl_isnormal(values[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
 static double nrpyl_material_log_add(double a, double b) {
   if(nrpyl_is_negative_infinity(a)) {
     return b;
@@ -168,14 +178,18 @@ static bool nrpyl_material_cc_moment(
       double *ordinary,
       double *relaxation) {
   const double temp_weight = weight == 0 ? 1.0 : T;
-  const double factor = temp_weight * emission_scale * emit_target;
+  const double weighted_scale = temp_weight * emission_scale;
+  const double factor = weighted_scale * emit_target;
+  const double absorb_factor = opacity_scale * absorb_target;
   *eta_blocked = factor * blocked;
   *eta_unblocked = factor * unblocked;
-  *ordinary = opacity_scale * absorb_target * absorption;
+  *ordinary = absorb_factor * absorption;
   *relaxation = eligible ? *eta_unblocked / equilibrium / NRPyLeakage_c_light : 0.0;
-  if(logs == NULL && nrpyl_isnormal(emit_target) && nrpyl_isnormal(absorb_target) && nrpyl_isnormal(*eta_blocked) && nrpyl_isnormal(*eta_unblocked)
-     && nrpyl_isnormal(*ordinary)
-     && (!eligible || (nrpyl_isnormal(equilibrium) && nrpyl_isnormal(*relaxation)))) {
+  const double linear[] = { weighted_scale, factor, absorb_factor, emit_target,
+                            absorb_target, *eta_blocked, *eta_unblocked, *ordinary };
+  const double lte[] = { equilibrium, *relaxation };
+  if(logs == NULL && nrpyl_material_all_normal(linear, sizeof linear / sizeof *linear)
+     && (!eligible || nrpyl_material_all_normal(lte, sizeof lte / sizeof *lte))) {
     return true;
   }
   const double log_opacity
@@ -208,7 +222,7 @@ static bool nrpyl_material_cc_moment(
                ordinary)
          && (!eligible
              || nrpyl_material_from_log(
-                   emits ? log_unblocked - log_equilibrium - log(NRPyLeakage_c_light) : -INFINITY,
+                   log_unblocked - log_equilibrium - log(NRPyLeakage_c_light),
                    relaxation));
 }
 

@@ -797,6 +797,24 @@ int main() {
     fi
 fi
 
+# Before glibc 2.34, the Linux test's dynamic loader calls need libdl.
+nrpyleakage_test_dl_lib=""
+if [ "$unames" = "Linux" ] && [ "$usehdf5" = 1 ]; then
+    code='
+#define _GNU_SOURCE
+#include <dlfcn.h>
+int main(int argc, char **argv) {
+  return dlsym(RTLD_NEXT, argv[argc - 1]) == 0;
+}
+'
+    if ! c_compiles "$code" "$CC" " $cflags " " $clibs" "Checking NRPyLeakage test loader linkage... "; then
+        if ! c_compiles "$code" "$CC" " $cflags " " $clibs -ldl" "Checking NRPyLeakage test loader linkage with libdl... "; then
+            error "Cannot link the NRPyLeakage Linux test with dlsym and RTLD_NEXT."
+        fi
+        nrpyleakage_test_dl_lib="-ldl"
+    fi
+fi
+
 parse_mcd()
 {
     name=$(printf $2 | awk '{n=split($0, arr, "/"); print arr[n]}')
@@ -989,7 +1007,11 @@ TEXEOBJS = ${texeobjs}
     Makefile_tests_targets="
 \$(TEXES): test/%: \$(BUILDDIR)/Unit_Tests/%.o \$(TOBJS) \$(LIBS)
 ${LINKEXE_MESSAGE}
-${TAB}${SILENT}\$(CCOMPILEOMP) \$(TOBJS) $< -o \$@ \$(LD_FLAGS) -L\$(BUILDDIR)/lib -l${libname}
+${TAB}${SILENT}\$(CCOMPILEOMP) \$(TOBJS) $< -o \$@ \$(LD_FLAGS) \$(COHERENT_TEST_OBJ) \$(NRPYLEAKAGE_TEST_DL_LIB) -L\$(BUILDDIR)/lib -l${libname}
+
+test/unit_test_nrpyleakage_interactions: private NRPYLEAKAGE_TEST_DL_LIB = ${nrpyleakage_test_dl_lib}
+test/unit_test_nrpyleakage_physics test/unit_test_nrpyleakage_archived_kernels: private COHERENT_TEST_OBJ = \$(BUILDDIR)/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_ratio.o
+test/unit_test_nrpyleakage_physics test/unit_test_nrpyleakage_archived_kernels: \$(BUILDDIR)/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_ratio.o
 
 \$(TOBJS): \$(BUILDDIR)/%.o: %.c \$(INC) \$(wildcard Unit_Tests/*.h)
 ${COMPILE_MESSAGE}
