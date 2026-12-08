@@ -17,7 +17,7 @@ typedef enum {
   ghl_pair_inverse_disable_plasmon = 1 << 1,
   ghl_pair_inverse_disable_bremsstrahlung = 1 << 2,
   ghl_pair_inverse_off = ghl_pair_inverse_disable_plasmon
-                         | ghl_pair_inverse_disable_bremsstrahlung
+        | ghl_pair_inverse_disable_bremsstrahlung
 } ghl_pair_inverse_option_t;
 
 static inline bool ghl_pair_inverse_enabled(unsigned int selection, int process) {

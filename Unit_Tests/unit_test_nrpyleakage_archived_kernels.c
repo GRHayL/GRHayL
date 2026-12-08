@@ -128,8 +128,8 @@ static double heavy_nucleus_grey(replay *r) {
   nuclear_matched_error
         = fmax(nuclear_matched_error, reference_relative_error(actual, matched));
   nuclear_exact_fd_vs_matched_error = fmax(
-        nuclear_exact_fd_vs_matched_error, reference_relative_error(analytical,
-            matched));
+        nuclear_exact_fd_vs_matched_error,
+        reference_relative_error(analytical, matched));
   /*
    * The archived comparison converted WeakRates to the GRHayL angular and
    * weak-charge convention with its then-current FD fit. The roundoff check
