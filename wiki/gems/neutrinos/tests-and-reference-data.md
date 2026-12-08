@@ -19,13 +19,13 @@ Evidence (descriptive behavior): `nrpyleakage_main.h::main`; corroboration: `run
 
 | Executable suffix after `unit_test_nrpyleakage_` | Main checks |
 | --- | --- |
-| `physics` | Fermi fits and seams, blocking and shifted-beta limits, spectral detailed balance, diffusion and the optical-depth stencil. Accepts an optional alpha reference. EOS-enabled cases also exercise lookups and writeback. |
-| `classifier_fallback` | Portable floating-point classification. |
-| `interactions` | Configuration and composition selection, legacy defaults, coherent opacity additions, pair extraction and cold irradiation. |
-| `legacy_rates` | Historical channel-rate compatibility and failure handling. |
-| `material_rates` | Number and energy coefficients, capture eligibility, scattering groups, pair packet, subnormal limits, and unchanged outputs on failure. |
-| `nc_recoil` | Number and energy factors, target and species selections, domain limits, and disabled-build behavior. |
-| `archived_kernels` | Independent angular, WeakRates, NuLib, and pair reference panels, including supported historical reference data file versions. |
+| `physics` | Fermi fits and seams, blocking and shifted-beta limits, spectral detailed balance, diffusion and the optical-depth stencil. Accepts an optional alpha reference. EOS-enabled cases also exercise lookups and writeback. (Ev: `unit_test_nrpyleakage_physics.c::main`) |
+| `classifier_fallback` | Portable floating-point classification. (Ev: `unit_test_nrpyleakage_classifier_fallback.c::main`) |
+| `interactions` | Configuration and composition selection, legacy defaults, coherent opacity additions, pair extraction and cold irradiation. (Ev: `unit_test_nrpyleakage_interactions.c::main`) |
+| `legacy_rates` | Historical channel-rate compatibility and failure handling. (Ev: `unit_test_nrpyleakage_legacy_rates.c::main`) |
+| `material_rates` | Number and energy coefficients, capture eligibility, scattering groups, pair packet, subnormal limits, and unchanged outputs on failure. (Ev: `unit_test_nrpyleakage_material_rates.c::main`) |
+| `nc_recoil` | Number and energy factors, target and species selections, domain limits, and disabled-build behavior. (Ev: `unit_test_nrpyleakage_nc_recoil.c::main`) |
+| `archived_kernels` | Independent angular, WeakRates, NuLib, and pair reference panels, including supported historical reference data file versions. (Ev: `unit_test_nrpyleakage_archived_kernels.c::main`) |
 
 `unit_test_code_error` separately exercises invalid Fermi keys and abort handling for leakage error codes. `--disable-hdf5` omits the inherited SLy4 replay executables. The focused suite still checks table-free calculations and disabled-EOS statuses. The recoil build option independently selects the table-backed or unsupported-query path.
 
@@ -39,33 +39,39 @@ Evidence (descriptive behavior): `unit_test_nrpyleakage_archived_kernels.c::main
 
 | Interaction | Analytical or independent numerical reference | External code comparison and scope |
 | --- | --- | --- |
-| Coherent heavy-nucleus scattering | Independent angular integral and exact Fermi–Dirac number and energy means. The sampled grey replay uses a relative tolerance of $2.05\times10^{-6}$. | The matched WeakRates column converts its neutron-only charge and total cross section to GRHayL's weak charge and transport conventions. The roundoff check compares this column with the historical GRHayL result using the same archived spectral fit. The replay reports the current and exact Fermi–Dirac results against matched WeakRates separately so the spectral-fit difference is visible. |
-| Coherent alpha scattering | Independent point-alpha normalization, linear density response, and exact FD grey means in the supplemental panel. | The canonical replay compares the current point-alpha opacity to NuLib with matched constants. The native NuLib result uses its own constants. |
-| Free-nucleon recoil and weak magnetism | Independent invariant cross section with Sachs form factors and angular and energy quadrature. The warm and supplemental cold replays use $3.836\times10^{-5}$ relative for interpolation. | The documented external comparison integrates NuLib's recoil expression with nuX NuRates form factors at matched momentum transfer. It validates a grey transport correction for stationary targets. |
-| Free-nucleon scattering and static blocking | High-precision free-gas inversion, occupation and transition identities, and blocked-to-free opacity ratios at supplemental LS220 states. | Native WeakRates uses different elastic coefficients and target populations. Compare the absolute scattering model and the blocking ratio separately. ILEAS gives the free-gas blocking prescription. |
-| Shifted charged-current capture and absorption | High-precision shifted moments, spectral detailed balance, and independent integration of shifted and zero-shift absorption on supplemental LS220 states. The latter uses a sampled 1% relative allowance for the inherited FD fits and representative-energy vacancy. | Native WeakRates uses different transition populations and beta kinematics. Energy-resolved NuRates also changes the underlying dense-matter model. The scalar-model checks qualify that approximation in sampled states. |
-| Electron–positron emission and explicit grey pair sources | Archived forward gains, independent FD moments, and a supplemental grey reference for forward vacancy, reciprocal plasmon and bremsstrahlung terms, extinction, and equilibrium limits. | WeakRates can be compared to the inherited thermal forward rates after matching heavy-flavor multiplicity. The archived NuRates irradiation cases supply microscopic inverse loss and illustrate where the forward-only annihilation model cannot reproduce the signed net rate. |
-| Plasmon decay and nucleon bremsstrahlung | Independent grey thermal and reciprocal expressions, including number and energy weights and analytic scaling limits. | Isolate each forward channel before comparing to WeakRates and convert its grouped heavy output to one species. Native bremsstrahlung kernels with a different nuclear response test model sensitivity. |
+| Coherent heavy-nucleus scattering | Independent angular integral and exact Fermi–Dirac number and energy means. The sampled grey replay uses a relative tolerance of $2.05\times10^{-6}$. (Ev: `unit_test_nrpyleakage_archived_kernels.c::heavy_nucleus_grey`) | The matched WeakRates column converts its neutron-only charge and total cross section to GRHayL's weak charge and transport conventions. The roundoff check compares this column with the historical GRHayL result using the same archived spectral fit. The replay reports the current and exact Fermi–Dirac results against matched WeakRates separately so the spectral-fit difference is visible. (Ev: `unit_test_nrpyleakage_archived_kernels.c::heavy_nucleus_grey`) |
+| Coherent alpha scattering | Independent point-alpha normalization and linear density response. (Ev: `unit_test_nrpyleakage_physics.c::check_point_alpha_state`) | The canonical replay compares the current point-alpha opacity to NuLib with matched constants. The native NuLib result uses its own constants. (Ev: `unit_test_nrpyleakage_archived_kernels.c::alpha_scattering`) |
+| Free-nucleon recoil and weak magnetism | Independent invariant cross section with Sachs form factors and angular and energy quadrature. The warm replay uses $3.836\times10^{-5}$ relative for interpolation. (Ev: `unit_test_nrpyleakage_nc_recoil.c::check_reference`) | The replay uses the independent stationary-target calculation described in the reference data index. (Ev: `nrpyleakage_reference/README.md::nc_recoil_independent`) |
+| Free-nucleon scattering and static blocking | Reference free-gas populations and the identity $Y_{np}-Y_{pn}=X_n-X_p$. (Ev: `unit_test_nrpyleakage_physics.c::check_blocking_state`) | The free-gas calculation supplies active target populations to the elastic opacity. Comparing absolute opacities also requires matching elastic coefficients. (Ev: `NRPyLeakage_nucleon_blocking.h::nrpyl_prepare_nucleon_targets`) |
+| Shifted charged-current capture and absorption | Reference shifted number and energy moments for both flavors and spectral detailed balance. (Ev: `unit_test_nrpyleakage_physics.c::check_beta_moment_references`, `unit_test_nrpyleakage_physics.c::check_spectral_detailed_balance`) | Comparing with an energy-resolved rate requires matching target populations, the signed threshold and final-state blocking. The source evaluator uses a representative-energy vacancy. (Ev: `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_beta_absorption_moments_with_fermi`) |
+| Electron–positron emission and explicit grey pair sources | Archived forward gains and checks of forward vacancy, reciprocal terms, extinction and equilibrium limits. (Ev: `unit_test_nrpyleakage_archived_kernels.c::pairs`, `unit_test_nrpyleakage_interactions.c::check_pair_sources`) | The archived NuRates irradiation cases supply microscopic inverse loss and illustrate where the forward-only annihilation model cannot reproduce the signed net rate. (Ev: `unit_test_nrpyleakage_archived_kernels.c::degenerate_pair_annihilation`) |
+| Plasmon decay and nucleon bremsstrahlung | Thermal number and energy weights and reciprocal grey expressions. (Ev: `unit_test_nrpyleakage_material_rates.c::check_thermal_range`, `unit_test_nrpyleakage_interactions.c::check_pair_sources`) | The reciprocal grey terms use the partner number density. A forward-rate comparison requires matching species multiplicity. (Ev: `docs/raw/NRPyLeakage_pair_rates.md`) |
 
-The recoil provider adapter evaluates nuX NuRates' `NucFrmFac` at the actual momentum transfer by inverting its incident-energy mapping. It then supplies the matched form factors to the NuLib differential expression. In the archived warm-table comparison, both this calculation and the separate Sachs-form-factor quadrature gave maximum relative interpolation errors of $7.59\times10^{-6}$ on the expanded panel and $7.98\times10^{-6}$ on the separate reference data file panel. The references agreed within $3.82\times10^{-14}$ across both panels. The specific nuX NuRates source used for this comparison is unavailable from its public repository. [NuLib recoil expression](https://github.com/evanoconnor/NuLib/blob/master/src/weak_magnetism_correction.F90) · [Recoil test](../../../Unit_Tests/unit_test_nrpyleakage_nc_recoil.c)
+The separate NuLib comparison supplies nuX NuRates form factors to the NuLib differential expression at matched momentum transfer. The nuX NuRates source used in that comparison is unavailable from its public repository. [NuLib recoil expression](https://github.com/evanoconnor/NuLib/blob/master/src/weak_magnetism_correction.F90) · [Recoil test](../../../Unit_Tests/unit_test_nrpyleakage_nc_recoil.c)
 
-The focused runner exercises the canonical panels. The supplemental LS220, cold recoil, and grey pair panels require their own readers and reference data files. Agreement with the matching grey equations supports the numerical implementation over the sampled domain. Native provider differences and comparisons with energy-resolved rates describe the approximation's limits. [Fixture and provider provenance](../../../Unit_Tests/nrpyleakage_reference/README.md) · [Coherent model](optional-interaction-physics.md#coherent-nuclear-and-alpha-scattering) · [Recoil model](optional-interaction-physics.md#free-nucleon-recoil-and-weak-magnetism) · [Pair model](../../../docs/raw/NRPyLeakage_pair_rates.md)
+Evidence (descriptive behavior): `unit_test_nrpyleakage_nc_recoil.c::check_reference`; corroboration: `nrpyleakage_reference/README.md::nc_recoil_independent`.
+
+The supplemental LS220, cold recoil, and grey pair panels require their own readers and reference data files. Agreement with the matching grey equations supports the numerical implementation over the sampled domain. Native provider differences and comparisons with energy-resolved rates describe the approximation's limits. [Reference data and provider provenance](../../../Unit_Tests/nrpyleakage_reference/README.md) · [Coherent model](optional-interaction-physics.md#coherent-nuclear-and-alpha-scattering) · [Recoil model](optional-interaction-physics.md#free-nucleon-recoil-and-weak-magnetism) · [Pair model](../../../docs/raw/NRPyLeakage_pair_rates.md)
 
 ### TestData Reference Files And Replay
 
-TestData stores the canonical reference data files and their provenance and SHA-256 manifest under `Neutrinos/`. The panels include independent quadrature and provider comparisons, approximate pair-model comparisons, and an exact historical default regression. The reference data file inventory identifies the provider and conventions for each panel. V1 readers support historical single-endpoint records where applicable. V2 pairs baseline and perturbed endpoints. V3 NuLib and WeakRates panels retain one copy of each distinct complete pair. [Fixture inventory, formats, and build commands](../../../Unit_Tests/nrpyleakage_reference/README.md)
+TestData stores the canonical reference data files and their provenance and SHA-256 manifest under `Neutrinos/`. The panels include independent quadrature and provider comparisons, approximate pair-model comparisons, and an exact historical default regression. The reference data file inventory identifies the provider and conventions for each panel. V1 readers support historical single-endpoint records where applicable. V2 pairs baseline and perturbed endpoints. V3 NuLib and WeakRates panels retain one copy of each distinct complete pair. [Reference files, formats, and build commands](../../../Unit_Tests/nrpyleakage_reference/README.md)
 
-Evidence (descriptive behavior): `.github/run_nrpyleakage_tests.sh`.
+Evidence (descriptive behavior): `nrpyleakage_reference/README.md`.
 
 The focused runner takes the configured HDF5 and recoil modes in that order. It verifies required checksums before replay. Set `NEUTRINO_FIXTURE_DIR` to a local canonical reference data file directory with its manifest. The download path retrieves the manifest and required reference data files from `Neutrinos/` at the [pinned TestData revision](../../../.github/neutrino-replay-testdata-ref). The SLy4 replays use separate legacy reference data files.
+
+Evidence (scientific/interface requirement): `.github/run_nrpyleakage_tests.sh::NEUTRINO_FIXTURE_DIR`.
 
 ### CI Workflow Selection
 
 The aggregate runner and selected Ubuntu GCC and Clang jobs run the focused suite. Ubuntu Clang also exercises disabled-feature configurations. Instrumented Linux jobs collect GCC coverage with gcovr and Clang coverage with LLVM tools. The coverage action preserves raw reports for focused jobs and qualifies the reports it uploads. Codecov targets 100% patch line coverage. The Ubuntu Clang pull-request job combines the three feature configurations, requires coverage records for changed source files and headers with function definitions, and fails on uncovered changed source-level branch outcomes after qualification. The hosted patch result depends on the Codecov upload. [Focused runner](../../../.github/run_nrpyleakage_tests.sh) · [Coverage action](../../../.github/actions/code-coverage/action.yml) · [Codecov policy](../../../codecov.yml)
 
+Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::neutrinos`; corroboration: `github-actions-Ubuntu-clang.yml::nrpyleakage-branch-coverage`.
+
 Use both reports when reviewing coverage. The raw report retains the compiler's line mappings. The upload copy removes specified non-executable mapping rows and unreachable outcomes backed by numerical bounds. The unreachable-outcome checks apply only to the audited source and table contents. A change to those inputs requires reviewing the applicable bound before updating its digest. Report the raw and qualified counts together. [Coverage qualification](../../../.github/actions/code-coverage/qualify_nrpyleakage.py)
 
-Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::neutrinos`; corroboration: `github-actions-Ubuntu-clang.yml::neutrinos`.
+Evidence (CI behavior): `qualify_nrpyleakage.py::coverage_rules`; corroboration: `qualify_nrpyleakage.py::mapping_only_lines`.
 
 ## Sources
 
@@ -82,8 +88,14 @@ Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::neutrinos`; corroboratio
 - [.github/et-legacy-testdata-ref](../../../.github/et-legacy-testdata-ref) - pinned TestData reference for aggregate runner
 - [.github/workflows/github-actions-Ubuntu-gcc.yml](../../../.github/workflows/github-actions-Ubuntu-gcc.yml) - `neutrinos` CI matrix job
 - [NuLib recoil expression](https://github.com/evanoconnor/NuLib/blob/master/src/weak_magnetism_correction.F90)
+- [Archived kernel comparisons](../../../Unit_Tests/unit_test_nrpyleakage_archived_kernels.c)
+- [Pair interaction tests](../../../Unit_Tests/unit_test_nrpyleakage_interactions.c)
+- [Legacy raw-rate tests](../../../Unit_Tests/unit_test_nrpyleakage_legacy_rates.c)
+- [Thermal material-rate tests](../../../Unit_Tests/unit_test_nrpyleakage_material_rates.c)
+- [Nucleon blocking and capture](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h)
+- [Ubuntu Clang workflow](../../../.github/workflows/github-actions-Ubuntu-clang.yml)
 - [Recoil test](../../../Unit_Tests/unit_test_nrpyleakage_nc_recoil.c)
-- [Fixture and provider provenance](../../../Unit_Tests/nrpyleakage_reference/README.md)
+- [Reference data and provider provenance](../../../Unit_Tests/nrpyleakage_reference/README.md)
 - [Pair model](../../../docs/raw/NRPyLeakage_pair_rates.md)
 - [pinned TestData revision](../../../.github/neutrino-replay-testdata-ref)
 - [Focused runner](../../../.github/run_nrpyleakage_tests.sh)

@@ -5,7 +5,9 @@
 
 ## Summary
 
-Every public header under `GRHayL/include/` declares candidate functions, structs, or enums; installed availability comes from `GRHayL/include/make.code.defn` (`install_headers`) and the generated `ghl_build_config.h` installed by `configure`. Linkability requires a built definition or storage, and function-pointer callability requires compatible runtime initialization. `ghl_unit_tests.h` and `ghl_eos_functions_declaration.h` are not installed.
+During configuration, `configure` generates `ghl_build_config.h`. The `make install` target copies it and the public headers listed under `install_headers` in `GRHayL/include/make.code.defn`. Linkability requires a built definition or storage, and function-pointer callability requires compatible runtime initialization. `ghl_unit_tests.h` and `ghl_eos_functions_declaration.h` are not installed.
+
+Evidence (descriptive behavior): `configure::GHL_BUILD_CONFIG`; corroboration: `GRHayL/include/make.code.defn::install_headers`.
 
 ## Detail
 
@@ -35,7 +37,7 @@ Evidence (descriptive behavior): `GRHayL/include/make.code.defn::install_headers
 | [ghl_nrpyeos_tabulated.h](../../GRHayL/include/ghl_nrpyeos_tabulated.h) | EOS tabulated HDF5 API (installed). (Ev: `ghl_nrpyeos_tabulated.h`) | `GRHayL/EOS/Tabulated/`, `docs/raw/EOS.dox`, `unit_test_tabulated_eos.c`, C2P/Neutrinos tests. | Must agree with `GHL_DISABLE_HDF5`, table memory cleanup, and `GRHayLib` `requires HDF5`. |
 | [ghl_flux_source.h](../../GRHayL/include/ghl_flux_source.h) | Flux_Source (installed). (Ev: `ghl_flux_source.h`) | `GRHayL/Flux_Source/{,hybrid,hybrid_entropy,tabulated,tabulated_entropy}/`, `docs/raw/Flux_Source.dox`, hybrid/tabulated/ET_Legacy flux tests. | Legacy `void` names abort on error; `_checked` variants return `ghl_error_codes_t`; direct tabulated HLLE stays built without HDF5. |
 | [ghl_induction.h](../../GRHayL/include/ghl_induction.h) | Induction (installed). (Ev: `ghl_induction.h`) | `GRHayL/Induction/` + `Interpolators/`, `docs/raw/Induction.dox`, HLL/ccc/vvv/gauge tests. | Stencil and staggering conventions are caller-managed; `GRHayLib.h` aggregates it. |
-| [ghl_radiation.h](../../GRHayL/include/ghl_radiation.h) & [ghl_nrpyleakage.h](../../GRHayL/include/ghl_nrpyleakage.h) | Neutrinos / NRPyLeakage (both installed). (Ev: `ghl_radiation.h`) | `GRHayL/Neutrinos/NRPyLeakage/`, inline Doxygen group in `ghl_radiation.h`, pair-rate documentation, and NRPyLeakage tests. | `ghl_radiation.h` defines structs then includes `ghl_nrpyleakage.h`; configurable leakage and pair calls share those types. The [Neutrinos API](../gems/neutrinos/api-and-data.md) also documents the installed medium, material, recoil, and legacy-rate headers. |
+| [ghl_radiation.h](../../GRHayL/include/ghl_radiation.h) & [ghl_nrpyleakage.h](../../GRHayL/include/ghl_nrpyleakage.h) | Neutrinos / NRPyLeakage (both installed). (Ev: `ghl_radiation.h`) | `GRHayL/Neutrinos/NRPyLeakage/`, inline Doxygen group in `ghl_radiation.h`, [pair-rate documentation](../../docs/raw/NRPyLeakage_pair_rates.md), and NRPyLeakage tests. | `ghl_radiation.h` defines structs then includes `ghl_nrpyleakage.h`; configurable leakage and pair calls share those types. The [Neutrinos API](../gems/neutrinos/api-and-data.md) also documents the installed medium, material, recoil, and legacy-rate headers. |
 | [ghl_reconstruction.h](../../GRHayL/include/ghl_reconstruction.h) | Reconstruction (installed). (Ev: `ghl_reconstruction.h`) | `GRHayL/Reconstruction/{PLM,PPM,WENOZ}/`, `docs/raw/Reconstruction.dox` (read-only), PLM/WENOZ/ET_Legacy tests. | Built public API with no in-repo production caller; caller supplies stencils and face conventions. |
 
 Claim status: contested; contradiction: CONTR-0009. See [CONTR-0009](../contradictions.md#contr-0009).
@@ -49,7 +51,7 @@ Evidence (descriptive behavior): `GRHayLib.h::ghl_params`; corroboration: `ghl_r
 ## Sources
 
 - [Pair-rate documentation](../../docs/raw/NRPyLeakage_pair_rates.md)
-
+- [configure](../../configure) - generated build configuration header and installation rule
 - [GRHayL/include/make.code.defn](../../GRHayL/include/make.code.defn) - `install_headers` list
 - [GRHayL/include/ghl.h](../../GRHayL/include/ghl.h) - Core structs, enums, and transitive includes
 - [GRHayL/include/ghl_io.h](../../GRHayL/include/ghl_io.h) - error and logging declarations

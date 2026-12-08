@@ -430,8 +430,8 @@ NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coeffici
  * extinction to the electron energy slots [1] in inverse GRHayL length units.
  * The base must exclude this pair extinction. All pointers are required and
  * restrict operands must be disjoint. On invalid input or an unrepresentable
- * output the routine returns an error and preserves both outputs. The host
- * owns positivity over a timestep and matter exchange.
+ * output the routine returns an error and preserves both outputs. The caller
+ * must preserve positivity and apply the opposite energy exchange to matter.
  */
 ghl_error_codes_t NRPyLeakage_compute_pair_sources(
       const ghl_nrpyleakage_pair_coefficients *restrict coefficients,
