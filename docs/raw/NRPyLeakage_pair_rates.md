@@ -147,8 +147,9 @@ converted number rate cannot be represented at a nonunit scale, the evaluator re
 A scale of one uses the unscaled CGS error convention. Unrepresentable energy,
 extinction, or transport opacity takes precedence over converted number overflow.
 
-The coefficient entry stages legacy and coefficient outputs and leaves all of
-them untouched on any error, including a legacy sanitization error. Existing
+The coefficient entry requires finite, nonnegative optical depths and returns
+`ghl_error_nrpyleakage_pair_invalid` for an invalid depth. It stages legacy
+and coefficient outputs and leaves them untouched on any error. Existing
 entry points retain their documented sanitization/publication rules. The pure
 helper has no EOS or HDF5 dependency; coefficient extraction retains the
 combined leakage call's usual EOS and build-mode requirements.

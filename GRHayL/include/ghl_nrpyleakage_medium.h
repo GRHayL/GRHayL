@@ -20,23 +20,8 @@ typedef enum {
   = ghl_pair_inverse_disable_plasmon | ghl_pair_inverse_disable_bremsstrahlung
 } ghl_pair_inverse_option_t;
 
-static inline bool ghl_pair_inverse_enabled(unsigned int selection, int process) {
-  return (process == 1 || process == 2) && (selection & (1u << process)) == 0;
-}
-
 static inline bool ghl_pair_inverse_valid(unsigned int selection) {
   return (selection & ~(unsigned int)ghl_pair_inverse_off) == 0;
-}
-
-/* Apply the inverse-direction switches to number or energy emissivities. */
-static inline const double *ghl_pair_inverse_emissivities(
-      unsigned int selection,
-      const double emission[3],
-      double selected[3]) {
-  for(int c = 0; c < 3; ++c) {
-    selected[c] = ghl_pair_inverse_enabled(selection, c) ? emission[c] : 0.0;
-  }
-  return selected;
 }
 
 /**

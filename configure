@@ -1011,8 +1011,8 @@ TEXEOBJS = ${texeobjs}
 ${LINKEXE_MESSAGE}
 ${TAB}${SILENT}\$(CCOMPILEOMP) \$(TOBJS) $< -o \$@ \$(LD_FLAGS) \$(COHERENT_TEST_OBJ) \$(NRPYLEAKAGE_TEST_DL_LIB) -L\$(BUILDDIR)/lib -l${libname}
 
-test/unit_test_nrpyleakage_interactions: private NRPYLEAKAGE_TEST_DL_LIB = ${nrpyleakage_test_dl_lib}
-test/unit_test_nrpyleakage_physics test/unit_test_nrpyleakage_archived_kernels: private COHERENT_TEST_OBJ = \$(BUILDDIR)/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_ratio.o
+test/unit_test_nrpyleakage_interactions: NRPYLEAKAGE_TEST_DL_LIB = ${nrpyleakage_test_dl_lib}
+test/unit_test_nrpyleakage_physics test/unit_test_nrpyleakage_archived_kernels: COHERENT_TEST_OBJ = \$(BUILDDIR)/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_ratio.o
 test/unit_test_nrpyleakage_physics test/unit_test_nrpyleakage_archived_kernels: \$(BUILDDIR)/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_ratio.o
 
 \$(TOBJS): \$(BUILDDIR)/%.o: %.c \$(INC) \$(wildcard Unit_Tests/*.h)

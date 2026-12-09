@@ -253,8 +253,6 @@ static ghl_error_codes_t compute_kernel(
         = compute_bremsstrahlung
                 ? EnsureFinite(nrpyl_bremsstrahlung_number_rate(T, rho_cgs, X_n, X_p))
                 : 0.0;
-  const double tmp_22 = ((M_PI) * (M_PI));
-  const double tmp_24 = (1.0 / ((NRPyLeakage_hc3) * (NRPyLeakage_hc3)));
   const double tmp_26 = (compute_pair || compute_plasmon) ? pow(T, 8) : 0.0;
   const double tmp_47 = ((NRPyLeakage_C_V - 1) * (NRPyLeakage_C_V - 1));
   double tmp_29 = 0.0, pair_N_nux_factor = 0.0, pair_N_nux = 0.0;
@@ -262,15 +260,10 @@ static ghl_error_codes_t compute_kernel(
   double tmp_37 = 0.0, plasmon_N_nux_factor = 0.0, plasmon_N_nux = 0.0;
   double plasmon_energy_coefficient = 0.0;
   if(compute_pair) {
-    const double tmp_2 = tmp_2_fd;
-    const double tmp_16 = tmp_16_fd;
-    const double tmp_17 = 1.0 / tmp_16;
-    const double tmp_18 = tmp_18_fd;
-    const double tmp_19 = tmp_19_fd;
-    const double tmp_20 = 1.0 / tmp_19;
-    const double tmp_21 = -0.5 * tmp_17 * tmp_2 - 0.5 * tmp_18 * tmp_20;
-    const double tmp_25 = tmp_16 * tmp_22 * tmp_24;
-    const double tmp_28 = (16.0 / 9.0) * NRPyLeakage_beta * tmp_19 * tmp_25 * tmp_26;
+    const nrpyl_annihilation_factors pair = nrpyl_compute_annihilation_factors(
+          tmp_16_fd, tmp_2_fd, tmp_19_fd, tmp_18_fd, tmp_26, pow(T, 9));
+    const double tmp_21 = pair.blocking_exponent;
+    const double tmp_28 = pair.phase_space * tmp_26;
     double tmp_29_factor_anue, tmp_29_factor_nue;
     EvaluateFermiFactor(tmp_29_factor_anue, tmp_15 + tmp_21);
     EvaluateFermiFactor(tmp_29_factor_nue, tmp_21 + tmp_6);
@@ -278,11 +271,7 @@ static ghl_error_codes_t compute_kernel(
     if(helper_failure) {
       return ghl_error_nrpyleakage_nonfinite_output;
     }
-    const double tmp_67 = 32 * pow(T, 9);
-    pair_energy_coefficient
-          = (1.0 / 64.0) * ((NRPyLeakage_hc3) * (NRPyLeakage_hc3)) * tmp_17 * tmp_20
-            * (tmp_18 * tmp_25 * tmp_67 + tmp_19 * tmp_2 * tmp_22 * tmp_24 * tmp_67)
-            / (tmp_22 * tmp_26);
+    pair_energy_coefficient = pair.mean_energy;
     tmp_29 = EnsureFinite(
           NRPyLeakage_C1pC2_nue_anue * tmp_28 * tmp_29_factor_anue * tmp_29_factor_nue);
     pair_N_nux = EnsureFinite(
@@ -290,16 +279,10 @@ static ghl_error_codes_t compute_kernel(
   }
 
   if(compute_plasmon) {
-    const double tmp_31 = (1.0 / 3.0) * tmp_22 + (mu_e * mu_e) / (T * T);
-    const double tmp_32 = NRPyLeakage_gamma_0 * sqrt(tmp_31);
-    const double tmp_34
-          = NRPyLeakage_gamma_0 * NRPyLeakage_gamma_0 * tmp_31 / (tmp_32 + 1);
-    const double tmp_35 = -0.5 * tmp_34 - 1;
-    const double tmp_36 = (1.0 / 3.0) * (M_PI * M_PI * M_PI) * NRPyLeakage_beta
-                          * pow(NRPyLeakage_gamma_0, 6) * tmp_24 * tmp_26
-                          * (tmp_31 * tmp_31 * tmp_31) * (tmp_32 + 1) * exp(-tmp_32)
-                          / NRPyLeakage_alpha_fs;
-    plasmon_energy_coefficient = 0.5 * T * (tmp_34 + 2);
+    const nrpyl_plasmon_factors plasmon = nrpyl_compute_plasmon_factors(T, mu_e, tmp_26);
+    const double tmp_35 = plasmon.blocking_exponent;
+    const double tmp_36 = plasmon.number_prefactor;
+    plasmon_energy_coefficient = plasmon.mean_energy;
     double tmp_37_factor_anue, tmp_37_factor_nue;
     EvaluateFermiFactor(tmp_37_factor_anue, tmp_15 + tmp_35);
     EvaluateFermiFactor(tmp_37_factor_nue, tmp_35 + tmp_6);

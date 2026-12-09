@@ -92,7 +92,7 @@ static void flatten(const result *r, double v[17]) {
  * leave the outputs unchanged in all three public interfaces.
  */
 static void check_coherent_failure(bool has_abundance) {
-  const ghl_eos_parameters eos = { 0 };
+  const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
   const ghl_neutrino_optical_depths tau = { 0 };
   const ghl_nrpyleakage_config config = { .coherent_scattering = true };
   const ghl_nrpyleakage_medium medium = { .use_coherent_scattering = true,
@@ -135,7 +135,7 @@ static void check_coherent_failure(bool has_abundance) {
 }
 
 static void check_coherent_energy_overflow(void) {
-  const ghl_eos_parameters eos = { 0 };
+  const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
   const ghl_neutrino_optical_depths tau = { 0 };
   const ghl_nrpyleakage_config config = { .coherent_scattering = true };
   const ghl_nrpyleakage_medium medium = { .use_coherent_scattering = true,
@@ -202,7 +202,7 @@ static result evaluate(
       const ghl_nrpyleakage_medium *medium,
       bool thick,
       double T) {
-  const ghl_eos_parameters eos = { 0 };
+  const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
   const ghl_neutrino_optical_depths tau
         = thick ? (ghl_neutrino_optical_depths){ { 0.7, 1.1 },
                                                  { 0.9, 1.4 },
@@ -257,7 +257,7 @@ static void select_channel(ghl_nrpyleakage_config *config, size_t i, bool enable
 
 static void check_defaults(double T, const double *reference) {
   const ghl_nrpyleakage_config config = NRPyLeakage_default_config();
-  const ghl_eos_parameters eos = { 0 };
+  const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
   for(int thick = 0; thick < 2; ++thick) {
     const result r = evaluate(&config, NULL, thick, T),
                  null_config = evaluate(NULL, NULL, thick, T);
@@ -504,7 +504,7 @@ static void check_selections(void) {
 }
 
 static void check_eos_errors(void) {
-  const ghl_eos_parameters eos = { 0 };
+  const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
   const ghl_neutrino_optical_depths tau = { 0 };
   const ghl_nrpyleakage_config off = { 0 };
   result r = evaluate(NULL, NULL, false, 3.), before;
@@ -534,7 +534,7 @@ static void check_eos_errors(void) {
 
 #ifndef GHL_DISABLE_HDF5
 static void check_legacy_recoil_domain(void) {
-  const ghl_eos_parameters eos = { 0 };
+  const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
   const ghl_neutrino_optical_depths tau
         = { .nue = { 1., 1. }, .anue = { 1., 1. }, .nux = { 1., 1. } };
   const double rho = 1.e14 * NRPyLeakage_units_cgs_to_geom_D;
@@ -567,7 +567,7 @@ static void check_legacy_recoil_domain(void) {
 
 #ifndef GHL_DISABLE_HDF5
 static void check_nc_channel_gating(void) {
-  const ghl_eos_parameters eos = { 0 };
+  const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
   const ghl_neutrino_optical_depths tau = { 0 };
   /*
    * Requesting recoil with active targets fails outside the table, or
@@ -730,7 +730,7 @@ nrpyl_fermi_moments(double eta, nrpyl_fermi_integrals *restrict moments) {
 
 static ghl_error_codes_t
 evaluate_configured_leakage(int evaluation, ghl_nrpyleakage_config selection, double T) {
-  const ghl_eos_parameters eos = { 0 };
+  const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
   const ghl_neutrino_optical_depths tau = { 0 };
   ghl_neutrino_opacities opacities = { .nux = { 1., 2. } };
   const ghl_neutrino_opacities before = opacities;
@@ -1038,7 +1038,7 @@ static void check_invalid_material_moments(void) {
 }
 
 static void check_absorption_failure_public(void) {
-  const ghl_eos_parameters eos = { 0 };
+  const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
   const ghl_neutrino_optical_depths thin = { 0 };
   const ghl_nrpyleakage_config config = { .beta_nue = true, .beta_anue = true };
   const ghl_nrpyleakage_medium medium = { .disable_reaction_shift = true };
@@ -1075,8 +1075,77 @@ static void check_absorption_failure_public(void) {
 
 #endif
 
+static void check_leakage_input_domains(void) {
+  const ghl_eos_parameters tabulated = { .eos_type = ghl_eos_tabulated };
+  const ghl_eos_parameters hybrid = { .eos_type = ghl_eos_hybrid };
+  const ghl_eos_parameters *const invalid_eos[] = { NULL, &hybrid, &tabulated };
+  const ghl_neutrino_optical_depths thin = { 0 };
+  const ghl_neutrino_opacities initial_opacity = { .nux = { 1., 2. } };
+  const ghl_neutrino_luminosities initial_luminosity = { 3., 4., 5. };
+  const ghl_nrpyleakage_pair_coefficients initial_pair = { .n_eq = { 6., 7. } };
+  for(size_t i = 0; i < sizeof invalid_eos / sizeof *invalid_eos; ++i) {
+    const ghl_eos_parameters *eos = invalid_eos[i];
+    ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T
+          = eos == &tabulated ? NULL : chemistry;
+    ghl_neutrino_opacities opacity = initial_opacity;
+    ghl_neutrino_luminosities luminosity = initial_luminosity;
+    ghl_nrpyleakage_pair_coefficients pair;
+    memcpy(&pair, &initial_pair, sizeof pair);
+    double R = 8., Q = 9.;
+    require(
+          NRPyLeakage_compute_neutrino_opacities_with_config(
+                NULL, NULL, eos, 1.e-5, .1, 3., &thin, &opacity)
+                      == ghl_error_invalid_eos_type
+                && NRPyLeakage_compute_neutrino_luminosities_with_config(
+                         NULL, NULL, eos, 1., 1., 0., 0., 1., 0., 1., 1.e-5, .1, 3., 1.,
+                         &thin, &luminosity)
+                         == ghl_error_invalid_eos_type
+                && NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_config(
+                         NULL, NULL, eos, 1.e-5, .1, 3., &thin, &opacity, &R, &Q)
+                         == ghl_error_invalid_eos_type,
+          "configurable leakage accepted an invalid EOS");
+    if(eos != NULL) {
+      require(
+            NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coefficients(
+                  NULL, NULL, eos, 1.e-5, .1, 3., &thin, &opacity, &R, &Q, &pair)
+                  == ghl_error_invalid_eos_type,
+            "pair extraction accepted an invalid EOS");
+    }
+    require(
+          R == 8. && Q == 9. && !memcmp(&opacity, &initial_opacity, sizeof opacity)
+                && !memcmp(&luminosity, &initial_luminosity, sizeof luminosity)
+                && !memcmp(&pair, &initial_pair, sizeof pair),
+          "an invalid EOS changed a leakage output");
+  }
+  ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = chemistry;
+
+  const double invalid_depths[] = { -.5, -INFINITY, INFINITY, NAN };
+  for(size_t i = 0; i < sizeof invalid_depths / sizeof *invalid_depths; ++i) {
+    ghl_neutrino_optical_depths tau = thin;
+    double *moments[] = { tau.nue, tau.anue, tau.nux };
+    for(int species = 0; species < 3; ++species) {
+      for(int moment = 0; moment < 2; ++moment) {
+        moments[species][moment] = invalid_depths[i];
+        ghl_neutrino_opacities opacity = initial_opacity;
+        ghl_nrpyleakage_pair_coefficients pair;
+        memcpy(&pair, &initial_pair, sizeof pair);
+        double R = 8., Q = 9.;
+        require(
+              NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coefficients(
+                    NULL, NULL, &tabulated, 1.e-5, .1, 3., &tau, &opacity, &R, &Q, &pair)
+                          == ghl_error_nrpyleakage_pair_invalid
+                    && R == 8. && Q == 9.
+                    && !memcmp(&opacity, &initial_opacity, sizeof opacity)
+                    && !memcmp(&pair, &initial_pair, sizeof pair),
+              "invalid optical depth changed a pair extraction output");
+        moments[species][moment] = 0.;
+      }
+    }
+  }
+}
+
 static void check_pair_extraction_selection(void) {
-  const ghl_eos_parameters eos = { 0 };
+  const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
   const ghl_neutrino_optical_depths thin = { 0 };
   const ghl_nrpyleakage_medium medium = { 0 };
   const int ann = ghl_nrpyleakage_pair_annihilation;
@@ -1208,7 +1277,7 @@ static void check_pair_extraction_selection(void) {
 }
 
 static void check_extreme_pair_extraction(void) {
-  const ghl_eos_parameters eos = { 0 };
+  const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
   const ghl_nrpyleakage_config config = { .pair_nue_anue = true };
   const ghl_nrpyleakage_pair_radiation empty = { 0 };
   const int ann = ghl_nrpyleakage_pair_annihilation;
@@ -1469,7 +1538,7 @@ static void check_extreme_pair_extraction(void) {
 }
 
 static void check_pair_vacuum(void) {
-  const ghl_eos_parameters eos = { 0 };
+  const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
   const ghl_neutrino_optical_depths tau = { { 100., 100. }, { 100., 100. }, { 0., 0. } };
   const ghl_nrpyleakage_config config = { .pair_nue_anue = true };
   ghl_nrpyleakage_pair_coefficients coefficients;
@@ -1555,7 +1624,7 @@ static void check_pair_vacuum(void) {
 
 #ifndef GHL_DISABLE_HDF5
 static double check_cold_pair_state(double T, double number, double energy) {
-  const ghl_eos_parameters eos = { 0 };
+  const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
   const ghl_neutrino_optical_depths tau = { 0 };
   const ghl_nrpyleakage_config config = { .pair_nue_anue = true };
   const ghl_nrpyleakage_pair_radiation radiation
@@ -2255,6 +2324,27 @@ static void check_pair_density_scaling(void) {
   }
 
   /*
+   * The split forward gain is about 0.33 binary64 subnormal quanta, and
+   * the net reciprocal gain is exactly half a quantum. Round their sum.
+   */
+  const double quantum = nextafter(0., 1.);
+  coefficients = (ghl_nrpyleakage_pair_coefficients){
+    .eta_E = { { quantum, DBL_MIN } },
+    .n_eq = { 1., 1. },
+    .J_eq = { DBL_MIN, 1. },
+    .annihilation_vacuum = { .energy_asymmetry = -.875 },
+  };
+  const ghl_nrpyleakage_pair_radiation almost_balanced = {
+    .n = { .125, nextafter(.125, 0.) },
+    .J = { 8. * DBL_MIN, 1. },
+  };
+  ghl_abort_if_error(NRPyLeakage_compute_pair_sources(
+        &coefficients, &almost_balanced, &base, &balanced, &transport));
+  require(
+        balanced.energy_source[0] == quantum,
+        "rounded away a representable pair energy gain");
+
+  /*
    * The coefficient and extinction are representable separately, while
    * multiplying extinction by the radiation energy overflows.
    */
@@ -2678,6 +2768,7 @@ int main(int argc, char **argv) {
   }
 #else
   ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = chemistry;
+  check_leakage_input_domains();
 #if defined(__linux__)
   check_material_fd_failures();
   check_extracted_fd_domains();

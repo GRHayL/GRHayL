@@ -4,6 +4,11 @@
 #include "ghl_nrpyleakage_medium.h"
 #include "NRPyLeakage_scaled_positive.h"
 
+/* Only plasmon decay and bremsstrahlung have inverse reactions here. */
+static inline bool nrpyl_pair_inverse_enabled(unsigned int selection, int process) {
+  return (selection & (1u << process)) == 0;
+}
+
 /*
  * Use separate exponents when an intermediate can exceed binary64 range
  * although the net source is representable. Both targets are positive for
@@ -21,7 +26,7 @@ static inline double ghl_pair_number_source_scaled_times(
   ghl_scaled_positive shared = { 0 };
   for(int c = 1; c < 3; ++c) {
     const ghl_scaled_positive term = ghl_scaled_positive_from_double(eta[c]);
-    if(ghl_pair_inverse_enabled(selection, c)) {
+    if(nrpyl_pair_inverse_enabled(selection, c)) {
       shared = ghl_scaled_positive_add(shared, term);
     }
     else {
@@ -82,22 +87,30 @@ static inline double ghl_pair_number_source(
       double n_a,
       double eq_e,
       double eq_a) {
-  const bool plasmon = ghl_pair_inverse_enabled(selection, 1);
-  const bool brems = ghl_pair_inverse_enabled(selection, 2);
+  const bool plasmon = nrpyl_pair_inverse_enabled(selection, 1);
+  const bool brems = nrpyl_pair_inverse_enabled(selection, 2);
   const double only_forward = (plasmon ? 0.0 : eta[1]) + (brems ? 0.0 : eta[2]);
   const double reciprocal = (plasmon ? eta[1] : 0.0) + (brems ? eta[2] : 0.0);
-  const double emission = forward * eta[0] + only_forward;
-  if(reciprocal == 0.0 || n_e == 0.0 || n_a == 0.0) {
-    return emission + reciprocal;
-  }
+  const double forward_emission = forward * eta[0];
+  const bool forward_in_range = (eta[0] == 0.0) | nrpyl_isnormal(forward_emission);
+  const double emission = forward_emission + only_forward;
+  if(forward_in_range) {
+    if(reciprocal == 0.0 || n_e == 0.0 || n_a == 0.0) {
+      return emission + reciprocal;
+    }
 
-  const double u = n_e / eq_e, v = n_a / eq_a;
-  const double ratio = u * v;
-  if(nrpyl_isnormal(u) && nrpyl_isnormal(v) && nrpyl_isnormal(ratio)) {
-    const double balance = ghl_scaled_product_balance(1.0 - ratio, n_e, n_a, eq_e, eq_a);
-    const double result = emission + reciprocal * balance;
-    if(robust_isfinite(result)) {
-      return result;
+    const double u = n_e / eq_e, v = n_a / eq_a;
+    const double ratio = u * v;
+    if(nrpyl_isnormal(u) && nrpyl_isnormal(v) && nrpyl_isnormal(ratio)) {
+      const double balance
+            = ghl_scaled_product_balance(1.0 - ratio, n_e, n_a, eq_e, eq_a);
+      const double net_reciprocal = reciprocal * balance;
+      const double result = emission + net_reciprocal;
+      // Round a subnormal contribution only after combining it with emission.
+      const bool reciprocal_in_range = (balance == 0.0) | nrpyl_isnormal(net_reciprocal);
+      if(reciprocal_in_range & robust_isfinite(result)) {
+        return result;
+      }
     }
   }
 

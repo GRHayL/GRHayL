@@ -64,8 +64,8 @@ nrpyl_other_pair_source(unsigned int selection, const double eta[3], double bala
        & (ghl_pair_inverse_disable_plasmon | ghl_pair_inverse_disable_bremsstrahlung))) {
     return (eta[1] + eta[2]) * balance;
   }
-  return eta[1] * (ghl_pair_inverse_enabled(selection, 1) ? balance : 1.0)
-         + eta[2] * (ghl_pair_inverse_enabled(selection, 2) ? balance : 1.0);
+  return eta[1] * (nrpyl_pair_inverse_enabled(selection, 1) ? balance : 1.0)
+         + eta[2] * (nrpyl_pair_inverse_enabled(selection, 2) ? balance : 1.0);
 }
 
 /* Subtract the populations before dividing to retain the difference near LTE. */
@@ -183,7 +183,7 @@ static bool nrpyl_pair_evaluate_scaled(
     for(int c = ghl_nrpyleakage_pair_plasmon; c < ghl_nrpyleakage_pair_process_count;
         ++c) {
       const ghl_scaled_positive rate = ghl_scaled_positive_from_double(eta[c]);
-      if(ghl_pair_inverse_enabled(coefficients->pair_inverse, c)) {
+      if(nrpyl_pair_inverse_enabled(coefficients->pair_inverse, c)) {
         reciprocal = ghl_scaled_positive_add(reciprocal, rate);
       }
       else {
@@ -471,9 +471,13 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
     }
     const int partner = 1 - s;
     const double *eta = eta_E[s];
-    double selected[3];
-    const double *chosen = ghl_pair_inverse_emissivities(selection, eta, selected);
-    const double reciprocal = chosen[1] + chosen[2];
+    const double reciprocal
+          = (nrpyl_pair_inverse_enabled(selection, ghl_nrpyleakage_pair_plasmon)
+                   ? eta[ghl_nrpyleakage_pair_plasmon]
+                   : 0.0)
+            + (nrpyl_pair_inverse_enabled(selection, ghl_nrpyleakage_pair_bremsstrahlung)
+                     ? eta[ghl_nrpyleakage_pair_bremsstrahlung]
+                     : 0.0);
     double balance = 1.0;
     if(reciprocal > 0.0 && radiation->n[partner] > 0.0) {
       const double occupancy = radiation->n[partner] / coefficients->n_eq[partner];
@@ -493,8 +497,12 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
               coefficients->n_eq[partner], coefficients->J_eq[s]);
       }
     }
-    energy_source[s] = eta[0] * forward_ratios[s + 1]
-                       + nrpyl_other_pair_source(selection, eta, balance);
+    const double forward = eta[0] * forward_ratios[s + 1];
+    const double net_reciprocal = reciprocal * balance;
+    // Keep nonzero terms in scaled arithmetic if either product rounds too early.
+    ordinary_ok &= eta[0] == 0.0 || nrpyl_isnormal(forward);
+    ordinary_ok &= reciprocal == 0.0 || balance == 0.0 || nrpyl_isnormal(net_reciprocal);
+    energy_source[s] = forward + nrpyl_other_pair_source(selection, eta, balance);
   }
 
   ordinary_ok &= robust_isfinite(energy_source[0]) && robust_isfinite(energy_source[1])

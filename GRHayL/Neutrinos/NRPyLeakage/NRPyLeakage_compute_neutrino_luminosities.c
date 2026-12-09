@@ -122,53 +122,33 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
       return error;
     }
   }
-  const double tmp_15 = ((M_PI) * (M_PI));
-  const double tmp_17 = (1.0 / 3.0) * tmp_15 + ((mu_e) * (mu_e)) / ((T) * (T));
-  const double tmp_18 = NRPyLeakage_gamma_0 * sqrt(tmp_17);
-  const double tmp_20
-        = ((NRPyLeakage_gamma_0) * (NRPyLeakage_gamma_0)) * tmp_17 / (tmp_18 + 1);
-  const double tmp_21 = -1.0 / 2.0 * tmp_20 - 1;
-  const double tmp_23 = (1.0 / ((NRPyLeakage_hc3) * (NRPyLeakage_hc3)));
-  const double tmp_24 = pow(T, 8);
-  const double tmp_26 = (1.0 / 3.0) * ((M_PI) * (M_PI) * (M_PI)) * NRPyLeakage_beta
-                        * pow(NRPyLeakage_gamma_0, 6) * ((tmp_17) * (tmp_17) * (tmp_17))
-                        * tmp_23 * tmp_24 * (tmp_18 + 1) * exp(-tmp_18)
-                        / NRPyLeakage_alpha_fs;
-  const double tmp_27 = (1.0 / 2.0) * T * (tmp_20 + 2);
-  double tmp_28_fd, tmp_30_fd, tmp_31_fd;
-  NRPYLEAKAGE_FD_OR_RETURN(tmp_28_fd, 3, tmp_1);
-  NRPYLEAKAGE_FD_OR_RETURN(tmp_30_fd, 4, -tmp_1);
-  NRPYLEAKAGE_FD_OR_RETURN(tmp_31_fd, 3, -tmp_1);
-  const double tmp_28 = tmp_28_fd;
-  const double tmp_29 = (1.0 / (tmp_28));
-  const double tmp_30 = tmp_30_fd;
-  const double tmp_31 = tmp_31_fd;
-  const double tmp_32 = (1.0 / (tmp_31));
-  const double tmp_33 = -1.0 / 2.0 * tmp_2 * tmp_29 - 1.0 / 2.0 * tmp_30 * tmp_32;
-  const double tmp_34 = tmp_15 * tmp_23 * tmp_28;
-  const double tmp_35 = (16.0 / 9.0) * NRPyLeakage_beta * tmp_24 * tmp_31 * tmp_34;
-  const double tmp_36 = 32 * pow(T, 9);
-  const double tmp_37
-        = (1.0 / 64.0) * ((NRPyLeakage_hc3) * (NRPyLeakage_hc3)) * tmp_29 * tmp_32
-          * (tmp_15 * tmp_2 * tmp_23 * tmp_31 * tmp_36 + tmp_30 * tmp_34 * tmp_36)
-          / (tmp_15 * tmp_24);
+  const double T8 = pow(T, 8);
+  const nrpyl_plasmon_factors plasmon = nrpyl_compute_plasmon_factors(T, mu_e, T8);
+  double electron_F3, positron_F4, positron_F3;
+  NRPYLEAKAGE_FD_OR_RETURN(electron_F3, 3, tmp_1);
+  NRPYLEAKAGE_FD_OR_RETURN(positron_F4, 4, -tmp_1);
+  NRPYLEAKAGE_FD_OR_RETURN(positron_F3, 3, -tmp_1);
+  const nrpyl_annihilation_factors pair = nrpyl_compute_annihilation_factors(
+        electron_F3, tmp_2, positron_F3, positron_F4, T8, pow(T, 9));
+  const double pair_prefactor = pair.phase_space * T8;
   const double tmp_38
         = (electron_brems ? brems_energy : 0.0)
           + NRPYL_ENABLED(
                 config, pair_nue_anue,
                 EnsureFinite(
-                      tmp_37
-                      * EnsureFinite(
-                            NRPyLeakage_C1pC2_nue_anue * tmp_35
-                            / ((exp(tmp_14 + tmp_33) + 1) * (exp(tmp_33 + tmp_6) + 1)))))
+                      pair.mean_energy
+                      * EnsureFinite(nrpyl_blocked_thermal_rate(
+                            NRPyLeakage_C1pC2_nue_anue * pair_prefactor,
+                            pair.blocking_exponent + tmp_6,
+                            tmp_14 + pair.blocking_exponent))))
           + NRPYL_ENABLED(
                 config, plasmon_nue_anue,
                 EnsureFinite(
-                      tmp_27
-                      * EnsureFinite(
-                            ((NRPyLeakage_C_V) * (NRPyLeakage_C_V)) * tmp_26
-                            / ((exp(tmp_14 + tmp_21) + 1)
-                               * (exp(tmp_21 + tmp_6) + 1)))));
+                      plasmon.mean_energy
+                      * EnsureFinite(nrpyl_blocked_thermal_rate(
+                            NRPyLeakage_C_V * NRPyLeakage_C_V * plasmon.number_prefactor,
+                            plasmon.blocking_exponent + tmp_6,
+                            tmp_14 + plasmon.blocking_exponent))));
   const double tmp_39
         = tmp_38
           + (enable_nue_cc ? EnsureFinite(T * Y_pn * tmp_10 * beta_nue_emission.energy)
@@ -208,16 +188,17 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
           + NRPYL_ENABLED(
                 config, pair_nux_anux,
                 EnsureFinite(
-                      tmp_37
-                      * EnsureFinite(
-                            NRPyLeakage_C1pC2_nux_anux * tmp_35
-                            / ((exp(tmp_33) + 1) * (exp(tmp_33) + 1)))))
+                      pair.mean_energy
+                      * EnsureFinite(nrpyl_blocked_thermal_rate(
+                            NRPyLeakage_C1pC2_nux_anux * pair_prefactor,
+                            pair.blocking_exponent, pair.blocking_exponent))))
           + NRPYL_ENABLED(
                 config, plasmon_nux_anux,
                 EnsureFinite(
-                      tmp_27
-                      * EnsureFinite(
-                            tmp_26 * tmp_46 / ((exp(tmp_21) + 1) * (exp(tmp_21) + 1)))));
+                      plasmon.mean_energy
+                      * EnsureFinite(nrpyl_blocked_thermal_rate(
+                            plasmon.number_prefactor * tmp_46, plasmon.blocking_exponent,
+                            plasmon.blocking_exponent))));
   double kappa_nue
         = NRPYL_ENABLED(
                 config, scatter_neutrons,

@@ -91,6 +91,71 @@ nrpyl_bremsstrahlung_energy_rate(const double T, const double number_rate) {
   return NRPyLeakage_Brems_C2 * T * number_rate / NRPyLeakage_Brems_C1;
 }
 
+/* Common factors of the generated electron-positron annihilation rates.
+ * The callers apply weak strengths and neutrino blocking for each flavor.
+ */
+typedef struct {
+  double prefactor, electron_phase_space, phase_space;
+  double blocking_exponent, mean_energy;
+} nrpyl_annihilation_factors;
+
+static inline nrpyl_annihilation_factors nrpyl_compute_annihilation_factors(
+      double electron_F3,
+      double electron_F4,
+      double positron_F3,
+      double positron_F4,
+      double T8,
+      double T9) {
+  const double pi2 = M_PI * M_PI;
+  const double hc3_squared = NRPyLeakage_hc3 * NRPyLeakage_hc3;
+  const double inv_hc3_squared = 1.0 / hc3_squared;
+  const double inv_electron_F3 = 1.0 / electron_F3;
+  const double inv_positron_F3 = 1.0 / positron_F3;
+  const double electron_phase_space = electron_F3 * pi2 * inv_hc3_squared;
+  const double prefactor = (16.0 / 9.0) * NRPyLeakage_beta * positron_F3;
+  const double energy_scale = 32 * T9;
+  return (nrpyl_annihilation_factors){
+    .prefactor = prefactor,
+    .electron_phase_space = electron_phase_space,
+    .phase_space = prefactor * electron_phase_space,
+    .blocking_exponent
+    = -0.5 * inv_electron_F3 * electron_F4 - 0.5 * positron_F4 * inv_positron_F3,
+    .mean_energy = (1.0 / 64.0) * hc3_squared * inv_electron_F3 * inv_positron_F3
+                   * (positron_F4 * electron_phase_space * energy_scale
+                      + positron_F3 * electron_F4 * pi2 * inv_hc3_squared * energy_scale)
+                   / (pi2 * T8)
+  };
+}
+
+/* Common factors of the generated plasmon-decay rates. */
+typedef struct {
+  double gamma, blocking_exponent, number_prefactor, mean_energy;
+} nrpyl_plasmon_factors;
+
+static inline nrpyl_plasmon_factors
+nrpyl_compute_plasmon_factors(double T, double mu_e, double T8) {
+  const double gamma0 = NRPyLeakage_gamma_0;
+  const double phase = (1.0 / 3.0) * (M_PI * M_PI) + (mu_e * mu_e) / (T * T);
+  const double gamma = gamma0 * sqrt(phase);
+  const double energy_ratio = gamma0 * gamma0 * phase / (gamma + 1.0);
+  const double inv_hc3_squared = 1.0 / (NRPyLeakage_hc3 * NRPyLeakage_hc3);
+  return (nrpyl_plasmon_factors){ .gamma = gamma,
+                                  .blocking_exponent = -0.5 * energy_ratio - 1.0,
+                                  .number_prefactor
+                                  = (1.0 / 3.0) * (M_PI * M_PI * M_PI) * NRPyLeakage_beta
+                                    * pow(gamma0, 6) * inv_hc3_squared * T8
+                                    * (phase * phase * phase) * (gamma + 1.0)
+                                    * exp(-gamma) / NRPyLeakage_alpha_fs,
+                                  .mean_energy = 0.5 * T * (energy_ratio + 2.0) };
+}
+
+static inline double nrpyl_blocked_thermal_rate(
+      double unblocked_rate,
+      double exponent_nue,
+      double exponent_anue) {
+  return unblocked_rate / ((exp(exponent_anue) + 1.0) * (exp(exponent_nue) + 1.0));
+}
+
 /**
  * Suppress a free emission rate by the leakage diffusion timescale.
  *

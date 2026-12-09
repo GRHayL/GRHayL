@@ -35,6 +35,10 @@ static inline ghl_error_codes_t nrpyl_prepare_material(
       const bool capture_logs,
       const bool scattering_logs,
       nrpyl_material_state *restrict material) {
+  if(eos == NULL || eos->eos_type != ghl_eos_tabulated
+     || ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T == NULL) {
+    return ghl_error_invalid_eos_type;
+  }
   double mu_p, mu_n;
   ghl_error_codes_t error = ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T(
         eos, rho, Y_e, T, &material->muhat, &material->mu_e, &mu_p, &mu_n,

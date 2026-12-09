@@ -335,8 +335,9 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms(
  * Recompute optical depths after changing interactions.
  * Disabled channels contribute zero before diffusion suppression. The calls
  * still validate the EOS and can evaluate shared thermodynamic quantities
- * when every channel is disabled. Their error and output behavior follows
- * the corresponding legacy calls.
+ * when every channel is disabled. A missing tabulated EOS or chemistry
+ * callback returns `ghl_error_invalid_eos_type` before any output is written.
+ * The calls retain the legacy output behavior on numerical failures.
  */
 ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
       const ghl_nrpyleakage_config *restrict config,
@@ -394,6 +395,8 @@ NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_config(
  * @brief Compute leakage sources and pair coefficients from one EOS lookup.
  *
  * The leakage inputs and outputs follow the configurable call above.
+ * All six optical depths must be finite and nonnegative. Invalid depths
+ * return `ghl_error_nrpyleakage_pair_invalid`.
  * Every output is required and remains unchanged on error, including when
  * the leakage evaluation would return a nonfinite-output fallback.
  * Coefficients retain leakage's optical-depth-dependent anchor convention.

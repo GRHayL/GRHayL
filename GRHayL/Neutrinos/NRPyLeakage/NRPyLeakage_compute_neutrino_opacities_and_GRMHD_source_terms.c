@@ -225,14 +225,12 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   const double tmp_18 = tmp_18_fd;
   const double tmp_19 = tmp_19_fd;
   const double tmp_20 = (1.0 / (tmp_19));
-  const double tmp_21 = -1.0 / 2.0 * tmp_17 * tmp_2 - 1.0 / 2.0 * tmp_18 * tmp_20;
-  const double tmp_22 = ((M_PI) * (M_PI));
-  const double tmp_24 = (1.0 / ((NRPyLeakage_hc3) * (NRPyLeakage_hc3)));
-  const double tmp_25 = tmp_16 * tmp_22 * tmp_24;
   const double tmp_26 = pow(T, 8);
-  const double pair_prefactor = (16.0 / 9.0) * NRPyLeakage_beta * tmp_19;
-  const double pair_phase_space = pair_prefactor * tmp_25;
-  const double tmp_28 = pair_phase_space * tmp_26;
+  const double T9 = pow(T, 9);
+  const nrpyl_annihilation_factors pair
+        = nrpyl_compute_annihilation_factors(tmp_16, tmp_2, tmp_19, tmp_18, tmp_26, T9);
+  const double tmp_21 = pair.blocking_exponent;
+  const double tmp_28 = pair.phase_space * tmp_26;
   const double pair_odds[2]
         = { NRPYL_ENABLED(config, pair_nue_anue, exp(tmp_21 + tmp_6)),
             NRPYL_ENABLED(config, pair_nue_anue, exp(tmp_15 + tmp_21)) };
@@ -240,19 +238,14 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   const double pair_number_raw = NRPYL_ENABLED(
         config, pair_nue_anue, NRPyLeakage_C1pC2_nue_anue * tmp_28 / pair_blocking);
   const double tmp_29 = EnsureFinite(pair_number_raw);
-  const double tmp_31 = (1.0 / 3.0) * tmp_22 + ((mu_e) * (mu_e)) / ((T) * (T));
-  const double tmp_32 = NRPyLeakage_gamma_0 * sqrt(tmp_31);
-  const double tmp_34
-        = ((NRPyLeakage_gamma_0) * (NRPyLeakage_gamma_0)) * tmp_31 / (tmp_32 + 1);
-  const double tmp_35 = -1.0 / 2.0 * tmp_34 - 1;
-  const double tmp_36 = (1.0 / 3.0) * ((M_PI) * (M_PI) * (M_PI)) * NRPyLeakage_beta
-                        * pow(NRPyLeakage_gamma_0, 6) * tmp_24 * tmp_26
-                        * ((tmp_31) * (tmp_31) * (tmp_31)) * (tmp_32 + 1) * exp(-tmp_32)
-                        / NRPyLeakage_alpha_fs;
+  const nrpyl_plasmon_factors plasmon = nrpyl_compute_plasmon_factors(T, mu_e, tmp_26);
+  const double tmp_35 = plasmon.blocking_exponent;
+  const double tmp_36 = plasmon.number_prefactor;
   const double plasmon_number_raw = NRPYL_ENABLED(
         config, plasmon_nue_anue,
-        ((NRPyLeakage_C_V) * (NRPyLeakage_C_V)) * tmp_36
-              / ((exp(tmp_15 + tmp_35) + 1) * (exp(tmp_35 + tmp_6) + 1)));
+        nrpyl_blocked_thermal_rate(
+              NRPyLeakage_C_V * NRPyLeakage_C_V * tmp_36, tmp_35 + tmp_6,
+              tmp_15 + tmp_35));
   const double tmp_37 = EnsureFinite(plasmon_number_raw);
   const double tmp_38 = electron_brems_number + tmp_29 + tmp_37;
   const double tmp_41 = nrpyl_free_neutron_strength(B_n);
@@ -346,13 +339,8 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
                   + (enable_anue_cc ? EnsureFinite(nrpyl_cc_opacity(
                                             tmp_42, Y_pn, beta_anue_absorption.number))
                                     : 0.0);
-  const double T9 = pow(T, 9);
-  const double tmp_67 = 32 * T9;
-  const double tmp_68
-        = (1.0 / 64.0) * ((NRPyLeakage_hc3) * (NRPyLeakage_hc3)) * tmp_17 * tmp_20
-          * (tmp_18 * tmp_25 * tmp_67 + tmp_19 * tmp_2 * tmp_22 * tmp_24 * tmp_67)
-          / (tmp_22 * tmp_26);
-  const double tmp_69 = (1.0 / 2.0) * T * (tmp_34 + 2);
+  const double tmp_68 = pair.mean_energy;
+  const double tmp_69 = plasmon.mean_energy;
   const double tmp_70 = heavy_fd.F3;
   const double tmp_71 = heavy_fd.F5 / tmp_70;
   double tmp_73 = NRPYL_ENABLED(
@@ -412,16 +400,14 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
                   config, pair_nux_anux,
                   EnsureFinite(
                         tmp_68
-                        * EnsureFinite(
-                              NRPyLeakage_C1pC2_nux_anux * tmp_28
-                              / ((exp(tmp_21) + 1) * (exp(tmp_21) + 1)))))
+                        * EnsureFinite(nrpyl_blocked_thermal_rate(
+                              NRPyLeakage_C1pC2_nux_anux * tmp_28, tmp_21, tmp_21))))
             + NRPYL_ENABLED(
                   config, plasmon_nux_anux,
                   EnsureFinite(
                         tmp_69
-                        * EnsureFinite(
-                              tmp_36 * tmp_47
-                              / ((exp(tmp_35) + 1) * (exp(tmp_35) + 1)))));
+                        * EnsureFinite(nrpyl_blocked_thermal_rate(
+                              tmp_36 * tmp_47, tmp_35, tmp_35))));
     const double R_free_nue = tmp_11 + tmp_38;
     if(coherent_prefactor_cgs > 0.0) {
       tmp_53 += coherent_opacity[0][0];
@@ -588,14 +574,14 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
     }
     double heavy_pair_number = 0.0, heavy_pair_energy = 0.0;
     if(config->pair_nux_anux) {
-      heavy_pair_number = NRPyLeakage_C1pC2_nux_anux * tmp_28
-                          / ((exp(tmp_21) + 1) * (exp(tmp_21) + 1));
+      heavy_pair_number = nrpyl_blocked_thermal_rate(
+            NRPyLeakage_C1pC2_nux_anux * tmp_28, tmp_21, tmp_21);
       heavy_pair_energy = tmp_68 * heavy_pair_number;
       const double linear[] = { heavy_pair_number,
                                 heavy_pair_energy,
-                                pair_prefactor,
-                                tmp_25,
-                                pair_phase_space,
+                                pair.prefactor,
+                                pair.electron_phase_space,
+                                pair.phase_space,
                                 tmp_28,
                                 tmp_26,
                                 T9,
@@ -615,11 +601,11 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
     }
     double heavy_plasmon_number = 0.0, heavy_plasmon_energy = 0.0;
     if(config->plasmon_nux_anux) {
-      heavy_plasmon_number = tmp_36 * tmp_47 / ((exp(tmp_35) + 1) * (exp(tmp_35) + 1));
+      heavy_plasmon_number = nrpyl_blocked_thermal_rate(tmp_36 * tmp_47, tmp_35, tmp_35);
       heavy_plasmon_energy = tmp_69 * heavy_plasmon_number;
       const double linear[] = { heavy_plasmon_number, heavy_plasmon_energy, tmp_26 };
       if(!nrpyl_material_all_normal(linear, sizeof linear / sizeof *linear)
-         || tmp_32 > -log(DBL_MIN)) {
+         || plasmon.gamma > -log(DBL_MIN)) {
         nrpyl_pair_extract_log_plasmon(
               T, tmp_1, 0.0, 0.0, tmp_47, &heavy_plasmon_number, &heavy_plasmon_energy);
       }
@@ -666,10 +652,10 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
     }
     if(config->plasmon_nue_anue
        && !(nrpyl_isnormal(plasmon_number_raw) && nrpyl_isnormal(plasmon_energy_raw)
-            && tmp_32 <= -log(DBL_MIN))) {
+            && plasmon.gamma <= -log(DBL_MIN))) {
       const int channel = ghl_nrpyleakage_pair_plasmon;
       if(nrpyl_isnormal(tmp_36 * NRPyLeakage_alpha_fs) && nrpyl_isnormal(tmp_26)
-         && tmp_32 <= -log(DBL_MIN)) {
+         && plasmon.gamma <= -log(DBL_MIN)) {
         /*
          * Reuse the ordinary numerator and spectral mean when only
          * the blocking denominator lost range.
@@ -705,8 +691,8 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
     }
     const bool log_annihilation
           = config->pair_nue_anue
-            && !(nrpyl_isnormal(pair_prefactor) && nrpyl_isnormal(pair_phase_space)
-                 && nrpyl_isnormal(tmp_26) && nrpyl_isnormal(tmp_67)
+            && !(nrpyl_isnormal(pair.prefactor) && nrpyl_isnormal(pair.phase_space)
+                 && nrpyl_isnormal(tmp_26) && nrpyl_isnormal((32 * T9))
                  && nrpyl_isnormal(pair_number_raw) && nrpyl_isnormal(pair_energy_raw)
                  && pair_blocking <= DBL_MAX / 2.);
     if(log_annihilation) {
@@ -790,6 +776,15 @@ NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coeffici
      || coefficients == NULL) {
     return ghl_error_nrpyleakage_pair_invalid;
   }
+#ifndef GHL_DISABLE_HDF5
+  const double depths[] = { tau->nue[0],  tau->nue[1], tau->anue[0],
+                            tau->anue[1], tau->nux[0], tau->nux[1] };
+  for(size_t i = 0; i < sizeof depths / sizeof *depths; ++i) {
+    if(!robust_isfinite(depths[i]) || depths[i] < 0.0) {
+      return ghl_error_nrpyleakage_pair_invalid;
+    }
+  }
+#endif
   ghl_neutrino_opacities candidate_opacities;
   ghl_nrpyleakage_pair_coefficients candidate_coefficients;
   double candidate_R, candidate_Q;
@@ -834,12 +829,6 @@ ghl_error_codes_t NRPyLeakage_compute_material_rates_v1(
      || T <= 0.0) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
-#ifndef GHL_DISABLE_HDF5
-  if(eos->eos_type != ghl_eos_tabulated
-     || ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T == NULL) {
-    return ghl_error_invalid_eos_type;
-  }
-#endif
   ghl_nrpyleakage_material_rates_v1 candidate = { 0 };
   ghl_nrpyleakage_pair_coefficients candidate_pair = { 0 };
   const ghl_error_codes_t error = nrpyl_compute_sources_and_coefficients(

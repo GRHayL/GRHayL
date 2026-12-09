@@ -498,7 +498,7 @@ static ghl_error_codes_t mock_eos_failure(
 
 /** Check public leakage error, consistency, and finite-output contracts. */
 static void check_public_api_contracts(void) {
-  const ghl_eos_parameters eos = { 0 };
+  const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
   const ghl_neutrino_optical_depths tau = { 0 };
   ghl_neutrino_opacities standalone = { 0 }, combined = { 0 };
   ghl_neutrino_luminosities lum = { 0 };
@@ -820,7 +820,7 @@ static void check_public_api_contracts(void) {
 #ifndef GHL_DISABLE_HDF5
 /** Evaluate all three public leakage paths with the current mock fractions. */
 static void evaluate_mock_public_outputs(double outputs[17]) {
-  const ghl_eos_parameters eos = { 0 };
+  const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
   const ghl_neutrino_optical_depths tau = { 0 };
   ghl_neutrino_opacities standalone, combined;
   ghl_neutrino_luminosities lum;
