@@ -1,4 +1,4 @@
-"""Check changed NRPyLeakage branch outcomes across the Clang CI configurations."""
+"""Check changed GRHayL lines and branch outcomes using LLVM coverage exports."""
 
 from collections import defaultdict
 import json
@@ -7,22 +7,20 @@ import re
 import subprocess
 import sys
 
-from qualify_nrpyleakage import RECOIL, coverage_rules
-
-
-CONFIGURATIONS = ("enabled", "no-recoil", "disabled")
-FOLDED_RECOIL_COMPARISONS = {
-    "NRPyLeakage_WM_ga != 1.25",
-    "NRPyLeakage_WM_sinthw2 != 0.23",
-    "NRPyLeakage_WM_mass_MeV != 939.0",
-}
+CONFIGURATIONS = ("enabled", "no-recoil", "disabled", "errors")
+CORE_ERRORS = "GRHayL/GRHayL_Core/abort_if_error.c"
+SOURCE_HEADER = re.compile(r"^([^|\s].+\.[ch]):$")
+FOLDED_BRANCH = re.compile(r"^  \|  Branch \((\d+):(\d+)\): \[Folded - Ignored\]$")
+C_TOKEN = re.compile(
+    r"""/\*[\s\S]*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'"""
+)
 # NRPyLeakage defines its header-local functions with static linkage.
 # Exclude prototypes, macros, and data initializers.
 HEADER_FUNCTION = re.compile(r"^static[ \t]+[^;{}=]+?\([^;{}]*\)\s*\{", re.MULTILINE)
 
 
 def in_scope(path):
-    return path.startswith((
+    return path == CORE_ERRORS or path.startswith((
         "GRHayL/Neutrinos/NRPyLeakage/",
         "GRHayL/include/ghl_nrpyleakage",
     ))
@@ -54,7 +52,7 @@ def changed_source(base):
 
 def source_path(filename):
     # Paths in the export refer to the runner that compiled the library.
-    if "/build/include/ghl/" in filename:
+    if filename.startswith("build/include/ghl/") or "/build/include/ghl/" in filename:
         return "GRHayL/include/" + Path(filename).name
     if filename.startswith("GRHayL/"):
         return filename
@@ -70,7 +68,14 @@ def expects_coverage(path):
     )
 
 
-def collect(filename, outcomes):
+def collect_branches(filename, display, outcomes):
+    folded = set()
+    path = ""
+    for text in display.read_text().splitlines():
+        if header := SOURCE_HEADER.fullmatch(text):
+            path = source_path(header[1])
+        elif branch := FOLDED_BRANCH.fullmatch(text):
+            folded.add((path, int(branch[1]), int(branch[2])))
     report = json.loads(filename.read_text())
     if report["type"] != "llvm.coverage.json.export":
         raise ValueError(f"{filename} is not an LLVM coverage report")
@@ -79,6 +84,10 @@ def collect(filename, outcomes):
 
     def add(path, location, expansion, branch):
         nonlocal decisions
+        if not expansion and (path, *location[:2]) in folded:
+            if any(branch[4:6]):
+                raise ValueError(f"{filename}: executed outcome reported as folded at {path}:{location[0]}")
+            return
         decisions += 1
         for side, count in enumerate(branch[4:6]):
             key = path, location, expansion, side
@@ -87,8 +96,9 @@ def collect(filename, outcomes):
     for object_report in report["data"]:
         for source in object_report["files"]:
             path = source_path(source["filename"])
-            files.add(path)
             if in_scope(path):
+                if source["summary"]["lines"]["count"]:
+                    files.add(path)
                 for branch in source["branches"]:
                     add(path, tuple(branch[:4]), (), branch)
             for expansion in source["expansions"]:
@@ -100,35 +110,38 @@ def collect(filename, outcomes):
                     identity = (source_path(names[branch[6]]), *branch[:4])
                     if in_scope(path) or in_scope(identity[0]):
                         add(path, tuple(location[:4]), identity, branch)
-    if str(RECOIL) not in files:
-        raise ValueError(f"{filename} is missing the recoil translation unit")
     if decisions == 0:
         raise ValueError(f"{filename} contains no NRPyLeakage branch decisions")
     return files
 
 
-def qualified_exceptions(outcomes):
-    exceptions = set()
-    for source, rule in coverage_rules().items():
-        path = str(source.relative_to(Path.cwd()))
-        guard = sorted(
-            key for key in outcomes if key[0] == path and key[1][0] == rule.guard and not key[2]
-        )
-        # LLVM reports true/false for each of the two short-circuit operands.
-        if len(guard) == 4 and all(outcomes[guard[index]] == 0 for index in rule.unreachable):
-            exceptions.update(guard[index] for index in rule.unreachable)
+def collect_lines(filename, hits):
+    path = ""
+    files = set()
+    for row in filename.read_text().splitlines():
+        if row.startswith("SF:"):
+            path = source_path(row[3:])
+        elif row == "end_of_record":
+            path = ""
+        elif row.startswith("DA:") and in_scope(path):
+            number, count, *_ = row[3:].split(",")
+            key = path, int(number)
+            files.add(path)
+            hits[key] = max(hits.get(key, 0), int(count))
+    return files
 
-    # LLVM JSON retains zero-count regions for constant predicates that LCOV
-    # omits. Match only the three named build-constant checks, and only when
-    # both outcomes are zero. A runtime outcome with hits keeps both sides.
-    recoil_lines = RECOIL.read_text().splitlines()
-    for key, hits in outcomes.items():
-        path, (line, col, end_line, end_col), expansion, side = key
-        if (path == str(RECOIL) and not expansion and line == end_line and hits == 0
-                and recoil_lines[line - 1][col - 1:end_col - 1] in FOLDED_RECOIL_COMPARISONS
-                and outcomes.get((path, key[1], expansion, 1 - side)) == 0):
-            exceptions.add(key)
-    return exceptions
+
+def source_code_lines(path):
+    # LLVM can extend a zero-count region over comments, directives, or
+    # diagnostic string continuations and closing delimiters. Count lines
+    # containing C code that LLVM also reports as instrumented.
+    code = C_TOKEN.sub(
+        lambda match: "\n" * match[0].count("\n")
+        if match[0].startswith(("/", '"')) else match[0],
+        Path(path).read_text(),
+    )
+    return {line for line, text in enumerate(code.splitlines(), 1)
+            if text.strip(" \t),;") and not text.lstrip().startswith("#")}
 
 
 def changed_branch(key, changed):
@@ -147,26 +160,38 @@ def changed_branch(key, changed):
 def main():
     base, directory = sys.argv[1:]
     changed = changed_source(base)
-    outcomes = {}
+    outcomes, hits = {}, {}
     files = set()
     for configuration in CONFIGURATIONS:
-        files.update(collect(Path(directory) / f"nrpyleakage-{configuration}.json", outcomes))
+        report = Path(directory) / f"nrpyleakage-{configuration}"
+        instrumented = collect_branches(
+            report.with_suffix(".json"), report.with_suffix(".txt"), outcomes
+        )
+        recorded = collect_lines(report.with_suffix(".lcov"), hits)
+        missing_records = instrumented - recorded
+        if missing_records:
+            raise ValueError(f"{report}.lcov is missing line data for {', '.join(sorted(missing_records))}")
+        collect_lines(Path(f"{report}-library.lcov"), hits)
+        files.update(instrumented)
     for path in sorted(changed):
         if changed[path] and path not in files and expects_coverage(path):
             raise ValueError(f"Changed production source is missing from coverage: {path}")
 
-    exceptions = qualified_exceptions(outcomes)
-    measured = {
-        key: hits for key, hits in outcomes.items()
-        if key not in exceptions and changed_branch(key, changed)
-    }
-    missing = sorted(key for key, hits in measured.items() if hits == 0)
+    executable = {path: source_code_lines(path) for path in changed if path in files}
+    measured_lines = {(path, line): hits[path, line] for path, line in hits
+                      if line in changed.get(path, ()) and line in executable.get(path, ())}
+    missing_lines = sorted(key for key, count in measured_lines.items() if count == 0)
+    for path, line in missing_lines:
+        print(f"{path}:{line}: uncovered line")
+    measured = {key: count for key, count in outcomes.items() if changed_branch(key, changed)}
+    missing = sorted(key for key, count in measured.items() if count == 0)
     for path, location, expansion, side in missing:
         line, column = location[:2]
         origin = f" (expansion at {expansion[0]}:{expansion[1]}:{expansion[2]})" if expansion else ""
         print(f"{path}:{line}:{column}: uncovered {('true', 'false')[side]} outcome{origin}")
-    print(f"NRPyLeakage branch outcomes: {len(measured) - len(missing)}/{len(measured)} covered")
-    return bool(missing)
+    print(f"Patch lines: {len(measured_lines) - len(missing_lines)}/{len(measured_lines)} covered")
+    print(f"Patch branch outcomes: {len(measured) - len(missing)}/{len(measured)} covered")
+    return bool(missing_lines or missing)
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ if command -v sha256sum >/dev/null 2>&1; then
 elif command -v shasum >/dev/null 2>&1; then
   checksum=(shasum -a 256)
 else
-  echo "NRPyLeakage fixture verification requires sha256sum or shasum" >&2
+  echo "NRPyLeakage reference data verification requires sha256sum or shasum" >&2
   exit 1
 fi
 
@@ -51,7 +51,7 @@ else
 fi
 
 if [[ ! -r $manifest ]]; then
-  echo "Missing NRPyLeakage fixture manifest: $manifest" >&2
+  echo "Missing NRPyLeakage reference data manifest: $manifest" >&2
   exit 1
 fi
 for name in "${required[@]}"; do
@@ -61,11 +61,11 @@ for name in "${required[@]}"; do
     exit 1
   fi
   if [[ ! -r $fixtures/$name ]]; then
-    echo "Missing NRPyLeakage fixture: $fixtures/$name" >&2
+    echo "Missing NRPyLeakage reference file: $fixtures/$name" >&2
     exit 1
   fi
   if ! (cd "$fixtures" && printf '%s  %s\n' "$expected" "$name" | "${checksum[@]}" -c --status); then
-    echo "SHA-256 mismatch for NRPyLeakage fixture: $fixtures/$name" >&2
+    echo "SHA-256 mismatch for NRPyLeakage reference file: $fixtures/$name" >&2
     exit 1
   fi
 done

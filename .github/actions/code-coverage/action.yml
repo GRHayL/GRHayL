@@ -8,7 +8,7 @@ inputs:
     description: Include focused NRPyLeakage coverage and publish the raw report
     default: 'false'
   nrpyleakage-configuration:
-    description: Name of the Clang feature configuration for aggregate branch coverage
+    description: Name of the Clang test configuration for aggregate patch coverage
     default: ''
 
 runs:
@@ -22,13 +22,21 @@ runs:
         "$env_dir/bin/python" -m pip --disable-pip-version-check install gcovr==8.9
         version=$(gcc -dumpversion)
         major=${version%%.*}
+        gcovr_options=()
+        if [[ "$GITHUB_JOB" == code-failure ]]; then
+          # The SLy4 error tests legitimately accumulate more than 2^32
+          # hits in the EOS table initialization loops.
+          gcovr_options+=(--gcov-suspicious-hits-threshold 8589934592)
+        fi
         "$env_dir/bin/gcovr" -r . --keep --xml coverage.xml --print-summary \
-          --gcov-executable "gcov-$major" --gcov-ignore-errors no_working_dir_found
+          --gcov-executable "gcov-$major" --gcov-ignore-errors no_working_dir_found \
+          "${gcovr_options[@]}"
       shell: bash
 
     - if: runner.os == 'Linux' && inputs.compiler == 'clang'
       env:
         NRPYLEAKAGE_CONFIGURATION: ${{ inputs.nrpyleakage-configuration }}
+        DEBUGINFOD_URLS: ''
       run: |
         version=$(clang -dumpversion)
         major=${version%%.*}
@@ -52,16 +60,30 @@ runs:
         "$LLVM_COV" export ./build/lib/libghl.so "${objects[@]}" \
           -instr-profile=coverage.profdata -format=lcov > coverage.lcov
         if [[ -n "$NRPYLEAKAGE_CONFIGURATION" ]]; then
+          report="nrpyleakage-$NRPYLEAKAGE_CONFIGURATION"
+          cp coverage.lcov "$report.lcov"
+          # Keep normal binary64 line mappings alongside the combined export,
+          # which also includes a test compiled with portable classifiers.
+          "$LLVM_COV" export ./build/lib/libghl.so \
+            -instr-profile=coverage.profdata -format=lcov > "$report-library.lcov"
           "$LLVM_COV" export ./build/lib/libghl.so "${objects[@]}" \
-            -instr-profile=coverage.profdata -format=text > "nrpyleakage-$NRPYLEAKAGE_CONFIGURATION.json"
+            -instr-profile=coverage.profdata -format=text > "$report.json"
+          "$LLVM_COV" show ./build/lib/libghl.so "${objects[@]}" \
+            -instr-profile=coverage.profdata -show-branches=count \
+            GRHayL/Neutrinos/NRPyLeakage/*.[ch] build/include/ghl/ghl_nrpyleakage*.h \
+            GRHayL/GRHayL_Core/abort_if_error.c > "$report.txt"
         fi
       shell: bash
 
     - uses: actions/upload-artifact@v4
       if: runner.os == 'Linux' && inputs.compiler == 'clang' && inputs.nrpyleakage-configuration != ''
       with:
-        name: nrpyleakage-branches-${{ inputs.nrpyleakage-configuration }}
-        path: nrpyleakage-${{ inputs.nrpyleakage-configuration }}.json
+        name: nrpyleakage-coverage-${{ inputs.nrpyleakage-configuration }}
+        path: |
+          nrpyleakage-${{ inputs.nrpyleakage-configuration }}.lcov
+          nrpyleakage-${{ inputs.nrpyleakage-configuration }}-library.lcov
+          nrpyleakage-${{ inputs.nrpyleakage-configuration }}.json
+          nrpyleakage-${{ inputs.nrpyleakage-configuration }}.txt
         if-no-files-found: error
 
     - if: runner.os == 'Linux' && (inputs.compiler == 'gcc' || inputs.compiler == 'clang')
@@ -75,28 +97,20 @@ runs:
           if [[ "${{ inputs.compiler }}" == 'gcc' ]]; then
             sed -i "s|filename=\"$header\"|filename=\"$source_path\"|g" coverage.xml
           else
-            sed -i "s|^SF:$PWD/$header$|SF:$source_path|" coverage.lcov
+            for report in coverage.lcov nrpyleakage-*-library.lcov; do
+              if [[ -f "$report" ]]; then
+                sed -i "s|^SF:$PWD/$header$|SF:$source_path|" "$report"
+              fi
+            done
           fi
         done
-      shell: bash
-
-    - id: qualify
-      if: runner.os == 'Linux' && (inputs.compiler == 'gcc' || inputs.compiler == 'clang')
-      env:
-        REPORT: ${{ inputs.compiler == 'gcc' && 'coverage.xml' || 'coverage.lcov' }}
-      run: |
-        mv "$REPORT" "raw-$REPORT"
-        python3 "${{ github.action_path }}/qualify_nrpyleakage.py" "raw-$REPORT" "$REPORT"
-        artifact_id=$(python3 -c 'import uuid; print(uuid.uuid4())')
-        echo "artifact-id=$artifact_id" >> "$GITHUB_OUTPUT"
-        echo "raw-report=raw-$REPORT" >> "$GITHUB_OUTPUT"
       shell: bash
 
     - uses: actions/upload-artifact@v4
       if: runner.os == 'Linux' && (inputs.compiler == 'gcc' || inputs.compiler == 'clang') && inputs.nrpyleakage-tests == 'true'
       with:
-        name: nrpyleakage-raw-coverage-${{ github.job }}-${{ steps.qualify.outputs.artifact-id }}
-        path: ${{ steps.qualify.outputs.raw-report }}
+        name: nrpyleakage-native-coverage-${{ github.job }}-${{ strategy.job-index }}
+        path: ${{ inputs.compiler == 'gcc' && 'coverage.xml' || 'coverage.lcov' }}
         if-no-files-found: error
 
     # Try Intel's codecov tool? Not sure if this is compatible with gcovr
@@ -127,5 +141,5 @@ runs:
 
     - uses: codecov/codecov-action@v5
       with:
-        files: ${{ runner.os == 'Linux' && (inputs.compiler == 'gcc' && 'coverage.xml' || inputs.compiler == 'clang' && 'coverage.lcov') || '' }}
+        files: ${{ runner.os == 'Linux' && (inputs.compiler == 'gcc' && 'coverage.xml' || inputs.compiler == 'clang' && (inputs.nrpyleakage-configuration != '' && format('coverage.lcov,nrpyleakage-{0}-library.lcov', inputs.nrpyleakage-configuration) || 'coverage.lcov')) || '' }}
         disable_search: ${{ runner.os == 'Linux' && (inputs.compiler == 'gcc' || inputs.compiler == 'clang') }}

@@ -313,9 +313,9 @@ jobs:
           nrpyleakage-tests: ${{ matrix.test-function == 'nrpyleakage_optically_thin_gas' || (matrix.test-function == 'nrpyleakage_luminosities' && matrix.os == 'ubuntu-24.04') }}
           nrpyleakage-configuration: ${{ matrix.os == 'ubuntu-24.04' && (matrix.test-function == 'nrpyleakage_optically_thin_gas' && 'no-recoil' || matrix.test-function == 'nrpyleakage_luminosities' && 'enabled') || '' }}
 
-  nrpyleakage-branch-coverage:
+  nrpyleakage-patch-coverage:
     if: github.event_name == 'pull_request'
-    needs: [c2p-failure, neutrinos]
+    needs: [c2p-failure, neutrinos, code-failure]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -323,10 +323,10 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
-          pattern: nrpyleakage-branches-*
+          pattern: nrpyleakage-coverage-*
           path: nrpyleakage-coverage
           merge-multiple: true
-      - name: Check changed NRPyLeakage branches across configurations
+      - name: Check changed lines and branch outcomes across configurations
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -424,6 +424,7 @@ jobs:
         uses: ./.github/actions/code-coverage
         with:
           compiler: 'clang'
+          nrpyleakage-configuration: ${{ matrix.os == 'ubuntu-24.04' && 'errors' || '' }}
 
   induction-interpolators:
     strategy:
