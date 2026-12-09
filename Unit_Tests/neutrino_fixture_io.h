@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Match the radiation fixtures' packed little-endian representation. */
+/* Read packed little-endian radiation reference data. */
 static inline bool neutrino_fixture_read_u64(FILE *file, uint64_t *value) {
   unsigned char bytes[8];
   if(fread(bytes, 1, sizeof bytes, file) != sizeof bytes) {

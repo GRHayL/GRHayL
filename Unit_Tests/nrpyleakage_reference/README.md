@@ -1,7 +1,7 @@
 # Standalone NRPyLeakage references
 
-TestData owns these independent binaries, their SHA-256 manifest, case
-maps, provenance, and license. The canonical directory is `Neutrinos/`.
+The TestData repository stores the independent binary files, SHA-256
+manifest, case maps, provenance, and license in `Neutrinos/`.
 Each binary stores an eight-byte identifier and a little-endian 64-bit
 case count. V1 stores one endpoint per case. V2 and V3 store adjacent
 baseline and perturbed endpoints. The V3 NuLib and WeakRates panels retain
@@ -9,12 +9,12 @@ the first occurrence of each distinct complete pair.
 
 The focused runner uses the full commit SHA in
 [neutrino-replay-testdata-ref](../../.github/neutrino-replay-testdata-ref).
-The runner downloads the required fixtures and the SHA-256 manifest from
-`Neutrinos/` at that revision. The readers also accept v1 and v2 fixtures
-for local historical replays. The separate SLy4 EOS and legacy fixtures
+The runner downloads the required reference files and the SHA-256 manifest from
+`Neutrinos/` at that revision. The readers also accept v1 and v2 reference files
+for local historical replays. The separate SLy4 EOS table and legacy reference files
 use the existing CI downloads.
 
-[Canonical fixture provenance](https://github.com/GRHayL/TestData/blob/19edfbd2644daff15b81ed6e536933cf8a2cbfca/Neutrinos/PROVENANCE.md) ·
+[Canonical reference data provenance](https://github.com/GRHayL/TestData/blob/19edfbd2644daff15b81ed6e536933cf8a2cbfca/Neutrinos/PROVENANCE.md) ·
 [TestData license](https://github.com/GRHayL/TestData/blob/main/LICENSE)
 
 | File stem | Source and quantity compared |
@@ -56,4 +56,4 @@ The material-rate executable exercises the public interface in the
 standalone suite. It checks the separate number and energy coefficients,
 LTE eligibility, the scattering decomposition, subnormal recovery and
 unchanged outputs on errors. The disabled-HDF5 build checks the unsupported
-EOS return. This test needs no external binary fixture.
+EOS return. This test needs no external binary reference file.

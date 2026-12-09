@@ -50,17 +50,24 @@ Evidence (descriptive behavior): `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_
 
 ### Optional Scattering Tables
 
-The build uses the checked-in single-precision arrays. To regenerate the coherent ratios, sample $\eta$ uniformly at 2,049 points on $[-20,12]$. For orders $k=2,3,4,5$, use 160 Gauss–Legendre points on $[0,70]$ to integrate $x^k e^{-x}/(1+e^{-|\eta|-x})$. This gives $F_k(-|\eta|)$ with the common fugacity divided out. For negative $\eta$ it cancels in the ratios. For nonnegative $\eta$, multiply back by $e^{-|\eta|}$ and apply the integer Fermi–Dirac reflection identity in each order. Form $F_4/F_2$ and $F_5/F_3$ in double precision, round to binary32, and emit exact hexadecimal C float literals.
+The build uses the checked-in single-precision arrays. To reproduce the stored coherent ratios, sample $\eta$ uniformly at 2,049 points on $[-20,12]$. For orders $k=2,3,4,5$, use 160 Gauss–Legendre points on $[0,70]$ to integrate $x^k e^{-x}/(1+e^{-|\eta|-x})$. This gives $F_k(-|\eta|)$ with the common fugacity divided out. For negative $\eta$ it cancels in the ratios. For nonnegative $\eta$, multiply back by $e^{-|\eta|}$ and apply the integer Fermi–Dirac reflection identity in each order. Form $F_4/F_2$ and $F_5/F_3$ in double precision, round to binary32, and emit exact hexadecimal C float literals.
 
-Evidence (descriptive behavior): `NRPyLeakage_nc_recoil.c::NRPyLeakage_compute_nc_recoil_factors`.
+Evidence (generated evidence): `NRPyLeakage_coherent_reference_ratio.h::nrpyl_coherent_exact_ratio`; corroboration: `NRPyLeakage_coherent_ratio.c::nrpyl_coherent_moment_ratio`.
 
 For recoil, use 161 equally spaced log-temperature nodes from $0.1$ to $50\,\mathrm{MeV}$ and 241 degeneracy nodes from $-40$ to $40$. The cold table uses four equally spaced linear-temperature nodes from $0.01$ to $0.1\,\mathrm{MeV}$ and adds 22 nodes at spacing $1/3$ to each end of the degeneracy grid. Evaluate each target and both interference signs using Horowitz Eq. 12 and the Appendix B form factors. Integrate over scattering cosine with 32 Gauss–Legendre nodes on $[-1,1]$ using the transport weight $1-\mu$. Divide by the zero-transfer Born angular integral $4(v_0^2+5a_0^2)/3$ in the same normalization, where $v_0$ and $a_0$ are the zero-transfer vector and axial factors.
 
 For each grey moment, integrate the transport ratio with 120 Gauss–Legendre nodes on $[0,\max(0,\eta)+65]$ in $x=E/T$. Use weights $x^4 f_{\rm FD}$ and $x^5 f_{\rm FD}$ and divide each integral by the integral of its weight with the same nodes. Evaluate in double precision. To reproduce the original node rounding, round the natural log of each positive factor to nine significant decimal digits, exponentiate, then emit the result to nine significant digits with a C float suffix. Array order is temperature, degeneracy, proton/neutron, antineutrino/neutrino (indices 0 and 1), and number/energy. Keep one degeneracy node per line.
+
+Evidence (generated evidence): `NRPyLeakage_nc_recoil_form_factors_table.h::nrpyl_nc_factor`; corroboration: `NRPyLeakage_nc_recoil_cold_table.h::nrpyl_nc_factor_cold`.
+
 Check the stored floats, common warm/cold knots, and independent interpolation comparisons after regeneration. [Coherent model](optional-interaction-physics.md#coherent-nuclear-and-alpha-scattering) · [Recoil model](optional-interaction-physics.md#free-nucleon-recoil-and-weak-magnetism) · [Independent comparisons](tests-and-reference-data.md#agreement-with-independent-references)
 
 ## Sources
 
+- [Coherent ratio table](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_reference_ratio.h) - binary32 Fermi–Dirac ratios
+- [Coherent ratio evaluation](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_ratio.c) - sampled degeneracy interval and interpolation
+- [Warm recoil table](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_form_factors_table.h) - warm recoil grid and factors
+- [Cold recoil table](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_cold_table.h) - cold recoil grid and factors
 - [GRHayL/Neutrinos/NRPyLeakage/make.code.defn](../../../GRHayL/Neutrinos/NRPyLeakage/make.code.defn) - built C files and `#! INCS` private headers
 - [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_opacities.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_opacities.c) - `tmp_0` CSE sequence
 - [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_luminosities.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_luminosities.c) - `tmp_0` CSE sequence

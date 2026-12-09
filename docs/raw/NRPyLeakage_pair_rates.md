@@ -49,7 +49,7 @@ units. An unrepresentable result leaves both outputs unchanged.
 
 Set the medium's `pair_inverse` flags before extracting coefficients. Inverse plasmon decay and inverse bremsstrahlung can each be disabled while retaining forward emission. The forward annihilation vacancy and energy split have separate controls. \ref ghl_nrpyleakage_medium.h "Selectors and defaults"
 
-The packet is caller-owned. Reuse it only while EOS identity/generation,
+Store the packet in the calling code. Reuse it only while EOS identity/generation,
 material state, optical depths, config, optional medium and build-time model
 selection remain identical. It is not a persistent/global cache. The targets
 `n_eq` and `J_eq` use leakage's optical-depth-interpolated degeneracies.

@@ -5,13 +5,13 @@
 
 ## Summary
 
-The focused tests check numerical kernels, enabled and disabled interaction paths, the public material-rate interface and units, and reference panels. Three inherited SLy4 replays exercise the full leakage path with tabulated EOS data.
+The focused tests check numerical kernels, enabled and disabled interaction paths, the public material-rate interface and units, and reference panels. The inherited SLy4 replays exercise the full leakage path with tabulated EOS data.
 
 ## Detail
 
 ### Shared Driver And Binary Reference Pairs
 
-The inherited optically thin gas, constant-density sphere, and luminosity tests use `nrpyleakage_main.h`. Pass the SLy4 HDF5 table path and key `1` to replay the unperturbed/perturbed binary pairs. Key `0` generates local regression data from the library. The three replays check optically thin evolution and EOS failure propagation, sphere opacities and optical depths, and pointwise luminosities. Sphere and luminosity comparisons retain a relative roundoff allowance and zero absolute tolerance.
+The inherited optically thin gas, constant-density sphere, and luminosity tests use `nrpyleakage_main.h`. Pass the SLy4 HDF5 table path and key `1` to replay the unperturbed/perturbed binary pairs. Key `0` generates local regression data from the library. The replays check optically thin evolution and EOS failure propagation, sphere opacities and optical depths, and pointwise luminosities. Sphere and luminosity comparisons retain a relative roundoff allowance and zero absolute tolerance.
 
 Evidence (descriptive behavior): `nrpyleakage_main.h::main`; corroboration: `run_tests.sh::nrpyleakage_optically_thin_gas`.
 
@@ -65,13 +65,9 @@ Evidence (scientific/interface requirement): `.github/run_nrpyleakage_tests.sh::
 
 ### CI Workflow Selection
 
-The aggregate runner and selected Ubuntu GCC and Clang jobs run the focused suite. Ubuntu Clang also exercises disabled-feature configurations. Instrumented Linux jobs collect GCC coverage with gcovr and Clang coverage with LLVM tools. The coverage action preserves raw reports for focused jobs and qualifies the reports it uploads. Codecov targets 100% patch line coverage. The Ubuntu Clang pull-request job combines the three feature configurations, requires coverage records for changed source files and headers with function definitions, and fails on uncovered changed source-level branch outcomes after qualification. The hosted patch result depends on the Codecov upload. [Focused runner](../../../.github/run_nrpyleakage_tests.sh) · [Coverage action](../../../.github/actions/code-coverage/action.yml) · [Codecov policy](../../../codecov.yml)
+The aggregate runner and selected Ubuntu GCC and Clang jobs run the focused suite. Ubuntu Clang also exercises disabled-feature configurations. Instrumented Linux jobs collect native GCC coverage with gcovr and Clang coverage with LLVM tools. Codecov targets 100% patch coverage. The Ubuntu Clang pull-request job combines feature configurations with the common error tests and requires 100% of changed executable lines and source branch outcomes. [Focused runner](../../../.github/run_nrpyleakage_tests.sh) · [Coverage action](../../../.github/actions/code-coverage/action.yml) · [Codecov policy](../../../codecov.yml)
 
-Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::neutrinos`; corroboration: `github-actions-Ubuntu-clang.yml::nrpyleakage-branch-coverage`.
-
-Use both reports when reviewing coverage. The raw report retains the compiler's line mappings. The upload copy removes specified non-executable mapping rows and unreachable outcomes backed by numerical bounds. The unreachable-outcome checks apply only to the audited source and table contents. A change to those inputs requires reviewing the applicable bound before updating its digest. Report the raw and qualified counts together. [Coverage qualification](../../../.github/actions/code-coverage/qualify_nrpyleakage.py)
-
-Evidence (CI behavior): `qualify_nrpyleakage.py::coverage_rules`; corroboration: `qualify_nrpyleakage.py::mapping_only_lines`.
+Evidence (CI behavior): `github-actions-Ubuntu-clang.yml::nrpyleakage-patch-coverage`; corroboration: `check_nrpyleakage_branches.py::main`.
 
 ## Sources
 
@@ -101,7 +97,7 @@ Evidence (CI behavior): `qualify_nrpyleakage.py::coverage_rules`; corroboration:
 - [Focused runner](../../../.github/run_nrpyleakage_tests.sh)
 - [Coverage action](../../../.github/actions/code-coverage/action.yml)
 - [Codecov policy](../../../codecov.yml)
-- [Coverage qualification](../../../.github/actions/code-coverage/qualify_nrpyleakage.py)
+- [Patch coverage check](../../../.github/actions/code-coverage/check_nrpyleakage_branches.py)
 
 ## See Also
 

@@ -47,16 +47,18 @@ Evidence (descriptive behavior): `ghl_nrpyleakage.h::NRPyLeakage_default_config`
 
 | Interaction | Selection and default |
 | --- | --- |
-| Heavy-nucleus scattering | The default config permits `config.coherent_scattering`. Activate it with `medium.use_coherent_scattering` and provide `has_X_h` and `X_h`. When `X_h > 0`, also supply `has_Abar`, `has_Zbar`, `Abar`, and `Zbar`. |
-| Alpha scattering | Opt in with both `config.alpha_scattering` and `medium.use_alpha_scattering`. Supply `has_X_a` and the EOS alpha mass fraction `X_a`. A generic light-cluster fraction cannot provide the alpha abundance. |
-| Neutral-current recoil | Opt in with `config.nc_recoil` in a recoil-enabled build. The neutron and proton switches select the free targets. Set `medium.disable_nc_recoil` to veto the correction for a state. |
-| Static nucleon blocking | Enabled by default. Set `medium.disable_nucleon_blocking` to use EOS free fractions as the target populations. |
-| Shifted capture and inverse absorption | `config.beta_nue` and `config.beta_anue` are enabled by default. `medium.disable_reaction_shift` sets the capture shift to zero. |
-| Grey pair sources | Request the coefficient packet explicitly. The forward selections are `pair_nue_anue`, `plasmon_nue_anue`, `brems_nui_anui`, and `brems_nue_anue`. A zero `medium.pair_inverse` mask selects reciprocal plasmon and bremsstrahlung losses by default. Electron–positron annihilation is forward only. |
+| Heavy-nucleus scattering | The default config permits `config.coherent_scattering`. Activate it with `medium.use_coherent_scattering` and provide `has_X_h` and `X_h`. When `X_h > 0`, also supply `has_Abar`, `has_Zbar`, `Abar`, and `Zbar`. (Ev: `NRPyLeakage_coherent_scattering.h::nrpyl_coherent_scattering_coefficients`) |
+| Alpha scattering | Opt in with both `config.alpha_scattering` and `medium.use_alpha_scattering`. Supply `has_X_a` and the EOS alpha mass fraction `X_a`. A generic light-cluster fraction cannot provide the alpha abundance. (Ev: `NRPyLeakage_coherent_scattering.h::nrpyl_coherent_scattering_coefficients`) |
+| Neutral-current recoil | Opt in with `config.nc_recoil` in a recoil-enabled build. The neutron and proton switches select the free targets. Set `medium.disable_nc_recoil` to veto the correction for a state. (Ev: `NRPyLeakage_interactions.h::nrpyl_select_nc_recoil`) |
+| Static nucleon blocking | Enabled by default. Set `medium.disable_nucleon_blocking` to use EOS free fractions as the target populations. (Ev: `NRPyLeakage_nucleon_blocking.h::nrpyl_prepare_nucleon_targets`) |
+| Shifted capture and inverse absorption | `config.beta_nue` and `config.beta_anue` are enabled by default. `medium.disable_reaction_shift` sets the capture shift to zero. (Ev: `ghl_nrpyleakage.h::NRPyLeakage_default_config`, `ghl_nrpyleakage_medium.h::ghl_nrpyleakage_medium.disable_reaction_shift`) |
+| Grey pair sources | Request the coefficient packet explicitly. The forward selections are `pair_nue_anue`, `plasmon_nue_anue`, `brems_nui_anui`, and `brems_nue_anue`. A zero `medium.pair_inverse` mask selects reciprocal plasmon and bremsstrahlung losses by default. Electron–positron annihilation is forward only. (Ev: `ghl_nrpyleakage.h::ghl_nrpyleakage_config`, `ghl_nrpyleakage_medium.h::ghl_pair_inverse_option_t`) |
 
 Recoil tables are compiled in by default. Omit them with `--disable-nc-grey-recoil-form-factors`.
 Configured applications obtain the setting from `ghl_build_config.h`.
 For a direct build without recoil tables, set `NRPyLeakage_enable_nc_recoil_form_factors=0` consistently across library and caller translation units.
+
+Evidence (scientific/interface requirement): `configure::disable-nc-grey-recoil-form-factors`; corroboration: `ghl_build_config.h::NRPyLeakage_enable_nc_recoil_form_factors`.
 
 With `ghl_radiation.h` included, the following example selects both coherent targets.
 It uses composition from the same EOS state as `rho`, `Ye`, and `T`. [EOS composition inputs](eos-inputs-and-chemical-potentials.md)
@@ -111,6 +113,8 @@ if(material_status != ghl_success) {
 
 Null configuration and medium pointers select leakage defaults. Configure individual channels with the public flags and masks, including the free-target and inverse-pair selections. Disabled terms are zero, and sufficiently small positive rates can round to zero. Ordinary absorption and stimulated relaxation have separate outputs. Use the latter only when `capture_relaxation_eligible` is true. Its slope is the unblocked emissivity divided by the LTE moment and the speed of light. Disabling blocking or the shift clears eligibility and both slopes. The `capture_selected` flags record the requested electron-flavor channels even at zero target abundance. The material coefficients are available to radiation calling codes for their own closure and evolution.
 
+Evidence (scientific/interface requirement): `ghl_nrpyleakage_material.h::ghl_nrpyleakage_cc_rates_v1`; corroboration: `NRPyLeakage_material_rates_private.h::nrpyl_material_cc_moment`.
+
 ### Input Preconditions, Constants, And Floating-Point Discipline
 
 Follow the pointer and domain requirements in each declaration. The leakage calls use these conventions.
@@ -151,9 +155,13 @@ Evidence (descriptive behavior): `NRPyLeakage_Fermi_Dirac_integrals.c::NRPyLeaka
 - [GRHayL/include/ghl_eos_functions.h](../../../GRHayL/include/ghl_eos_functions.h) - EOS function-pointer dispatch
 - [GRHayL/include/ghl_eos_functions_declaration.h](../../../GRHayL/include/ghl_eos_functions_declaration.h) - `ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T`
 - [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_Fermi_Dirac_integrals.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_Fermi_Dirac_integrals.c) - Fermi-Dirac branch dispatch and invalid-key zeroing
+- [Coherent scattering implementation](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_scattering.h) - target selection and composition checks
+- [Leakage interaction selection](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_interactions.h) - recoil selection and veto
+- [Charged-current material calculations](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_material_rates_private.h) - separate absorption and relaxation
 - [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h) - private blocking validation and error checks
 - [GRHayL/EOS/Tabulated/NRPyEOS_initialize_tabulated_functions.c](../../../GRHayL/EOS/Tabulated/NRPyEOS_initialize_tabulated_functions.c) - tabulated chemistry callback registration
-- [configure](../../../configure) - floating-point flag rejection, gradual-underflow probe, `--disable-hdf5` filtering
+- [Build configuration defaults](../../../GRHayL/include/ghl_build_config.h) - compile-time feature defaults for direct builds
+- [configure](../../../configure) - recoil selection, floating-point flag rejection, gradual-underflow probe, and `--disable-hdf5` filtering
 - [Unit_Tests/nrpyleakage_main.h](../../../Unit_Tests/nrpyleakage_main.h) - test-only EOS table initialization
 - [Unit_Tests/unit_test_code_error.c](../../../Unit_Tests/unit_test_code_error.c) - invalid Fermi-Dirac key checks
 
