@@ -71,6 +71,33 @@ static inline ghl_scaled_positive ghl_scaled_positive_ratio(
 }
 
 /*
+ * Refine 1 - (a * b) / (c * d) near unity. The approximate balance also
+ * screens out zero products and ratios whose exponents are far apart.
+ * Align the product exponents, then keep the rounding error of the
+ * numerator product when subtracting it from the denominator product.
+ */
+static inline double ghl_scaled_product_balance(
+      const double balance,
+      const double a,
+      const double b,
+      const double c,
+      const double d) {
+  if(fabs(balance) <= 0.125) {
+    int a_exp, b_exp, c_exp, d_exp;
+    const double a_mantissa = frexp(a, &a_exp);
+    const double b_mantissa = frexp(b, &b_exp);
+    const double c_mantissa = frexp(c, &c_exp);
+    const double d_mantissa = frexp(d, &d_exp);
+    const double aligned_a = scalbn(a_mantissa, a_exp + b_exp - c_exp - d_exp);
+    const double numerator = aligned_a * b_mantissa;
+    const double correction = fma(-aligned_a, b_mantissa, numerator);
+    const double difference = fma(c_mantissa, d_mantissa, -numerator) + correction;
+    return difference / (c_mantissa * d_mantissa);
+  }
+  return balance;
+}
+
+/*
  * Convert a signed significand and binary exponent with a positive scale.
  * Split a nonnormal scale before multiplying so the intermediate retains
  * its precision even if the final result is normal.

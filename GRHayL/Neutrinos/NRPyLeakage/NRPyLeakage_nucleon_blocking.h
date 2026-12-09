@@ -1080,7 +1080,8 @@ static inline ghl_error_codes_t nrpyl_prepare_nucleon_targets(
       a = exp(log(population_difference) - log_midpoint_overlap);
     }
     else {
-      const bool valid_overlap = (midpoint_overlap > 0.0) & robust_isfinite(midpoint_overlap);
+      const bool valid_overlap
+            = (midpoint_overlap > 0.0) & robust_isfinite(midpoint_overlap);
       if(!valid_overlap) {
         return ghl_error_nrpyleakage_blocking;
       }
@@ -1149,8 +1150,8 @@ static inline ghl_error_codes_t NRPyLeakage_compute_nucleon_blocking(
       double *restrict Y_pn,
       double *restrict eta_n_minus_eta_p) {
   return nrpyl_prepare_nucleon_targets(
-        NULL, rho_cgs, T, X_n, X_p, B_n, B_p, Y_np, Y_pn, eta_n_minus_eta_p, NULL,
-        NULL, NULL, NULL);
+        NULL, rho_cgs, T, X_n, X_p, B_n, B_p, Y_np, Y_pn, eta_n_minus_eta_p, NULL, NULL,
+        NULL, NULL);
 }
 
 #endif // NRPYLEAKAGE_NUCLEON_BLOCKING_H_

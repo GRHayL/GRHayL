@@ -1576,8 +1576,7 @@ static void check_coherent_domain(void) {
   const double fraction_roundoff
         = 27.0 * (64.0 * DBL_EPSILON / (1.0 - 64.0 * DBL_EPSILON));
   dissociated.X_h = nextafter(-fraction_roundoff, -INFINITY);
-  if(nrpyl_coherent_scattering_coefficient(
-           &dissociated, 1.e12, 0.2, 0.1, &coefficient)
+  if(nrpyl_coherent_scattering_coefficient(&dissociated, 1.e12, 0.2, 0.1, &coefficient)
            != ghl_error_nrpyleakage_medium_invalid
      || coefficient != 0.0) {
     ghl_error("Invalid nuclear fraction published a coherent opacity\n");
@@ -1587,12 +1586,17 @@ static void check_coherent_domain(void) {
      || nrpyl_moment_ratio(0., 3., 2., 9.) != 1.5) {
     ghl_error("Incorrect generic moment ratio or dilute limit\n");
   }
-  const double number_ratio = nrpyl_coherent_moment_ratio(INFINITY, 3., 2., false);
+  volatile double extreme_eta[] = { -INFINITY, INFINITY, NAN };
+  const double expected_ratio[] = { 12., 1.5, 1.5 };
+  for(size_t i = 0; i < sizeof expected_ratio / sizeof *expected_ratio; ++i) {
+    const double ratio = nrpyl_coherent_moment_ratio(extreme_eta[i], 3., 2., false);
+    if(ratio != expected_ratio[i]) {
+      ghl_error("Incorrect coherent F4/F2 at eta=%g: %g\n", extreme_eta[i], ratio);
+    }
+  }
   const double energy_ratio = nrpyl_coherent_moment_ratio(12., 3., 2., true);
-  if(number_ratio != 1.5 || !(isfinite(energy_ratio) && energy_ratio > 0.0)) {
-    ghl_error(
-          "Incorrect coherent-scattering moment ratios F4/F2=%g, F5/F3=%g\n",
-          number_ratio, energy_ratio);
+  if(!(isfinite(energy_ratio) && energy_ratio > 0.0)) {
+    ghl_error("Incorrect coherent F5/F3 at eta=12: %g\n", energy_ratio);
   }
 }
 

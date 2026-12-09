@@ -39,6 +39,47 @@ static void expect_blocking(
 }
 
 #if NRPyLeakage_enable_nc_recoil_form_factors
+#include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_cold_table.h"
+#include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_form_factors_table.h"
+
+static void check_stencil_bounds(
+      const size_t n_T,
+      const size_t n_eta,
+      const float table[n_T][n_eta][2][2][2]) {
+  /*
+   * One-sided cubic weights have negative mass x(1-x)(3-x)/2 for
+   * x in [0,1], with maximum 0.315566. Centered weights reach 1/8.
+   * Use 0.376 to allow roundoff at the grid endpoints. The product
+   * stencil has negative mass at most ((1 + 2 * 0.376)^2 - 1)/2.
+   */
+  const double side_mass = 1.0 + 2.0 * 0.376;
+  const double negative_mass = (side_mass * side_mass - 1.0) / 2.0;
+  for(size_t i = 0; i + 3 < n_T; ++i) {
+    for(size_t j = 0; j + 3 < n_eta; ++j) {
+      for(int target = 0; target < 2; ++target) {
+        for(int sign = 0; sign < 2; ++sign) {
+          for(int moment = 0; moment < 2; ++moment) {
+            double lo = INFINITY, hi = -INFINITY;
+            for(size_t u = i; u < i + 4; ++u) {
+              for(size_t v = j; v < j + 4; ++v) {
+                const double value = table[u][v][target][sign][moment];
+                if(!isfinite(value) || value <= 0.0 || value > 2.0) {
+                  ghl_error("Invalid recoil table factor at [%zu][%zu]\n", u, v);
+                }
+                lo = fmin(lo, value);
+                hi = fmax(hi, value);
+              }
+            }
+            if(lo - negative_mass * (hi - lo) <= 1e-12) {
+              ghl_error("Recoil stencil can lose positivity at [%zu][%zu]\n", i, j);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 static void check_reference(const char *path) {
   /*
    * Independent invariant A/B/C cross section with Sachs form factors,
@@ -49,7 +90,7 @@ static void check_reference(const char *path) {
   FILE *fixture = fopen_with_check(path, "rb");
   const unsigned int endpoints = neutrino_fixture_endpoints(fixture, "GHLNCR01", cases);
   if(!endpoints) {
-    ghl_error("Invalid NC recoil fixture header in %s\n", path);
+    ghl_error("Invalid NC recoil reference header in %s\n", path);
   }
 
   double max_relerr = 0.0;
@@ -59,7 +100,7 @@ static void check_reference(const char *path) {
     if(!neutrino_fixture_read_double(fixture, &T)
        || !neutrino_fixture_read_double(fixture, &nue)
        || !neutrino_fixture_read_double(fixture, &anue)) {
-      ghl_error("Incomplete NC recoil fixture %s row %u\n", path, row);
+      ghl_error("Incomplete NC recoil reference %s row %u\n", path, row);
     }
     if((row - 1) % endpoints == 0) {
       baseline_T = T;
@@ -75,20 +116,20 @@ static void check_reference(const char *path) {
           double expected;
           if(!neutrino_fixture_read_double(fixture, &expected)) {
             ghl_error(
-                  "NC recoil fixture %s row %u: missing factor [%d][%d][%d]\n", path,
+                  "NC recoil reference %s row %u: missing factor [%d][%d][%d]\n", path,
                   row, s, m, t);
           }
           if(!(isfinite(expected) && expected > 0.0)) {
             ghl_error(
-                  "NC recoil fixture %s row %u: factor [%d][%d][%d] must be finite and "
-                  "positive, got %.17g\n",
+                  "NC recoil reference %s row %u: factor [%d][%d][%d] must be "
+                  "finite and positive, got %.17g\n",
                   path, row, s, m, t, expected);
           }
           const double actual = f[s][m][t];
           const double error = fabs(actual / expected - 1.0);
           if(!(isfinite(actual) && error <= tolerance)) {
             ghl_error(
-                  "NC recoil fixture %s row %u, T=%.17g, eta_nue=%.17g, "
+                  "NC recoil reference %s row %u, T=%.17g, eta_nue=%.17g, "
                   "eta_anue=%.17g: factor [%d][%d][%d] expected %.17g, got %.17g "
                   "(relative error %.9g, limit %.9g)\n",
                   path, row, T, nue, anue, s, m, t, expected, actual, error, tolerance);
@@ -111,12 +152,12 @@ static void check_reference(const char *path) {
 int main(int argc, char **argv) {
 #if NRPyLeakage_enable_nc_recoil_form_factors
   if(argc > 2) {
-    fprintf(stderr, "Usage: %s [FIXTURE.bin]\n", argv[0]);
+    fprintf(stderr, "Usage: %s [REFERENCE.bin]\n", argv[0]);
     return 2;
   }
 #else
   if(argc != 1) {
-    fprintf(stderr, "%s: fixture replay requires NC recoil form factors\n", argv[0]);
+    fprintf(stderr, "%s: reference replay requires NC recoil form factors\n", argv[0]);
     return 2;
   }
 #endif
@@ -131,6 +172,9 @@ int main(int argc, char **argv) {
   memcpy(before, f, sizeof f);
 
 #if NRPyLeakage_enable_nc_recoil_form_factors
+  check_stencil_bounds(NRPYL_NC_RECOIL_T_COUNT, NRPYL_NC_RECOIL_ETA_COUNT, nrpyl_nc_factor);
+  check_stencil_bounds(
+        NRPYL_NC_RECOIL_COLD_T_COUNT, NRPYL_NC_RECOIL_COLD_ETA_COUNT, nrpyl_nc_factor_cold);
   double f_repeat[3][2][2];
   /*
    * The StellarCollapse log-temperature coordinate and the decimal knot
@@ -213,9 +257,8 @@ int main(int argc, char **argv) {
   expect_recoil_status(
         36.04236612423494, 36.851742264769186, 36.851742264769186, f, ghl_success);
   if(memcmp(f, f_repeat, sizeof f) != 0) {
-    ghl_error(
-          "Recomputing NC recoil factors for the same state changed their bit "
-          "patterns\n");
+    ghl_error("Recomputing NC recoil factors for the same state changed their bit "
+              "patterns\n");
   }
 
   memcpy(f, before, sizeof f);

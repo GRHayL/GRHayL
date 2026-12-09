@@ -17,7 +17,8 @@ static uint64_t read_integer(const replay *r) {
   uint64_t value = 0;
   if(!neutrino_fixture_read_u64(r->file, &value)) {
     ghl_error(
-          "Incomplete fixture %s at row %llu\n", r->path, (unsigned long long)r->row);
+          "Incomplete reference file %s at row %llu\n", r->path,
+          (unsigned long long)r->row);
   }
   return value;
 }
@@ -26,7 +27,7 @@ static double read_double(const replay *r) {
   double value;
   if(!neutrino_fixture_read_double(r->file, &value) || !isfinite(value)) {
     ghl_error(
-          "Invalid fixture value in %s at row %llu\n", r->path,
+          "Invalid reference value in %s at row %llu\n", r->path,
           (unsigned long long)r->row);
   }
   return value;
@@ -332,13 +333,13 @@ run(const char *directory,
   const size_t length = strlen(directory) + strlen(name) + 2;
   char *path = malloc(length);
   if(path == NULL) {
-    ghl_error("Could not allocate archived fixture path\n");
+    ghl_error("Could not allocate the archived reference file path\n");
   }
   snprintf(path, length, "%s/%s", directory, name);
   replay r = { .file = fopen_with_check(path, "rb"), .path = path };
   r.endpoints = neutrino_fixture_layout(r.file, magic, count, count_v3, &count);
   if(r.endpoints == 0) {
-    ghl_error("Could not read archived fixture header in %s\n", path);
+    ghl_error("Could not read the archived reference header in %s\n", path);
   }
   double maximum = 0.;
   for(r.row = 1; r.row <= count; ++r.row) {
@@ -353,7 +354,7 @@ run(const char *directory,
     }
   }
   if(fgetc(r.file) != EOF || ferror(r.file)) {
-    ghl_error("Unexpected data after the archived fixture records in %s\n", path);
+    ghl_error("Unexpected data after the archived reference records in %s\n", path);
   }
   fclose(r.file);
   free(path);

@@ -89,7 +89,7 @@ typedef struct {
  * divided by the corresponding LTE population and c. Ordinary absorption
  * and the inherited grey blocked emissivity are reported separately.
  *
- * Inputs and caller-owned outputs must be disjoint. Both requested
+ * Input and output storage must be disjoint. Both requested
  * outputs are initialized on success and unchanged on error. Positive
  * rates below the representable range may round to zero.
  * The v1 equilibrium convention and result layout are fixed. Build the library

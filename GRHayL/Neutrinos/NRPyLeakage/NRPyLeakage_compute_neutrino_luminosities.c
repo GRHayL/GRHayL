@@ -46,8 +46,8 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
   const bool enable_anue_cc = config->beta_anue;
 
   nrpyl_material_state material;
-  ghl_error_codes_t error = nrpyl_prepare_material(
-        medium, eos, rho, Y_e, T, false, false, &material);
+  ghl_error_codes_t error
+        = nrpyl_prepare_material(medium, eos, rho, Y_e, T, false, false, &material);
   if(error != ghl_success) {
     return error;
   }
@@ -290,8 +290,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities(
       const double W,
       const ghl_neutrino_optical_depths *restrict tau,
       ghl_neutrino_luminosities *restrict lum) {
-  return NRPyLeakage_compute_neutrino_luminosities_with_config(NULL, NULL, eos, alpha, gammaxx, gammaxy, gammaxz, gammayy, gammayz, gammazz, rho, Y_e,
-        T, W, tau, lum);
+  return NRPyLeakage_compute_neutrino_luminosities_with_config(
+        NULL, NULL, eos, alpha, gammaxx, gammaxy, gammaxz, gammayy, gammayz, gammazz,
+        rho, Y_e, T, W, tau, lum);
 }
-
-/* Evaluate luminosities with the default leakage selection and the supplied medium. */

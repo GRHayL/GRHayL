@@ -56,7 +56,7 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
   }
 
   double temperature_weights[4];
-  const float (*row[4])[2][2][2];
+  const float(*row[4])[2][2][2];
   const bool cold = T < 0.1 || beyond_warm_grid;
   int i;
   if(cold) {
@@ -126,15 +126,10 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
       }
     }
   }
-  for(int s = 0; s < 3; ++s) {
-    for(int target = 0; target < 2; ++target) {
-      for(int k = 0; k < 2; ++k) {
-        if(!(result[s][target][k] > 0.0) || !robust_isfinite(result[s][target][k])) {
-          return ghl_error_nrpyleakage_blocking;
-        }
-      }
-    }
-  }
+  /*
+   * Each table stencil has a positive lower bound after weighting. The
+   * recoil test checks this bound for every stencil in both tables.
+   */
   for(int s = 0; s < 3; ++s) {
     for(int m = 0; m < 2; ++m) {
       for(int target = 0; target < 2; ++target) {

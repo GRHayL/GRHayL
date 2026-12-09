@@ -466,8 +466,7 @@ static void test_nrpyleakage_raw_kernel(void) {
   invalid_thermo.T = -1.0;
   staged = untouched;
   require_error(
-        NRPyLeakage_compute_legacy_raw_rates_from_thermo(
-              &invalid_thermo, eta, &staged),
+        NRPyLeakage_compute_legacy_raw_rates_from_thermo(&invalid_thermo, eta, &staged),
         ghl_error_nrpyleakage_nonfinite_output, "direct NRPyLeakage invalid temperature",
         3075);
   require_condition(
@@ -708,7 +707,7 @@ static void test_nrpyleakage_boundary_paths(void) {
 
   /*
    * The public raw interface accepts a finite thermodynamic record but still
-   * owns the strict nucleon-fraction normalization at the kernel boundary.
+   * enforces nucleon-fraction normalization at the kernel boundary.
    */
   ghl_nrpyleakage_legacy_thermo_state invalid_composition = thermo;
   invalid_composition.X_n = 1.0 + 1.0e-6;
@@ -730,8 +729,7 @@ static void test_masked_kernel_validation(void) {
   ghl_nrpyleakage_legacy_raw_rates raw = { .nux_single_species_multiplicity = 29 };
   const ghl_nrpyleakage_legacy_raw_rates before = raw;
   require_error(
-        NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
-              NULL, eta, 0, &raw),
+        NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(NULL, eta, 0, &raw),
         ghl_error_nrpyleakage_medium_invalid, "masked NULL thermo", 3800);
   require_error(
         NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
@@ -754,8 +752,7 @@ static void test_masked_kernel_validation(void) {
     bad.T = invalid_states[i][1];
     bad.Ye = invalid_states[i][2];
     require_error(
-          NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
-                &bad, eta, 0, &raw),
+          NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(&bad, eta, 0, &raw),
           ghl_error_nrpyleakage_nonfinite_output, "invalid masked thermodynamics",
           3806 + (int)i);
   }
@@ -792,7 +789,7 @@ static void test_masked_kernel_validation(void) {
 static void test_nrpyleakage_rate_overflow(void) {
   /*
    * The strict raw interface must reject an intermediate rate overflow and
-   * leave its caller-owned record untouched.
+   * leave the output record unchanged.
    */
   ghl_nrpyleakage_legacy_thermo_state thermo;
   require_error(
@@ -916,7 +913,7 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
   /*
    * Keep the first FD group and all Fermi factors representable, then make a
    * later species moment underflow.  The adapter must collect that later
-   * helper failure and preserve the caller-owned record.
+   * helper failure and leave the output record unchanged.
    */
   ghl_nrpyleakage_legacy_thermo_state late_fd_thermo;
   require_error(
@@ -951,7 +948,7 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
         "plasmon helper failure changed raw output", 3129);
 
   /*
-   * These are finite caller-owned thermo states.  The first case makes the
+   * The inputs are finite thermodynamic states. The first case makes the
    * generated FD polynomial overflow; the strict wrapper must report that
    * loss of a positive FD moment without publishing a partial record.
    */
@@ -1018,8 +1015,7 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
   const double extreme_eta[ghl_nrpyleakage_legacy_species_count] = { 1000.0, 0.0, 0.0 };
   staged = untouched;
   require_error(
-        NRPyLeakage_compute_legacy_raw_rates_from_thermo(
-              &thermo, extreme_eta, &staged),
+        NRPyLeakage_compute_legacy_raw_rates_from_thermo(&thermo, extreme_eta, &staged),
         ghl_error_nrpyleakage_nonfinite_output,
         "strict rejection of underflowing FD factor", 3122);
   require_condition(

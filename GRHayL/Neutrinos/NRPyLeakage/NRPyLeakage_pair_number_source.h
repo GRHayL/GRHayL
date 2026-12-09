@@ -39,8 +39,9 @@ static inline double ghl_pair_number_source_scaled_times(
         ghl_scaled_positive_multiply(
               ghl_scaled_positive_from_double(eq_e),
               ghl_scaled_positive_from_double(eq_a)));
-  const double balance
-        = ghl_scaled_positive_difference(ghl_scaled_positive_from_double(1.0), weight);
+  const double balance = ghl_scaled_product_balance(
+        ghl_scaled_positive_difference(ghl_scaled_positive_from_double(1.0), weight),
+        n_e, n_a, eq_e, eq_a);
   if(robust_isfinite(balance)) {
     const ghl_scaled_positive net = ghl_scaled_positive_multiply(
           shared, ghl_scaled_positive_from_double(fabs(balance)));
@@ -93,7 +94,8 @@ static inline double ghl_pair_number_source(
   const double u = n_e / eq_e, v = n_a / eq_a;
   const double ratio = u * v;
   if(nrpyl_isnormal(u) && nrpyl_isnormal(v) && nrpyl_isnormal(ratio)) {
-    const double result = emission + reciprocal * (1.0 - ratio);
+    const double balance = ghl_scaled_product_balance(1.0 - ratio, n_e, n_a, eq_e, eq_a);
+    const double result = emission + reciprocal * balance;
     if(robust_isfinite(result)) {
       return result;
     }

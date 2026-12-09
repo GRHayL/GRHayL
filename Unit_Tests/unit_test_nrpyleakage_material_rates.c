@@ -19,7 +19,7 @@ static void check_shifted_degeneracy_overflow(void) {
                                        .X_p = .5,
                                        .Y_np = .5,
                                        .Y_pn = .5,
-                                      .log_targets = { log(.5), log(.5) },
+                                       .log_targets = { log(.5), log(.5) },
                                        .reaction_gap = -.75 * DBL_MAX };
   const nrpyl_fermi_integrals fermi = { 0 };
   ghl_nrpyleakage_material_rates_v1 rates
@@ -239,7 +239,7 @@ static void check_material_range_errors(const ghl_eos_parameters *eos) {
   X_n = X_p = .3;
   /*
    * Distinguish overflow in the number coefficient from overflow only
-   * after multiplying by the mean energy. The EOS fixture is synthetic.
+   * after multiplying by the mean energy. The test supplies a synthetic EOS.
    */
   check_range_failure(eos, &brems, &bare, 1.e103, 1.e20, range);
   check_range_failure(eos, &brems, &bare, 1.e86, 1.e20, range);
@@ -880,9 +880,10 @@ static void check_reverse_overlap_underflow(const ghl_eos_parameters *eos) {
     muhat = flavor == 0 ? 300.1 : -300.1;
     for(size_t i = 0; i < sizeof temperatures / sizeof temperatures[0]; ++i) {
       ghl_nrpyleakage_material_rates_v1 rates;
-      REQUIRE(NRPyLeakage_compute_material_rates_v1(
-                    NULL, NULL, eos, rho, .08, temperatures[i], &rates, NULL)
-              == ghl_success);
+      REQUIRE(
+            NRPyLeakage_compute_material_rates_v1(
+                  NULL, NULL, eos, rho, .08, temperatures[i], &rates, NULL)
+            == ghl_success);
       REQUIRE(rates.capture_relaxation_eligible);
       const ghl_nrpyleakage_cc_rates_v1 capture = rates.capture[flavor];
       REQUIRE(close_relative(capture.kappa_relaxation.number, expected[i], 2.e-8));
@@ -895,9 +896,10 @@ static void check_reverse_overlap_underflow(const ghl_eos_parameters *eos) {
   mu_e = muhat = 0.;
   allow_large_rho = true;
   ghl_nrpyleakage_material_rates_v1 rates;
-  REQUIRE(NRPyLeakage_compute_material_rates_v1(
-                NULL, NULL, eos, 1.e289, .2, 1.e-20, &rates, NULL)
-          == ghl_success);
+  REQUIRE(
+        NRPyLeakage_compute_material_rates_v1(
+              NULL, NULL, eos, 1.e289, .2, 1.e-20, &rates, NULL)
+        == ghl_success);
   REQUIRE(close_relative(rates.capture[0].eta_unblocked.number, 8.77635e-95, 2.e-6));
   allow_large_rho = false;
 }
@@ -906,29 +908,33 @@ static void check_overlap_midpoint_and_endpoint(void) {
   const ghl_nrpyleakage_medium unblocked = { .disable_nucleon_blocking = true };
   double B_n, B_p, Y_np, Y_pn, eta;
   double logs[2];
-  REQUIRE(nrpyl_prepare_nucleon_targets(
-                NULL, 1.e300, 1.e-20, 1.e-312, nextafter(1.e-312, 1.),
-                &B_n, &B_p, &Y_np, &Y_pn, &eta, NULL, NULL, logs, NULL)
-          == ghl_success);
+  REQUIRE(
+        nrpyl_prepare_nucleon_targets(
+              NULL, 1.e300, 1.e-20, 1.e-312, nextafter(1.e-312, 1.), &B_n, &B_p, &Y_np,
+              &Y_pn, &eta, NULL, NULL, logs, NULL)
+        == ghl_success);
   REQUIRE(eta < 0.0 && robust_isfinite(logs[0]) && robust_isfinite(logs[1]));
   for(int unblocking = 0; unblocking < 2; ++unblocking) {
-    REQUIRE(nrpyl_prepare_nucleon_targets(
-                  unblocking ? &unblocked : NULL, 1.e14, 1., .3, nextafter(.3, 1.),
-                  &B_n, &B_p, &Y_np, &Y_pn, &eta, NULL, NULL, logs, NULL)
-            == ghl_success);
+    REQUIRE(
+          nrpyl_prepare_nucleon_targets(
+                unblocking ? &unblocked : NULL, 1.e14, 1., .3, nextafter(.3, 1.), &B_n,
+                &B_p, &Y_np, &Y_pn, &eta, NULL, NULL, logs, NULL)
+          == ghl_success);
     REQUIRE(close_relative(exp(logs[0]), Y_np, 1.e-12));
     REQUIRE(close_relative(exp(logs[1]), Y_pn, 1.e-12));
   }
-  REQUIRE(nrpyl_prepare_nucleon_targets(
-                NULL, 1.e14, 1., 0., .3, &B_n, &B_p, &Y_np, &Y_pn, &eta,
-                NULL, NULL, logs, NULL)
-          == ghl_success);
+  REQUIRE(
+        nrpyl_prepare_nucleon_targets(
+              NULL, 1.e14, 1., 0., .3, &B_n, &B_p, &Y_np, &Y_pn, &eta, NULL, NULL, logs,
+              NULL)
+        == ghl_success);
   REQUIRE(nrpyl_is_negative_infinity(logs[0]) && logs[1] == log(.3));
 }
 
 static void check_subnormal_thermal_factors(const ghl_eos_parameters *eos) {
   const ghl_nrpyleakage_medium bare = {
-    .disable_nucleon_blocking = true, .disable_reaction_shift = true,
+    .disable_nucleon_blocking = true,
+    .disable_reaction_shift = true,
   };
   const ghl_nrpyleakage_config proton = { .scatter_protons = true };
   const ghl_nrpyleakage_config brems = { .brems_nux_anux = true };
@@ -938,28 +944,35 @@ static void check_subnormal_thermal_factors(const ghl_eos_parameters *eos) {
   mu_e = muhat = 0.0;
   X_n = .5;
   X_p = 2.0 * nextafter(0., 1.);
-  REQUIRE(NRPyLeakage_compute_material_rates_v1(
-                &proton, &bare, eos, 1.e100, .2, 1., &rates, NULL)
-          == ghl_success);
-  REQUIRE(close_relative(rates.species[2].scatter_free.number, 1.04416760996e-224, 1.e-10));
+  REQUIRE(
+        NRPyLeakage_compute_material_rates_v1(
+              &proton, &bare, eos, 1.e100, .2, 1., &rates, NULL)
+        == ghl_success);
+  REQUIRE(close_relative(
+        rates.species[2].scatter_free.number, 1.04416760996e-224, 1.e-10));
   X_p = 0.0;
-  REQUIRE(NRPyLeakage_compute_material_rates_v1(
-                &brems, &bare, eos, 1.e250, .2, 1.e-71, &rates, NULL)
-          == ghl_success);
-  REQUIRE(close_relative(rates.heavy_thermal_emission.number, 4.52114011949e222, 1.e-10));
+  REQUIRE(
+        NRPyLeakage_compute_material_rates_v1(
+              &brems, &bare, eos, 1.e250, .2, 1.e-71, &rates, NULL)
+        == ghl_success);
+  REQUIRE(
+        close_relative(rates.heavy_thermal_emission.number, 4.52114011949e222, 1.e-10));
   X_p = .5;
-  REQUIRE(NRPyLeakage_compute_material_rates_v1(
-                &pair, &bare, eos, 1.e-12, .2, 1.25e-36, &rates, NULL)
-          == ghl_success);
+  REQUIRE(
+        NRPyLeakage_compute_material_rates_v1(
+              &pair, &bare, eos, 1.e-12, .2, 1.25e-36, &rates, NULL)
+        == ghl_success);
   REQUIRE(close_relative(rates.heavy_thermal_emission.energy, 4.6952507e-294, 1.e-8));
   const ghl_nrpyleakage_config plasmon = { .plasmon_nux_anux = true };
   const double T = .01;
   const double g = 745.1 / NRPyLeakage_gamma_0;
   mu_e = muhat = T * sqrt(g * g - M_PI * M_PI / 3.0);
-  REQUIRE(NRPyLeakage_compute_material_rates_v1(
-                &plasmon, &bare, eos, 1.e-4, .2, T, &rates, NULL)
-          == ghl_success);
-  REQUIRE(close_relative(rates.heavy_thermal_emission.number, 4.1100233974e-293, 1.e-10));
+  REQUIRE(
+        NRPyLeakage_compute_material_rates_v1(
+              &plasmon, &bare, eos, 1.e-4, .2, T, &rates, NULL)
+        == ghl_success);
+  REQUIRE(
+        close_relative(rates.heavy_thermal_emission.number, 4.1100233974e-293, 1.e-10));
   allow_large_rho = false;
 }
 

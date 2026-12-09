@@ -104,8 +104,9 @@ ghl_error_codes_t NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
   if(thermo == NULL) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
-  const bool invalid_input = !robust_isfinite(rho) || (rho <= 0.0) || !robust_isfinite(T) || (T <= 0.0)
-                             || !robust_isfinite(Ye) || (Ye < 0.0) || (Ye > 1.0);
+  const bool invalid_input = !robust_isfinite(rho) || (rho <= 0.0) || !robust_isfinite(T)
+                             || (T <= 0.0) || !robust_isfinite(Ye) || (Ye < 0.0)
+                             || (Ye > 1.0);
   if(invalid_input) {
     return ghl_error_nrpyleakage_nonfinite_output;
   }
@@ -248,10 +249,10 @@ static ghl_error_codes_t compute_kernel(
     }
   }
   const double tmp_11 = EnsureFinite(Y_pn * tmp_10 * beta_nue_emission.number);
-  const double tmp_12 = compute_bremsstrahlung
-                              ? EnsureFinite(nrpyl_bremsstrahlung_number_rate(
-                                            T, rho_cgs, X_n, X_p))
-                              : 0.0;
+  const double tmp_12
+        = compute_bremsstrahlung
+                ? EnsureFinite(nrpyl_bremsstrahlung_number_rate(T, rho_cgs, X_n, X_p))
+                : 0.0;
   const double tmp_22 = ((M_PI) * (M_PI));
   const double tmp_24 = (1.0 / ((NRPyLeakage_hc3) * (NRPyLeakage_hc3)));
   const double tmp_26 = (compute_pair || compute_plasmon) ? pow(T, 8) : 0.0;
@@ -283,11 +284,9 @@ static ghl_error_codes_t compute_kernel(
             * (tmp_18 * tmp_25 * tmp_67 + tmp_19 * tmp_2 * tmp_22 * tmp_24 * tmp_67)
             / (tmp_22 * tmp_26);
     tmp_29 = EnsureFinite(
-                   NRPyLeakage_C1pC2_nue_anue * tmp_28 * tmp_29_factor_anue
-                   * tmp_29_factor_nue);
+          NRPyLeakage_C1pC2_nue_anue * tmp_28 * tmp_29_factor_anue * tmp_29_factor_nue);
     pair_N_nux = EnsureFinite(
-                       NRPyLeakage_C1pC2_nux_anux * tmp_28 * pair_N_nux_factor
-                       * pair_N_nux_factor);
+          NRPyLeakage_C1pC2_nux_anux * tmp_28 * pair_N_nux_factor * pair_N_nux_factor);
   }
 
   if(compute_plasmon) {
@@ -309,10 +308,10 @@ static ghl_error_codes_t compute_kernel(
       return ghl_error_nrpyleakage_nonfinite_output;
     }
     tmp_37 = EnsureFinite(
-                   ((NRPyLeakage_C_V) * (NRPyLeakage_C_V)) * tmp_36 * tmp_37_factor_anue
-                   * tmp_37_factor_nue);
-    plasmon_N_nux = EnsureFinite(
-                          tmp_36 * tmp_47 * plasmon_N_nux_factor * plasmon_N_nux_factor);
+          ((NRPyLeakage_C_V) * (NRPyLeakage_C_V)) * tmp_36 * tmp_37_factor_anue
+          * tmp_37_factor_nue);
+    plasmon_N_nux
+          = EnsureFinite(tmp_36 * tmp_47 * plasmon_N_nux_factor * plasmon_N_nux_factor);
   }
   const double tmp_38 = tmp_12 + tmp_29 + tmp_37;
   const double tmp_41 = nrpyl_free_neutron_strength(B_n);
@@ -385,8 +384,7 @@ static ghl_error_codes_t compute_kernel(
   const double nue_E_cc
         = EnsureFinite(nrpyl_cc_opacity(tmp_42, Y_np, beta_nue_absorption.energy));
   const double tmp_81 = nue_E_p + nue_E_n + nue_E_cc;
-  const double beta_E_anue
-        = EnsureFinite(T * Y_np * tmp_10 * beta_anue_emission.energy);
+  const double beta_E_anue = EnsureFinite(T * Y_np * tmp_10 * beta_anue_emission.energy);
   const double tmp_82 = tmp_75 + beta_E_anue;
   const double tmp_83 = tmp_83_fd;
   const double tmp_84 = compute_scattering ? tmp_63_fd / tmp_83_fd : 0.0;
@@ -485,7 +483,8 @@ static ghl_error_codes_t compute_kernel(
       return err;
     }
   }
-  const ghl_error_codes_t status[] = { ghl_success, ghl_error_nrpyleakage_nonfinite_output };
+  const ghl_error_codes_t status[]
+        = { ghl_success, ghl_error_nrpyleakage_nonfinite_output };
   return status[aggregate_invalid];
 }
 #undef EnsureFinite

@@ -22,11 +22,11 @@ ghl_pair_forward_vacancy(double odds, double dilution, double max_occupation) {
 
 static inline double ghl_pair_forward_factors(
       const ghl_nrpyleakage_pair_vacuum *vacuum,
-      const double number_ratios[2],
+      const double dilution[2],
       const double max_occupation[2],
       double vacancy[2]) {
-  const double de = 1.0 - fmin(1.0, number_ratios[0]);
-  const double da = 1.0 - fmin(1.0, number_ratios[1]);
+  const double de = dilution[0];
+  const double da = dilution[1];
   vacancy[0] = ghl_pair_forward_vacancy(vacuum->unblocking[0], de, max_occupation[0]);
   vacancy[1] = ghl_pair_forward_vacancy(vacuum->unblocking[1], da, max_occupation[1]);
   return de * da * vacuum->energy_asymmetry;
@@ -37,9 +37,11 @@ static inline void ghl_pair_forward_ratios(
       const double number_ratios[2],
       const double max_occupation[2],
       double forward[3]) {
+  const double dilution[2]
+        = { 1.0 - fmin(1.0, number_ratios[0]), 1.0 - fmin(1.0, number_ratios[1]) };
   double vacancy[2];
   const double split
-        = ghl_pair_forward_factors(vacuum, number_ratios, max_occupation, vacancy);
+        = ghl_pair_forward_factors(vacuum, dilution, max_occupation, vacancy);
   const double number = vacancy[0] * vacancy[1];
   forward[0] = number;
   forward[1] = number * (1.0 + split);
