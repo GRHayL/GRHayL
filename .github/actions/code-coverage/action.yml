@@ -68,10 +68,12 @@ runs:
             -instr-profile=coverage.profdata -format=lcov > "$report-library.lcov"
           "$LLVM_COV" export ./build/lib/libghl.so "${objects[@]}" \
             -instr-profile=coverage.profdata -format=text > "$report.json"
+          sources=(GRHayL/Neutrinos/NRPyLeakage/*.[ch] build/include/ghl/ghl_nrpyleakage*.h
+                   GRHayL/GRHayL_Core/abort_if_error.c)
           "$LLVM_COV" show ./build/lib/libghl.so "${objects[@]}" \
-            -instr-profile=coverage.profdata -show-branches=count \
-            GRHayL/Neutrinos/NRPyLeakage/*.[ch] build/include/ghl/ghl_nrpyleakage*.h \
-            GRHayL/GRHayL_Core/abort_if_error.c > "$report.txt"
+            -instr-profile=coverage.profdata -show-branches=count "${sources[@]}" > "$report.txt"
+          "$LLVM_COV" show ./build/lib/libghl.so \
+            -instr-profile=coverage.profdata "${sources[@]}" > "$report-library.txt"
         fi
       shell: bash
 
@@ -84,6 +86,7 @@ runs:
           nrpyleakage-${{ inputs.nrpyleakage-configuration }}-library.lcov
           nrpyleakage-${{ inputs.nrpyleakage-configuration }}.json
           nrpyleakage-${{ inputs.nrpyleakage-configuration }}.txt
+          nrpyleakage-${{ inputs.nrpyleakage-configuration }}-library.txt
         if-no-files-found: error
 
     - if: runner.os == 'Linux' && (inputs.compiler == 'gcc' || inputs.compiler == 'clang')

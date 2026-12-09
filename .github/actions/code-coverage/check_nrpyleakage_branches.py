@@ -1,6 +1,6 @@
 """Check changed GRHayL lines and branch outcomes using LLVM coverage exports."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 import json
 from pathlib import Path
 import re
@@ -10,6 +10,7 @@ import sys
 CONFIGURATIONS = ("enabled", "no-recoil", "disabled", "errors")
 CORE_ERRORS = "GRHayL/GRHayL_Core/abort_if_error.c"
 SOURCE_HEADER = re.compile(r"^([^|\s].+\.[ch]):$")
+MAPPED_LINE = re.compile(r"^\s*(\d+)\|\s*(\S+)\|")
 FOLDED_BRANCH = re.compile(r"^  \|  Branch \((\d+):(\d+)\): \[Folded - Ignored\]$")
 C_TOKEN = re.compile(
     r"""/\*[\s\S]*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'"""
@@ -68,28 +69,35 @@ def expects_coverage(path):
     )
 
 
-def collect_branches(filename, display, outcomes):
+def read_display(filename):
+    hits = {}
     folded = set()
     path = ""
-    for text in display.read_text().splitlines():
+    for text in filename.read_text().splitlines():
         if header := SOURCE_HEADER.fullmatch(text):
             path = source_path(header[1])
-        elif branch := FOLDED_BRANCH.fullmatch(text):
-            folded.add((path, int(branch[1]), int(branch[2])))
+        elif in_scope(path):
+            if line := MAPPED_LINE.match(text):
+                hits[path, int(line[1])] = line[2] != "0"
+            elif branch := FOLDED_BRANCH.fullmatch(text):
+                folded.add((path, int(branch[1]), int(branch[2])))
+    return hits, folded
+
+
+def collect_branches(filename, folded, outcomes):
     report = json.loads(filename.read_text())
     if report["type"] != "llvm.coverage.json.export":
         raise ValueError(f"{filename} is not an LLVM coverage report")
     files = set()
-    decisions = 0
+    records = Counter()
 
     def add(path, location, expansion, branch):
-        nonlocal decisions
         if not expansion and (path, *location[:2]) in folded:
             if any(branch[4:6]):
                 raise ValueError(f"{filename}: executed outcome reported as folded at {path}:{location[0]}")
             return
-        decisions += 1
         for side, count in enumerate(branch[4:6]):
+            records[path, location[0], count] += 1
             key = path, location, expansion, side
             outcomes[key] = max(outcomes.get(key, 0), count)
 
@@ -110,14 +118,15 @@ def collect_branches(filename, display, outcomes):
                     identity = (source_path(names[branch[6]]), *branch[:4])
                     if in_scope(path) or in_scope(identity[0]):
                         add(path, tuple(location[:4]), identity, branch)
-    if decisions == 0:
+    if not records:
         raise ValueError(f"{filename} contains no NRPyLeakage branch decisions")
-    return files
+    return files, records
 
 
-def collect_lines(filename, hits):
+def read_lcov(filename):
     path = ""
-    files = set()
+    hits = {}
+    branches = Counter()
     for row in filename.read_text().splitlines():
         if row.startswith("SF:"):
             path = source_path(row[3:])
@@ -126,9 +135,28 @@ def collect_lines(filename, hits):
         elif row.startswith("DA:") and in_scope(path):
             number, count, *_ = row[3:].split(",")
             key = path, int(number)
-            files.add(path)
             hits[key] = max(hits.get(key, 0), int(count))
-    return files
+        elif row.startswith("BRDA:"):
+            number, _, _, count = row[5:].split(",")
+            branches[path, int(number), 0 if count == "-" else int(count)] += 1
+    return hits, branches
+
+
+def check_records(filename, kind, expected, actual):
+    # Compare multiplicities when several branch outcomes share a source line.
+    if expected != actual:
+        differences = sorted((expected - actual) or (actual - expected))
+        path, line, *_ = differences[0]
+        raise ValueError(f"{filename}: inconsistent {kind} records at {path}:{line}")
+
+
+def check_lines(filename, lcov, display, hits):
+    # The text display rounds large counts. Mapping presence and zero/nonzero
+    # are sufficient for the line coverage check.
+    check_records(filename, "line", {(key[0], key[1], hit) for key, hit in display.items()},
+                  {(key[0], key[1], count > 0) for key, count in lcov.items()})
+    for key, count in lcov.items():
+        hits[key] = max(hits.get(key, 0), count)
 
 
 def source_code_lines(path):
@@ -164,14 +192,26 @@ def main():
     files = set()
     for configuration in CONFIGURATIONS:
         report = Path(directory) / f"nrpyleakage-{configuration}"
-        instrumented = collect_branches(
-            report.with_suffix(".json"), report.with_suffix(".txt"), outcomes
-        )
-        recorded = collect_lines(report.with_suffix(".lcov"), hits)
-        missing_records = instrumented - recorded
-        if missing_records:
-            raise ValueError(f"{report}.lcov is missing line data for {', '.join(sorted(missing_records))}")
-        collect_lines(Path(f"{report}-library.lcov"), hits)
+        display, folded = read_display(report.with_suffix(".txt"))
+        lcov_path = report.with_suffix(".lcov")
+        lines, branches = read_lcov(lcov_path)
+        check_lines(lcov_path, lines, display, hits)
+        instrumented, expected = collect_branches(report.with_suffix(".json"), folded, outcomes)
+        # LCOV projects macro outcomes onto their expansion line. For files
+        # outside the check, require only the expansions of in-scope macros.
+        actual = Counter({key: count for key, count in branches.items() if in_scope(key[0])})
+        expected_in_scope = Counter({key: count for key, count in expected.items()
+                                     if in_scope(key[0])})
+        check_records(lcov_path, "branch", expected_in_scope, actual)
+        if missing := expected - branches:
+            path, line, _ = min(missing)
+            raise ValueError(f"{lcov_path}: missing branch records at {path}:{line}")
+        if missing := instrumented - {path for path, _ in lines}:
+            raise ValueError(f"{lcov_path} is missing line data for {', '.join(sorted(missing))}")
+        library_path = Path(f"{report}-library")
+        library_lines, _ = read_lcov(library_path.with_suffix(".lcov"))
+        library_display, _ = read_display(library_path.with_suffix(".txt"))
+        check_lines(library_path.with_suffix(".lcov"), library_lines, library_display, hits)
         files.update(instrumented)
     for path in sorted(changed):
         if changed[path] and path not in files and expects_coverage(path):
