@@ -2,14 +2,16 @@
 
 set -Eeuxo pipefail
 
-./configure -r
-make tests datagen
+if [[ ${1:-} != --macos-ci ]]; then
+  ./configure -r
+  make tests datagen
+fi
 
 LD_LIBRARY_PATH="$(pwd)/build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export LD_LIBRARY_PATH
 repo_root=$(pwd)
 
-echo $LD_LIBRARY_PATH
+echo "$LD_LIBRARY_PATH"
 
 created_paths=()
 created_directories=()
@@ -55,6 +57,11 @@ decompress_bz2() {
 }
 
 et_legacy_testdata_ref=$(cat .github/et-legacy-testdata-ref)
+general_testdata_ref=$et_legacy_testdata_ref
+if [[ ${1:-} == --macos-ci ]]; then
+  # Preserve the refs used by the macOS workflows for the unpinned fixtures.
+  general_testdata_ref=main
+fi
 test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${et_legacy_testdata_ref}"
 download_test_data() {
   filepath="$1"
@@ -113,7 +120,7 @@ download_test_data con2prim/enforce_primitive_limits_and_compute_u0_output_pert.
 download_test_data con2prim/compute_conservs_and_Tmunu_input.bin
 download_test_data con2prim/compute_conservs_and_Tmunu_output.bin
 download_test_data con2prim/compute_conservs_and_Tmunu_output_pert.bin
-test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${et_legacy_testdata_ref}"
+test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${general_testdata_ref}"
 ./test/unit_test_apply_conservative_limits
 ./test/unit_test_con2prim_multi_method_hybrid
 ./test/unit_test_enforce_primitive_limits_and_compute_u0
@@ -133,6 +140,7 @@ download_test_data grhayl_core/grhayl_core_test_suite_input.bin
 download_file https://stellarcollapse.org/EOS/LS220_234r_136t_50y_analmu_20091212_SVNr26.h5.bz2
 decompress_bz2 LS220_234r_136t_50y_analmu_20091212_SVNr26.h5.bz2
 
+test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${et_legacy_testdata_ref}"
 download_test_data flux_source/hybrid_flux_input.bin
 download_test_data flux_source/hybrid_flux_output.bin
 download_test_data flux_source/hybrid_flux_output_pert.bin
@@ -144,11 +152,19 @@ download_test_data flux_source/tabulated_flux_output_pert.bin
 ./test/unit_test_hybrid_flux
 ./test/unit_test_tabulated_flux
 
+test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${general_testdata_ref}"
 download_test_data reconstruction/PLM_reconstruction_input.bin
 download_test_data reconstruction/PLM_reconstruction_output.bin
 download_test_data reconstruction/PLM_reconstruction_output_pert.bin
 
 ./test/unit_test_PLM_reconstruction
+
+if [[ ${1:-} == --macos-ci ]]; then
+  download_test_data reconstruction/WENOZ_reconstruction_input.bin
+  download_test_data reconstruction/WENOZ_reconstruction_output.bin
+  download_test_data reconstruction/WENOZ_reconstruction_output_pert.bin
+  ./test/unit_test_WENOZ_reconstruction
+fi
 
 download_file https://stellarcollapse.org/EOS/SLy4_3335_rho391_temp163_ye66.h5.bz2
 decompress_bz2 SLy4_3335_rho391_temp163_ye66.h5.bz2
@@ -162,7 +178,13 @@ download_test_data Neutrinos/nrpyleakage_constant_density_sphere_perturbed.bin
 download_test_data Neutrinos/nrpyleakage_luminosities_unperturbed.bin
 download_test_data Neutrinos/nrpyleakage_luminosities_perturbed.bin
 
-bash .github/run_nrpyleakage_tests.sh enabled enabled
+if [[ ${1:-} == --macos-ci ]]; then
+  ./test/unit_test_nrpyleakage_physics
+  ./test/unit_test_nrpyleakage_classifier_fallback
+  ./test/unit_test_nrpyleakage_interactions
+else
+  bash .github/run_nrpyleakage_tests.sh enabled enabled
+fi
 ./test/unit_test_nrpyleakage_optically_thin_gas SLy4_3335_rho391_temp163_ye66.h5 1
 ./test/unit_test_nrpyleakage_constant_density_sphere SLy4_3335_rho391_temp163_ye66.h5 1
 ./test/unit_test_nrpyleakage_luminosities SLy4_3335_rho391_temp163_ye66.h5 1
@@ -193,10 +215,13 @@ download_test_data con2prim/con2prim_tabulated_Noble2D_Pmag_vs_Wm1_unperturbed.b
 download_test_data con2prim/con2prim_tabulated_Noble2D_rho_vs_T_perturbed.bin
 download_test_data con2prim/con2prim_tabulated_Noble2D_Pmag_vs_Wm1_perturbed.bin
 
-code_error_workdir=$(mktemp -d)
-created_directories+=("$code_error_workdir")
-ln -s "$repo_root/SLy4_3335_rho391_temp163_ye66.h5" \
-  "$code_error_workdir/SLy4_3335_rho391_temp163_ye66.h5"
+code_error_workdir=$repo_root
+if [[ ${1:-} != --macos-ci ]]; then
+  code_error_workdir=$(mktemp -d)
+  created_directories+=("$code_error_workdir")
+  ln -s "$repo_root/SLy4_3335_rho391_temp163_ye66.h5" \
+    "$code_error_workdir/SLy4_3335_rho391_temp163_ye66.h5"
+fi
 for i in {0..90}; do
   if (cd "$code_error_workdir" && "$repo_root/test/unit_test_code_error" "$i"); then
     echo "Failed to fail!"
@@ -210,7 +235,7 @@ bash .github/run_nrpyleakage_error_tests.sh
 pyghl append SLy4_3335_rho391_temp163_ye66.h5
 ./test/unit_test_con2prim_tabulated SLy4_3335_rho391_temp163_ye66.h5 1
 
-test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${et_legacy_testdata_ref}"
+test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${general_testdata_ref}"
 download_test_data induction/induction_interpolation_input.bin
 
 download_test_data induction/induction_interpolation_ADM_input.bin

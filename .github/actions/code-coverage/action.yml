@@ -112,7 +112,7 @@ runs:
     - uses: actions/upload-artifact@v4
       if: runner.os == 'Linux' && (inputs.compiler == 'gcc' || inputs.compiler == 'clang') && inputs.nrpyleakage-tests == 'true'
       with:
-        name: nrpyleakage-native-coverage-${{ github.job }}-${{ strategy.job-index }}
+        name: nrpyleakage-native-coverage-${{ inputs.compiler }}-${{ github.job }}-${{ strategy.job-index }}
         path: ${{ inputs.compiler == 'gcc' && 'coverage.xml' || 'coverage.lcov' }}
         if-no-files-found: error
 
