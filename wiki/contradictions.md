@@ -8,7 +8,7 @@ Active source discrepancies and unreconciled drift are tracked below. Recording 
 
 - Follow [KB Rules](SCHEMA.md#contradiction-rules): keep only `contested` and `stale` claims in `## Register`, paired with `### CONTR-XXXX` subsections and literal inline markers (`Claim status: contested; contradiction: CONTR-0001.` or `stale`) on every affected leaf.
 - Look up one entry with `rg -n -F '| CONTR-0001 |' wiki/contradictions.md` and read its `### CONTR-XXXX` subsection.
-- Retire resolved entries in the resolving commit once affected leaves are reconciled and all `#contr-*` links are removed. Retired IDs: none.
+- Retire resolved entries in the resolving commit once affected leaves are reconciled and all `#contr-*` links are removed. Retired IDs: CONTR-0008.
 
 ## Register
 
@@ -18,10 +18,9 @@ Active source discrepancies and unreconciled drift are tracked below. Recording 
 | CONTR-0002 | contested | [Build](architecture/build-and-configure.md); [Generated](architecture/generated-boundaries.md) | `generate_makefile.sh` scans outside `GRHayL/`, includes GRHayLib, emits `-I./include`. |
 | CONTR-0003 | contested | [Ref](tests/reference-data-and-test-drivers.md), [Run](tests/runner-and-build-outputs.md), [ET](tests/et-legacy-comparison.md) | `Test_Data` vs `TestData`. |
 | CONTR-0004 | contested | [RefData](tests/reference-data-and-test-drivers.md); [ET](tests/et-legacy-comparison.md) | `README.md` states fixed `input * (1 + 1e-14)`; `data_gen/*.c` use test-specific random scales. |
-| CONTR-0005 | contested | [CI](architecture/ci-workflows.md); [GRHayLib](implementations/grhaylib-verification.md) | Ubuntu-GCC `paths-ignore` omits `implementations/**` unlike peers; ignores absent `Makefile_old`. |
+| CONTR-0005 | contested | [CI](architecture/ci-workflows.md); [GRHayLib](implementations/grhaylib-verification.md) | Implementation-only edits can select Ubuntu GCC jobs, which exercise standalone GRHayL. |
 | CONTR-0006 | contested | [CI Workflows](architecture/ci-workflows.md) | Coverage action runs on Ubuntu clang (missing-file comment) and commented Intel/macOS-GCC collection bodies. |
 | CONTR-0007 | contested | [CI Workflows](architecture/ci-workflows.md) | `compile_GRHayL/action.yml` has unmatched macOS GCC quote and repeated clang `--cflags` overwritten by `configure`. |
-| CONTR-0008 | contested | [CI Workflows](architecture/ci-workflows.md) | Ubuntu-GCC `codecov-finalize` polls recent peer runs without checking peer presence, conclusions, or uploads. |
 | CONTR-0009 | contested | [Atmosphere](gems/atmosphere.md); [API](architecture/public-api-map.md) | `ghl_set_prims_to_radial_falloff_atm` is declared with incomplete source, omitted from manifest/tests. |
 | CONTR-0010 | contested | [TabLayout](gems/eos/tabulated-table-layout.md); [Errors](tests/expected-failure-and-error-keys.md) | `unit_test_code_error.c` reinitializes one live `tab_eos` without freeing table memory. |
 | CONTR-0011 | contested | [Metric ADM](core/metric-adm.md) | `ghl_initialize_metric` divides by `fabs(detgamma)`; determinant-enforced init warns (`void`) on negative det. |
@@ -61,11 +60,11 @@ Evidence (descriptive behavior): `README.md::1e-14`; corroboration: `unit_test_d
 
 ### CONTR-0005
 
-- Competing sources & authority: `.github/workflows/github-actions-Ubuntu-gcc.yml` omitting `implementations/**` from `paths-ignore` (and ignoring absent `Makefile_old`) versus the peer compiler workflows ignoring `implementations/**`, while no workflow builds or tests the Cactus thorn. Workflow YAML decides selection; [CI Workflows](architecture/ci-workflows.md) is `contested` while [GRHayLib Verification](implementations/grhaylib-verification.md) stays `confirmed`.
-- Recheck trigger: edits to `paths-ignore` in `.github/workflows/github-actions-*.yml`.
-- Resolution check: inspect `paths-ignore` across every `.github/workflows/github-actions-*.yml` file and verify consistent `implementations/**` and `Makefile_old` policy.
+- Competing sources & authority: Ubuntu GCC can run on eligible changes under `implementations/**`. Its `changed-paths` job skips reusable compiler workflows for those changes, and macOS Clang uses its own path filter. The Ubuntu GCC jobs exercise standalone GRHayL, leaving Cactus compilation outside the current CI scope. Workflow YAML decides selection. See [CI Workflows](architecture/ci-workflows.md) and [GRHayLib Verification](implementations/grhaylib-verification.md).
+- Recheck trigger: edits to `paths-ignore`, `changed-paths`, or GRHayLib build verification.
+- Resolution check: confirm how the compiler workflows handle implementation-only changes and whether CI builds the Cactus thorn.
 
-Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::Makefile_old`; corroboration: `github-actions-Ubuntu-clang.yml::implementations/**`.
+Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::changed-paths`; corroboration: `github-actions-MacOS-clang.yml::implementations/**`.
 
 ### CONTR-0006
 
@@ -82,14 +81,6 @@ Evidence (CI behavior): `.github/actions/code-coverage/action.yml::codecov/codec
 - Resolution check: inspect macOS GCC quoting and clang `--cflags` consolidation in `.github/actions/compile_GRHayL/action.yml` and confirm `configure` preserves all intended flags.
 
 Evidence (CI behavior): `.github/actions/compile_GRHayL/action.yml::--cflags`; corroboration: `configure::--cflags`.
-
-### CONTR-0008
-
-- Competing sources & authority: `codecov.yml` deferred notifications and Ubuntu-GCC `codecov-finalize` polling returned recent peer runs for `completed` without requiring every named peer workflow to appear, succeed, or upload coverage. Workflow script decides actual synchronization; [CI Workflows](architecture/ci-workflows.md) is `contested`.
-- Recheck trigger: edits to `codecov-finalize` in `.github/workflows/github-actions-Ubuntu-gcc.yml` or `codecov.yml`.
-- Resolution check: inspect `codecov-finalize` polling logic and verify whether missing peers, failed conclusions, and upload confirmation are explicitly handled.
-
-Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::codecov-finalize`; corroboration: `codecov.yml`.
 
 ### CONTR-0009
 
