@@ -68,6 +68,8 @@ runs:
             -instr-profile=coverage.profdata -format=lcov > "$report-library.lcov"
           "$LLVM_COV" export ./build/lib/libghl.so "${objects[@]}" \
             -instr-profile=coverage.profdata -format=text > "$report.json"
+          "$LLVM_COV" export ./build/lib/libghl.so \
+            -instr-profile=coverage.profdata -format=text -skip-functions > "$report-library.json"
           sources=(GRHayL/Neutrinos/NRPyLeakage/*.[ch] build/include/ghl/ghl_nrpyleakage*.h
                    GRHayL/GRHayL_Core/abort_if_error.c)
           "$LLVM_COV" show ./build/lib/libghl.so "${objects[@]}" \
@@ -85,6 +87,7 @@ runs:
           nrpyleakage-${{ inputs.nrpyleakage-configuration }}.lcov
           nrpyleakage-${{ inputs.nrpyleakage-configuration }}-library.lcov
           nrpyleakage-${{ inputs.nrpyleakage-configuration }}.json
+          nrpyleakage-${{ inputs.nrpyleakage-configuration }}-library.json
           nrpyleakage-${{ inputs.nrpyleakage-configuration }}.txt
           nrpyleakage-${{ inputs.nrpyleakage-configuration }}-library.txt
         if-no-files-found: error

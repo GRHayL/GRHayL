@@ -1,6 +1,7 @@
 """Check changed GRHayL lines and branch outcomes using LLVM coverage exports."""
 
 from collections import Counter, defaultdict
+from itertools import groupby
 import json
 from pathlib import Path
 import re
@@ -84,10 +85,46 @@ def read_display(filename):
     return hits, folded
 
 
-def collect_branches(filename, folded, outcomes):
+def read_llvm_export(filename):
     report = json.loads(filename.read_text())
     if report["type"] != "llvm.coverage.json.export":
         raise ValueError(f"{filename} is not an LLVM coverage report")
+    return report["data"]
+
+
+def mapped_lines(segments):
+    # Use LLVM's line mapping rules. A counted segment can span lines
+    # until the next segment, while a skipped region can interrupt it.
+    # Segment fields are line, column, count, has count, region entry, gap.
+    previous_line = 0
+    wrapped_count = None
+    for line, group in groupby(segments, key=lambda segment: segment[0]):
+        if wrapped_count is not None:
+            for number in range(previous_line + 1, line):
+                yield number, wrapped_count
+        current = list(group)
+        starts_skipped = not current[0][3] and current[0][4]
+        entries = [segment for segment in current if segment[3] and segment[4]]
+        if entries or (wrapped_count is not None and not starts_skipped):
+            entry_counts = [segment[2] for segment in entries if not segment[5]]
+            yield line, max(wrapped_count or 0, max(entry_counts, default=0))
+        previous_line = line
+        wrapped_count = current[-1][2] if current[-1][3] else None
+
+
+def llvm_line_counts(report):
+    hits = {}
+    for object_report in report:
+        for source in object_report["files"]:
+            path = source_path(source["filename"])
+            if in_scope(path):
+                for line, count in mapped_lines(source["segments"]):
+                    key = path, line
+                    hits[key] = max(hits.get(key, 0), count)
+    return hits
+
+
+def collect_branches(filename, report, folded, outcomes):
     files = set()
     records = Counter()
 
@@ -101,7 +138,7 @@ def collect_branches(filename, folded, outcomes):
             key = path, location, expansion, side
             outcomes[key] = max(outcomes.get(key, 0), count)
 
-    for object_report in report["data"]:
+    for object_report in report:
         for source in object_report["files"]:
             path = source_path(source["filename"])
             if in_scope(path):
@@ -150,7 +187,13 @@ def check_records(filename, kind, expected, actual):
         raise ValueError(f"{filename}: inconsistent {kind} records at {path}:{line}")
 
 
-def check_lines(filename, lcov, display, hits):
+def check_lines(filename, lcov, display, report, hits):
+    # Compare against the JSON segments even if the text and LCOV exports
+    # omit the same line.
+    expected = llvm_line_counts(report)
+    check_records(filename, "LLVM line",
+                  {(*key, count) for key, count in expected.items()},
+                  {(*key, count) for key, count in lcov.items()})
     # The text display rounds large counts. Mapping presence and zero/nonzero
     # are sufficient for the line coverage check.
     check_records(filename, "line", {(key[0], key[1], hit) for key, hit in display.items()},
@@ -195,8 +238,10 @@ def main():
         display, folded = read_display(report.with_suffix(".txt"))
         lcov_path = report.with_suffix(".lcov")
         lines, branches = read_lcov(lcov_path)
-        check_lines(lcov_path, lines, display, hits)
-        instrumented, expected = collect_branches(report.with_suffix(".json"), folded, outcomes)
+        json_path = report.with_suffix(".json")
+        coverage = read_llvm_export(json_path)
+        check_lines(lcov_path, lines, display, coverage, hits)
+        instrumented, expected = collect_branches(json_path, coverage, folded, outcomes)
         # LCOV projects macro outcomes onto their expansion line. For files
         # outside the check, require only the expansions of in-scope macros.
         actual = Counter({key: count for key, count in branches.items() if in_scope(key[0])})
@@ -211,7 +256,9 @@ def main():
         library_path = Path(f"{report}-library")
         library_lines, _ = read_lcov(library_path.with_suffix(".lcov"))
         library_display, _ = read_display(library_path.with_suffix(".txt"))
-        check_lines(library_path.with_suffix(".lcov"), library_lines, library_display, hits)
+        library_coverage = read_llvm_export(library_path.with_suffix(".json"))
+        check_lines(library_path.with_suffix(".lcov"), library_lines, library_display,
+                    library_coverage, hits)
         files.update(instrumented)
     for path in sorted(changed):
         if changed[path] and path not in files and expects_coverage(path):
