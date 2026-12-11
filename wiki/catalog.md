@@ -47,6 +47,7 @@ Search this table with `rg -n -i -F '<term>' wiki/catalog.md` when router titles
 | [Induction Verification Workflows](gems/induction/verification-workflows.md) | Focused build and verification steps for Induction. | Induction verification, make tests, disable-hdf5 |
 | [Neutrinos API And Data](gems/neutrinos/api-and-data.md) | Radiation structs, NRPyLeakage calls, errors, HDF5. | ghl_radiation.h, ghl_nrpyleakage.h, robust_isfinite, NRPYLEAKAGE_FD_OR_RETURN |
 | [Neutrinos Physics Model And Sources](gems/neutrinos/physics-model-and-sources.md) | Grey leakage rates, [0]/[1] slots, Valencia closure. | R_source, Q_source, nue, anue, nux, 6.0/NRPyLeakage_c_light |
+| [Optional Interaction Physics](gems/neutrinos/optional-interaction-physics.md) | Coherent scattering, recoil, capture, and pairs | nuclear targets, weak magnetism, grey pair exchange |
 | [Neutrinos EOS Inputs And Chemical Potentials](gems/neutrinos/eos-inputs-and-chemical-potentials.md) | Six-output EOS callback, mu_e/muhat, munu, underflow. | muhat, mu_e, munu, NRPyLeakage_Q_npmass, gradual underflow |
 | [Nucleon Blocking And EOS Conventions](gems/neutrinos/nucleon-blocking-and-eos-conventions.md) | Density-derived blocking, expm1 overlaps, DD2 tests. | NRPyLeakage_nucleon_blocking.h, BNS_NURATES, DD2, ILEAS, FDINT |
 | [Neutrinos Implementation Flow](gems/neutrinos/implementation-flow.md) | NRPyLeakage build list, link sets, per-file C flows. | NRPyLeakage_rate_helpers.h, EnsureFinite, PathOfLeastResistance |

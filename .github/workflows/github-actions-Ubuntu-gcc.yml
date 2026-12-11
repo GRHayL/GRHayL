@@ -11,6 +11,64 @@ on:
     - cron: '33 15 1,15 * *'
 
 jobs:
+  changed-paths:
+    runs-on: ubuntu-24.04
+    outputs:
+      run-other-compilers: ${{ steps.paths.outputs.run-other-compilers }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name != 'schedule'
+        with:
+          fetch-depth: 0
+      - name: Check whether changes extend beyond GRHayLib and docs
+        id: paths
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            echo 'run-other-compilers=true' >> "$GITHUB_OUTPUT"
+            exit
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            range=("$PR_BASE...$PR_HEAD")
+          elif git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+            range=("$PUSH_BEFORE" "$GITHUB_SHA")
+          else
+            echo 'run-other-compilers=true' >> "$GITHUB_OUTPUT"
+            exit
+          fi
+          # Ubuntu GCC also runs on GRHayLib-only changes.
+          changed=$(git diff --name-only --no-renames "${range[@]}" -- \
+            ':(exclude,glob)implementations/**' ':(exclude,glob)docs/**' ':(exclude,glob)wiki/**' \
+            ':(exclude,glob)**/*.md' ':(exclude,glob)**/*.markdown' ':(exclude,glob)**/*.rst' \
+            ':(exclude,top)Makefile_old' ':(exclude,top).gitattributes' \
+            ':(exclude,top).gitignore' ':(exclude,top)AUTHORS' ':(exclude,top)LICENSE')
+          if [[ -n "$changed" ]]; then
+            echo 'run-other-compilers=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'run-other-compilers=false' >> "$GITHUB_OUTPUT"
+          fi
+
+  macos-gcc:
+    name: MacOS-gcc
+    needs: changed-paths
+    if: needs.changed-paths.outputs.run-other-compilers == 'true'
+    uses: ./.github/workflows/github-actions-MacOS-gcc.yml
+
+  ubuntu-clang:
+    name: Ubuntu-clang
+    needs: changed-paths
+    if: needs.changed-paths.outputs.run-other-compilers == 'true'
+    uses: ./.github/workflows/github-actions-Ubuntu-clang.yml
+
+  ubuntu-intel:
+    name: Ubuntu-intel
+    needs: changed-paths
+    if: needs.changed-paths.outputs.run-other-compilers == 'true'
+    uses: ./.github/workflows/github-actions-Ubuntu-intel.yml
+
   ET-Legacy:
     strategy:
       fail-fast: false
@@ -292,11 +350,10 @@ jobs:
             -I./GRHayL/include \
             -c Unit_Tests/unit_test_nrpyleakage_physics.c \
             -o "$RUNNER_TEMP/unit_test_nrpyleakage_physics.o"
-      - name: Run table-free neutrino physics checks
+      - name: Run standalone NRPyLeakage reference tests
         if: matrix.test-function == 'nrpyleakage_optically_thin_gas'
         run: |
-          LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_nrpyleakage_physics
-          LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_nrpyleakage_classifier_fallback
+          LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH:-}" bash .github/run_nrpyleakage_tests.sh enabled enabled
       - name: Copy test data to working directory
         run: |
           curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/Neutrinos/${{ matrix.test-function }}_unperturbed.bin
@@ -310,6 +367,7 @@ jobs:
         uses: ./.github/actions/code-coverage
         with:
           compiler: 'gcc'
+          nrpyleakage-tests: ${{ matrix.test-function == 'nrpyleakage_optically_thin_gas' }}
 
   con-to-prim-tabulated:
     strategy:
@@ -397,6 +455,7 @@ jobs:
               echo "Failed successfully!"
             fi
           done
+          bash .github/run_nrpyleakage_error_tests.sh
       - name: Generate coverage report
         uses: ./.github/actions/code-coverage
         with:
@@ -524,8 +583,13 @@ jobs:
 
   codecov-finalize:
     name: Codecov final status
-    if: ${{ always() }}
+    # The reusable workflows are intentionally skipped for GRHayLib-only changes.
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     needs:
+      - changed-paths
+      - macos-gcc
+      - ubuntu-clang
+      - ubuntu-intel
       - ET-Legacy
       - c2p-routines
       - c2p-failure
@@ -541,54 +605,12 @@ jobs:
       - induction-flux
       - compose-regularized-eos
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
     permissions:
-      actions: read
       contents: read
       id-token: write
 
     steps:
       - uses: actions/checkout@v4
-      - name: Wait for every coverage workflow
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          current_run=$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")
-          created_at=$(jq -r .created_at <<<"$current_run")
-          head_sha=$(jq -r .head_sha <<<"$current_run")
-          window_start=$(date -u -d "$created_at - 5 minutes" +%Y-%m-%dT%H:%M:%SZ)
-
-          pending=""
-          for attempt in $(seq 1 300); do
-            runs=$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs" \
-              --method GET \
-              -f head_sha="$head_sha" \
-              -f event="$GITHUB_EVENT_NAME" \
-              -f per_page=100)
-            pending=$(jq -r --arg start "$window_start" '
-              .workflow_runs
-              | map(select(
-                  (.name == "MacOS-gcc"
-                   or .name == "Ubuntu-clang"
-                   or .name == "Ubuntu-intel")
-                  and .created_at >= $start
-                  and .status != "completed"))
-              | map(.name)
-              | unique
-              | join(", ")
-            ' <<<"$runs")
-            if [[ -z "$pending" ]]; then
-              break
-            fi
-            echo "Waiting for coverage workflows: $pending"
-            sleep 30
-          done
-
-          if [[ -n "$pending" ]]; then
-            echo "Timed out waiting for coverage workflows: $pending" >&2
-            exit 1
-          fi
       - name: Publish final Codecov status
         uses: codecov/codecov-action@v5
         with:

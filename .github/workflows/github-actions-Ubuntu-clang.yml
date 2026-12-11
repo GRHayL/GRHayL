@@ -1,14 +1,9 @@
 name: Ubuntu-clang
 
-on:
-  push:
-    paths-ignore: ['docs/**', 'wiki/**', '**/*.md', '**/*.markdown', '**/*.rst', 'Makefile_old', '.gitattributes', '.gitignore', 'AUTHORS', 'LICENSE', 'implementations/**']
-    branches: main
-  pull_request:
-    paths-ignore: ['docs/**', 'wiki/**', '**/*.md', '**/*.markdown', '**/*.rst', 'Makefile_old', '.gitattributes', '.gitignore', 'AUTHORS', 'LICENSE', 'implementations/**']
-  # Run workflow on the 1st and 15th of every month at 7:33 AM PST (UTC-8)
-  schedule:
-    - cron: '33 15 1,15 * *'
+on: workflow_call
+
+env:
+  LLVM_PROFILE_FILE: ${{ github.workspace }}/coverage-profiles/%m.profraw
 
 jobs:
   ET-Legacy:
@@ -96,7 +91,7 @@ jobs:
       - name: Compile GRHayL without HDF5
         if: ${{ matrix.test-function == 'c2p_nn_guess' && matrix.os == 'ubuntu-24.04' }}
         run: |
-          CC=clang ./configure --disable-hdf5 --prefix="$PWD" \
+          CC=clang ./configure --disable-hdf5 --disable-nc-grey-recoil-form-factors --prefix="$PWD" \
             --cflags='-fprofile-instr-generate -fcoverage-mapping'
           make tests install
           for symbol in \
@@ -110,10 +105,16 @@ jobs:
           done
       - name: Run con2prim unit test for ${{ matrix.test-function }} function
         run: LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_${{ matrix.test-function }}
+      - name: Run NRPyLeakage tests without HDF5
+        if: ${{ matrix.test-function == 'c2p_nn_guess' && matrix.os == 'ubuntu-24.04' }}
+        run: |
+          LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH:-}" bash .github/run_nrpyleakage_tests.sh disabled disabled
       - name: Generate coverage report
         uses: ./.github/actions/code-coverage
         with:
           compiler: 'clang'
+          nrpyleakage-tests: ${{ matrix.test-function == 'c2p_nn_guess' && matrix.os == 'ubuntu-24.04' }}
+          nrpyleakage-configuration: ${{ matrix.test-function == 'c2p_nn_guess' && matrix.os == 'ubuntu-24.04' && 'disabled' || '' }}
 
   tabulated-eos:
     strategy:
@@ -272,14 +273,22 @@ jobs:
         with:
           compiler: 'clang'
       - name: Compile GRHayL
+        if: matrix.test-function != 'nrpyleakage_optically_thin_gas'
         uses: ./.github/actions/compile_GRHayL
         with:
           compiler: 'clang'
-      - name: Run table-free neutrino physics checks
+      - name: Compile GRHayL without NC recoil form factors
         if: matrix.test-function == 'nrpyleakage_optically_thin_gas'
         run: |
-          LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_nrpyleakage_physics
-          LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_nrpyleakage_classifier_fallback
+          CC=clang ./configure --disable-nc-grey-recoil-form-factors --prefix="$PWD" \
+            --cflags='-fprofile-instr-generate -fcoverage-mapping'
+          make tests install
+      - name: Run standalone NRPyLeakage tests
+        if: matrix.test-function == 'nrpyleakage_optically_thin_gas' || (matrix.test-function == 'nrpyleakage_luminosities' && matrix.os == 'ubuntu-24.04')
+        env:
+          NC_RECOIL: ${{ matrix.test-function == 'nrpyleakage_optically_thin_gas' && 'disabled' || 'enabled' }}
+        run: |
+          LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH:-}" bash .github/run_nrpyleakage_tests.sh enabled "$NC_RECOIL"
       - name: Copy test data to working directory
         run: |
           curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/Neutrinos/${{ matrix.test-function }}_unperturbed.bin
@@ -293,6 +302,28 @@ jobs:
         uses: ./.github/actions/code-coverage
         with:
           compiler: 'clang'
+          nrpyleakage-tests: ${{ matrix.test-function == 'nrpyleakage_optically_thin_gas' || (matrix.test-function == 'nrpyleakage_luminosities' && matrix.os == 'ubuntu-24.04') }}
+          nrpyleakage-configuration: ${{ matrix.os == 'ubuntu-24.04' && (matrix.test-function == 'nrpyleakage_optically_thin_gas' && 'no-recoil' || matrix.test-function == 'nrpyleakage_luminosities' && 'enabled') || '' }}
+
+  nrpyleakage-patch-coverage:
+    if: github.event_name == 'pull_request'
+    needs: [c2p-failure, neutrinos, code-failure]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: nrpyleakage-coverage-*
+          path: nrpyleakage-coverage
+          merge-multiple: true
+      - name: Check changed lines and branch outcomes across configurations
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 -B .github/actions/code-coverage/check_nrpyleakage_branches.py \
+            "$BASE_SHA" nrpyleakage-coverage
 
   con-to-prim-tabulated:
     strategy:
@@ -380,10 +411,12 @@ jobs:
               echo "Failed successfully!"
             fi
           done
+          bash .github/run_nrpyleakage_error_tests.sh
       - name: Generate coverage report
         uses: ./.github/actions/code-coverage
         with:
           compiler: 'clang'
+          nrpyleakage-configuration: ${{ matrix.os == 'ubuntu-24.04' && 'errors' || '' }}
 
   induction-interpolators:
     strategy:

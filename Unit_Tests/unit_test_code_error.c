@@ -33,7 +33,20 @@ static void fail_test(int test_key, const char *message) {
 
 int main(int argc, char **argv) {
 
+  if(argc != 2) {
+    return EXIT_FAILURE;
+  }
   const int test_key = atoi(argv[1]);
+  if(test_key >= 91 && test_key <= 94) {
+    const ghl_error_codes_t errors[] = {
+      ghl_error_nrpyleakage_medium_unavailable,
+      ghl_error_nrpyleakage_medium_invalid,
+      ghl_error_nrpyleakage_pair_invalid,
+      ghl_error_nrpyleakage_pair_number_range,
+    };
+    ghl_abort_if_error(errors[test_key - 91]);
+    fail_test(test_key, "ghl_abort_if_error returned");
+  }
 #ifdef GHL_DISABLE_HDF5
   if(hdf5_only_test(test_key)) {
     pass_test(test_key, "requires HDF5; skipped in no-HDF5 build");

@@ -1,14 +1,6 @@
 name: Ubuntu-intel
 
-on:
-  push:
-    paths-ignore: ['docs/**', 'wiki/**', '**/*.md', '**/*.markdown', '**/*.rst', 'Makefile_old', '.gitattributes', '.gitignore', 'AUTHORS', 'LICENSE', 'implementations/**']
-    branches: main
-  pull_request:
-    paths-ignore: ['docs/**', 'wiki/**', '**/*.md', '**/*.markdown', '**/*.rst', 'Makefile_old', '.gitattributes', '.gitignore', 'AUTHORS', 'LICENSE', 'implementations/**']
-  # Run workflow on the 1st and 15th of every month at 7:33 AM PST (UTC-8)
-  schedule:
-    - cron: '33 15 1,15 * *'
+on: workflow_call
 
 jobs:
   ET-Legacy:
@@ -264,6 +256,7 @@ jobs:
         run: |
           LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_nrpyleakage_physics
           LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_nrpyleakage_classifier_fallback
+          LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_nrpyleakage_interactions
       - name: Copy test data to working directory
         run: |
           curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/Neutrinos/${{ matrix.test-function }}_unperturbed.bin
@@ -364,6 +357,7 @@ jobs:
               echo "Failed successfully!"
             fi
           done
+          bash .github/run_nrpyleakage_error_tests.sh
 #      - name: Generate coverage report
 #        uses: ./.github/actions/code-coverage
 #        with:

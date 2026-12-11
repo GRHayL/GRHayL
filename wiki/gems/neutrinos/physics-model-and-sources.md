@@ -11,7 +11,17 @@ NRPyLeakage implements a grey neutrino-leakage model that computes local free em
 
 ### Physical Model And Species Convention
 
-Local free emission includes electron and positron capture on nucleons (beta processes), electron-positron pair annihilation, transverse plasmon decay, and nucleon-nucleon bremsstrahlung. Transport opacities include neutrino absorption on nucleons for $\nu_e$ and $\bar\nu_e$, plus neutrino scattering on free neutrons and protons for all species; heavy-lepton species have scattering opacity without beta absorption.
+The default leakage closure retains the established NRPyLeakage reactions. In hot, dissociated matter the free-nucleon channels set much of the electron-flavor cooling and opacity. The thermal pair channels supply emission for all flavors, including the heavy flavors that have no charged-current reaction in this model. [Werneck et al.](https://doi.org/10.1103/PhysRevD.107.044037) · [Foucart, Sect. 3.2](https://doi.org/10.1007/s41115-023-00016-y)
+
+- **Electron and positron capture** convert free protons to neutrons and free neutrons to protons, respectively. Their escaping neutrinos carry energy and signed electron lepton number away from the fluid. The balance depends on the target fractions and the electron and positron populations in the hot remnant and disk.
+- **Electron-flavor absorption** includes the inverse of capture on free nucleons. It contributes to the opacity in leakage. In a transport calculation it can also heat irradiated matter and change its electron fraction.
+- **Nucleon decay and inverse decay** are optional free-nucleon reactions. The EOS reaction gap determines whether the electron-neutrino or electron-antineutrino decay window opens. Decay adds free emission and its inverse adds absorption opacity. [Reaction window and selection](optional-interaction-physics.md#nucleon-decay-and-inverse-decay)
+- **Neutral-current free-nucleon scattering** redirects all flavors in nucleon-rich matter. It contributes to diffusion and is often a leading transport opacity for heavy flavors, which lack the beta absorption channel in this model.
+- **Electron–positron annihilation** supplies thermal pair emission where temperatures sustain an appreciable positron population. It is particularly valuable for heavy-flavor cooling in hot matter.
+- **Transverse plasmon decay** converts a collective electromagnetic excitation in the plasma into a neutrino pair. Its contribution depends on temperature and electron degeneracy and is usually secondary to the other thermal channels in merger matter.
+- **Nucleon–nucleon bremsstrahlung** radiates a pair during a nucleon collision. Its density dependence makes it a competing thermal source in sufficiently dense, cooler parts of a remnant or disk.
+
+The default already uses static blocking and the scalar charged-current shift. Coherent nuclear and recoil opacities are optional, while moment-dependent grey pair sources are evaluated in a separate call. [Interaction selectors](api-and-data.md#interaction-selection) · [Foucart, Sects. 3.2.1–3.2.3](https://doi.org/10.1007/s41115-023-00016-y)
 
 Public containers order species as `nue` ($\nu_e$), `anue` ($\bar\nu_e$), and `nux` (one representative heavy-lepton species out of $\nu_\mu, \bar\nu_\mu, \nu_\tau, \bar\nu_\tau$). The formulation assumes all four heavy-lepton species contribute equally: `nux` rates and `lum.nux` represent one species, `Q_source` multiplies the effective `nux` cooling rate by four, and heavy-lepton number rates do not enter `R_source`.
 
@@ -26,7 +36,7 @@ Although `ghl_neutrino_opacities` leaves `[0]` and `[1]` unnamed, the implementa
 - `[0]` ($j=0$, neutrino-number transport): used for `nue` and `anue` equilibrium-degeneracy interpolation, number diffusion time, and `R_source`. `nux[0]` opacity is written and its optical depth updated, though current source and luminosity routines do not consume `nux[0]`.
 - `[1]` ($j=1$, neutrino-energy transport): used for energy diffusion time, `Q_source`, and luminosity suppression.
 
-Slots `[0]` and `[1]` use distinct Fermi-Dirac energy moments and cannot be interchanged. Schematically, total transport opacity (inverse mean free path) is:
+Slots `[0]` and `[1]` use distinct Fermi-Dirac energy moments and cannot be interchanged. The default transport opacity (inverse mean free path) has the following channel sum.
 
 $$\kappa_{t,j}^{\nu_e} = \kappa_{s,j}^{\nu_e n} + \kappa_{s,j}^{\nu_e p} + \kappa_{a,j}^{\nu_e n}, \qquad \kappa_{t,j}^{\bar\nu_e} = \kappa_{s,j}^{\bar\nu_e n} + \kappa_{s,j}^{\bar\nu_e p} + \kappa_{a,j}^{\bar\nu_e p}, \qquad \kappa_{t,j}^{\nu_x} = \kappa_{s,j}^{\nu_x n} + \kappa_{s,j}^{\nu_x p}.$$
 
@@ -83,12 +93,23 @@ Evidence (descriptive behavior): `NRPyLeakage_rate_helpers.h::NRPyLeakage_c_ligh
 - [Unit_Tests/unit_test_nrpyleakage_optically_thin_gas.c](../../../Unit_Tests/unit_test_nrpyleakage_optically_thin_gas.c) - `run_unit_test`
 - [Unit_Tests/unit_test_nrpyleakage_constant_density_sphere.c](../../../Unit_Tests/unit_test_nrpyleakage_constant_density_sphere.c) - `run_unit_test`
 - [Unit_Tests/unit_test_nrpyleakage_luminosities.c](../../../Unit_Tests/unit_test_nrpyleakage_luminosities.c) - `generate_test_data`
+- [Foucart (2023)](https://doi.org/10.1007/s41115-023-00016-y) - reaction hierarchy, transport, and pair-rate limitations in mergers
+- [Cusinato et al. (2022)](https://doi.org/10.1140/epja/s10050-022-00743-5) - representative merger conditions and coherent scattering
+- [Lu & Quataert (2023)](https://doi.org/10.1093/mnras/stad1336) - nuclear recombination in cooling post-merger disks
+- [Burrows, Reddy & Thompson](https://arxiv.org/abs/astro-ph/0404432) - transport cross sections, nuclear form factors, and ion correlations
+- [Horowitz (2002)](https://doi.org/10.1103/PhysRevD.65.043001) - recoil kinematics and weak-magnetism interference
+- [Horowitz & Pérez-García (2003)](https://doi.org/10.1103/PhysRevC.68.025803) - free nucleons and many-body response in supernova matter
+- [Ardevol-Pulpillo et al. (2019)](https://doi.org/10.1093/mnras/stz613) - free-gas blocking and beta rates
+- [Chiesa et al. (2025)](https://doi.org/10.1103/PhysRevD.111.063053) - microphysical rate comparisons on merger-remnant states
+- [Just et al. (2022)](https://doi.org/10.1093/mnras/stab2861) - absorption and electron-fraction evolution in accretion disks
 - [Siegel & Metzger (arXiv:1711.00868)](https://arxiv.org/abs/1711.00868) - Eqs. (1)-(3), (7), (19) Valencia leakage closure
 - [Werneck et al. (arXiv:2208.14487)](https://arxiv.org/abs/2208.14487) - NRPyLeakage formulation
 - [Werneck et al. PRD 107, 044037](https://doi.org/10.1103/PhysRevD.107.044037) - published NRPyLeakage reference
 - [Ruffert, Janka & Schaefer (1996)](https://ui.adsabs.harvard.edu/abs/1996A%26A...311..532R/abstract) - grey leakage background
 
 ## See Also
+
+- See also: [Optional Interaction Physics](optional-interaction-physics.md)
 
 - Depends on: [EOS Inputs And Chemical Potentials](eos-inputs-and-chemical-potentials.md)
 - Depends on: [Nucleon Blocking And EOS Conventions](nucleon-blocking-and-eos-conventions.md)

@@ -4,6 +4,43 @@
 #include <math.h>
 
 #include "ghl_nrpyleakage.h"
+#include "ghl_nrpyleakage_nc_recoil.h"
+
+/* Complete Fermi integrals of orders 2 through 5 at one degeneracy. */
+typedef struct {
+  double F2, F3, F4, F5;
+} nrpyl_fermi_integrals;
+
+ghl_error_codes_t nrpyl_fermi_moments(double z, nrpyl_fermi_integrals *restrict moments);
+
+/*
+ * Apply the direct NC factor for the species, moment, and free target.
+ * Disabled builds evaluate the original opacity expression as supplied.
+ */
+#if NRPyLeakage_enable_nc_recoil_form_factors
+#define NRPYL_WM_SCATTER(factors, value, species, moment, target) \
+  ((value) * (factors)[(species)][(moment)][(target)])
+#else
+#define NRPYL_WM_SCATTER(factors, value, species, moment, target) (value)
+#endif
+
+/*
+ * Four-point Lagrange stencil for a uniform lookup coordinate. Shift the
+ * stencil at the endpoints so the enclosing cell always stays in the table.
+ */
+static inline int nrpyl_cubic_weights(
+      const int cell,
+      const double fraction,
+      const int size,
+      double weights[4]) {
+  const int first = cell == 0 ? 0 : (cell < size - 2 ? cell - 1 : size - 4);
+  const double x = (cell - first) + fraction;
+  weights[0] = -(x - 1) * (x - 2) * (x - 3) / 6;
+  weights[1] = x * (x - 2) * (x - 3) / 2;
+  weights[2] = -x * (x - 1) * (x - 3) / 2;
+  weights[3] = x * (x - 1) * (x - 2) / 6;
+  return first;
+}
 
 /** Small positive fallback used by generated cgs leakage expressions. */
 static const double nrpyl_cgs_numerical_floor = 1.0e-15;
@@ -16,6 +53,11 @@ static inline double nrpyl_finite_cgs_or_floor(const double value) {
 /** Convert the cgs inverse-length floor to the public geometrized unit. */
 static inline double nrpyl_opacity_floor_geom(void) {
   return NRPyLeakage_units_geom_to_cgs_L * nrpyl_cgs_numerical_floor;
+}
+
+/* Composition factor for nucleon-nucleon bremsstrahlung. */
+static inline double nrpyl_bremsstrahlung_composition(double X_n, double X_p) {
+  return X_n * X_n + (28.0 / 3.0) * X_n * X_p + X_p * X_p;
 }
 
 /**
@@ -32,7 +74,7 @@ static inline double nrpyl_bremsstrahlung_number_rate(
       const double rho_cgs,
       const double X_n,
       const double X_p) {
-  const double composition = X_n * X_n + (28.0 / 3.0) * X_n * X_p + X_p * X_p;
+  const double composition = nrpyl_bremsstrahlung_composition(X_n, X_p);
   return NRPyLeakage_Brems_C1 * NRPyLeakage_Brems_zeta * pow(T, 4.5) * rho_cgs * rho_cgs
          * composition;
 }
@@ -47,6 +89,71 @@ static inline double nrpyl_bremsstrahlung_number_rate(
 static inline double
 nrpyl_bremsstrahlung_energy_rate(const double T, const double number_rate) {
   return NRPyLeakage_Brems_C2 * T * number_rate / NRPyLeakage_Brems_C1;
+}
+
+/* Common factors of the generated electron-positron annihilation rates.
+ * The callers apply weak strengths and neutrino blocking for each flavor.
+ */
+typedef struct {
+  double prefactor, electron_phase_space, phase_space;
+  double blocking_exponent, mean_energy;
+} nrpyl_annihilation_factors;
+
+static inline nrpyl_annihilation_factors nrpyl_compute_annihilation_factors(
+      double electron_F3,
+      double electron_F4,
+      double positron_F3,
+      double positron_F4,
+      double T8,
+      double T9) {
+  const double pi2 = M_PI * M_PI;
+  const double hc3_squared = NRPyLeakage_hc3 * NRPyLeakage_hc3;
+  const double inv_hc3_squared = 1.0 / hc3_squared;
+  const double inv_electron_F3 = 1.0 / electron_F3;
+  const double inv_positron_F3 = 1.0 / positron_F3;
+  const double electron_phase_space = electron_F3 * pi2 * inv_hc3_squared;
+  const double prefactor = (16.0 / 9.0) * NRPyLeakage_beta * positron_F3;
+  const double energy_scale = 32 * T9;
+  return (nrpyl_annihilation_factors){
+    .prefactor = prefactor,
+    .electron_phase_space = electron_phase_space,
+    .phase_space = prefactor * electron_phase_space,
+    .blocking_exponent
+    = -0.5 * inv_electron_F3 * electron_F4 - 0.5 * positron_F4 * inv_positron_F3,
+    .mean_energy = (1.0 / 64.0) * hc3_squared * inv_electron_F3 * inv_positron_F3
+                   * (positron_F4 * electron_phase_space * energy_scale
+                      + positron_F3 * electron_F4 * pi2 * inv_hc3_squared * energy_scale)
+                   / (pi2 * T8)
+  };
+}
+
+/* Common factors of the generated plasmon-decay rates. */
+typedef struct {
+  double gamma, blocking_exponent, number_prefactor, mean_energy;
+} nrpyl_plasmon_factors;
+
+static inline nrpyl_plasmon_factors
+nrpyl_compute_plasmon_factors(double T, double mu_e, double T8) {
+  const double gamma0 = NRPyLeakage_gamma_0;
+  const double phase = (1.0 / 3.0) * (M_PI * M_PI) + (mu_e * mu_e) / (T * T);
+  const double gamma = gamma0 * sqrt(phase);
+  const double energy_ratio = gamma0 * gamma0 * phase / (gamma + 1.0);
+  const double inv_hc3_squared = 1.0 / (NRPyLeakage_hc3 * NRPyLeakage_hc3);
+  return (nrpyl_plasmon_factors){ .gamma = gamma,
+                                  .blocking_exponent = -0.5 * energy_ratio - 1.0,
+                                  .number_prefactor
+                                  = (1.0 / 3.0) * (M_PI * M_PI * M_PI) * NRPyLeakage_beta
+                                    * pow(gamma0, 6) * inv_hc3_squared * T8
+                                    * (phase * phase * phase) * (gamma + 1.0)
+                                    * exp(-gamma) / NRPyLeakage_alpha_fs,
+                                  .mean_energy = 0.5 * T * (energy_ratio + 2.0) };
+}
+
+static inline double nrpyl_blocked_thermal_rate(
+      double unblocked_rate,
+      double exponent_nue,
+      double exponent_anue) {
+  return unblocked_rate / ((exp(exponent_anue) + 1.0) * (exp(exponent_nue) + 1.0));
 }
 
 /**
@@ -143,6 +250,40 @@ nrpyl_sanitize_sources(double *restrict R_source, double *restrict Q_source) {
   *R_source = nrpyl_finite_rate_or_zero(*R_source);
   *Q_source = nrpyl_finite_rate_or_zero(*Q_source);
   return replaced;
+}
+
+/* Common cgs opacity scale N_A sigma_0 (k_B T)^2 rho / (m_e c^2)^2. */
+static inline double nrpyl_nucleon_opacity_scale(const double T, const double rho_cgs) {
+  return NRPyLeakage_N_A * NRPyLeakage_sigma_0 * ((T) * (T)) * rho_cgs
+         / ((NRPyLeakage_m_e_c2) * (NRPyLeakage_m_e_c2));
+}
+
+/* Neutral-current free-neutron transport strength with blocking weight B_n. */
+static inline double nrpyl_free_neutron_strength(const double B_n) {
+  return B_n * ((5.0 / 24.0) * ((NRPyLeakage_alpha) * (NRPyLeakage_alpha)) + 1.0 / 24.0);
+}
+
+/* Neutral-current free-proton transport strength with blocking weight B_p. */
+static inline double nrpyl_free_proton_strength(const double B_p) {
+  const double vector2 = (NRPyLeakage_C_V - 1) * (NRPyLeakage_C_V - 1);
+  return B_p
+         * ((1.0 / 6.0) * vector2
+            + (5.0 / 24.0) * ((NRPyLeakage_alpha) * (NRPyLeakage_alpha)));
+}
+
+/* Charged-current strength of the electron-flavor absorption terms. */
+static inline double nrpyl_cc_strength(void) {
+  return (3.0 / 4.0) * ((NRPyLeakage_alpha) * (NRPyLeakage_alpha)) + 1.0 / 4.0;
+}
+
+/*
+ * Raw charged-current absorption opacity: opacity scale times the free
+ * target abundance (Y_np for nue, Y_pn for anue), the CC strength, and the
+ * selected number or energy absorption moment.
+ */
+static inline double
+nrpyl_cc_opacity(const double scale, const double target, const double beta_moment) {
+  return scale * target * nrpyl_cc_strength() * beta_moment;
 }
 
 #endif // NRPYLEAKAGE_RATE_HELPERS_H_

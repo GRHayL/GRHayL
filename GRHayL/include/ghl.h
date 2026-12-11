@@ -79,6 +79,10 @@ typedef enum {
   ghl_error_invalid_eos_parameters,
   ghl_error_invalid_eos_table,
   ghl_error_invalid_hlle_wavespeeds,
+  ghl_error_nrpyleakage_medium_unavailable,
+  ghl_error_nrpyleakage_medium_invalid,
+  ghl_error_nrpyleakage_pair_invalid,
+  ghl_error_nrpyleakage_pair_number_range,
 } ghl_error_codes_t;
 
 typedef enum {

@@ -9,7 +9,7 @@
 | [EOS](eos/index.md) | You need simple, hybrid piecewise-polytrope, or tabulated StellarCollapse EOS initialization, interpolation, bounds, and tests. |
 | [Flux_Source](flux-source/index.md) | You need characteristic speeds, directional HLLE flux variants, geometric source terms, or the NRPy 2 code-generation boundary. |
 | [Induction](induction/index.md) | You need vector-potential HLL fluxes (`B`/`Btilde`), ADM/BSSN staggered interpolators, Lorenz scalar-potential gauge RHS, or Induction tests. |
-| [Neutrinos](neutrinos/index.md) | You need NRPyLeakage API/data, emission/absorption physics, EOS chemical potentials, nucleon blocking, CompOSE conversion/callbacks, or provenance. |
+| [Neutrinos](neutrinos/index.md) | You need NRPyLeakage APIs, grey interaction physics, EOS inputs, CompOSE conversion, or reference tests. |
 | [Reconstruction](reconstruction/index.md) | You need left-face stencil conventions, PLM limiters, PPM flattening/steepening, WENO-z reconstruction, or Reconstruction tests. |
 
 Back to [AGENTS.md](../../AGENTS.md).
