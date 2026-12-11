@@ -45,15 +45,27 @@ else
   url="https://raw.githubusercontent.com/GRHayL/TestData/$ref/Neutrinos"
   manifest="$fixtures/SHA256SUMS"
   curl -fL --retry 5 -o "$manifest" "$url/SHA256SUMS"
-  for name in "${required[@]}"; do
-    curl -fL --retry 5 -o "$fixtures/$name" "$url/$name"
-  done
 fi
 
 if [[ ! -r $manifest ]]; then
   echo "Missing NRPyLeakage reference data manifest: $manifest" >&2
   exit 1
 fi
+archived_options=()
+# The historical download pin predates the decay fixtures.
+if [[ -n ${NEUTRINO_FIXTURE_DIR:-} ]] || grep -Eq '  nucleon_decay_(moment_reference|leakage_(unperturbed|perturbed))\.bin$' "$manifest"; then
+  required+=(nucleon_decay_moment_reference.bin)
+  if [[ $1 == enabled ]]; then
+    required+=(nucleon_decay_leakage_unperturbed.bin nucleon_decay_leakage_perturbed.bin)
+  fi
+  archived_options+=(--nucleon-decay)
+fi
+if [[ -z ${NEUTRINO_FIXTURE_DIR:-} ]]; then
+  for name in "${required[@]}"; do
+    curl -fL --retry 5 -o "$fixtures/$name" "$url/$name"
+  done
+fi
+
 for name in "${required[@]}"; do
   expected=$(awk -v name="$name" '$2 == name {print $1}' "$manifest")
   if [[ ! $expected =~ ^[0-9a-f]{64}$ ]]; then
@@ -76,7 +88,7 @@ if [[ $1 == disabled ]]; then
   bash .github/run_nrpyleakage_error_tests.sh
 fi
 ./test/unit_test_nrpyleakage_classifier_fallback
-./test/unit_test_nrpyleakage_archived_kernels "$fixtures"
+./test/unit_test_nrpyleakage_archived_kernels "$fixtures" "${archived_options[@]}"
 ./test/unit_test_nrpyleakage_physics "$fixtures/alpha_scattering_independent.bin"
 if [[ $1 == enabled ]]; then
   ./test/unit_test_nrpyleakage_interactions \

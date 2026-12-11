@@ -1,11 +1,11 @@
 # Optional Interaction Physics
 
-> Coherent nuclear scattering, recoil corrections, shifted capture, and local pair exchange. · Status: confirmed
+> Coherent nuclear scattering, recoil corrections, shifted capture, nucleon decay, and local pair exchange. · Status: confirmed
 > Up: [Neutrinos](index.md)
 
 ## Summary
 
-The leakage routines can include nuclear scattering and free-nucleon recoil. The material and pair evaluators provide local emission, absorption, and radiation exchange coefficients.
+The leakage routines can include nuclear scattering, free-nucleon recoil, and nucleon decay with its inverse. The material and pair evaluators provide local emission, absorption, and radiation exchange coefficients.
 
 ## Detail
 
@@ -73,6 +73,49 @@ Evidence (descriptive behavior): `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_
 The configurable calls retain this mechanism, offer a zero-shift comparison, and expose separate blocked emissivity, ordinary absorption, and eligible stimulated relaxation for transport calling codes. The grey vacancy samples a representative final-state energy. Energy-resolved blocking, finite charged-lepton mass in the phase-space polynomial, and full quasiparticle momentum integration are outside the model. [Reaction pairing and EOS conventions](nucleon-blocking-and-eos-conventions.md) · [Material-rate conventions](api-and-data.md#local-material-rates) · [Ardevol-Pulpillo et al., Appendices B and C](https://doi.org/10.1093/mnras/stz613) · [Chiesa et al. (2025)](https://doi.org/10.1103/PhysRevD.111.063053)
 
 Evidence (descriptive behavior): `NRPyLeakage_material_rates_private.h::nrpyl_material_publish_cc`; corroboration: `ghl_nrpyleakage_material.h::NRPyLeakage_compute_material_rates_v1`.
+
+#### Nucleon Decay And Inverse Decay
+
+The scalar EOS reaction gap can open a beta-decay window for
+$n \leftrightarrow p+e^-+\bar\nu_e$ or
+$p \leftrightarrow n+e^++\nu_e$. For the flavor sign $s=+1$ for neutrinos
+and $s=-1$ for antineutrinos, the charged lepton has
+$L=-E_\nu-sq$. The window opens when $L$ can exceed the electron rest mass.
+The kernel integrates the charged-lepton phase space and paired
+Fermi occupations over this window. These reactions add electron-lepton
+and energy exchange in matter where the EOS gap opens the window.
+
+Set `medium.use_decay` to opt in. The configuration selects decay separately
+from capture. The decay window always uses the EOS gap. The local material
+evaluator adds blocked and unblocked decay emission and inverse absorption
+to the corresponding electron-flavor charged-current coefficients.
+[Interaction selection](api-and-data.md#interaction-selection)
+
+Evidence (descriptive behavior): `NRPyLeakage_interactions.h::nrpyl_selected_beta_source_moments`; corroboration: `NRPyLeakage_material_rates_private.h::nrpyl_material_fill_cc`.
+
+##### Guarded AVX2 Quadrature
+
+The AVX2 leakage evaluator sets the charged-lepton occupation to one when
+its Fermi argument stays at or below `-32` across the entire decay window.
+The relative error from this replacement is bounded by $e^{-32}$ before
+floating-point rounding. The product of the two vacancies divided by the
+product of the two occupations is an energy-independent exponential.
+The evaluator uses that ratio to recover blocked forward emission from
+the unnormalized inverse moment, preserving both reaction directions.
+Number and energy sums accumulate in vector registers. The quadrature
+nodes, weights, and endpoint transformation are shared with the ordinary
+AVX2 evaluation. The scalar evaluator handles material rates that request
+unblocked emission and leakage states outside the AVX2 domain.
+[Decay implementation](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_decay.h)
+
+For the cold LS220 comparison at $T=0.1$ and $0.5$ MeV with thin optical depths,
+decay and inverse decay added about 35% for opacities, 18% for opacities plus
+matter sources, and 22% for luminosities, in units of the corresponding
+public NRPyLeakage call. These increments compare decay enabled and disabled
+within the same build. The opacity-only increment exceeded the 30% budget.
+Very wide windows at low temperature can fall outside the shortcut and
+require many integration panels.
+[Cost comparison conventions](implementation-flow.md#interaction-cost)
 
 ### Grey Electron-Flavor Pair Sources
 

@@ -53,6 +53,7 @@ Evidence (descriptive behavior): `ghl_nrpyleakage.h::NRPyLeakage_default_config`
 | Static nucleon blocking | Enabled by default. Set `medium.disable_nucleon_blocking` to use EOS free fractions as the target populations. (Ev: `NRPyLeakage_nucleon_blocking.h::nrpyl_prepare_nucleon_targets`) |
 | Shifted capture and inverse absorption | `config.beta_nue` and `config.beta_anue` are enabled by default. `medium.disable_reaction_shift` sets the capture shift to zero. (Ev: `ghl_nrpyleakage.h::NRPyLeakage_default_config`, `ghl_nrpyleakage_medium.h::ghl_nrpyleakage_medium.disable_reaction_shift`) |
 | Grey pair sources | Request the coefficient packet explicitly. The forward selections are `pair_nue_anue`, `plasmon_nue_anue`, `brems_nui_anui`, and `brems_nue_anue`. A zero `medium.pair_inverse` mask selects reciprocal plasmon and bremsstrahlung losses by default. Electron–positron annihilation is forward only. (Ev: `ghl_nrpyleakage.h::ghl_nrpyleakage_config`, `ghl_nrpyleakage_medium.h::ghl_pair_inverse_option_t`) |
+| Nucleon decay and inverse decay | Disabled in the default medium. Set `medium.use_decay`. The default config permits the medium opt-in. A zero-initialized config also needs `config.nucleon_decay`. The EOS gap sets the decay window independently of the capture switches and `medium.disable_reaction_shift`. [Decay and quadrature](optional-interaction-physics.md#nucleon-decay-and-inverse-decay) |
 
 Recoil tables are compiled in by default. Omit them with `--disable-nc-grey-recoil-form-factors`.
 Configured applications obtain the setting from `ghl_build_config.h`.
@@ -93,10 +94,10 @@ Evidence (descriptive behavior): `ghl_nrpyleakage_material.h::NRPyLeakage_comput
 | Output | Number units | Energy units |
 | --- | --- | --- |
 | Equilibrium moments | cm⁻³ | MeV cm⁻³ |
-| Blocked and unblocked capture emissivities and heavy thermal emission | cm⁻³ s⁻¹ | MeV cm⁻³ s⁻¹ |
+| Blocked and unblocked charged-current emissivities and heavy thermal emission | cm⁻³ s⁻¹ | MeV cm⁻³ s⁻¹ |
 | Ordinary absorption, stimulated relaxation, and transport scattering | cm⁻¹ | cm⁻¹ |
 
-The species order is `nue`, `anue`, `nux`. Capture has only the two electron flavors. Heavy moments and thermal emissivities are per physical species. Multiply extensive quantities by four for a four-species group and keep its opacity per species. `scatter_e2` and `scatter_fixed` are the transport sums. Individual terms are already included in those sums. Separate subnormal rounding can make their sum differ from the published aggregate.
+The species order is `nue`, `anue`, `nux`. Charged-current rates have only the two electron flavors. The `capture` output includes decay and inverse decay when selected. Heavy moments and thermal emissivities are per physical species. Multiply extensive quantities by four for a four-species group and keep its opacity per species. `scatter_e2` and `scatter_fixed` are the transport sums. Individual terms are already included in those sums. Separate subnormal rounding can make their sum differ from the published aggregate.
 The entire recoil-corrected free-nucleon contribution goes in `scatter_fixed`. Uncorrected free-nucleon scattering and both coherent terms go in `scatter_e2`.
 
 With the same configuration, medium, and EOS inputs as above, request the local rates and an LTE-anchored pair packet. Pass a null final argument to skip the packet.
@@ -111,7 +112,7 @@ if(material_status != ghl_success) {
 }
 ```
 
-Null configuration and medium pointers select leakage defaults. Configure individual channels with the public flags and masks, including the free-target and inverse-pair selections. Disabled terms are zero, and sufficiently small positive rates can round to zero. Ordinary absorption and stimulated relaxation have separate outputs. Use the latter only when `capture_relaxation_eligible` is true. Its slope is the unblocked emissivity divided by the LTE moment and the speed of light. Disabling blocking or the shift clears eligibility and both slopes. The `capture_selected` flags record the requested electron-flavor channels even at zero target abundance. The material coefficients are available to radiation calling codes for their own closure and evolution.
+Null configuration and medium pointers select leakage defaults. Configure individual channels with the public flags and masks, including the free-target and inverse-pair selections. Disabled terms are zero, and sufficiently small positive rates can round to zero. Ordinary absorption and stimulated relaxation have separate outputs. Use the latter only when `capture_relaxation_eligible` is true. Its slope is the unblocked emissivity divided by the LTE moment and the speed of light. Disabling blocking clears eligibility and both slopes. Disabling the capture shift also clears them for configured capture. A decay-only configuration retains eligibility with the shift switch set because decay uses the EOS gap. The `capture_selected` flags record the requested electron-flavor channels even at zero target abundance. The material coefficients are available to radiation calling codes for their own closure and evolution.
 
 Evidence (scientific/interface requirement): `ghl_nrpyleakage_material.h::ghl_nrpyleakage_cc_rates_v1`; corroboration: `NRPyLeakage_material_rates_private.h::nrpyl_material_cc_moment`.
 

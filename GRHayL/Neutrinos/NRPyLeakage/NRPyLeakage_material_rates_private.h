@@ -322,12 +322,71 @@ static ghl_error_codes_t nrpyl_material_fill_cc(
       ghl_nrpyleakage_material_rates_v1 *out) {
   const int sign = species == 0 ? 1 : -1;
   const ghl_nrpyleakage_moment_pair_v1 *lte = &out->species[species].equilibrium;
-  if((species == 0 ? config->beta_nue : config->beta_anue)
-     && nrpyl_evaluate_beta_targets(medium, state->X_n, state->X_p)) {
-    return nrpyl_material_capture(
+  if(!nrpyl_evaluate_beta_targets(medium, state->X_n, state->X_p)) {
+    return ghl_success;
+  }
+  ghl_nrpyleakage_cc_rates_v1 *const total = &out->capture[species];
+  if(species == 0 ? config->beta_nue : config->beta_anue) {
+    const ghl_error_codes_t error = nrpyl_material_capture(
           state, fermi, T, eta, sign, nrpyl_capture_shift(medium, state->reaction_gap),
-          emission_scale, opacity_scale, out->capture_relaxation_eligible, lte,
-          &out->capture[species]);
+          emission_scale, opacity_scale, out->capture_relaxation_eligible, lte, total);
+    if(error != ghl_success) {
+      return error;
+    }
+  }
+  if(medium == NULL || !medium->use_decay || state->X_n == 0.0 || state->X_p == 0.0
+     || -sign * state->reaction_gap <= NRPyLeakage_m_e_c2) {
+    return ghl_success;
+  }
+
+  double blocked[2] = { 0 }, unblocked[2] = { 0 }, inverse[2] = { 0 };
+  ghl_error_codes_t error = nrpyl_cc_decay_joint_moments(
+        T, state->mu_e, eta, sign, state->reaction_gap, blocked, inverse, unblocked);
+  double logs[2][3];
+  double (*log_moments)[3] = NULL;
+  const double moments[] = { blocked[0], blocked[1], unblocked[0], unblocked[1],
+                            inverse[0], inverse[1] };
+  if(error != ghl_success
+     || !nrpyl_material_all_normal(moments, sizeof moments / sizeof *moments)) {
+    for(int mode = nrpyl_cc_decay_material_emission;
+        mode <= nrpyl_cc_decay_inverse_absorption; ++mode) {
+      double log_decay[2], number, energy;
+      error = nrpyl_cc_decay_moments_with_logs(
+            T, state->mu_e, eta, sign, state->reaction_gap, (nrpyl_cc_decay_mode)mode,
+            &number, &energy, log_decay);
+      if(error != ghl_success) {
+        return error;
+      }
+      logs[0][mode] = log_decay[0];
+      logs[1][mode] = log_decay[1];
+    }
+    log_moments = logs;
+  }
+  const double emit = sign > 0 ? state->Y_pn : state->Y_np;
+  const double absorb = sign > 0 ? state->Y_np : state->Y_pn;
+  ghl_nrpyleakage_cc_rates_v1 decay = { 0 };
+  error = nrpyl_material_publish_cc(
+        T, eta, fermi, state->rho_cgs, emit, absorb, state->log_targets[sign > 0],
+        state->log_targets[sign < 0], emission_scale, opacity_scale,
+        out->capture_relaxation_eligible, lte, (nrpyl_beta_moments){blocked[0], blocked[1]},
+        (nrpyl_beta_moments){unblocked[0], unblocked[1]},
+        (nrpyl_beta_moments){inverse[0], inverse[1]}, log_moments, &decay);
+  if(error != ghl_success) {
+    return error;
+  }
+  total->eta_blocked.number += decay.eta_blocked.number;
+  total->eta_blocked.energy += decay.eta_blocked.energy;
+  total->eta_unblocked.number += decay.eta_unblocked.number;
+  total->eta_unblocked.energy += decay.eta_unblocked.energy;
+  total->kappa_absorption.number += decay.kappa_absorption.number;
+  total->kappa_absorption.energy += decay.kappa_absorption.energy;
+  total->kappa_relaxation.number += decay.kappa_relaxation.number;
+  total->kappa_relaxation.energy += decay.kappa_relaxation.energy;
+  if(!robust_isfinite(total->eta_blocked.number) || !robust_isfinite(total->eta_blocked.energy)
+     || !robust_isfinite(total->eta_unblocked.number) || !robust_isfinite(total->eta_unblocked.energy)
+     || !robust_isfinite(total->kappa_absorption.number) || !robust_isfinite(total->kappa_absorption.energy)
+     || !robust_isfinite(total->kappa_relaxation.number) || !robust_isfinite(total->kappa_relaxation.energy)) {
+    return ghl_error_nrpyleakage_nonfinite_output;
   }
   return ghl_success;
 }

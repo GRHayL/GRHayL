@@ -27,10 +27,19 @@ use the existing CI downloads.
 | `electron_pair_annihilation_reference` | Archived forward number and energy coefficients for 22 blocked pair states from the pair-model comparison. The evaluator must reproduce forward emission and zero electron–positron extinction on these records. |
 | `pair_annihilation_energy_reference` | LS220 dilute and cold-shell populations, independent two-body quadrature and signed NuRates sources. Checks material extraction, forward vacancy with supplied moments and occupation bounds, and zero annihilation extinction. The archived microscopic loss illustrates the omitted inverse reaction. |
 | `grey_pair_cold_nurates` | Cold irradiation moments and a microscopic energy-loss witness. At fixed dimensionless spectra the paired endpoints check the eighth-power temperature scaling of forward number emission and ninth-power scaling of the archived energy rate. |
+| `nucleon_decay_moment_reference` | Paired independent quadrature and convention-matched NuRates number and energy moments for beta decay and inverse decay. |
+| `nucleon_decay_leakage_unperturbed`, `nucleon_decay_leakage_perturbed` | Independent high-precision public-API checks of both electron flavors, including the threshold, transparent emission, diffusion, and subnormal rates. |
 
 Set `NEUTRINO_FIXTURE_DIR` to use the `Neutrinos/` directory of a local
 TestData checkout. The runner checks every required file against that
 directory's `SHA256SUMS`. The directory also contains `PROVENANCE.md`.
+The local replay requires the decay moment file and, with HDF5 enabled,
+both public leakage files. It compares both endpoints with independent
+values and applies the inherited luminosity perturbation check and
+relative roundoff allowance to the public outputs. The public pairs vary
+density at roundoff scale. The archived moment comparison tests the
+response to a larger change in the reaction gap. The current download pin predates these files. The hosted runner
+includes the decay replay when the pinned manifest lists the new files.
 
 Build the library and focused executables from a configured GRHayL root
 

@@ -91,8 +91,9 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   }
   ghl_nrpyleakage_medium selected_medium;
   medium = nrpyl_select_medium(config, medium, &selected_medium);
-  const bool enable_nue_cc = config->beta_nue;
-  const bool enable_anue_cc = config->beta_anue;
+  const bool decay = medium != NULL && medium->use_decay;
+  const bool enable_nue_cc = config->beta_nue || decay;
+  const bool enable_anue_cc = config->beta_anue || decay;
 
   nrpyl_material_state material;
   ghl_error_codes_t error = nrpyl_prepare_material(
@@ -186,6 +187,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
                                          + (1 - tmp_13) * (muhat * tmp_0 - tmp_1);
   nrpyl_beta_moments beta_nue_emission = { 0.0, 0.0 };
   nrpyl_beta_moments beta_anue_emission = { 0.0, 0.0 };
+  nrpyl_decay_tail decay_tail[2] = { 0 };
   nrpyl_beta_moments beta_nue_absorption = { 0.0, 0.0 };
   nrpyl_beta_moments beta_anue_absorption = { 0.0, 0.0 };
   double wm_sc[3][2][2];
@@ -211,15 +213,17 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   }
   if(resolved == NULL && nrpyl_evaluate_beta_targets(medium, X_n, X_p)) {
     error = nrpyl_selected_beta_source_moments(
-          config, medium, T, mu_e, tmp_6, tmp_15, material.reaction_gap, &nue_fd,
+          config, medium, T, &material, tmp_6, tmp_15, &nue_fd,
           &anue_fd, &beta_nue_emission, &beta_anue_emission, &beta_nue_absorption,
-          &beta_anue_absorption);
+          &beta_anue_absorption, decay_tail);
     if(error != ghl_success) {
       return error;
     }
   }
   const double tmp_11
-        = (enable_nue_cc ? EnsureFinite(Y_pn * tmp_10 * beta_nue_emission.number) : 0.0);
+        = (enable_nue_cc ? EnsureFinite(Y_pn * tmp_10 * beta_nue_emission.number)
+                           : 0.0)
+          + decay_tail[0].emission.number;
   const double tmp_16 = tmp_16_fd;
   const double tmp_17 = (1.0 / (tmp_16));
   const double tmp_18 = tmp_18_fd;
@@ -321,11 +325,13 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
                 EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_41 * tmp_42 * tmp_45, 0, 0, 1)))
           + (enable_nue_cc ? EnsureFinite(nrpyl_cc_opacity(
                                    tmp_42, Y_np, beta_nue_absorption.number))
-                           : 0.0);
+                           : 0.0)
+          + decay_tail[0].opacity.number;
   const double tmp_55 = 4 * ((T) * (T) * (T)) * tmp_8;
   const double tmp_58
         = (enable_anue_cc ? EnsureFinite(Y_np * tmp_10 * beta_anue_emission.number)
-                          : 0.0);
+                           : 0.0)
+          + decay_tail[1].emission.number;
   const double tmp_60 = anue_fd.F2;
   const double tmp_61 = anue_fd.F4;
   const double tmp_62 = tmp_42 * tmp_61 / tmp_60;
@@ -338,7 +344,8 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
                         EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_48 * tmp_62, 1, 0, 0)))
                   + (enable_anue_cc ? EnsureFinite(nrpyl_cc_opacity(
                                             tmp_42, Y_pn, beta_anue_absorption.number))
-                                    : 0.0);
+                           : 0.0)
+          + decay_tail[1].opacity.number;
   const double tmp_68 = pair.mean_energy;
   const double tmp_69 = plasmon.mean_energy;
   const double tmp_70 = heavy_fd.F3;
@@ -361,7 +368,8 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   const double tmp_76
         = tmp_75
           + (enable_nue_cc ? EnsureFinite(T * Y_pn * tmp_10 * beta_nue_emission.energy)
-                           : 0.0);
+                           : 0.0)
+          + decay_tail[0].emission.energy;
   const double tmp_78 = nue_fd.F3;
   const double tmp_79 = tmp_51 / tmp_78;
   double tmp_81
@@ -373,11 +381,13 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
                 EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_41 * tmp_42 * tmp_79, 0, 1, 1)))
           + (enable_nue_cc ? EnsureFinite(nrpyl_cc_opacity(
                                    tmp_42, Y_np, beta_nue_absorption.energy))
-                           : 0.0);
+                           : 0.0)
+          + decay_tail[0].opacity.energy;
   const double tmp_82
         = tmp_75
           + (enable_anue_cc ? EnsureFinite(T * Y_np * tmp_10 * beta_anue_emission.energy)
-                            : 0.0);
+                           : 0.0)
+          + decay_tail[1].emission.energy;
   const double tmp_83 = anue_fd.F3;
   const double tmp_84 = tmp_63 / tmp_83;
   double tmp_86
@@ -389,7 +399,8 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
                 EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_41 * tmp_42 * tmp_84, 1, 1, 1)))
           + (enable_anue_cc ? EnsureFinite(nrpyl_cc_opacity(
                                     tmp_42, Y_pn, beta_anue_absorption.energy))
-                            : 0.0);
+                           : 0.0)
+          + decay_tail[1].opacity.energy;
   const double tmp_87 = heavy_fd.F4 / heavy_fd.F2;
   if(resolved == NULL) {
     // Free energy emission rate of a single heavy-lepton species. It is both the
@@ -417,23 +428,27 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
       tmp_73 += coherent_opacity[2][1];
     }
     const double R_free_anue = tmp_38 + tmp_58;
-    const double R_eff_nue = nrpyl_effective_emission_rate(
-          R_free_nue, tau->nue[0], tmp_53, tmp_43 * tmp_55);
-    const double R_eff_anue = nrpyl_effective_emission_rate(
-          R_free_anue, tau->anue[0], tmp_65, tmp_55 * tmp_60);
-    const double Q_eff_nue
-          = nrpyl_effective_emission_rate(tmp_76, tau->nue[1], tmp_81, tmp_74 * tmp_78);
-    const double Q_eff_anue
-          = nrpyl_effective_emission_rate(tmp_82, tau->anue[1], tmp_86, tmp_74 * tmp_83);
+    const double R_eff_nue = nrpyl_effective_emission_with_decay(
+          R_free_nue, tau->nue[0], tmp_53, tmp_43 * tmp_55, &decay_tail[0], 0);
+    const double R_eff_anue = nrpyl_effective_emission_with_decay(
+          R_free_anue, tau->anue[0], tmp_65, tmp_55 * tmp_60, &decay_tail[1], 0);
+    const double Q_eff_nue = nrpyl_effective_emission_with_decay(
+          tmp_76, tau->nue[1], tmp_81, tmp_74 * tmp_78, &decay_tail[0], 1);
+    const double Q_eff_anue = nrpyl_effective_emission_with_decay(
+          tmp_82, tau->anue[1], tmp_86, tmp_74 * tmp_83, &decay_tail[1], 1);
     const double Q_eff_nux = nrpyl_effective_emission_rate(
           Q_free_nux, tau->nux[1], tmp_73, tmp_70 * tmp_74);
     *R_source = NRPyLeakage_amu * NRPyLeakage_units_cgs_to_geom_R
                 * (-R_eff_nue + R_eff_anue);
     *Q_source = nrpyl_matter_energy_source(Q_eff_nue, Q_eff_anue, Q_eff_nux);
-    kappa->nue[0] = NRPyLeakage_units_geom_to_cgs_L * tmp_53;
-    kappa->nue[1] = NRPyLeakage_units_geom_to_cgs_L * tmp_81;
-    kappa->anue[0] = NRPyLeakage_units_geom_to_cgs_L * tmp_65;
-    kappa->anue[1] = NRPyLeakage_units_geom_to_cgs_L * tmp_86;
+    kappa->nue[0]
+          = NRPyLeakage_units_geom_to_cgs_L * tmp_53 + decay_tail[0].geom_correction.number;
+    kappa->nue[1]
+          = NRPyLeakage_units_geom_to_cgs_L * tmp_81 + decay_tail[0].geom_correction.energy;
+    kappa->anue[0]
+          = NRPyLeakage_units_geom_to_cgs_L * tmp_65 + decay_tail[1].geom_correction.number;
+    kappa->anue[1]
+          = NRPyLeakage_units_geom_to_cgs_L * tmp_86 + decay_tail[1].geom_correction.energy;
     kappa->nux[0]
           = NRPyLeakage_units_geom_to_cgs_L
             * (NRPYL_ENABLED(
@@ -460,9 +475,11 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
     const bool scatter_protons = config->scatter_protons && X_p > 0.0;
     resolved->capture_relaxation_eligible
           = medium == NULL
-            || (!medium->disable_nucleon_blocking && !medium->disable_reaction_shift);
-    resolved->capture_selected[0] = config->beta_nue;
-    resolved->capture_selected[1] = config->beta_anue;
+            || (!medium->disable_nucleon_blocking
+                && (!medium->disable_reaction_shift
+                    || (decay && !config->beta_nue && !config->beta_anue)));
+    resolved->capture_selected[0] = enable_nue_cc;
+    resolved->capture_selected[1] = enable_anue_cc;
     resolved->scatter_recoil_applied = recoil && (scatter_neutrons || scatter_protons);
     const double cc_opacity = tmp_42 * nrpyl_cc_strength();
     for(int s = 0; s < 3; ++s) {

@@ -34,7 +34,7 @@ Evidence (descriptive behavior): `NRPyLeakage_Fermi_Dirac_integrals.c::NRPyLeaka
 
 ### Interaction Cost
 
-Time each optional capability through the complete public leakage call on matched material states, including composition lookup when the caller needs it. The enabled-minus-disabled time relative to the historical public call isolates incremental cost. Comparing enabled time directly with that public call also includes any baseline difference. Evaluate the added-cost ceiling per capability. Timing a group of interactions measures their combined cost on the measured platform.
+Time each optional capability through the complete public leakage call on matched material states, including composition lookup when the caller needs it. The enabled-minus-disabled time relative to the historical public call isolates incremental cost. Comparing enabled time directly with that public call also includes any baseline difference. Evaluate the added-cost ceiling per capability. Timing a group of interactions measures their combined cost on the measured platform. For nucleon decay and inverse decay, the dimensionless width of the decay window and the charged-lepton occupation determine which quadrature runs. Benchmark opacity, combined opacity and matter sources, and luminosity separately across the relevant EOS states. [Decay quadrature and cold LS220 comparison](optional-interaction-physics.md#guarded-avx2-quadrature)
 
 ## Sources
 

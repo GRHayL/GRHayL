@@ -58,7 +58,9 @@ typedef struct {
 typedef struct {
   /** Species order is nue, anue, and one representative heavy-lepton species. */
   ghl_nrpyleakage_species_rates_v1 species[3];
-  /** Charged-current capture for the two electron flavors. */
+  /** Selected charged-current rates for the two electron flavors.
+   * Includes nucleon decay and its inverse when enabled by config and medium.
+   */
   ghl_nrpyleakage_cc_rates_v1 capture[2];
   /** Combined heavy-lepton thermal emissivities per physical species. */
   ghl_nrpyleakage_moment_pair_v1 heavy_thermal_emission;
@@ -67,7 +69,7 @@ typedef struct {
    * Both capture relaxation slopes are then zero.
    */
   bool capture_relaxation_eligible;
-  /** Requested capture channels, even when targets or rates vanish. */
+  /** Requested charged-current channels, even when targets or rates vanish. */
   bool capture_selected[2];
   /** Whether recoil was applied to an active free-nucleon target. */
   bool scatter_recoil_applied;

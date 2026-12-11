@@ -42,6 +42,8 @@ typedef struct ghl_nrpyleakage_config {
    * switch is false. A true all-flavor switch includes both groups.
    */
   bool brems_nue_anue, brems_nux_anux;
+  /** Select nucleon decay and inverse decay when the medium also opts in. */
+  bool nucleon_decay;
 } ghl_nrpyleakage_config;
 
 /**
@@ -140,6 +142,7 @@ static inline ghl_nrpyleakage_config NRPyLeakage_default_config(void) {
   config.scatter_neutrons = true;
   config.scatter_protons = true;
   config.coherent_scattering = true;
+  config.nucleon_decay = true;
   return config;
 }
 

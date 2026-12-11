@@ -59,6 +59,8 @@ typedef struct ghl_nrpyleakage_medium {
   unsigned int pair_inverse;
   /** Omit the radiation-dependent forward vacancy gain or energy split. */
   bool disable_pair_vacancy, disable_pair_energy_asymmetry;
+  /** Opt in to nucleon decay and inverse decay using the EOS reaction gap. */
+  bool use_decay;
 } ghl_nrpyleakage_medium;
 
 /**

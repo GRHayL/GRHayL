@@ -42,8 +42,9 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
   ghl_nrpyleakage_medium selected_medium;
   medium = nrpyl_select_medium(config, medium, &selected_medium);
 
-  const bool enable_nue_cc = config->beta_nue;
-  const bool enable_anue_cc = config->beta_anue;
+  const bool decay = medium != NULL && medium->use_decay;
+  const bool enable_nue_cc = config->beta_nue || decay;
+  const bool enable_anue_cc = config->beta_anue || decay;
 
   nrpyl_material_state material;
   ghl_error_codes_t error
@@ -92,6 +93,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
         = NRPyLeakage_eta_anue_0 * tmp_12 + (1 - tmp_12) * (muhat * tmp_0 - tmp_1);
   nrpyl_beta_moments beta_nue_emission = { 0.0, 0.0 };
   nrpyl_beta_moments beta_anue_emission = { 0.0, 0.0 };
+  nrpyl_decay_tail decay_tail[2] = { 0 };
   nrpyl_beta_moments beta_nue_absorption = { 0.0, 0.0 };
   nrpyl_beta_moments beta_anue_absorption = { 0.0, 0.0 };
   double wm_sc[3][2][2];
@@ -115,9 +117,9 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
   }
   if(nrpyl_evaluate_beta_targets(medium, X_n, X_p)) {
     error = nrpyl_selected_beta_source_moments(
-          config, medium, T, mu_e, tmp_6, tmp_14, material.reaction_gap, &nue_fd,
+          config, medium, T, &material, tmp_6, tmp_14, &nue_fd,
           &anue_fd, &beta_nue_emission, &beta_anue_emission, &beta_nue_absorption,
-          &beta_anue_absorption);
+          &beta_anue_absorption, decay_tail);
     if(error != ghl_success) {
       return error;
     }
@@ -152,7 +154,8 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
   const double tmp_39
         = tmp_38
           + (enable_nue_cc ? EnsureFinite(T * Y_pn * tmp_10 * beta_nue_emission.energy)
-                           : 0.0);
+                           : 0.0)
+          + decay_tail[0].emission.energy;
   const double tmp_40 = nue_fd.F5;
   const double tmp_41 = nue_fd.F3;
   const double tmp_42 = nrpyl_nucleon_opacity_scale(T, rho_cgs);
@@ -170,7 +173,8 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
   const double tmp_54
         = tmp_38
           + (enable_anue_cc ? EnsureFinite(T * Y_np * tmp_10 * beta_anue_emission.energy)
-                            : 0.0);
+                           : 0.0)
+          + decay_tail[1].emission.energy;
   nrpyl_fermi_integrals heavy_fd;
   error = nrpyl_fermi_moments(0, &heavy_fd);
   if(error != ghl_success) {
@@ -208,7 +212,8 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
                 EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_43 * tmp_47, 0, 1, 0)))
           + (enable_nue_cc ? EnsureFinite(nrpyl_cc_opacity(
                                    tmp_42, Y_np, beta_nue_absorption.energy))
-                           : 0.0);
+                           : 0.0)
+          + decay_tail[0].opacity.energy;
   double kappa_anue
         = NRPYL_ENABLED(
                 config, scatter_neutrons,
@@ -218,7 +223,8 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
                 EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_42 * tmp_47 * tmp_57, 1, 1, 0)))
           + (enable_anue_cc ? EnsureFinite(nrpyl_cc_opacity(
                                     tmp_42, Y_pn, beta_anue_absorption.energy))
-                            : 0.0);
+                           : 0.0)
+          + decay_tail[1].opacity.energy;
   double kappa_nux
         = NRPYL_ENABLED(
                 config, scatter_neutrons,
@@ -242,10 +248,10 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
     kappa_anue += heavy[1];
     kappa_nux += heavy[2];
   }
-  const double Q_eff_nue
-        = nrpyl_effective_emission_rate(tmp_39, tau->nue[1], kappa_nue, tmp_41 * tmp_49);
-  const double Q_eff_anue = nrpyl_effective_emission_rate(
-        tmp_54, tau->anue[1], kappa_anue, tmp_49 * tmp_56);
+  const double Q_eff_nue = nrpyl_effective_emission_with_decay(
+        tmp_39, tau->nue[1], kappa_nue, tmp_41 * tmp_49, &decay_tail[0], 1);
+  const double Q_eff_anue = nrpyl_effective_emission_with_decay(
+        tmp_54, tau->anue[1], kappa_anue, tmp_49 * tmp_56, &decay_tail[1], 1);
   const double Q_eff_nux = nrpyl_effective_emission_rate(
         Q_free_nux, tau->nux[1], kappa_nux, tmp_49 * tmp_60);
   lum->nue = tmp_52 * Q_eff_nue;

@@ -974,7 +974,8 @@ static inline ghl_error_codes_t nrpyl_prepare_nucleon_targets(
       log_targets[0] = nrpyl_log_positive_fraction(physical_X_n);
       log_targets[1] = nrpyl_log_positive_fraction(physical_X_p);
     }
-    if(physical_X_n == 0.0 || physical_X_p == 0.0 || medium->disable_reaction_shift) {
+    if(physical_X_n == 0.0 || physical_X_p == 0.0
+       || (medium->disable_reaction_shift && !medium->use_decay)) {
       return ghl_success;
     }
   }

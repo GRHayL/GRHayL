@@ -32,8 +32,9 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
   ghl_nrpyleakage_medium selected_medium;
   medium = nrpyl_select_medium(config, medium, &selected_medium);
 
-  const bool enable_nue_cc = config->beta_nue;
-  const bool enable_anue_cc = config->beta_anue;
+  const bool decay = medium != NULL && medium->use_decay;
+  const bool enable_nue_cc = config->beta_nue || decay;
+  const bool enable_anue_cc = config->beta_anue || decay;
 
   nrpyl_material_state material;
   ghl_error_codes_t error
@@ -85,6 +86,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
   if(error != ghl_success) {
     return error;
   }
+  nrpyl_decay_tail decay_tail[2] = { 0 };
   nrpyl_beta_moments beta_nue_absorption = { 0.0, 0.0 };
   nrpyl_beta_moments beta_anue_absorption = { 0.0, 0.0 };
   // At an exact single-species endpoint these moments take their analytic
@@ -92,12 +94,12 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
   if(nrpyl_evaluate_beta_targets(medium, X_n, X_p)) {
     // Scattering already evaluated the unshifted integrals that absorption needs.
     error = nrpyl_selected_absorption_moments(
-          config, medium, T, mu_e, tmp_4, 1, material.reaction_gap, &nue_fd,
-          &beta_nue_absorption);
+          config, medium, T, &material, tmp_4, 1, &nue_fd, &beta_nue_absorption,
+          &decay_tail[0]);
     if(error == ghl_success) {
       error = nrpyl_selected_absorption_moments(
-            config, medium, T, mu_e, tmp_20, -1, material.reaction_gap, &anue_fd,
-            &beta_anue_absorption);
+            config, medium, T, &material, tmp_20, -1, &anue_fd, &beta_anue_absorption,
+            &decay_tail[1]);
     }
     if(error != ghl_success) {
       return error;
@@ -143,7 +145,9 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
                    EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_11 * tmp_7, 0, 0, 0)))
              + (enable_nue_cc ? EnsureFinite(nrpyl_cc_opacity(
                                       tmp_6, Y_np, beta_nue_absorption.number))
-                              : 0.0));
+                           : 0.0)
+             + decay_tail[0].opacity.number)
+          + decay_tail[0].geom_correction.number;
   kappa->nue[1]
         = NRPyLeakage_units_geom_to_cgs_L
           * (NRPYL_ENABLED(
@@ -155,7 +159,9 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
                          NRPYL_WM_SCATTER(wm_sc, tmp_10 * tmp_15 * tmp_6, 0, 1, 1)))
              + (enable_nue_cc ? EnsureFinite(nrpyl_cc_opacity(
                                       tmp_6, Y_np, beta_nue_absorption.energy))
-                              : 0.0));
+                           : 0.0)
+             + decay_tail[0].opacity.energy)
+          + decay_tail[0].geom_correction.energy;
   kappa->anue[0]
         = NRPyLeakage_units_geom_to_cgs_L
           * (NRPYL_ENABLED(
@@ -167,7 +173,9 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
                          NRPYL_WM_SCATTER(wm_sc, tmp_10 * tmp_22 * tmp_6, 1, 0, 1)))
              + (enable_anue_cc ? EnsureFinite(nrpyl_cc_opacity(
                                        tmp_6, Y_pn, beta_anue_absorption.number))
-                               : 0.0));
+                           : 0.0)
+             + decay_tail[1].opacity.number)
+          + decay_tail[1].geom_correction.number;
   kappa->anue[1]
         = NRPyLeakage_units_geom_to_cgs_L
           * (NRPYL_ENABLED(
@@ -179,7 +187,9 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
                          NRPYL_WM_SCATTER(wm_sc, tmp_10 * tmp_26 * tmp_6, 1, 1, 1)))
              + (enable_anue_cc ? EnsureFinite(nrpyl_cc_opacity(
                                        tmp_6, Y_pn, beta_anue_absorption.energy))
-                               : 0.0));
+                           : 0.0)
+             + decay_tail[1].opacity.energy)
+          + decay_tail[1].geom_correction.energy;
   kappa->nux[0]
         = NRPyLeakage_units_geom_to_cgs_L
           * (NRPYL_ENABLED(
