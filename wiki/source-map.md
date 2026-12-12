@@ -12,7 +12,7 @@ This table maps the multi-file source trees registered in [raw/SOURCES.md](../ra
 | Source or aggregate | Glob pattern | Authority tier | Uncovered scope |
 | --- | --- | --- | --- |
 | `grhayl-core-and-headers` | `GRHayL/make.code.defn`, `GRHayL/GRHayL_Core/**`, `GRHayL/include/**` | primary-code | Individual internal helper macros outside public struct, metric, `u0`, stress-energy, EOS dispatch, and error entry points. |
-| `grhayl-atmosphere-con2prim-eos` | `GRHayL/Atmosphere/**`, `GRHayL/Con2Prim/**`, `GRHayL/EOS/**` | primary-code | Minor solver-internal iteration constants and individual interpolator line-level branches beyond the tabulated catalog. |
+| `grhayl-atmosphere-con2prim-eos` | `GRHayL/Atmosphere/**`, `GRHayL/Con2Prim/**`, `GRHayL/EOS/**`, `tools/stellarcollapse/**` | primary-code | Minor solver-internal iteration constants and individual interpolator line-level branches beyond the tabulated catalog. |
 | `grhayl-flux-induction-reconstruction` | `GRHayL/Flux_Source/**`, `GRHayL/Induction/**`, `GRHayL/Reconstruction/**` | primary-code | Generated NRPy expression temporaries inside `GRHayL/Flux_Source/**/ghl_calculate_*.c` beyond the documented generator boundary. |
 | `grhayl-neutrinos-and-compose` | `GRHayL/Neutrinos/**`, `tools/compose/**` | primary-code | Generated `tmp_*` common-subexpression sequences inside `GRHayL/Neutrinos/NRPyLeakage/*.c` and internal regularizer helper constants. |
 | `grhaylib-cactus-implementation` | `implementations/GRHayLib/**` | primary-code; primary-doc | External Cactus/CarpetX build and runtime execution outside static CCL/C inspection in this repository. |

@@ -9,7 +9,7 @@ The matching `Glob pattern` cell in [Source Map](../wiki/source-map.md#aggregate
 | Source | Provenance | Status | Ingest |
 | --- | --- | --- | --- |
 | `grhayl-core-and-headers` | Top-level library manifest, `GRHayL_Core` shared routines, and public headers. | living | ingested |
-| `grhayl-atmosphere-con2prim-eos` | Atmosphere, Con2Prim (including C++ Cerda-Duran and NN guess), and hybrid/tabulated EOS sources. | living | ingested |
+| `grhayl-atmosphere-con2prim-eos` | Atmosphere, Con2Prim (including C++ Cerda-Duran and NN guess), hybrid/tabulated EOS sources, and the offline StellarCollapse table cleaner. | living | ingested |
 | `grhayl-flux-induction-reconstruction` | Flux/source, vector-potential induction, and PLM/PPM/WENO-z reconstruction sources. | living | ingested |
 | `grhayl-neutrinos-and-compose` | NRPyLeakage radiation sources and offline CompOSE EOS conversion scripts. | living | ingested |
 | `grhaylib-cactus-implementation` | Direct-compile Cactus/Einstein Toolkit thorn CCL files, symlink layout, and initialization sources. | living | ingested |

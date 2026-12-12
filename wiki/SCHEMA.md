@@ -4,7 +4,7 @@
 
 ## Summary
 
-The GRHayL knowledge base separates authoritative repository sources (`GRHayL/`, `implementations/GRHayLib/`, `Unit_Tests/`, `docs/raw/`, `tools/compose/`, `scripts/`, `configure`, `generate_makefile.sh`, `Doxyfile`, `DoxygenLayout.xml`, `README.md`, `.github/`, and `raw/SOURCES.md`), compiled `wiki/` pages, and governance rules (`AGENTS.md`, `SCHEMA.md`, `workflows.md`). Navigation starts at `AGENTS.md`, branches through pure `index.md` routers (`2` to `14` children), and records each durable technical fact once in its defining leaf.
+The GRHayL knowledge base separates authoritative repository sources (`GRHayL/`, `implementations/GRHayLib/`, `Unit_Tests/`, `docs/raw/`, `tools/compose/`, `tools/stellarcollapse/`, `scripts/`, `configure`, `generate_makefile.sh`, `Doxyfile`, `DoxygenLayout.xml`, `README.md`, `.github/`, and `raw/SOURCES.md`), compiled `wiki/` pages, and governance rules (`AGENTS.md`, `SCHEMA.md`, `workflows.md`). Navigation starts at `AGENTS.md`, branches through pure `index.md` routers (`2` to `14` children), and records each durable technical fact once in its defining leaf.
 
 ## Volatile Information Policy
 

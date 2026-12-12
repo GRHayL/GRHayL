@@ -13,7 +13,7 @@ GRHayL defines compiler/OS GitHub Actions workflows under `.github/workflows/`, 
 
 | Workflow | Compiler | OS matrix | Coverage invocation |
 | --- | --- | --- | --- |
-| `github-actions-Ubuntu-gcc.yml` | `gcc` | `ubuntu-22.04`, `ubuntu-24.04` | Existing job groups invoke `code-coverage`; `compose-regularized-eos` uploads `compose-coverage.xml` directly. (Ev: `github-actions-Ubuntu-gcc.yml::compose-regularized-eos`) |
+| `github-actions-Ubuntu-gcc.yml` | `gcc` | `ubuntu-22.04`, `ubuntu-24.04` | Existing job groups invoke `code-coverage`; `compose-regularized-eos` checks Python coverage inside the job and uploads nothing to Codecov. (Ev: `github-actions-Ubuntu-gcc.yml::compose-regularized-eos`) |
 | `github-actions-Ubuntu-clang.yml` | `clang` | `ubuntu-22.04`, `ubuntu-24.04` | Every job invokes `code-coverage`; `c2p-failure` Ubuntu 24.04 `c2p_nn_guess` runs `--disable-hdf5` and inspects tabulated HLLE symbols without running a tabulated flux test. (Ev: `github-actions-Ubuntu-clang.yml::c2p-failure`) |
 | `github-actions-Ubuntu-intel.yml` | `intel` / `icx` | `ubuntu-22.04`, `ubuntu-24.04` | Selected jobs invoke `code-coverage`; Intel collection body is commented out. (Ev: `github-actions-Ubuntu-intel.yml`) |
 | `github-actions-MacOS-gcc.yml` | Homebrew GCC | `macos-15`, `macos-26` | Jobs invoke `code-coverage`; local collection body is commented out. (Ev: `github-actions-MacOS-gcc.yml`) |
@@ -43,7 +43,7 @@ Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::paths-ignore`; corrobora
 - `.github/actions/OS_setup/action.yml` on Linux runners deletes each regular file under `/etc/apt/sources.list.d` that contains `packages.microsoft.com` or `dl.google.com`, then installs compiler and HDF5 dependencies.
 - `.github/actions/compile_GRHayL/action.yml` runs `configure`, `make tests datagen`, and `make install` (data generators are compiled only, not executed).
 - `.github/actions/code-coverage/action.yml` selects compiler/OS collection commands—Linux GCC uses `gcovr`; Linux clang runs `llvm-profdata` and `llvm-cov` to export `coverage.lcov` (under a comment noting expected coverage files are still not generated); Linux Intel and macOS bodies are commented out—then runs `codecov/codecov-action@v5` under the default `success()` step condition, so a failed collection step skips the upload.
-- `codecov.yml` defines per-gem components, ignores test paths, targets 100% global patch coverage and 100% zero-threshold CompOSE project/patch coverage, defers notifications until explicit finalization, and documents validation via `curl -X POST --data-binary @codecov.yml https://codecov.io/validate`. The Ubuntu-GCC `compose-regularized-eos` job uploads only `compose-coverage.xml` under flag `compose` with search disabled and fail-on-error enabled.
+- `codecov.yml` defines per-gem components, ignores test paths, targets 100% global patch coverage, defers notifications until explicit finalization, and documents validation via `curl -X POST --data-binary @codecov.yml https://codecov.io/validate`. Codecov receives only the C coverage collected by `code-coverage`; the Ubuntu-GCC `compose-regularized-eos` job enforces 100% Python line and branch coverage with `coverage report --fail-under=100` and uploads no report.
 
 Evidence (CI behavior): `.github/actions/OS_setup/action.yml::sources.list.d`.
 
@@ -84,7 +84,7 @@ for p in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
 - [.github/actions/code-coverage/action.yml](../../.github/actions/code-coverage/action.yml) - compiler-specific coverage collection and Codecov upload
 - [.github/run_tests.sh](../../.github/run_tests.sh) - scripted local test replay driver
 - [.github/et-legacy-testdata-ref](../../.github/et-legacy-testdata-ref) - pinned TestData reference for flux/ET_Legacy downloads
-- [codecov.yml](../../codecov.yml) - coverage components, CompOSE 100% policy, deferred notifications
+- [codecov.yml](../../codecov.yml) - coverage components, patch target, deferred notifications
 - [GitHub Actions workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore) - `paths-ignore` push/PR semantics
 
 ## See Also
