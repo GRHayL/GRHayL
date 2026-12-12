@@ -1,11 +1,11 @@
 # StellarCollapse Table Adapter
 
-> HDF5 dataset reading and conversion for `ghl_eos_table_stellarcollapse`, producer chemical-potential energy references, and the offline CompOSE regularized-table interface. · Status: confirmed
+> HDF5 dataset reading and conversion for `ghl_eos_table_stellarcollapse`, producer chemical-potential energy references, the offline CompOSE regularized-table interface, and the offline StellarCollapse table cleaner. · Status: confirmed
 > Up: [Equation Of State (EOS)](index.md)
 
 ## Summary
 
-`GRHayL/EOS/Tabulated/stellarcollapse/` implements the sole native tabulated EOS reader (`ghl_eos_table_stellarcollapse`), reading HDF5 datasets via `NRPyEOS_hdf5_helpers.*` into a temporary adapter struct and mapping them into `ghl_eos_parameters`. Reading a StellarCollapse HDF5 file does **not** establish the producer's nucleon chemical-potential energy reference (`SLy4` legacy SNA/NSE, CompOSE SRO-141, and EOSmaker SFHo differ). Offline `tools/compose/compose_to_grhayl.py` emits this same HDF5 format without changing C runtime dispatch.
+`GRHayL/EOS/Tabulated/stellarcollapse/` implements the sole native tabulated EOS reader (`ghl_eos_table_stellarcollapse`), reading HDF5 datasets via `NRPyEOS_hdf5_helpers.*` into a temporary adapter struct and mapping them into `ghl_eos_parameters`. Reading a StellarCollapse HDF5 file does **not** establish the producer's nucleon chemical-potential energy reference (`SLy4` legacy SNA/NSE, CompOSE SRO-141, and EOSmaker SFHo differ). Offline `tools/compose/compose_to_grhayl.py` emits this same HDF5 format without changing C runtime dispatch, and offline `tools/stellarcollapse/adjust_and_clean_table.py` rewrites a producer's StellarCollapse table in the same format, with energy and entropy strictly increasing in temperature and causal `cs2`.
 
 ## Detail
 
@@ -33,6 +33,30 @@ In `tools/compose/compose_to_grhayl.py`, `raw["mu_b"]` is already rest-shifted b
 
 Evidence (descriptive behavior): `compose_to_grhayl.py`; corroboration: `unit_test_tabulated_eos_compose.c`.
 
+### Offline StellarCollapse Table Cleaner
+
+`tools/stellarcollapse/adjust_and_clean_table.py` writes a new StellarCollapse HDF5 file from a producer's table (EOSmaker/Hempel, SRO, or LS220), which the reader above loads with no C-side changes. GRHayL interpolates `logpress`, `logenergy`, and `entropy` separately and trilinearly, so the first law and the Maxwell relations cannot hold exactly between nodes; the cleaner enforces the relations that can hold exactly at the nodes and the monotonicity and causality that GRHayL's temperature inversions need, and measures the rest:
+
+- **Temperature order:** a stepped strict isotonic regression (pool-adjacent-violators on `v - c`, steps `64 eps_mach max(1, |v_j|, |v_(j+1)|)`) makes `entropy` and `logenergy` strictly increasing along every temperature ray, so the T-from-eps and T-from-S inversions bracket a unique root. Interior energy-violation blocks are refilled in proportion to the first-law increments `T Delta s`; violation blocks at the lowest or highest temperature are rebuilt from their one unchanged anchor by integrating the first law `Delta E = kappa T Delta s` (`kappa = MeV/m_ref`, with `m_ref` from the rest-mass reference below). Where such a block takes a stretch of the ray off a second solution of the producer's model, `logpress`, `mu_e`, `mu_n`, `mu_p`, and `muhat` lose their raw jumps across the switch, the composition (`Abar`, `Zbar`, `Xa`, `Xh`, `Xn`, `Xp`) is copied from the node the stretch continues from, and `dpdrhoe` is recomputed; `entropy`, `dedt`, and `dpderho` keep the producer's values, and a stretch moves only if no two of its switch intervals are adjacent and its Euler-relation error, measured from its ray's own level, drops. `--repair-pressure` applies the same regression to `logpress`, which makes `h` increasing for the T-from-P and T-from-h inversions.
+- **Derivatives:** `dedt` is replaced where it is `<= 0` or any of `dedt`, `dpderho`, `dpdrhoe` is nonfinite. `dpderho` and `dpdrhoe` are recomputed together only where a derivative is nonfinite, on the top-temperature row when the top-row test detects the EOSmaker defect (stored `dpderho` computed with the first row's temperature and pressure), and, with `--repair-pressure`, in pressure-violation blocks and at their temperature neighbors; `dpdrhoe` alone is recomputed at the branch-switch nodes above; elsewhere the producer's values stay.
+- **`munu`:** replaced by `mu_e - muhat` where the two differ by more than the producers' rounding (the LS220 shift, and at branch-switch nodes).
+- **Rest-mass reference:** with `--energy-reference remove-shift` (default), `k = 1 - energy_shift/c^2`, `rho' = k rho`, `E' = E/k`, `dedt` and `dpdrhoe` divided by `k`, `dpderho` multiplied by `k`, and `energy_shift = 0`, so `eps' > 0` and `h' > 1`; `keep-shift` uses `k = 1`. The baryon mass `m_ref` (`m_u` or `m_n`) is detected from the Euler relation with the `Y_e m_e c^2` term and written as `mass_factor = k m_ref`.
+- **Sound speed:** `cs2 = B_p/rho'` and `gamma = B_p/P`, with bulk modulus `B = rho' dpdrhoe + (P/rho') dpderho` clipped to `[1e-14 w, (1 - 1e-12) w]` for enthalpy density `w`. The output is always Newtonian, `have_rel_cs2 = 0`, unlike the `have_rel_cs2 = 1` tables of the CompOSE converter.
+
+Evidence (descriptive behavior): `adjust_and_clean_table.py::clean`; corroboration: `tools/stellarcollapse/README.md`.
+
+The cleaner reopens its temporary output and publishes it only if checks G1-G11 pass. The JSON record `/grhayl_stellarcollapse/manifest_json` gives the changed-node count of every repair, the largest change in `entropy`, `ln E`, `ln P`, `munu`, and each field moved at branch switches (with its location for `entropy` and `ln E`), the changed energy nodes per temperature row, and the input and output residuals of the relations it does not enforce. `--check` runs the table checks on a producer's file without writing.
+
+Evidence (descriptive behavior): `adjust_and_clean_table.py::clean`; corroboration: `adjust_and_clean_table.py::check_table`.
+
+Root objects other than the axes, fields, and scalars it writes are copied bitwise, except the `grhayl_nn_c2p` group, whose model was trained on the raw table's variables; without it, `ghl_initialize_tabulated_eos` fails on the cleaned table when `enable_neural_net_c2p` is set (see [Neural-Network Primitive Guess](../con2prim/neural-network-primitive-guess.md)).
+
+Evidence (descriptive behavior): `adjust_and_clean_table.py::_plan_copies`; corroboration: `initialize_eos.c::ghl_initialize_tabulated_eos`.
+
+The NRPyLeakage nucleon densities `N_A rho X_N` of [Nucleon Blocking And EOS Conventions](../neutrinos/nucleon-blocking-and-eos-conventions.md) assume `m_u` per baryon, so on a cleaned table they carry the factor `k m_ref / m_u`. The cleaner records this factor and a second, table-independent factor from NRPyLeakage's density unit constant, and corrects neither. Repairs at extrapolated low-temperature nodes and the inversion limit near zero targets are described in `tools/stellarcollapse/README.md`.
+
+Evidence (descriptive behavior): `adjust_and_clean_table.py::clean`; corroboration: `ghl_nrpyleakage.h::NRPyLeakage_N_A`.
+
 ## Sources
 
 - [GRHayL/EOS/Tabulated/NRPyEOS_hdf5_helpers.c](../../../GRHayL/EOS/Tabulated/NRPyEOS_hdf5_helpers.c) - generic HDF5 dataset readers
@@ -42,6 +66,10 @@ Evidence (descriptive behavior): `compose_to_grhayl.py`; corroboration: `unit_te
 - [tools/compose/compose_to_grhayl.py](../../../tools/compose/compose_to_grhayl.py) - offline SRO-141 regularized converter
 - [tools/compose/README.md](../../../tools/compose/README.md) - converter controls and distortion disclosures
 - [Unit_Tests/unit_test_tabulated_eos_compose.c](../../../Unit_Tests/unit_test_tabulated_eos_compose.c) - C integration test for converted tables
+- [tools/stellarcollapse/adjust_and_clean_table.py](../../../tools/stellarcollapse/adjust_and_clean_table.py) - offline StellarCollapse table cleaner
+- [tools/stellarcollapse/README.md](../../../tools/stellarcollapse/README.md) - cleaner equations, options, record, and checks
+- [GRHayL/GRHayL_Core/initialize_eos.c](../../../GRHayL/GRHayL_Core/initialize_eos.c) - `ghl_initialize_tabulated_eos` and the optional embedded NN load
+- [GRHayL/include/ghl_nrpyleakage.h](../../../GRHayL/include/ghl_nrpyleakage.h) - `NRPyLeakage_N_A` and the `rho_b = m_u*n_b` convention
 - [SRO EOS distribution](https://stellarcollapse.org/SROEOS.html) - legacy SNA, NSE, and merged products
 - [CompOSE SRO SLy4 table 141](https://compose.obspm.fr/eos/141) - CompOSE table 141 catalog entry
 - [CompOSE table 141 raw archive](https://zenodo.org/records/14811397) - published raw table archive

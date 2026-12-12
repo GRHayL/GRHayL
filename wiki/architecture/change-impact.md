@@ -31,12 +31,13 @@ Use this page after editing source, header, documentation, test, or CI files to 
 | `GRHayL/Neutrinos/` | [Neutrinos](../gems/neutrinos/index.md), `GRHayL/include/ghl_radiation.h`, [Generated Boundaries](generated-boundaries.md) | `unit_test_nrpyleakage_{physics,classifier_fallback,optically_thin_gas,constant_density_sphere,luminosities}`, `unit_test_code_error`. (Ev: `GRHayL/Neutrinos/make.code.defn`) |
 | `GRHayL/Reconstruction/` | [Reconstruction](../gems/reconstruction/index.md); keep `docs/raw/Reconstruction.dox` read-only | `unit_test_PLM_reconstruction`, `unit_test_WENOZ_reconstruction`, `unit_test_ET_Legacy_reconstruction` (PPM tested via ET_Legacy only). (Ev: `GRHayL/Reconstruction/make.code.defn`) |
 
-### Tests, CompOSE Tooling, And GRHayLib Implementation
+### Tests, Offline Table Tools, And GRHayLib Implementation
 
 | Changed path | Affected KB & Doxygen routes | Targeted verification checks |
 | --- | --- | --- |
 | `Unit_Tests/` & `Unit_Tests/sample_table/` | [Tests](../tests/index.md), [Generated Boundaries](generated-boundaries.md), [Contradictions](../contradictions.md) | Compile (`make tests datagen`) and run changed tests/generators separately with verified data; run `.github/run_tests.sh` only in a disposable checkout. (Ev: `generate_simple_table.py`) |
 | `tools/compose/` | [CompOSE Conversion](../gems/neutrinos/compose-eos-conversion-and-regularization.md), [CompOSE Callback](../gems/neutrinos/compose-eos-leakage-callback.md), `tools/compose/README.md` | Run existing Python line/branch coverage and `unit_test_tabulated_eos_compose` C integration checks in disposable output paths. (Ev: `compose_to_grhayl.py`) |
+| `tools/stellarcollapse/` | [StellarCollapse Table Adapter](../gems/eos/stellarcollapse-table-adapter.md#offline-stellarcollapse-table-cleaner), `tools/stellarcollapse/README.md` | Run `adjust_and_clean_table.py` on a producer table or the `Unit_Tests/sample_table/` SFHo table into a disposable output path, which fails unless checks G1-G11 pass on the reopened output, and `--check` on producer tables; no repository test covers the cleaner. (Ev: `adjust_and_clean_table.py::clean`) |
 | `implementations/GRHayLib/` | [Implementations](../implementations/index.md), `README.md` | Check CCL, `GRHayLib.h`, symlink, `SUBDIRS`, and parameter/parser parity statically; Cactus build/runtime proof requires an external Cactus/ET environment. (Ev: `implementations/GRHayLib/src/make.code.defn`) |
 
 ## Sources
@@ -55,6 +56,7 @@ Use this page after editing source, header, documentation, test, or CI files to 
 - [.github/run_tests.sh](../../.github/run_tests.sh) - local replay test driver
 - [Unit_Tests/sample_table/generate_simple_table.py](../../Unit_Tests/sample_table/generate_simple_table.py) - sample table generator
 - [tools/compose/compose_to_grhayl.py](../../tools/compose/compose_to_grhayl.py) - CompOSE EOS converter
+- [tools/stellarcollapse/adjust_and_clean_table.py](../../tools/stellarcollapse/adjust_and_clean_table.py) - StellarCollapse table cleaner
 - [implementations/GRHayLib/src/make.code.defn](../../implementations/GRHayLib/src/make.code.defn) - GRHayLib thorn manifest
 
 ## See Also
