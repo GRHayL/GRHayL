@@ -514,31 +514,52 @@ def _cell_center(field, cells):
 
 def _repair_pressure(logpress, entropy, switch):
     fitted, _, violation, spacing = _regress_rays(logpress, switch)
-    # Where fitting reverses the density order, bound the denser ray
-    # from below by the less dense one. The maximum of two increasing
-    # rays preserves temperature order. Sweep in increasing density so the
-    # next pair sees any change to its lower bound.
+
+    def lost_stiffness(cells):
+        # At fixed entropy, dP/drho has the sign of this determinant
+        # because ds/dlogT is positive.
+        _, sr, st = _cell_center(entropy, cells)
+        _, pr, pt = _cell_center(logpress, cells)
+        stable = pr * st > pt * sr
+        _, pr, pt = _cell_center(fitted, cells)
+        return stable & (pr * st <= pt * sr)
+
+    # Sweep in increasing density so each pair sees the corrected lower pressure.
     for ir in range(1, fitted.shape[2]):
         lower = fitted[:, :, ir - 1]
         upper = fitted[:, :, ir]
         reversed_order = (upper <= lower) & (logpress[:, :, ir] > logpress[:, :, ir - 1])
-        for iy in np.flatnonzero(np.any(reversed_order, axis=1)):
-            # Even a full ray of minimum temperature steps should not
-            # cancel the density increment along a cooling isentrope.
-            bound = lower[iy] + (lower.shape[1] - 1) * _pressure_step(lower[iy])
-            raised = upper[iy] < bound
-            upper[iy, raised] = bound[raised]
-            violation[iy, raised, ir] = True
-            spacing[iy, raised, ir] = False
+        if not np.any(reversed_order):
+            continue
 
-    # At fixed entropy, the sign of dP/drho is the sign of this
-    # determinant because ds/dlogT is positive.
-    cells = _adjacent_cells(fitted != logpress)
-    _, sr, st = _cell_center(entropy, cells)
-    _, pr, pt = _cell_center(logpress, cells)
-    stable = pr * st > pt * sr
-    _, pr, pt = _cell_center(fitted, cells)
-    if np.any(stable & (pr * st <= pt * sr)):
+        # Reserve a full ray of minimum temperature steps at each reversal.
+        original = upper.copy()
+        bound = lower + (lower.shape[1] - 1) * _pressure_step(lower)[:, None]
+        upper[reversed_order] = bound[reversed_order]
+        for iy in np.flatnonzero(np.any(reversed_order, axis=1)):
+            ray = upper[iy]
+            for it in range(1, ray.size):
+                prev = ray[it - 1]
+                if prev > original[iy, it - 1]:
+                    step = max(_steps(ray[it - 1:it + 1])[0], _pressure_step(prev))
+                    ray[it] = max(ray[it], prev + step)
+
+        # Raising the hot corner alone can make a cooling isentrope unstable.
+        # Extend the same bound one interval down only in cells that lost
+        # stiffness, on the same branch and where density order is nonpositive.
+        cold = reversed_order[:, 1:] & (upper[:, :-1] <= lower[:, :-1]) & ~switch[:, :, ir]
+        iy, it = np.nonzero(cold[:-1] | cold[1:])
+        lost = lost_stiffness((iy, it, ir - 1))
+        for y, t in zip(iy[lost], it[lost]):
+            for j in (y, y + 1):
+                if cold[j, t]:
+                    upper[j, t] = bound[j, t]
+
+        raised = upper > original
+        violation[:, :, ir] |= raised
+        spacing[:, :, ir] &= ~raised
+
+    if np.any(lost_stiffness(_adjacent_cells(fitted != logpress))):
         raise CleaningError("pressure repair reverses positive isentropic stiffness at a cell center")
     return fitted, violation, spacing
 

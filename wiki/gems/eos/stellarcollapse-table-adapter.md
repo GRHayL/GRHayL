@@ -42,7 +42,10 @@ Evidence (descriptive behavior): `compose_to_grhayl.py`; corroboration: `unit_te
 Evidence (descriptive behavior): `adjust_and_clean_table.py::_repair_energy`; corroboration: `adjust_and_clean_table.py::_limit_energy_fill`.
 
 - **Branch switches** — In a one-anchor block the cleaner removes raw jumps in linear pressure `P` (stored as `logpress`), `mu_e`, `mu_n`, `mu_p`, and `muhat` across switches and copies `Abar`, `Zbar`, `Xa`, `Xh`, `Xn`, and `Xp` from the adjacent source node `i`. A run moves only if its switches are nonadjacent, every continued pressure is positive, `|ln P - ln P_i|` drops at every moved node, and the maximum absolute deviation of the Euler residual from its median at nodes with unchanged energy on that ray drops. Continuation itself preserves repaired entropy and leaves `dedt` and `dpderho` subject to derivative repair and rest-mass rescaling.
-- **Pressure order** — After continuation, `--repair-pressure` fits `logpress` with a minimum step set by the loaded pressure scale and GRHayL's default inverse tolerance. If the fit reverses a positive pressure increment along density, the cleaner raises the denser ray to restore the ordering. It rejects a fit that turns positive fixed-entropy stiffness nonpositive at an affected cell center. Loaded `ln P` increases strictly. Loaded `ln h` can have ties because `1 + eps + P/rho` can round to the same value at adjacent temperatures. G12 reports ties that can make Noble2D's T-from-h inversion depend on its initial guess.
+
+Evidence (descriptive behavior): `adjust_and_clean_table.py::_continue_branches`; corroboration: `adjust_and_clean_table.py::_branch_runs`.
+
+- **Pressure order** — After continuation, `--repair-pressure` fits `logpress` with a minimum step set by the loaded pressure scale and GRHayL's default inverse tolerance. Where the fit erases or reverses a positive density increment, the cleaner raises the pressure at the higher density for that temperature. The raise propagates to higher temperatures only as needed for spacing. If a cell center loses positive fixed-entropy stiffness, the same pressure bound can extend to the next colder node on that branch where the density increment is nonpositive. The cleaner rejects any remaining loss at an affected cell center. Loaded `ln P` increases strictly. Loaded `ln h` can have ties because `1 + eps + P/rho` can round to the same value at adjacent temperatures. G12 reports ties that can make Noble2D's T-from-h inversion depend on its initial guess.
 
 Evidence (descriptive behavior): `adjust_and_clean_table.py::_repair_pressure`; corroboration: `adjust_and_clean_table.py::_pressure_step`.
 
@@ -55,6 +58,8 @@ Evidence (descriptive behavior): `adjust_and_clean_table.py::_derivatives`.
 - **Sound speed:** `cs2 = B_p/rho'` and `gamma = B_p/P`, with bulk modulus `B = rho' dpdrhoe + (P/rho') dpderho` clipped to `[1e-14 w, (1 - 1e-12) w]` for enthalpy density `w`. The output is always Newtonian, `have_rel_cs2 = 0`, unlike the `have_rel_cs2 = 1` tables of the CompOSE converter.
 
 Evidence (descriptive behavior): `adjust_and_clean_table.py::clean`; corroboration: `tools/stellarcollapse/README.md`.
+
+### StellarCollapse Validation, `manifest_json` And Copied Fields
 
 The cleaner reopens its temporary output and publishes it only if checks G1-G11 pass. The JSON record `/grhayl_stellarcollapse/manifest_json` counts changed entropy and energy nodes, pressure changes from the optional fit, branch moves, `munu` replacements and nodes in each derivative defect set. It gives the largest changes in `entropy`, `ln E`, `ln P`, `munu` and each field moved at branch switches, the locations of the largest entropy and energy changes, the changed energy nodes per temperature row and the input and output residuals. The cleaner recomputes `cs2` and `gamma` everywhere. The `projection` entry gives the lower and upper clamp counts and the maximum relativistic squared sound speed in units of `c^2` before projection. `--check` runs the table checks on a producer's file without writing.
 

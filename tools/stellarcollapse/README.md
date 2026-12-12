@@ -315,15 +315,22 @@ of the floating-point step of repair 1 and
 adjacent pressures at GRHayL's default root precision. The cleaner checks
 the reopened gaps against `1e-10` times the larger absolute loaded endpoint.
 
-If the fit reverses or erases a positive density increment, the cleaner
-raises the denser ray wherever it falls below the less dense fitted ray
-plus a constant. The constant is the inverse margin on the less dense ray
-times the number of temperature intervals, so it spans a full ray of
-minimum steps. Taking the pointwise maximum preserves temperature order.
-The sweep proceeds from low to high density. At every affected cell center
-the cleaner compares `p_r s_t - p_t s_r` before and after the fit, using
-the repaired entropy. Since `s_t > 0`, this has the sign of the fixed-entropy
-pressure slope. A change from positive to nonpositive stops cleaning.
+The cleaner sweeps from low to high density. Where the fit erases or
+reverses a positive density increment, it raises the pressure at that
+temperature on the denser ray. The bound in `log10 P` is the fitted value
+at the lower density plus its inverse margin times the number of temperature
+intervals. A raise propagates to higher temperatures only while needed
+to maintain spacing. Each such step uses the larger of the floating-point
+step of repair 1 and the inverse margin evaluated at the preceding pressure.
+
+At a cell center, `p_r s_t - p_t s_r` has the sign of the fixed-entropy
+pressure slope because the repaired entropy has `s_t > 0`. Raising the hot
+corner can turn a positive slope nonpositive along a cooling isentrope.
+In that case the cleaner extends the density bound to the next colder
+node on the same branch if its fitted density increment is nonpositive.
+After the sweep the cleaner compares the slope before and after the fit
+at every affected cell center. Any remaining change from positive to
+nonpositive stops cleaning.
 
 At fixed density, increasing `P` and `E` give strictly increasing enthalpy in
 exact arithmetic. In cold matter both increments can be so small that
@@ -664,8 +671,11 @@ the other options. Every raw table measured fails G6.
   Repair 5 rescales all three derivatives.
 - The stiffness checks sample cell centers. They do not establish positive
   compressibility throughout a cell. The energy limiter can leave a
-  nonpositive slope when a blend would destabilize a neighbor. The projected
-  sound speed can differ from the response of the interpolated fields.
+  nonpositive slope when a blend would destabilize a neighbor. Near a
+  pressure correction, the centered density stencil can span a pre-existing
+  pressure decrease and give a nonpositive bulk modulus. Repair 6 then
+  applies the lower bound to the sound speed. The projected sound speed
+  can differ from the response of the interpolated fields.
 - At branch-switch nodes, entropy, `dedt` and `dpderho` can still reflect
   the producer's second solution, subject to the entropy and derivative
   repairs and the rest-mass transform. Composition is constant along each
