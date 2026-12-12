@@ -102,11 +102,13 @@ error; 2 on a command-line error.
 
 ## Notation
 
-`rho` is the rest-mass density, `T` the temperature in MeV, `E = eps + eps_0`
-with `eps_0 = energy_shift` (so `logenergy = log10 E`), `P` the pressure, `s`
-the entropy per baryon in units of `k_B`, `m_b` the baryon mass of the table, and
-`kappa = MeV/m_b`, which converts `k_B T` per baryon into erg/g. All fields are
-in cgs units with `T` in MeV.
+The table stores rest-mass density `rho` in g/cm³, pressure `P` in dyn/cm²,
+and specific energy `eps` and `eps_0 = energy_shift` in erg/g. The logarithms
+`logrho`, `logpress` and `logenergy` use base 10, with
+`E = eps + eps_0` for `logenergy`. The squared speed `cs2` uses cm²/s².
+The temperature `T` and chemical potentials `mu_e`, `mu_n`, `mu_p`, `muhat`
+and `munu` use MeV. Entropy `s` is in units of `k_B` per baryon.
+For baryon mass `m_b`, `kappa = MeV/m_b` converts `T ds` to erg/g.
 
 ## Repairs, in order
 
@@ -156,6 +158,26 @@ w_m  = T_L,m * (s_(m+1) - s_m),   T_L,m = (T_(m+1) - T_m) / ln(T_(m+1)/T_m),  m 
 X    = max(v_R - v_L - sum_m delta_m, 0)
 v_j  = v_L + sum_(m=L)^(j-1) [delta_m + X * w_m / sum w]                   j = a..b
 ```
+
+The fill can reduce the temperature slope of `ln E` enough to make pressure
+fall under adiabatic compression. For each two-anchor block the cleaner
+evaluates the trilinear interpolants at the centers of all adjacent cells,
+including those at the anchors and on either side in density and `Y_e`.
+With `p = ln P`, `e = ln E` and subscripts `r,t` denoting partial derivatives
+with respect to `ln rho, ln T` at fixed `Y_e`, the first law gives
+
+```text
+Gamma = p_r + p_t (P/(rho E) - e_r) / e_t .
+```
+
+If restoring that block's regression values makes a nonpositive `Gamma`
+positive, the cleaner tries a blend in log energy. It halves the weight
+of the fill, starting at one half, until a cell recovers positive stiffness.
+Both anchors stay fixed. The cleaner discards the adjustment if it loses
+positive stiffness in another adjacent cell, makes a resolved loaded energy
+interval narrower than the inverse tolerance or turns a positive enthalpy
+increment `Delta E + Delta P/rho` nonpositive. If no safe improvement is
+found it keeps the original fill.
 
 A violation block at the lowest or highest temperature has one anchor inside
 the table. Its flat regression values are replaced by the first law along
@@ -260,8 +282,8 @@ to 1,600 times). Moving `s` by its switch jump as well raises the edge-filled
 SLy4 nodes whose Maxwell entropy-pressure residual exceeds ten times the raw
 value from 111 to 1,407.
 
-SFHo keeps both of its runs raw (each has adjacent switch intervals), and
-LS220 keeps all 41 of its runs raw.
+The accepted runs depend on the producer version. SFHo v1.3 has four
+accepted switches. LS220 keeps all 41 of its runs raw.
 
 In the five tables measured, the large energy repairs (up to 0.246 in `ln E` in
 LS220 and 0.0995 in SLy4) sit at low temperature near `log10 rho` 13.2-14.2. The
@@ -287,6 +309,22 @@ extrapolation temperature is the alternative.
 
 After branch continuation the same regression makes loaded `ln P` strictly
 increasing along each temperature ray, including across switch intervals.
+As in the CompOSE converter, the minimum step in `log10 P` is the larger
+of the floating-point step of repair 1 and
+`8e-10 max(1, max_j abs(ln P_code,j)) / ln(10)` on that ray. This separates
+adjacent pressures at GRHayL's default root precision. The cleaner checks
+the reopened gaps against `1e-10` times the larger absolute loaded endpoint.
+
+If the fit reverses or erases a positive density increment, the cleaner
+raises the denser ray wherever it falls below the less dense fitted ray
+plus a constant. The constant is the inverse margin on the less dense ray
+times the number of temperature intervals, so it spans a full ray of
+minimum steps. Taking the pointwise maximum preserves temperature order.
+The sweep proceeds from low to high density. At every affected cell center
+the cleaner compares `p_r s_t - p_t s_r` before and after the fit, using
+the repaired entropy. Since `s_t > 0`, this has the sign of the fixed-entropy
+pressure slope. A change from positive to nonpositive stops cleaning.
+
 At fixed density, increasing `P` and `E` give strictly increasing enthalpy in
 exact arithmetic. In cold matter both increments can be so small that
 `h = 1 + eps + P/rho` in code units rounds to the same double at adjacent
@@ -324,7 +362,12 @@ transform, except at four defect sets:
    ```
 
    with second-order differences (centered inside, three-point one-sided at the
-   edges). Finite stored `dpderho` and `dpdrhoe` stay. At some of these nodes
+   edges). For `(dP/dT)_rho` and its mismatch
+   diagnostic, accepted switches split the ray into segments. A two-node
+   segment gives a secant. A one-node segment has no estimate and is
+   excluded from the mismatch maximum. If a replacement requires that
+   missing secant, cleaning stops. Finite stored `dpderho` and `dpdrhoe`
+   stay unless a later item replaces them. At some of these nodes
    the repaired energy rises only by the steps `delta_j` (interior blocks where
    the entropy repair also pooled the nodes, so the weights `w_m` nearly
    vanish), and recomputing them gives `|dpderho/rho|` up to 1.16e9 (SLy4),
@@ -341,13 +384,17 @@ transform, except at four defect sets:
    test cannot decide and reports no bug. If the bug is selected, `dpderho` and
    `dpdrhoe` on that row are recomputed with the two-point backward difference
    `(dP/dT)_rho` (the stencil EOSmaker used for the stored top-row `dedt`, which
-   is kept) and the density stencils of item 1. SFHo, DD2 and BHB_lp have the
-   bug; SLy4, NRAPR and LS220 do not.
+   is kept) and the density stencils of item 1. A switch in the last interval
+   leaves no backward secant on the top branch and stops this correction
+   with an error. The tool detects the bug in SFHo, DD2 and BHB_lp.
+   SLy4, NRAPR and LS220 pass the top-row check.
 3. **Pressure violation blocks and their temperature neighbors**
    (`--repair-pressure` only): `dpderho` and `dpdrhoe` are recomputed with the
    formulas of item 1, keeping `dedt`, with `dlnP/dlnT` the monotone derivative
    on the repaired ray, so `dpderho > 0` there. Accepted switches separate
-   the ray into segments for this step. Only nonpositive pressure steps within
+   the ray into segments for this step. The density correction of repair 2
+   also marks raised nodes and their temperature neighbors for recomputation.
+   For temperature violations, only nonpositive pressure steps within
    a segment trigger recomputation. The block, its neighbors and the derivative
    stencil stay within that segment, even if a regression pool spans a switch.
    At a segment endpoint the slope is the adjacent secant in that segment.
@@ -533,7 +580,8 @@ empty set it is `null`. It holds:
   the largest change of `ln P` and of each moved chemical potential and
   composition field;
 - pressure repair (with the flag) records the maximum change of `ln P` and
-  counts changed nodes by violation or spacing-only block. Separating a
+  counts changed nodes by violation or spacing-only block. Nodes raised
+  by the density constraint count as violations. Separating a
   switch tie alone counts as spacing only.
 - derivatives: node counts per defect set, the top-row test (both medians and
   the agreement statistic), and at `dedt <= 0` nodes the count inside energy
@@ -553,8 +601,8 @@ empty set it is `null`. It holds:
   the residual with a doubled stencil to the residual with the table spacing
   (about 4 means the residual is truncation error);
 - recorded only, input and output: loaded `ln E` intervals narrower than the
-  root-finder tolerance `1e-10 |ln E|` (the temperature is undetermined inside
-  them), rays on which loaded `ln E` or `s` (and with `keep-shift` `ln h`)
+  root-finder tolerance (absolute gap below `1e-10` times the larger absolute
+  endpoint), rays on which loaded `ln E` or `s` (and with `keep-shift` `ln h`)
   changes sign, non-increasing loaded `ln P` and `ln h` intervals,
   `(dP/drho)_T < 0` nodes, nodes with `1 + dpderho/rho <= 0` (the Noble2D
   Jacobian denominator) and its minimum, negative-entropy nodes,
@@ -571,17 +619,21 @@ passes (G12 only reports):
 | Check | Requirement |
 |---|---|
 | G1 | every written axis, field, `energy_shift`, `have_rel_cs2` and `mass_factor` is finite |
-| G2 | `logtemp`, `ye` bitwise equal to the input; `logrho = input + log10 k` to `eps_mach (|logrho| + |log10 k|)`; axes uniform for the loader; point counts equal the axis lengths |
+| G2 | `logtemp`, `ye` bitwise equal to the input. `logrho = input + log10 k` to `eps_mach (abs(logrho) + abs(log10 k))`. Axes must be uniform for the loader and point counts must equal the axis lengths. |
 | G3 | loaded `ln E`, computed in the loader's order, strictly increasing along temperature |
 | G4 | `entropy` strictly increasing along temperature |
 | G5 | `dedt > 0` |
-| G6 | `cs2 rho'/w` within the projection bounds, widened by `64 eps_mach` for recomputing `w` from the written logarithms |
+| G6 | The relativistic squared speed in units of `c²` (`cs2 rho'/w` for Newtonian input or `cs2/c²` for relativistic input) must be finite and within the projection bounds widened by `64 eps_mach`. The check counts nonfinite values separately from finite values below and above the bounds. |
 | G7 | sound-speed identity at unclamped nodes and the nearer bound at clamped nodes, `gamma P` against `cs2`, all to `64 eps_mach` of the term magnitudes (each side takes at most 8 roundings, and `P` and `rho'` recomputed from the written logarithms carry at most `55.3 eps_mach` together); `munu` identity to the bound of step 4 |
 | G8 | every transformed field equals its closed form to `4 eps_mach` relative (one multiply or divide, the rounding of `k`, and the `log10 k` addition, doubled for the library `log10`) |
 | G9 | every field outside its change set, and every copied object, bitwise equal to the transformed input (`cs2`, `gamma` exempt) |
 | G10 | `h > 1` (`remove-shift`) or `h > 0` (`keep-shift`) |
 | G11 | every count in the record (change sets, blocks, per-row counts, clamps, branch switches) and both halves of the recorded-only diagnostics equal those recomputed from the input and the written table; the derivative defect sets and the top-row test equal those recomputed from the input, and every changed derivative lies inside them (a recomputed value may equal the stored one bitwise); the branch-switch fields equal the branch switches recomputed from the input, the filled energy before the rest-mass transform (tied to the written energy by G8) and the written entropy; `mass_factor = k m_ref` to `2 eps_mach`; the copied-object list matches the file |
 | G12 | reports non-increasing loaded `ln P` and decreasing or tied loaded `ln h` intervals. Rounding can leave `ln h` ties even with `--repair-pressure`. These ties do not fail validation. |
+
+With `--repair-pressure`, G11 repeats the temperature fit and density
+constraint on the continued pressure and compares every pressure to the
+reopened table. It also checks the inverse spacing described in repair 2.
 
 `--check` runs G1, the axis and point-count part of G2, G3-G7, G10 and G12 on
 a producer's table, reading `cs2` in the table's own convention, and ignores
@@ -603,9 +655,17 @@ the other options. Every raw table measured fails G6.
   with `ghl_error_c2p_max_iter`, mostly at states it recovered inexactly or not
   at all from the raw table. In tests on cleaned LS220 and SLy4 the entropy
   routines recovered most of these states, Palenzuela1D_entropy almost all.
-- At `dedt <= 0` nodes and at energy-repaired nodes the stored derivatives
-  (apart from `dpdrhoe` at branch-switch nodes) describe the producer's EOS
-  rather than the repaired energy (see step 3).
+- Repair 3 replaces nonpositive `dedt` and recomputes all three derivatives
+  where any is nonfinite. Elsewhere positive `dedt` can still describe the
+  producer's energy after a fill. Finite pressure derivatives can also
+  disagree with the repaired energy. The EOSmaker top-row correction and
+  the pressure repair replace both pressure derivatives on their respective
+  sets. Item 4 then recomputes `dpdrhoe` at moved nodes.
+  Repair 5 rescales all three derivatives.
+- The stiffness checks sample cell centers. They do not establish positive
+  compressibility throughout a cell. The energy limiter can leave a
+  nonpositive slope when a blend would destabilize a neighbor. The projected
+  sound speed can differ from the response of the interpolated fields.
 - At branch-switch nodes, entropy, `dedt` and `dpderho` can still reflect
   the producer's second solution, subject to the entropy and derivative
   repairs and the rest-mass transform. Composition is constant along each

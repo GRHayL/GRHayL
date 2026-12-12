@@ -82,7 +82,7 @@ def _remove_owned_file(path):
         pass
 
 
-def _cleanup(actions, primary_error=None):
+def _cleanup(actions, primary_error):
     failures = []
     for description, action in actions:
         try:
@@ -91,8 +91,6 @@ def _cleanup(actions, primary_error=None):
             failures.append(f"{description} failed: {error}")
     if not failures:
         return
-    if primary_error is None:
-        raise CleaningError("; ".join(failures))
     previous = getattr(primary_error, "cleanup_failures", ())
     primary_error.cleanup_failures = (*previous, *failures)
 
@@ -230,7 +228,6 @@ def _read_input(h5):
             raise CleaningError(f"field {name} has nonfinite values")
     return {
         "points": points,
-        "shape": shape,
         "energy_shift": energy_shift,
         "r_in": r_in,
         "mass_factor_in": mass_factor_in,
@@ -331,10 +328,20 @@ def _loaded_log_energy(logenergy):
     return logenergy * LN10 + math.log(CGS_TO_CODE_ENERGY)
 
 
-def _loaded_log_enthalpy(logrho, logenergy, energy_shift, logpress):
+def _loaded_log_pressure(logpress):
+    return logpress * LN10 + math.log(CGS_TO_CODE_PRESSURE)
+
+
+def _pressure_step(rays):
+    """CompOSE inverse margin per temperature ray in log10 cgs units."""
+    scale = np.maximum(1.0, np.max(np.abs(_loaded_log_pressure(rays)), axis=-1))
+    return 8.0 * ROOT_PRECISION * scale / LN10
+
+
+def _loaded_log_enthalpy(logrho, loaded_e, energy_shift, loaded_p):
     rho = np.exp(logrho * LN10 + math.log(CGS_TO_CODE_DENSITY))[None, None, :]
-    pressure = np.exp(logpress * LN10 + math.log(CGS_TO_CODE_PRESSURE))
-    eps = np.exp(_loaded_log_energy(logenergy)) - energy_shift * CGS_TO_CODE_ENERGY
+    pressure = np.exp(loaded_p)
+    eps = np.exp(loaded_e) - energy_shift * CGS_TO_CODE_ENERGY
     return np.log(1.0 + eps + pressure / rho)
 
 
@@ -459,6 +466,8 @@ def _regress_rays(field, switch=None):
     violation = np.zeros(field.shape, dtype=bool)
     spacing_only = np.zeros(field.shape, dtype=bool)
     steps = _steps(rays)
+    if switch is not None:
+        np.maximum(steps, _pressure_step(rays)[..., None], out=steps)
     needs = np.any(np.diff(rays, axis=-1) < steps, axis=-1)
     blocks = []
     for iy, ir in zip(*np.nonzero(needs)):
@@ -480,6 +489,58 @@ def _regress_rays(field, switch=None):
 def _repair_entropy(entropy):
     repaired, _, _, _ = _regress_rays(entropy)
     return repaired
+
+
+def _adjacent_cells(nodes):
+    """Lower indices of all trilinear cells touching the marked nodes."""
+    adjacent = nodes[1:] | nodes[:-1]
+    adjacent = adjacent[:, 1:] | adjacent[:, :-1]
+    return np.nonzero(adjacent[:, :, 1:] | adjacent[:, :, :-1])
+
+
+def _cell_center(field, cells):
+    """Trilinear value and slopes per grid interval in log rho and log T."""
+    iy, it, ir = cells
+
+    def face(t, r):
+        return 0.5 * (field[iy, t, r] + field[iy + 1, t, r])
+
+    a = face(it, ir)
+    b = face(it, ir + 1)
+    c = face(it + 1, ir)
+    d = face(it + 1, ir + 1)
+    return (a + b + c + d) * 0.25, ((b - a) + (d - c)) * 0.5, ((c - a) + (d - b)) * 0.5
+
+
+def _repair_pressure(logpress, entropy, switch):
+    fitted, _, violation, spacing = _regress_rays(logpress, switch)
+    # Where fitting reverses the density order, bound the denser ray
+    # from below by the less dense one. The maximum of two increasing
+    # rays preserves temperature order. Sweep in increasing density so the
+    # next pair sees any change to its lower bound.
+    for ir in range(1, fitted.shape[2]):
+        lower = fitted[:, :, ir - 1]
+        upper = fitted[:, :, ir]
+        reversed_order = (upper <= lower) & (logpress[:, :, ir] > logpress[:, :, ir - 1])
+        for iy in np.flatnonzero(np.any(reversed_order, axis=1)):
+            # Even a full ray of minimum temperature steps should not
+            # cancel the density increment along a cooling isentrope.
+            bound = lower[iy] + (lower.shape[1] - 1) * _pressure_step(lower[iy])
+            raised = upper[iy] < bound
+            upper[iy, raised] = bound[raised]
+            violation[iy, raised, ir] = True
+            spacing[iy, raised, ir] = False
+
+    # At fixed entropy, the sign of dP/drho is the sign of this
+    # determinant because ds/dlogT is positive.
+    cells = _adjacent_cells(fitted != logpress)
+    _, sr, st = _cell_center(entropy, cells)
+    _, pr, pt = _cell_center(logpress, cells)
+    stable = pr * st > pt * sr
+    _, pr, pt = _cell_center(fitted, cells)
+    if np.any(stable & (pr * st <= pt * sr)):
+        raise CleaningError("pressure repair reverses positive isentropic stiffness at a cell center")
+    return fitted, violation, spacing
 
 
 def _branch_runs(logenergy, edge_blocks):
@@ -583,8 +644,66 @@ def _first_law_edges(log_energy, entropy, temperature, kappa, blocks):
     return _median(residuals)
 
 
-def _repair_energy(logenergy, entropy, temperature, kappa):
+def _narrow_energy_intervals(loaded):
+    scale = np.maximum(np.abs(loaded[..., :-1]), np.abs(loaded[..., 1:]))
+    return np.abs(np.diff(loaded, axis=-1)) < ROOT_PRECISION * scale
+
+
+def _limit_energy_fill(logrho, logpress, regressed, filled, blocks, log_k):
+    """Back off a two-anchor fill only if the adjacent cells improve."""
+    n_ye, _, n_rho = filled.shape
+    for iy, ir, a, b, _ in blocks:
+        # Every cell with a corner in this block, including both anchors.
+        cells = np.mgrid[max(0, iy - 1):min(iy + 1, n_ye - 1),
+                         a - 1:b + 1, max(0, ir - 1):min(ir + 1, n_rho - 1)].reshape(3, -1)
+        p, pr, pt = _cell_center(logpress, cells)
+        left = logrho[cells[2]]
+        right = logrho[cells[2] + 1]
+        pressure_term = (right - left) * 10.0 ** (p - 0.5 * (left + right))
+
+        def stable():
+            # Gamma times the positive log-density and log-energy increments.
+            e, er, et = _cell_center(filled, cells)
+            return pr * et + pt * (pressure_term / 10.0 ** e - er) > 0.0
+
+        index = iy, slice(a, b + 1), ir
+        original = filled[index].copy()
+        before = stable()
+        fitted = regressed[index]
+        filled[index] = fitted
+        lost = stable() & ~before
+        filled[index] = original
+        if not np.any(lost):
+            continue
+
+        # One weight for the whole block preserves the two anchors and
+        # strict order. Keep each previously resolved interval resolvable.
+        span = iy, slice(a - 1, b + 2), ir
+        ray = filled[span]
+        narrow = _narrow_energy_intervals(_loaded_log_energy(ray - log_k))
+        # At fixed density, rho dh = rho dE + dP. A smaller energy
+        # increment can expose a pressure drop in the producer table.
+        dp_over_rho = np.diff(10.0 ** (logpress[span] - logrho[ir]))
+        rising_h = np.diff(10.0 ** ray) + dp_over_rho > 0.0
+        weight = 0.5
+        while weight > EPS:
+            filled[index] = fitted + weight * (original - fitted)
+            after = stable()
+            unresolved = _narrow_energy_intervals(_loaded_log_energy(ray - log_k))
+            falling_h = np.diff(10.0 ** ray) + dp_over_rho <= 0.0
+            if np.any(before & ~after) or np.any(unresolved & ~narrow) or np.any(falling_h & rising_h):
+                filled[index] = original
+                break
+            if np.any(lost & after):
+                break
+            weight *= 0.5
+        else:
+            filled[index] = original
+
+
+def _repair_energy(table, entropy, temperature, kappa, log_k):
     """README repair 1: regression, then the first-law fill of violation blocks (interior and edge)."""
+    logenergy = table["fields"]["logenergy"]
     regressed, blocks, _, _ = _regress_rays(logenergy)
     filled = regressed.copy()
     n_t = temperature.size
@@ -620,6 +739,7 @@ def _repair_energy(logenergy, entropy, temperature, kappa):
                 new[j] = max(math.log10(10.0 ** new[j - 1] + heat[j - 1]), new[j - 1] + steps[j - 1])
         filled[iy, a:b + 1, ir] = new[a:b + 1]
         edge_blocks.append((iy, ir, a, b, True))
+    _limit_energy_fill(table["logrho"], table["fields"]["logpress"], regressed, filled, interior_blocks, log_k)
     return {"regressed": regressed, "filled": filled, "interior_blocks": interior_blocks, "edge_blocks": edge_blocks}
 
 
@@ -675,7 +795,19 @@ def _derivatives(table, logenergy, logpress, pressure_violation, dedt_in, dpderh
     pressure = 10.0 ** logpress
     d_t = _spacing(logtemp)
     d_rho = _spacing(table["logrho"])
-    dpdt_stencil = pressure / t3 * _second_order_derivative(ln_p, d_t, 1)
+    slope_t = _second_order_derivative(ln_p, d_t, 1)
+    for iy, ir in zip(*np.nonzero(np.any(switch, axis=1))):
+        for segment in _pressure_segments(switch[iy, :, ir]):
+            values = ln_p[iy, segment, ir]
+            if values.size == 1:
+                slope = np.nan
+            elif values.size == 2:
+                slope = (values[1] - values[0]) / d_t
+            else:
+                slope = _second_order_derivative(values, d_t, 0)
+            slope_t[iy, segment, ir] = slope
+    dpdt_stencil = pressure / t3 * slope_t
+    del slope_t
     dpdrho = pressure / rho * _second_order_derivative(ln_p, d_rho, 2)
     dedrho = energy / rho * _second_order_derivative(ln_e, d_rho, 2)
 
@@ -693,11 +825,15 @@ def _derivatives(table, logenergy, logpress, pressure_violation, dedt_in, dpderh
         dpderho[index] = dpdt / dedt[index]
         dpdrhoe[index] = dpdrho[index] - dpdt * dedrho[index] / dedt[index]
 
+    if np.any(nonfinite & np.isnan(dpdt_stencil)):
+        raise CleaningError("cannot replace a nonfinite derivative without a pressure secant on its branch")
     split(nonfinite, dpdt_stencil[nonfinite])
 
     is_bug, top_record = _top_row_test(table["fields"]["logpress"], logtemp, dedt_in, dpderho_in)
     top = np.zeros(dedt.shape, dtype=bool)
     if is_bug:
+        if np.any(switch[:, -1, :]):
+            raise CleaningError("cannot correct the EOSmaker top row without a pressure secant on its branch")
         top[:, -1, :] = True
         dpdt_top = (
             (logpress[:, -1, :] - logpress[:, -2, :]) / (logtemp[-1] - logtemp[-2])
@@ -712,6 +848,8 @@ def _derivatives(table, logenergy, logpress, pressure_violation, dedt_in, dpderh
             for segment in _pressure_segments(switch[iy, :, ir]):
                 rows = item3[iy, segment, ir]
                 if np.any(rows):
+                    if rows.size == 1:
+                        raise CleaningError("cannot differentiate repaired pressure on a one-node branch")
                     slope = _monotone_derivative(ln_t[segment], ln_p[iy, segment, ir])
                     dpdt = pressure[iy, segment, ir] / temperature[segment] * slope
                     split((iy, segment.start + np.flatnonzero(rows), ir), dpdt[rows])
@@ -825,25 +963,32 @@ def _sign_change_rays(values):
     return int(np.count_nonzero(np.any(values <= 0.0, axis=1) & np.any(values > 0.0, axis=1)))
 
 
-def _table_diagnostics(table, logrho, logenergy, energy_shift, logpress, entropy, dpderho, munu, keep_shift):
-    """Recorded-only quantities of one table (README "Record"), input or output."""
+def _table_diagnostics(table, logrho, logenergy, energy_shift, logpress, entropy, dpderho, munu, keep_shift,
+                       require_pressure_gaps=False):
+    """Compute the diagnostics and check inverse spacing on reopened pressure fits."""
     fields = table["fields"]
     rho = (10.0 ** logrho)[None, None, :]
     loaded_e = _loaded_log_energy(logenergy)
-    gaps = np.diff(loaded_e, axis=1) < ROOT_PRECISION * np.maximum(np.abs(loaded_e[:, :-1]), np.abs(loaded_e[:, 1:]))
-    loaded_p = logpress * LN10 + math.log(CGS_TO_CODE_PRESSURE)
+    gaps = _narrow_energy_intervals(np.moveaxis(loaded_e, 1, -1))
+    loaded_p = _loaded_log_pressure(logpress)
+    p_steps = np.diff(loaded_p, axis=1)
+    if require_pressure_gaps:
+        scale = np.maximum(np.abs(loaded_p[:, :-1]), np.abs(loaded_p[:, 1:]))
+        if np.any(p_steps <= ROOT_PRECISION * scale):
+            raise CleaningError("reopened pressure intervals do not resolve the GRHayL inverse tolerance")
+        del scale
     with np.errstate(divide="ignore", invalid="ignore"):
-        loaded_h = _loaded_log_enthalpy(logrho, logenergy, energy_shift, logpress)
+        loaded_h = _loaded_log_enthalpy(logrho, loaded_e, energy_shift, loaded_p)
     h_steps = np.diff(loaded_h, axis=1)
     record = {
         "loaded_energy_gaps_below_tolerance": int(np.count_nonzero(gaps)),
         "loaded_energy_sign_change_rays": _sign_change_rays(loaded_e),
         "entropy_sign_change_rays": _sign_change_rays(entropy),
-        "loaded_pressure_non_increasing": _ray_counts(np.diff(loaded_p, axis=1) <= 0.0),
+        "loaded_pressure_non_increasing": _ray_counts(p_steps <= 0.0),
         "loaded_enthalpy_decreasing": _ray_counts(h_steps < 0.0),
         "loaded_enthalpy_tied_intervals": int(np.count_nonzero(h_steps == 0.0)),
     }
-    del loaded_e, loaded_p, gaps, h_steps
+    del loaded_e, loaded_p, gaps, p_steps, h_steps
     dpdrho_t = _centered(logpress, _spacing(logrho), 2, 1)[:, 1:-1, 1:-1]
     pole = 1.0 + dpderho / rho
     record.update({
@@ -922,8 +1067,8 @@ def _project(logrho, logenergy, energy_shift, logpress, dpdrhoe, dpderho):
 # README "Validation": checks G1-G12
 # ---------------------------------------------------------------------------
 
-def _checks(view, mode, reference=None):
-    """Checks G1-G12 on a table view. mode is "output" or "check" (a producer's input).
+def _checks(view, reference=None, diagnostics=None):
+    """Checks G1-G12 using either the output reference or the input diagnostics.
 
     view holds logrho, logtemp, ye, energy_shift, points, r (cs2 convention) and the 19 fields.
     reference (output mode only) holds the input table, the pre-transform values, k, change
@@ -941,7 +1086,7 @@ def _checks(view, mode, reference=None):
             failures.append(name)
 
     computed = [logrho, view["logtemp"], view["ye"], np.asarray([shift]), *fields.values()]
-    if mode == "output":
+    if reference is not None:
         computed += [np.asarray([view["have_rel_cs2"]], dtype=np.float64), np.asarray(view["mass_factor"])]
     nonfinite = int(sum(np.count_nonzero(~np.isfinite(a)) for a in computed))
     report("G1_finite", nonfinite == 0, {"nonfinite_values": nonfinite})
@@ -982,11 +1127,14 @@ def _checks(view, mode, reference=None):
             bulk_cs2 = cs2 * rho
     low_bound = LOW_BULK_FRACTION * (1.0 - VALIDATION_ULPS * EPS)
     high_bound = HIGH_BULK_FRACTION * (1.0 + VALIDATION_ULPS * EPS)
-    below = int(np.count_nonzero(~(x >= low_bound)))
-    above = int(np.count_nonzero(~(x <= high_bound)))
-    report("G6_sound_speed", below == 0 and above == 0, {"below": below, "above": above, "x_max": _finite_maximum(x)})
+    finite = np.isfinite(x)
+    below = int(np.count_nonzero(finite & (x < low_bound)))
+    above = int(np.count_nonzero(finite & (x > high_bound)))
+    nonfinite = int(np.count_nonzero(~finite))
+    report("G6_sound_speed", below + above + nonfinite == 0,
+           {"below": below, "above": above, "nonfinite": nonfinite, "x_max": _finite_maximum(x)})
 
-    del x
+    del x, finite
     bulk = first + second
     lower = LOW_BULK_FRACTION * w
     upper = HIGH_BULK_FRACTION * w
@@ -1019,19 +1167,13 @@ def _checks(view, mode, reference=None):
     report("G10_enthalpy", bad == 0, {"h_floor": floor, "failures": bad, "h_min": _finite_minimum(h)})
 
     del h, pressure
-    loaded_p = fields["logpress"] * LN10 + math.log(CGS_TO_CODE_PRESSURE)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        loaded_h = _loaded_log_enthalpy(logrho, fields["logenergy"], shift, fields["logpress"])
-    h_steps = np.diff(loaded_h, axis=1)
-    results["G12_pressure_flag"] = {
-        "loaded_pressure_non_increasing_intervals": int(np.count_nonzero(np.diff(loaded_p, axis=1) <= 0.0)),
-        "loaded_enthalpy_decreasing_intervals": int(np.count_nonzero(h_steps < 0.0)),
-        "loaded_enthalpy_tied_intervals": int(np.count_nonzero(h_steps == 0.0)),
-    }
-
     if reference is not None:
-        del loaded_p, loaded_h, h_steps
-        _reference_checks(view, reference, report, clamp_counts)
+        diagnostics = _reference_checks(view, reference, report, clamp_counts)
+    results["G12_pressure_flag"] = {
+        "loaded_pressure_non_increasing_intervals": diagnostics["loaded_pressure_non_increasing"]["intervals"],
+        "loaded_enthalpy_decreasing_intervals": diagnostics["loaded_enthalpy_decreasing"]["intervals"],
+        "loaded_enthalpy_tied_intervals": diagnostics["loaded_enthalpy_tied_intervals"],
+    }
     return results, failures
 
 
@@ -1097,7 +1239,7 @@ def _reference_checks(view, reference, report, clamp_counts):
     del continued
     pressure_changed = fields["logpress"] != continued_pressure
     if record["pressure_repair"]:
-        regressed, _, pressure_violation, pressure_spacing = _regress_rays(continued_pressure, switch)
+        regressed, pressure_violation, pressure_spacing = _repair_pressure(continued_pressure, fields["entropy"], switch)
         pressure_differences = int(np.count_nonzero(regressed != fields["logpress"]))
         del regressed
     del continued_pressure
@@ -1158,6 +1300,7 @@ def _reference_checks(view, reference, report, clamp_counts):
     diagnostics = _table_diagnostics(
         view, view["logrho"], fields["logenergy"], view["energy_shift"], fields["logpress"],
         fields["entropy"], fields["dpderho"], fields["munu"], reference["keep_shift"],
+        require_pressure_gaps=bool(record["pressure_repair"]),
     )
     if diagnostics != record["recorded_only"]["output"]:
         mismatches["recorded_only_output"] = "differs from the written table"
@@ -1167,6 +1310,7 @@ def _reference_checks(view, reference, report, clamp_counts):
     if sorted(reference["copied_names"]) != sorted(record["copied_objects"]):
         mismatches["copied_objects"] = "list differs from the written table"
     report("G11_record", not mismatches, {"mismatches": mismatches})
+    return diagnostics
 
 
 # ---------------------------------------------------------------------------
@@ -1328,15 +1472,14 @@ def _check_record(table):
     record, _ = _input_record(table, None, "remove-shift")
     del record["energy_reference"]
     fields = table["fields"]
+    checks, failures = _checks(_input_view(table), diagnostics=record["recorded_only_input"])
     record["defects"] = {
         "dedt_not_positive_or_nonfinite": int(np.count_nonzero(
             ~(fields["dedt"] > 0.0) | ~np.isfinite(fields["dedt"])
             | ~np.isfinite(fields["dpderho"]) | ~np.isfinite(fields["dpdrhoe"]))),
         "top_row": _top_row_test(fields["logpress"], table["logtemp"], fields["dedt"], fields["dpderho"])[1],
-        "munu_nodes_violating": int(np.count_nonzero(
-            np.abs(fields["munu"] - (fields["mu_e"] - fields["muhat"])) > _munu_bound(fields, fields["munu"]))),
+        "munu_nodes_violating": checks["G7_identities"]["munu_failures"],
     }
-    checks, failures = _checks(_input_view(table), "check")
     record["checks"] = checks
     record["failed_checks"] = failures
     return record
@@ -1376,7 +1519,7 @@ def clean(input_path, output_path=None, energy_reference="remove-shift", baryon_
         entropy = _repair_entropy(fields["entropy"])
         entropy_changed = entropy != fields["entropy"]
         delta_s = np.abs(entropy - fields["entropy"])
-        energy = _repair_energy(fields["logenergy"], entropy, temperature, kappa)
+        energy = _repair_energy(table, entropy, temperature, kappa, log_k)
         logenergy = energy["filled"]
         energy_changed = logenergy - log_k != fields["logenergy"] - log_k
         energy_counts, energy_violation = _count_blocks(energy_changed, fields["logenergy"])
@@ -1428,10 +1571,8 @@ def clean(input_path, output_path=None, energy_reference="remove-shift", baryon_
         pressure_violation = None
         record["pressure_repair"] = None
         if repair_pressure:
-            logpress, _, pressure_violation, pressure_spacing = _regress_rays(continued["logpress"], switch)
+            logpress, pressure_violation, pressure_spacing = _repair_pressure(continued["logpress"], entropy, switch)
             pressure_changed = logpress != continued["logpress"]
-            if not np.all(np.diff(logpress * LN10 + math.log(CGS_TO_CODE_PRESSURE), axis=1) > 0.0):
-                raise CleaningError("pressure repair did not give a strictly increasing loaded ray")
             record["pressure_repair"] = {
                 "nodes_changed": int(np.count_nonzero(pressure_changed)),
                 "violation_nodes": int(np.count_nonzero(pressure_changed & pressure_violation)),
@@ -1583,7 +1724,7 @@ def clean(input_path, output_path=None, energy_reference="remove-shift", baryon_
             "copied_mismatch": copied_mismatch,
             "copied_names": copied_names,
         }
-        checks, failures = _checks(view, "output", reference)
+        checks, failures = _checks(view, reference=reference)
         if failures:
             raise CleaningError(
                 "output failed validation: " + json.dumps({name: checks[name] for name in failures})
@@ -1600,13 +1741,7 @@ def clean(input_path, output_path=None, energy_reference="remove-shift", baryon_
         temporary = None
         record["checks"] = checks
         return record
-    except CleaningError:
-        raise
-    except Exception as error:
-        converted = CleaningError(str(error))
-        converted.cleanup_failures = getattr(error, "cleanup_failures", ())
-        raise converted from error
-    finally:
+    except BaseException as error:
         actions = []
         if output_h5 is not None:
             actions.append(("temporary output close", output_h5.close))
@@ -1614,7 +1749,12 @@ def clean(input_path, output_path=None, energy_reference="remove-shift", baryon_
             actions.append(("input HDF5 close", input_h5.close))
         if temporary is not None:
             actions.append(("temporary output removal", lambda: _remove_owned_file(temporary)))
-        _cleanup(actions, sys.exc_info()[1])
+        _cleanup(actions, error)
+        if isinstance(error, CleaningError) or not isinstance(error, Exception):
+            raise
+        converted = CleaningError(str(error))
+        converted.cleanup_failures = getattr(error, "cleanup_failures", ())
+        raise converted from error
 
 
 class _ArgumentParser(argparse.ArgumentParser):
