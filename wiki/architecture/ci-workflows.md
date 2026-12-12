@@ -45,6 +45,8 @@ Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::paths-ignore`; corrobora
 - `.github/actions/code-coverage/action.yml` selects compiler/OS collection commands—Linux GCC uses `gcovr`; Linux clang runs `llvm-profdata` and `llvm-cov` to export `coverage.lcov` (under a comment noting expected coverage files are still not generated); Linux Intel and macOS bodies are commented out—then runs `codecov/codecov-action@v5` under the default `success()` step condition, so a failed collection step skips the upload.
 - `codecov.yml` defines per-gem components, ignores test paths, targets 100% global patch coverage, defers notifications until explicit finalization, and documents validation via `curl -X POST --data-binary @codecov.yml https://codecov.io/validate`. Codecov receives only the C coverage collected by `code-coverage`; the Ubuntu-GCC `compose-regularized-eos` job enforces 100% Python line and branch coverage with `coverage report --fail-under=100` and uploads no report.
 
+Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::compose-regularized-eos`.
+
 Evidence (CI behavior): `.github/actions/OS_setup/action.yml::sources.list.d`.
 
 Evidence (CI behavior): `.github/actions/code-coverage/action.yml::codecov/codecov-action@v5`.
