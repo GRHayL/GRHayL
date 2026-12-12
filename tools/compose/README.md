@@ -117,7 +117,6 @@ compose-venv/bin/python -m coverage run --branch --source=tools/compose \
   --omit='Unit_Tests/*' -m unittest discover \
   -s Unit_Tests/compose -p 'test_*.py'
 compose-venv/bin/python -m coverage report --fail-under=100
-compose-venv/bin/python -m coverage xml -o compose-coverage.xml
 ```
 
 After producing a table, build GRHayL with HDF5 and run the auto-discovered C

@@ -491,7 +491,6 @@ jobs:
             --omit='Unit_Tests/*' -m unittest discover \
             -s Unit_Tests/compose -p 'test_*.py'
           python3 -m coverage report --fail-under=100
-          python3 -m coverage xml -o compose-coverage.xml
       - name: Compile GRHayL
         uses: ./.github/actions/compile_GRHayL
         with:
@@ -514,13 +513,6 @@ jobs:
         run: |
           export LD_LIBRARY_PATH="$PWD/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           ./test/unit_test_tabulated_eos_compose compose-test-table.h5
-      - name: Upload converter coverage only
-        uses: codecov/codecov-action@v5
-        with:
-          files: compose-coverage.xml
-          flags: compose
-          disable_search: true
-          fail_ci_if_error: true
 
   codecov-finalize:
     name: Codecov final status
