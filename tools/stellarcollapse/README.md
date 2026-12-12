@@ -122,11 +122,19 @@ c_0 = 0,  c_(j+1) = c_j + delta_j
 v      <- PAVA(v - c) + c      (equal weights; a one-node pool keeps v_j bitwise)
 ```
 
-first to `entropy`, then to `logenergy`. The result is the least-squares change
-that makes every step at least `delta_j`. The step is a floating-point margin
-only: GRHayL's loaded `ln E = logenergy*ln(10) + ln(CGS_TO_CODE_ENERGY)` rounds
+first to `entropy`, then to `logenergy`. In exact arithmetic this gives the
+least-squares change for the specified steps. A large entropy spike can raise
+a pool so far that a step between two small raw values rounds to zero. The
+tool checks the same margin at the fitted values, allowing two ulps at the
+larger fitted magnitude for rounding. Where the gap falls short by more, it
+raises that interval's step to the fitted margin plus two ulps if larger
+and repeats the fit once on the original ray. It checks strict order after
+repair.
+
+The step provides a floating-point margin. GRHayL's loaded
+`ln E = logenergy*ln(10) + ln(CGS_TO_CODE_ENERGY)` rounds
 each value by about 7e-15, against a step of about 6.5e-13, so strict order
-survives loading. A larger step is not needed: a strictly increasing nodal ray
+survives loading. A strictly increasing nodal ray
 already gives a strictly increasing trilinear interpolant, so the root is
 bracketed and unique. Where adjacent loaded values differ by less than the
 root-finder tolerance `1e-10 |ln E|`, every temperature in the cell passes the
@@ -134,9 +142,11 @@ root finder's test; lifting the spacing to that tolerance would make the
 returned temperature depend on the lifted values without determining it
 physically. The record counts these narrow intervals instead.
 
-For energy, the changed nodes form blocks `a..b` with unchanged anchors
-`L = a-1` and `R = b+1`. A block containing a raw interval with
-`v_(j+1) - v_j <= 0` is a violation block. In violation blocks with both anchors
+For energy, contiguous nodes in multi-node pools form a block `a..b` with
+singleton anchors `L = a-1` and `R = b+1` where present. A pooled midpoint
+that happens to equal its input still belongs to the block. A block touching
+a raw interval with `v_(j+1) - v_j <= 0` is a violation block.
+In violation blocks with both anchors
 inside the table, the regression's flat values are replaced by a fill that
 distributes the anchors' log-energy change in proportion to the first-law
 increments:
@@ -166,7 +176,7 @@ fill uses only the proportions of `T_L * delta s`. If the downward integration
 reaches `E <= 0`, the tool stops with an error; that needs an anchor energy
 smaller than the heat `sum H_m` over the block, which none of the measured
 tables reaches. A violation block spanning the whole ray has no anchor, and
-blocks without a raw decrease (steps below the margin only) also keep the
+blocks with only positive steps below the margin also keep the
 regression values.
 
 **Branch switches.** An edge fill continues the energy of the anchor's side of
@@ -194,16 +204,16 @@ f_j <- f_j - sum_(m in S, i <= m < j) (f_(m+1) - f_m)     run above its source
 X_j <- X_i                                X = Abar, Zbar, Xa, Xh, Xn, Xp
 ```
 
-The edge fill has already put `E` on the anchor's solution; across a switch it
-adds the heat `kappa T ds` of the repaired entropy. `s`, `dedt` and `dpderho`
-keep their values; `dpdrhoe` is recomputed (repair 3, item 4) and `munu`
-follows from repair 4. Each formula removes the whole raw step across a switch
-interval, including the field's own temperature step there, which the model
+The edge fill puts `E` on the anchor's solution. Across a switch it
+adds the heat `kappa T ds` of the repaired entropy. Branch continuation
+itself leaves the repaired `s`, `dedt` and `dpderho` alone. Repair 3, item 4
+recomputes `dpdrhoe`, and repair 4 sets `munu`. Each continuation formula
+removes the entire raw step, including the temperature step that the model
 cannot separate from the offset. Across each switch interval the moved fields
-therefore equal their values at the far end: loaded `P` is tied there (G12
-counts these intervals), and the stored `dpderho` does not describe the
-written `P` there. In SLy4 the temperature step of `log10 P` next to a switch
-is at most 1.8e-5, against switch jumps of at least 1.3e-3.
+therefore agree with their values at the far end up to rounding. Repair 2
+can separate these pressure ties. Neither the tie nor its numerical spacing
+measures the physical pressure derivative. In SLy4 the temperature step of
+`log10 P` next to a switch is at most 1.8e-5, against switch jumps of at least 1.3e-3.
 
 A run is moved only if
 
@@ -275,12 +285,19 @@ extrapolation temperature is the alternative.
 
 ### 2. Pressure along temperature (`--repair-pressure` only)
 
-The same regression with the same step rule is applied to `logpress`, after
-the branch switches of repair 1. Strictly
-increasing `P` and `E` make `h` strictly increasing, so GRHayL's T-from-P and
-T-from-h inversions (Noble2D uses the latter) return no wrong roots. The cost is
-large in LS220: `log10 P` changes by up to 0.40 and the Maxwell entropy-pressure
-residual rises. Without the flag the tool reports the non-increasing intervals.
+After branch continuation the same regression makes loaded `ln P` strictly
+increasing along each temperature ray, including across switch intervals.
+At fixed density, increasing `P` and `E` give strictly increasing enthalpy in
+exact arithmetic. In cold matter both increments can be so small that
+`h = 1 + eps + P/rho` in code units rounds to the same double at adjacent
+temperatures. Loaded `ln h` is then nondecreasing and the T-from-h inversion
+used by Noble2D can return different temperatures for different guesses.
+G12 reports these ties. The tool does not further separate cold states
+to force distinct enthalpies.
+
+The pressure repair can be large in LS220. `log10 P` changes by up to 0.40
+and the Maxwell entropy-pressure residual rises. Without the flag the tool
+reports the non-increasing intervals.
 Users of LS220-like tables with Noble2D should enable the flag, or use a routine
 that finds the temperature from energy or entropy; in the repaired region the
 entropy routines (Palenzuela1D_entropy, Newman1D_entropy) behave best (see
@@ -329,8 +346,12 @@ transform, except at four defect sets:
 3. **Pressure violation blocks and their temperature neighbors**
    (`--repair-pressure` only): `dpderho` and `dpdrhoe` are recomputed with the
    formulas of item 1, keeping `dedt`, with `dlnP/dlnT` the monotone derivative
-   on the repaired ray, so `dpderho > 0` there. This replaces items 1 and 2 at
-   overlapping nodes.
+   on the repaired ray, so `dpderho > 0` there. Accepted switches separate
+   the ray into segments for this step. Only nonpositive pressure steps within
+   a segment trigger recomputation. The block, its neighbors and the derivative
+   stencil stay within that segment, even if a regression pool spans a switch.
+   At a segment endpoint the slope is the adjacent secant in that segment.
+   This replaces items 1 and 2 at overlapping nodes.
 4. **Branch-switch nodes** (repair 1): `dpdrhoe = (dP/drho)_T - dpderho *
    (deps/drho)_T`, with the density stencils of item 1 on the written `P` and
    the filled `E`, and `dpderho` as items 1-3 leave it. `dedt` and `dpderho`
@@ -511,7 +532,9 @@ empty set it is `null`. It holds:
 - branch switches: runs moved and kept raw, switch intervals, nodes moved, and
   the largest change of `ln P` and of each moved chemical potential and
   composition field;
-- pressure repair (with the flag): nodes changed and maximum change of `ln P`;
+- pressure repair (with the flag) records the maximum change of `ln P` and
+  counts changed nodes by violation or spacing-only block. Separating a
+  switch tie alone counts as spacing only.
 - derivatives: node counts per defect set, the top-row test (both medians and
   the agreement statistic), and at `dedt <= 0` nodes the count inside energy
   violation blocks, `max |dpderho/rho|`, `max (|B1| + |B2|)/w` and
@@ -558,7 +581,7 @@ passes (G12 only reports):
 | G9 | every field outside its change set, and every copied object, bitwise equal to the transformed input (`cs2`, `gamma` exempt) |
 | G10 | `h > 1` (`remove-shift`) or `h > 0` (`keep-shift`) |
 | G11 | every count in the record (change sets, blocks, per-row counts, clamps, branch switches) and both halves of the recorded-only diagnostics equal those recomputed from the input and the written table; the derivative defect sets and the top-row test equal those recomputed from the input, and every changed derivative lies inside them (a recomputed value may equal the stored one bitwise); the branch-switch fields equal the branch switches recomputed from the input, the filled energy before the rest-mass transform (tied to the written energy by G8) and the written entropy; `mass_factor = k m_ref` to `2 eps_mach`; the copied-object list matches the file |
-| G12 | reports non-increasing loaded `ln P` and decreasing or tied loaded `ln h` intervals |
+| G12 | reports non-increasing loaded `ln P` and decreasing or tied loaded `ln h` intervals. Rounding can leave `ln h` ties even with `--repair-pressure`. These ties do not fail validation. |
 
 `--check` runs G1, the axis and point-count part of G2, G3-G7, G10 and G12 on
 a producer's table, reading `cs2` in the table's own convention, and ignores
@@ -583,11 +606,12 @@ the other options. Every raw table measured fails G6.
 - At `dedt <= 0` nodes and at energy-repaired nodes the stored derivatives
   (apart from `dpdrhoe` at branch-switch nodes) describe the producer's EOS
   rather than the repaired energy (see step 3).
-- At branch-switch nodes (repair 1) the entropy, `dedt` and `dpderho` keep the
-  producer's second solution, the composition is constant in temperature along
-  each run, and the copied objects keep the producer's values. Across each
-  switch interval the moved `P` and chemical potentials do not change with
-  temperature. Runs that fail the tests of repair 1 keep the raw `P`,
+- At branch-switch nodes, entropy, `dedt` and `dpderho` can still reflect
+  the producer's second solution, subject to the entropy and derivative
+  repairs and the rest-mass transform. Composition is constant along each
+  run. Across a switch, repair 1 removes the temperature step in `P` and the
+  chemical potentials along with the branch offset.
+  Runs that fail the tests of repair 1 keep the raw `P`,
   chemical potentials and composition beside the filled energy (SFHo,
   LS220). At a block at the highest temperature the run's
   solution has the lower energy, so the move puts its nodes on the solution of

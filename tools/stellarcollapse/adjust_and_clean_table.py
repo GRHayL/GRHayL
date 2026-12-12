@@ -250,7 +250,22 @@ def _steps(values):
 
 
 def _strict_isotonic_steps(values, steps):
-    """Least-squares change with v_{j+1} - v_j >= steps_j; one-node pools keep v_j bitwise."""
+    """Use the raw spacing unless pooling makes it too small at the fitted scale."""
+    result, pooled = _pava(values, steps)
+    target = _steps(result)
+    # Allow for rounding both endpoints. A large entropy spike can move a
+    # small pair into a pool where even one ulp exceeds its original step.
+    ulp = np.spacing(np.maximum(np.abs(result[:-1]), np.abs(result[1:])))
+    short = np.diff(result) < target - 2.0 * ulp
+    if np.any(short):
+        steps = steps.copy()
+        steps[short] = np.maximum(steps[short], target[short] + 2.0 * ulp[short])
+        result, pooled = _pava(values, steps)
+    return result, pooled
+
+
+def _pava(values, steps):
+    """Fit v - offsets. Only singleton pools can anchor a first-law fill."""
     offsets = np.concatenate(([0.0], np.cumsum(steps)))
     means = []
     weights = []
@@ -262,12 +277,14 @@ def _strict_isotonic_steps(values, steps):
             means[-2:] = [(weights[-2] * means[-2] + weights[-1] * means[-1]) / weight]
             weights[-2:] = [weight]
     result = values.copy()
+    pooled = np.zeros(values.size, dtype=bool)
     start = 0
     for mean, weight in zip(means, weights):
         if weight > 1:
+            pooled[start:start + weight] = True
             result[start:start + weight] = mean + offsets[start:start + weight]
         start += weight
-    return result
+    return result, pooled
 
 
 def _monotone_derivative(axis, values):
@@ -375,8 +392,7 @@ def _argmax_location(table, values):
 # ---------------------------------------------------------------------------
 
 def _blocks(changed, differences):
-    """Maximal runs a..b of changed nodes on one ray, with is_violation when a raw
-    interval in [max(a-1, 0), min(b, N-2)] is <= 0."""
+    """Maximal marked runs a..b with a violation if any touching raw step is nonpositive."""
     n_t = changed.size
     j = 0
     while j < n_t:
@@ -395,9 +411,8 @@ def _count_blocks(changed, raw):
     violation = np.zeros(changed.shape, dtype=bool)
     interior = edge = anchorless = 0
     n_t = raw.shape[1]
-    differences = np.diff(raw, axis=1)
     for iy, ir in zip(*np.nonzero(np.any(changed, axis=1))):
-        for a, b, is_violation in _blocks(changed[iy, :, ir], differences[iy, :, ir]):
+        for a, b, is_violation in _blocks(changed[iy, :, ir], np.diff(raw[iy, :, ir])):
             if is_violation:
                 violation[iy, a:b + 1, ir] = True
                 if a >= 1 and b <= n_t - 2:
@@ -416,14 +431,23 @@ def _count_blocks(changed, raw):
     return counts, violation
 
 
-def _temperature_neighbors(mask):
+def _pressure_segments(switch):
+    """Temperature slices whose pressure secants do not cross a branch switch."""
+    start = 0
+    for end in np.flatnonzero(switch) + 1:
+        yield slice(start, end)
+        start = end
+    yield slice(start, switch.size + 1)
+
+
+def _temperature_neighbors(mask, switch):
     dilated = mask.copy()
-    dilated[:, 1:, :] |= mask[:, :-1, :]
-    dilated[:, :-1, :] |= mask[:, 1:, :]
+    dilated[:, 1:, :] |= mask[:, :-1, :] & ~switch
+    dilated[:, :-1, :] |= mask[:, 1:, :] & ~switch
     return dilated
 
 
-def _regress_rays(field):
+def _regress_rays(field, switch=None):
     """Apply the stepped strict isotonic regression along T on every ray that needs it.
 
     Returns the regression result, the per-ray block list, and masks of the
@@ -434,18 +458,22 @@ def _regress_rays(field):
     out_rays = np.moveaxis(regressed, 1, -1)
     violation = np.zeros(field.shape, dtype=bool)
     spacing_only = np.zeros(field.shape, dtype=bool)
-    violation_rays = np.moveaxis(violation, 1, -1)
-    spacing_rays = np.moveaxis(spacing_only, 1, -1)
     steps = _steps(rays)
     needs = np.any(np.diff(rays, axis=-1) < steps, axis=-1)
     blocks = []
     for iy, ir in zip(*np.nonzero(needs)):
         values = rays[iy, ir]
-        result = _strict_isotonic_steps(values, steps[iy, ir])
+        result, pooled = _strict_isotonic_steps(values, steps[iy, ir])
         out_rays[iy, ir] = result
-        for a, b, is_violation in _blocks(result != values, np.diff(values)):
-            (violation_rays if is_violation else spacing_rays)[iy, ir, a:b + 1] = True
-            blocks.append((int(iy), int(ir), a, b, is_violation))
+        # Repair even the artificial pressure ties, but classify physical
+        # violations on each side of a switch independently.
+        segments = (slice(0, values.size),) if switch is None else _pressure_segments(switch[iy, :, ir])
+        for segment in segments:
+            for a, b, is_violation in _blocks(pooled[segment], np.diff(values[segment])):
+                a += segment.start
+                b += segment.start
+                (violation if is_violation else spacing_only)[iy, a:b + 1, ir] = True
+                blocks.append((int(iy), int(ir), a, b, is_violation))
     return regressed, blocks, violation, spacing_only
 
 
@@ -454,23 +482,20 @@ def _repair_entropy(entropy):
     return repaired
 
 
-def _branch_runs(logenergy):
+def _branch_runs(logenergy, edge_blocks):
     """Off-branch runs of the energy edge blocks (README repair 1, "Branch switches").
 
     In an energy violation block with one anchor, a node is off the anchor's branch when its raw log E is above
     (anchor above) or below (anchor below) some raw value between it and the anchor. A run of such nodes
     continues from the on-branch node next to it on the anchor side; its switch intervals are the intervals from
     that node through the run where raw log E decreases with T. Returns the switch intervals, the run
-    nodes, and for each node the T index of the node it continues from (its own index elsewhere).
+    nodes, and for each node the T index of the node it continues from (its own index elsewhere on affected rays).
     """
-    _, blocks, _, _ = _regress_rays(logenergy)
     n_t = logenergy.shape[1]
     switch = np.zeros((logenergy.shape[0], n_t - 1, logenergy.shape[2]), dtype=bool)
     moved = np.zeros(logenergy.shape, dtype=bool)
-    source = np.broadcast_to(np.arange(n_t)[None, :, None], logenergy.shape).copy()
-    for iy, ir, a, b, is_violation in blocks:
-        if not is_violation or (a == 0) == (b == n_t - 1):
-            continue
+    sources = {}
+    for iy, ir, a, b, _ in edge_blocks:
         ray = logenergy[iy, :, ir]
         step, order, bound = (1, range(b, -1, -1), ray[b + 1]) if a == 0 else (-1, range(a, n_t), ray[a - 1])
         start = None
@@ -478,64 +503,71 @@ def _branch_runs(logenergy):
             if (ray[j] > bound) if step == 1 else (ray[j] < bound):
                 start = j + step if start is None else start
                 moved[iy, j, ir] = True
-                source[iy, j, ir] = start
+                if (iy, ir) not in sources:
+                    sources[iy, ir] = np.arange(n_t)
+                sources[iy, ir][j] = start
                 m = min(j, j + step)
                 switch[iy, m, ir] |= ray[m + 1] < ray[m]
             else:
                 start = None
                 bound = ray[j]
-    return switch, moved, source
+    return switch, moved, sources
 
 
 def _across_switches(values, switch, moved, source):
     """Add to each run node the field's raw jumps across the run's switch intervals (a nonfinite jump counts as
     zero), so the field continues from the on-branch node and keeps its raw T-steps elsewhere."""
-    jumps = np.diff(values, axis=1)
+    jumps = np.diff(values)
     jumps = np.where(switch & np.isfinite(jumps), jumps, 0.0)
-    partial = np.concatenate((np.zeros_like(values[:, :1, :]), np.cumsum(jumps, axis=1)), axis=1)
-    return np.where(moved, values + np.take_along_axis(partial, source, axis=1) - partial, values)
+    partial = np.concatenate(([0.0], np.cumsum(jumps)))
+    return np.where(moved, values + partial[source] - partial, values)
 
 
-def _continue_branches(table, logenergy, entropy, m_b_mev):
+def _continue_branches(table, logenergy, entropy, m_b_mev, edge_blocks):
     """README repair 1, "Branch switches": continue P (linearly) and the chemical potentials across the switch
     intervals of each off-branch run, and copy the composition of the node the run continues from. A run is
     continued only where no two of its switch intervals are adjacent, every continued P is positive, every run
     node's |ln P - ln P(source)| drops, and the run's largest |R - R_ray| of the Euler relation, with the filled
     energy, drops below its value with the raw fields; R_ray is the median of R with the raw fields over the ray's
-    nodes the energy repair left unchanged. Returns the written fields, the continued run nodes, and the record
-    counts."""
+    nodes the energy repair left unchanged. Returns the continued fields, moved nodes, accepted switches and counts."""
     fields = table["fields"]
-    switch, moved, source = _branch_runs(fields["logenergy"])
-    trial = {name: _across_switches(fields[name], switch, moved, source) for name in BRANCH_POTENTIALS}
-    trial.update({name: np.take_along_axis(fields[name], source, axis=1) for name in BRANCH_COMPOSITION})
-    pressure = _across_switches(10.0 ** fields["logpress"], switch, moved, source)
-    positive = pressure > 0.0
-    trial["logpress"] = np.where(moved & positive, np.log10(np.where(positive, pressure, 1.0)), fields["logpress"])
-    args = (table["logrho"], logenergy, table["energy_shift"])
-    before = _euler_residual(table, *args, fields["logpress"], entropy, m_b_mev)[0]
-    after = _euler_residual({**table, "fields": {**fields, **trial}}, *args, trial["logpress"], entropy, m_b_mev)[0]
-    unchanged = logenergy == fields["logenergy"]
+    switch, moved, sources = _branch_runs(fields["logenergy"], edge_blocks)
+    continued = {name: fields[name] for name in (*BRANCH_FIELDS, "logpress")}
+    temperature = 10.0 ** table["logtemp"]
+    rho = 10.0 ** table["logrho"]
     kept = dropped = 0
-    for iy, ir in zip(*np.nonzero(np.any(moved, axis=1))):
-        center = np.median(before[iy, unchanged[iy, :, ir], ir])
-        for start in sorted(set(source[iy, moved[iy, :, ir], ir].tolist())):
-            run = np.nonzero(moved[iy, :, ir] & (source[iy, :, ir] == start))[0]
-            switches = np.nonzero(switch[iy, min(run[0], start):max(run[-1], start), ir])[0]
-            log_p = fields["logpress"][iy, start, ir]
-            nearer = np.all(np.abs(trial["logpress"][iy, run, ir] - log_p)
-                            < np.abs(fields["logpress"][iy, run, ir] - log_p))
-            euler = (np.max(np.abs(after[iy, run, ir] - center))
-                     < np.max(np.abs(before[iy, run, ir] - center)))
-            if not np.any(np.diff(switches) == 1) and np.all(positive[iy, run, ir]) and nearer and euler:
+    for (iy, ir), source in sources.items():
+        ray = (iy, slice(None), ir)
+        nodes, edges = moved[ray], switch[ray]
+        raw = {name: fields[name][ray] for name in continued}
+        trial = {name: _across_switches(raw[name], edges, nodes, source) for name in BRANCH_POTENTIALS}
+        pressure = _across_switches(10.0 ** raw["logpress"], edges, nodes, source)
+        positive = pressure > 0.0
+        trial["logpress"] = np.where(nodes & positive, np.log10(np.where(positive, pressure, 1.0)), raw["logpress"])
+        args = (table["ye"][iy], rho[ir], temperature, 10.0 ** logenergy[ray], table["energy_shift"], entropy[ray])
+        before = _euler_residual(_euler_terms(*args, 10.0 ** raw["logpress"], raw), m_b_mev)
+        after = _euler_residual(_euler_terms(*args, 10.0 ** trial["logpress"], trial), m_b_mev)
+        center = np.median(before[logenergy[ray] == fields["logenergy"][ray]])
+        for start in np.unique(source[nodes]):
+            run = np.flatnonzero(nodes & (source == start))
+            switches = np.flatnonzero(edges[min(run[0], start):max(run[-1], start)])
+            log_p = raw["logpress"][start]
+            nearer = np.all(np.abs(trial["logpress"][run] - log_p) < np.abs(raw["logpress"][run] - log_p))
+            euler = np.max(np.abs(after[run] - center)) < np.max(np.abs(before[run] - center))
+            if not np.any(np.diff(switches) == 1) and np.all(positive[run]) and nearer and euler:
                 kept += 1
                 continue
             dropped += 1
-            moved[iy, run, ir] = False
-            switch[iy, run if start > run[-1] else run - 1, ir] = False
-    continued = {name: np.where(moved, trial[name], fields[name]) for name in (*BRANCH_FIELDS, "logpress")}
+            nodes[run] = False
+            edges[run if start > run[-1] else run - 1] = False
+        if np.any(nodes):
+            for name in continued:
+                if continued[name] is fields[name]:
+                    continued[name] = fields[name].copy()
+                continued[name][iy, nodes, ir] = trial[name][nodes] if name in trial else raw[name][source[nodes]]
     counts = {"runs_continued": kept, "runs_kept_raw": dropped, "switch_intervals": int(np.count_nonzero(switch)),
               "nodes_moved": int(np.count_nonzero(moved))}
-    return continued, moved, counts
+    return continued, moved, switch, counts
 
 
 def _first_law_edges(log_energy, entropy, temperature, kappa, blocks):
@@ -630,7 +662,7 @@ def _top_row_test(logpress, logtemp, dedt, dpderho):
     return is_bug, result
 
 
-def _derivatives(table, logenergy, logpress, pressure_violation, dedt_in, dpderho_in, dpdrhoe_in, branch):
+def _derivatives(table, logenergy, logpress, pressure_violation, dedt_in, dpderho_in, dpdrhoe_in, branch, switch):
     """README repair 3, items 1-4. Returns the new fields, the change sets, and diagnostics."""
     logtemp = table["logtemp"]
     temperature = 10.0 ** logtemp
@@ -657,32 +689,34 @@ def _derivatives(table, logenergy, logpress, pressure_violation, dedt_in, dpderh
         slope = _monotone_derivative(ln_t, ln_e[iy, :, ir])
         dedt[iy, rows, ir] = (energy[iy, :, ir] / temperature * slope)[rows]
 
-    def split(mask, dpdt):
-        dpderho[mask] = dpdt[mask] / dedt[mask]
-        dpdrhoe[mask] = dpdrho[mask] - dpdt[mask] * dedrho[mask] / dedt[mask]
+    def split(index, dpdt):
+        dpderho[index] = dpdt / dedt[index]
+        dpdrhoe[index] = dpdrho[index] - dpdt * dedrho[index] / dedt[index]
 
-    split(nonfinite, dpdt_stencil)
+    split(nonfinite, dpdt_stencil[nonfinite])
 
     is_bug, top_record = _top_row_test(table["fields"]["logpress"], logtemp, dedt_in, dpderho_in)
     top = np.zeros(dedt.shape, dtype=bool)
     if is_bug:
         top[:, -1, :] = True
-        dpdt_top = np.zeros(dedt.shape)
-        dpdt_top[:, -1, :] = (
+        dpdt_top = (
             (logpress[:, -1, :] - logpress[:, -2, :]) / (logtemp[-1] - logtemp[-2])
             * pressure[:, -1, :] / temperature[-1]
         )
-        split(top, dpdt_top)
+        split(np.s_[:, -1, :], dpdt_top)
 
     item3 = np.zeros(dedt.shape, dtype=bool)
     if pressure_violation is not None:
-        item3 = _temperature_neighbors(pressure_violation)
-        dpdt_monotone = np.zeros(dedt.shape)
+        item3 = _temperature_neighbors(pressure_violation, switch)
         for iy, ir in zip(*np.nonzero(np.any(item3, axis=1))):
-            dpdt_monotone[iy, :, ir] = pressure[iy, :, ir] / temperature * _monotone_derivative(ln_t, ln_p[iy, :, ir])
-        split(item3, dpdt_monotone)
+            for segment in _pressure_segments(switch[iy, :, ir]):
+                rows = item3[iy, segment, ir]
+                if np.any(rows):
+                    slope = _monotone_derivative(ln_t[segment], ln_p[iy, segment, ir])
+                    dpdt = pressure[iy, segment, ir] / temperature[segment] * slope
+                    split((iy, segment.start + np.flatnonzero(rows), ir), dpdt[rows])
 
-    dpdrhoe[branch] = (dpdrho - dpderho * dedrho)[branch]
+    dpdrhoe[branch] = dpdrho[branch] - dpderho[branch] * dedrho[branch]
     return {
         "dedt": dedt,
         "dpderho": dpderho,
@@ -692,7 +726,7 @@ def _derivatives(table, logenergy, logpress, pressure_violation, dedt_in, dpderh
         "top": top,
         "item3": item3,
         "top_record": top_record,
-        "dpdt_stencil": dpdt_stencil,
+        "item1_dpdt": dpdt_stencil[item1],
     }
 
 
@@ -704,29 +738,31 @@ def _munu_bound(fields, munu):
     return MUNU_ULPS * EPS * (np.abs(fields["mu_e"]) + np.abs(fields["mu_n"]) + np.abs(fields["mu_p"]) + np.abs(munu))
 
 
-def _euler_residual(table, logrho, logenergy, energy_shift, logpress, entropy, m_b_mev):
-    """Euler relation per baryon in MeV with the Y_e m_e c^2 term (README "Baryon-mass reference")."""
-    fields = table["fields"]
-    ye = table["ye"][:, None, None]
-    rho = (10.0 ** logrho)[None, None, :]
-    eps_over_c2 = (10.0 ** logenergy - energy_shift) / C_SQUARED
-    p_over_rhoc2 = 10.0 ** logpress / (rho * C_SQUARED)
+def _euler_terms(ye, rho, temperature, energy, energy_shift, entropy, pressure, fields):
+    eps_over_c2 = (energy - energy_shift) / C_SQUARED
+    p_over_rhoc2 = pressure / (rho * C_SQUARED)
     chemical = (1.0 - ye) * fields["mu_n"] + ye * (fields["mu_p"] + fields["mu_e"])
-    ts = (10.0 ** table["logtemp"])[None, :, None] * entropy
-    residual = m_b_mev * (1.0 + eps_over_c2) + m_b_mev * p_over_rhoc2 - ts - chemical + ye * M_E_MEV
-    return residual, eps_over_c2, p_over_rhoc2, ts, chemical, ye
+    return eps_over_c2, p_over_rhoc2, temperature * entropy, chemical, ye
+
+
+def _euler_residual(terms, m_b_mev):
+    """Euler relation per baryon in MeV with the Y_e m_e c^2 term (README "Baryon-mass reference")."""
+    eps_over_c2, p_over_rhoc2, ts, chemical, ye = terms
+    return m_b_mev * (1.0 + eps_over_c2) + m_b_mev * p_over_rhoc2 - ts - chemical + ye * M_E_MEV
 
 
 def _baryon_mass(table):
     fields = table["fields"]
-    args = (table, table["logrho"], fields["logenergy"], table["energy_shift"], fields["logpress"], fields["entropy"])
+    terms = _euler_terms(table["ye"][:, None, None], (10.0 ** table["logrho"])[None, None, :],
+                         (10.0 ** table["logtemp"])[None, :, None], 10.0 ** fields["logenergy"],
+                         table["energy_shift"], fields["entropy"], 10.0 ** fields["logpress"], fields)
+    eps_over_c2, p_over_rhoc2, ts, chemical, ye = terms
     spreads = {}
     for name, mass in (("m_u", M_U_MEV), ("m_n", M_N_MEV)):
-        residual, eps_over_c2, p_over_rhoc2, ts, chemical, ye = _euler_residual(*args, mass)
+        residual = _euler_residual(terms, mass)
         scale = mass * np.abs(eps_over_c2) + mass * p_over_rhoc2 + np.abs(ts) + np.abs(chemical) + ye * M_E_MEV
         spreads[name] = float(np.median(np.abs(residual - np.median(residual)) / scale))
     detected = "m_u" if spreads["m_u"] <= spreads["m_n"] else "m_n"
-    _, eps_over_c2, p_over_rhoc2, ts, chemical, ye = _euler_residual(*args, M_U_MEV)
     x = np.broadcast_to(eps_over_c2 + p_over_rhoc2, ts.shape).ravel()
     y = np.broadcast_to(ts + chemical - ye * M_E_MEV, ts.shape).ravel()
     xc = x - np.mean(x)
@@ -746,32 +782,37 @@ def _relation_residuals(table, logrho, logenergy, energy_shift, logpress, entrop
     d_t = _spacing(table["logtemp"])
     d_rho = _spacing(logrho)
     kappa = MEV_TO_ERG / (m_b_mev * MEV_TO_ERG / C_SQUARED)
-    per_stride = {}
-    with np.errstate(divide="ignore", invalid="ignore"):
-        for stride in (1, 2):
-            de_drho = _centered(energy, d_rho, 2, stride)
-            dp_dt = _centered(pressure, d_t, 1, stride)
-            de_dt = _centered(energy, d_t, 1, stride)
-            ds_dt = _centered(entropy, d_t, 1, stride)
+    record = {}
+    inner = (slice(None), slice(1, -1), slice(1, -1))
+    common = (slice(None), slice(2, -2), slice(2, -2))
+
+    def residuals(stride):
+        de_drho = _centered(energy, d_rho, 2, stride)
+        dp_dt = _centered(pressure, d_t, 1, stride)
+        rhs = (pressure - dp_dt) / rho
+        energy_pressure = np.abs(de_drho - rhs) / (np.abs(de_drho) + np.abs(pressure / rho) + np.abs(dp_dt / rho))
+        del de_drho, rhs
+        de_dt = _centered(energy, d_t, 1, stride)
+        heat = kappa * temperature * _centered(entropy, d_t, 1, stride)
+        first_law = np.abs(de_dt - heat) / np.maximum(np.abs(de_dt), np.abs(heat))
+        del de_dt, heat
+        if stride == 1:
+            record["maxwell_energy_pressure"] = _percentiles(energy_pressure[inner])
+            record["first_law_T"] = _percentiles(first_law[inner])
             ds_drho = _centered(entropy, d_rho, 2, stride)
-            rhs = (pressure - dp_dt) / rho
-            energy_pressure = np.abs(de_drho - rhs) / (np.abs(de_drho) + np.abs(pressure / rho) + np.abs(dp_dt / rho))
-            heat = kappa * temperature * ds_dt
-            first_law = np.abs(de_dt - heat) / np.maximum(np.abs(de_dt), np.abs(heat))
             rhs3 = -(dp_dt / (rho * temperature)) / kappa
             entropy_pressure = np.abs(ds_drho - rhs3) / (np.abs(ds_drho) + np.abs(rhs3))
-            per_stride[stride] = (energy_pressure, first_law, entropy_pressure)
-        record = {}
-        inner = (slice(None), slice(1, -1), slice(1, -1))
-        for index, name in enumerate(("maxwell_energy_pressure", "first_law_T", "maxwell_entropy_pressure")):
-            record[name] = _percentiles(per_stride[1][index][inner])
-        common = (slice(None), slice(2, -2), slice(2, -2))
-        for index, name in ((0, "maxwell_energy_pressure"), (1, "first_law_T")):
-            fine = per_stride[1][index][common]
-            coarse = per_stride[2][index][common]
+            record["maxwell_entropy_pressure"] = _percentiles(entropy_pressure[inner])
+        return energy_pressure[common], first_law[common]
+
+    with np.errstate(divide="ignore", invalid="ignore"):
+        for name, fine, coarse in zip(("maxwell_energy_pressure", "first_law_T"), residuals(1), residuals(2)):
             ok = np.isfinite(fine) & np.isfinite(coarse) & (fine > 0.0)
             record[f"{name}_ratio_2D_over_D"] = _percentiles(coarse[ok] / fine[ok], (10, 50))
-    residual = _euler_residual(table, logrho, logenergy, energy_shift, logpress, entropy, m_b_mev)[0]
+    del fine, coarse
+    terms = _euler_terms(table["ye"][:, None, None], rho, temperature, energy, energy_shift, entropy,
+                         pressure, table["fields"])
+    residual = _euler_residual(terms, m_b_mev)
     record["euler_abs_residual_mev"] = _percentiles(np.abs(residual - np.median(residual)))
     return record
 
@@ -788,16 +829,12 @@ def _table_diagnostics(table, logrho, logenergy, energy_shift, logpress, entropy
     """Recorded-only quantities of one table (README "Record"), input or output."""
     fields = table["fields"]
     rho = (10.0 ** logrho)[None, None, :]
-    pressure = 10.0 ** logpress
-    eps = 10.0 ** logenergy - energy_shift
     loaded_e = _loaded_log_energy(logenergy)
     gaps = np.diff(loaded_e, axis=1) < ROOT_PRECISION * np.maximum(np.abs(loaded_e[:, :-1]), np.abs(loaded_e[:, 1:]))
     loaded_p = logpress * LN10 + math.log(CGS_TO_CODE_PRESSURE)
     with np.errstate(divide="ignore", invalid="ignore"):
         loaded_h = _loaded_log_enthalpy(logrho, logenergy, energy_shift, logpress)
     h_steps = np.diff(loaded_h, axis=1)
-    dpdrho_t = _centered(logpress, _spacing(logrho), 2, 1)[:, 1:-1, 1:-1]
-    pole = 1.0 + dpderho / rho
     record = {
         "loaded_energy_gaps_below_tolerance": int(np.count_nonzero(gaps)),
         "loaded_energy_sign_change_rays": _sign_change_rays(loaded_e),
@@ -805,14 +842,23 @@ def _table_diagnostics(table, logrho, logenergy, energy_shift, logpress, entropy
         "loaded_pressure_non_increasing": _ray_counts(np.diff(loaded_p, axis=1) <= 0.0),
         "loaded_enthalpy_decreasing": _ray_counts(h_steps < 0.0),
         "loaded_enthalpy_tied_intervals": int(np.count_nonzero(h_steps == 0.0)),
+    }
+    del loaded_e, loaded_p, gaps, h_steps
+    dpdrho_t = _centered(logpress, _spacing(logrho), 2, 1)[:, 1:-1, 1:-1]
+    pole = 1.0 + dpderho / rho
+    record.update({
         "dPdrho_T_negative_interior_nodes": int(np.count_nonzero(dpdrho_t < 0.0)),
         "noble2d_pole_nodes": int(np.count_nonzero(pole <= 0.0)),
         "noble2d_pole_minimum": _finite_minimum(pole[pole <= 0.0]),
         "negative_entropy_nodes": int(np.count_nonzero(entropy < 0.0)),
         "entropy_minimum": float(np.min(entropy)),
-        "pressure_above_energy_density_nodes": int(np.count_nonzero(pressure > rho * (C_SQUARED + eps))),
+    })
+    del pole, dpdrho_t
+    eps = 10.0 ** logenergy - energy_shift
+    record.update({
+        "pressure_above_energy_density_nodes": int(np.count_nonzero(10.0 ** logpress > rho * (C_SQUARED + eps))),
         "munu_identity_max_mev": float(np.max(np.abs(munu - (fields["mu_e"] - fields["muhat"])))),
-    }
+    })
     if keep_shift:
         record["loaded_log_enthalpy_sign_change_rays"] = _sign_change_rays(loaded_h)
     return record
@@ -916,6 +962,7 @@ def _checks(view, mode, reference=None):
 
     loaded_e = _loaded_log_energy(fields["logenergy"])
     bad = int(np.count_nonzero(np.diff(loaded_e, axis=1) <= 0.0))
+    del loaded_e
     report("G3_energy_order", bad == 0, {"non_increasing_intervals": bad})
     bad = int(np.count_nonzero(np.diff(fields["entropy"], axis=1) <= 0.0))
     report("G4_entropy_order", bad == 0, {"non_increasing_intervals": bad})
@@ -939,17 +986,22 @@ def _checks(view, mode, reference=None):
     above = int(np.count_nonzero(~(x <= high_bound)))
     report("G6_sound_speed", below == 0 and above == 0, {"below": below, "above": above, "x_max": _finite_maximum(x)})
 
+    del x
     bulk = first + second
     lower = LOW_BULK_FRACTION * w
     upper = HIGH_BULK_FRACTION * w
+    clamp_counts = int(np.count_nonzero(bulk < lower)), int(np.count_nonzero(bulk > upper))
     unclamped = (bulk >= lower) & (bulk <= upper)
     tol = VALIDATION_ULPS * EPS
     with np.errstate(invalid="ignore", over="ignore"):
         identity = np.abs(bulk - bulk_cs2) <= tol * (np.abs(first) + np.abs(second) + np.abs(bulk_cs2))
+        del first, second, w
         nearer = np.where(bulk < lower, lower, upper)
+        del lower, upper, bulk
         clamp_ok = np.abs(bulk_cs2 - nearer) <= tol * np.abs(nearer)
         gamma_p = fields["gamma"] * pressure
         gamma_ok = np.abs(gamma_p - bulk_cs2) <= tol * (np.abs(gamma_p) + np.abs(bulk_cs2))
+    del nearer, gamma_p, bulk_cs2
     munu_ok = np.abs(fields["munu"] - (fields["mu_e"] - fields["muhat"])) <= _munu_bound(fields, fields["munu"])
     g7 = {
         "unclamped_identity_failures": int(np.count_nonzero(unclamped & ~identity)),
@@ -959,12 +1011,14 @@ def _checks(view, mode, reference=None):
     }
     report("G7_identities", not any(g7.values()), g7)
 
+    del unclamped, identity, clamp_ok, gamma_ok, munu_ok
     with np.errstate(invalid="ignore"):
         h = (C_SQUARED + (10.0 ** fields["logenergy"] - shift) + pressure / rho) / C_SQUARED
     floor = 1.0 if (reference is not None and not reference["keep_shift"]) else 0.0
     bad = int(np.count_nonzero(~(h > floor)))
     report("G10_enthalpy", bad == 0, {"h_floor": floor, "failures": bad, "h_min": _finite_minimum(h)})
 
+    del h, pressure
     loaded_p = fields["logpress"] * LN10 + math.log(CGS_TO_CODE_PRESSURE)
     with np.errstate(divide="ignore", invalid="ignore"):
         loaded_h = _loaded_log_enthalpy(logrho, fields["logenergy"], shift, fields["logpress"])
@@ -976,11 +1030,12 @@ def _checks(view, mode, reference=None):
     }
 
     if reference is not None:
-        _reference_checks(view, reference, report, (first, second, w))
+        del loaded_p, loaded_h, h_steps
+        _reference_checks(view, reference, report, clamp_counts)
     return results, failures
 
 
-def _reference_checks(view, reference, report, bulk_terms):
+def _reference_checks(view, reference, report, clamp_counts):
     fields = view["fields"]
     source = reference["input"]
     raw = source["fields"]
@@ -1000,6 +1055,7 @@ def _reference_checks(view, reference, report, bulk_terms):
             error = np.abs(fields[name] - expected) / np.abs(expected)
         error = np.where(fields[name] == expected, 0.0, error)
         worst = max(worst, float(np.max(error)))
+    del closed, expected, error
     shift_ok = view["energy_shift"] == reference["energy_shift_out"]
     report("G8_transform", worst <= TRANSFORM_ULPS * EPS and shift_ok,
            {"max_relative_error_eps": worst / EPS, "energy_shift_ok": bool(shift_ok)})
@@ -1023,23 +1079,31 @@ def _reference_checks(view, reference, report, bulk_terms):
         if change_set is not None:
             differs &= ~change_set
         changed_outside[name] = int(np.count_nonzero(differs))
+    del expected, value, differs
     copied_mismatch = reference["copied_mismatch"]
     report("G9_non_change", not any(changed_outside.values()) and not copied_mismatch,
            {"changed_outside_sets": {k_: v for k_, v in changed_outside.items() if v},
             "copied_objects_differing": copied_mismatch})
 
     record = reference["record"]
-    first, second, w = bulk_terms
-    bulk = first + second
+    low, high = clamp_counts
     energy_changed = fields["logenergy"] != raw["logenergy"] - log_k
     energy_counts, energy_violation = _count_blocks(energy_changed, raw["logenergy"])
-    continued, branch, branch_counts = _continue_branches(source, pre["logenergy"], fields["entropy"],
-                                                          reference["m_ref"])
-    pressure_changed = fields["logpress"] != continued["logpress"]
-    pressure_counts, pressure_violation = _count_blocks(pressure_changed, continued["logpress"])
+    continued, branch, switch, branch_counts = _continue_branches(
+        source, pre["logenergy"], fields["entropy"], reference["m_ref"], reference["edge_blocks"]
+    )
+    branch_differences = sum(int(np.count_nonzero(fields[name] != continued[name])) for name in BRANCH_FIELDS)
+    continued_pressure = continued["logpress"]
+    del continued
+    pressure_changed = fields["logpress"] != continued_pressure
+    if record["pressure_repair"]:
+        regressed, _, pressure_violation, pressure_spacing = _regress_rays(continued_pressure, switch)
+        pressure_differences = int(np.count_nonzero(regressed != fields["logpress"]))
+        del regressed
+    del continued_pressure
     nonfinite = ~np.isfinite(raw["dedt"]) | ~np.isfinite(raw["dpderho"]) | ~np.isfinite(raw["dpdrhoe"])
     item1 = ~(raw["dedt"] > 0.0) | nonfinite
-    item3 = _temperature_neighbors(pressure_violation) if record["pressure_repair"] else np.zeros_like(item1)
+    item3 = _temperature_neighbors(pressure_violation, switch) if record["pressure_repair"] else np.zeros_like(item1)
     is_bug, top_record = _top_row_test(raw["logpress"], source["logtemp"], raw["dedt"], raw["dpderho"])
     top = np.zeros_like(item1)
     top[:, -1, :] = is_bug
@@ -1067,19 +1131,19 @@ def _reference_checks(view, reference, report, bulk_terms):
         "dpderho changed outside items 1-3": (0, int(np.count_nonzero(dpderho_changed & ~recomputed))),
         "dpdrhoe changed outside items 1-4": (0, int(np.count_nonzero(dpdrhoe_changed & ~recomputed & ~branch))),
         "branch switches": ({key: record["branch_switches"][key] for key in branch_counts}, branch_counts),
-        "branch fields differing from continuation": (0, sum(
-            int(np.count_nonzero(fields[name] != continued[name])) for name in BRANCH_FIELDS)),
+        "branch fields differing from continuation": (0, branch_differences),
         "munu nodes replaced": (record["munu"]["nodes_replaced"], int(np.count_nonzero(fields["munu"] != raw["munu"]))),
-        "projection low": (record["projection"]["low_clamps"], int(np.count_nonzero(bulk < LOW_BULK_FRACTION * w))),
-        "projection high": (record["projection"]["high_clamps"], int(np.count_nonzero(bulk > HIGH_BULK_FRACTION * w))),
+        "projection low": (record["projection"]["low_clamps"], low),
+        "projection high": (record["projection"]["high_clamps"], high),
     }
     for key, value in energy_counts.items():
         pairs[f"energy {key}"] = (energy[key], value)
     if record["pressure_repair"]:
         pairs["pressure nodes changed"] = (record["pressure_repair"]["nodes_changed"],
                                            int(np.count_nonzero(pressure_changed)))
-        for key in ("violation_nodes", "spacing_only_nodes"):
-            pairs[f"pressure {key}"] = (record["pressure_repair"][key], pressure_counts[key])
+        pairs["pressure differing from regression"] = (0, pressure_differences)
+        for key, mask in (("violation_nodes", pressure_violation), ("spacing_only_nodes", pressure_spacing)):
+            pairs[f"pressure {key}"] = (record["pressure_repair"][key], int(np.count_nonzero(pressure_changed & mask)))
     elif np.any(pressure_changed):
         pairs["pressure nodes changed"] = (0, int(np.count_nonzero(pressure_changed)))
     mismatches = {key: list(pair) for key, pair in pairs.items() if pair[0] != pair[1]}
@@ -1089,10 +1153,10 @@ def _reference_checks(view, reference, report, bulk_terms):
         mismatches["recorded_only_input"] = "differs from the input table"
     if _composition_record(source) != record["composition"]:
         mismatches["composition"] = "differs from the input table"
-    if _composition_record({**source, "fields": fields}) != record["composition_output"]:
+    if _composition_record(view) != record["composition_output"]:
         mismatches["composition_output"] = "differs from the written table"
     diagnostics = _table_diagnostics(
-        {**source, "fields": fields}, view["logrho"], fields["logenergy"], view["energy_shift"], fields["logpress"],
+        view, view["logrho"], fields["logenergy"], view["energy_shift"], fields["logpress"],
         fields["entropy"], fields["dpderho"], fields["munu"], reference["keep_shift"],
     )
     if diagnostics != record["recorded_only"]["output"]:
@@ -1266,7 +1330,8 @@ def _check_record(table):
     fields = table["fields"]
     record["defects"] = {
         "dedt_not_positive_or_nonfinite": int(np.count_nonzero(
-            ~(fields["dedt"] > 0.0) | ~np.isfinite(fields["dpderho"]) | ~np.isfinite(fields["dpdrhoe"]))),
+            ~(fields["dedt"] > 0.0) | ~np.isfinite(fields["dedt"])
+            | ~np.isfinite(fields["dpderho"]) | ~np.isfinite(fields["dpdrhoe"]))),
         "top_row": _top_row_test(fields["logpress"], table["logtemp"], fields["dedt"], fields["dpderho"])[1],
         "munu_nodes_violating": int(np.count_nonzero(
             np.abs(fields["munu"] - (fields["mu_e"] - fields["muhat"])) > _munu_bound(fields, fields["munu"]))),
@@ -1330,6 +1395,7 @@ def clean(input_path, output_path=None, energy_reference="remove-shift", baryon_
             "max_abs_delta_s": _maximum(delta_s[entropy_changed]),
             "max_location": _argmax_location(table, delta_s),
         }
+        del delta_s, loaded
         interior = energy["interior_blocks"]
         edge = energy["edge_blocks"]
         record["energy_repair"] = {
@@ -1349,11 +1415,12 @@ def clean(input_path, output_path=None, energy_reference="remove-shift", baryon_
             },
             "stored_dedt_over_repaired_secant": {"median": _finite_median(ratios), "maximum": _finite_maximum(ratios)},
         }
-        continued, branch, branch_counts = _continue_branches(table, logenergy, entropy, m_ref)
+        del energy, delta_ln_e, ratios
+        continued, branch, switch, branch_counts = _continue_branches(table, logenergy, entropy, m_ref, edge)
         record["branch_switches"] = {
             **branch_counts,
-            "max_abs_delta_ln_P": _maximum(np.abs(continued["logpress"] - fields["logpress"])[branch] * LN10),
-            "max_abs_delta": {name: _maximum(np.abs(continued[name] - fields[name])[branch]) for name in BRANCH_FIELDS},
+            "max_abs_delta_ln_P": _maximum(np.abs(continued["logpress"][branch] - fields["logpress"][branch]) * LN10),
+            "max_abs_delta": {name: _maximum(np.abs(continued[name][branch] - fields[name][branch])) for name in BRANCH_FIELDS},
         }
 
         # Repair 2: optional pressure repair
@@ -1361,8 +1428,7 @@ def clean(input_path, output_path=None, energy_reference="remove-shift", baryon_
         pressure_violation = None
         record["pressure_repair"] = None
         if repair_pressure:
-            regressed, _, pressure_violation, pressure_spacing = _regress_rays(continued["logpress"])
-            logpress = regressed
+            logpress, _, pressure_violation, pressure_spacing = _regress_rays(continued["logpress"], switch)
             pressure_changed = logpress != continued["logpress"]
             if not np.all(np.diff(logpress * LN10 + math.log(CGS_TO_CODE_PRESSURE), axis=1) > 0.0):
                 raise CleaningError("pressure repair did not give a strictly increasing loaded ray")
@@ -1372,10 +1438,12 @@ def clean(input_path, output_path=None, energy_reference="remove-shift", baryon_
                 "spacing_only_nodes": int(np.count_nonzero(pressure_changed & pressure_spacing)),
                 "max_abs_delta_ln_P": _maximum(np.abs(logpress - continued["logpress"])[pressure_changed] * LN10),
             }
+            del pressure_changed, pressure_spacing
 
         # Repair 3: derivative fields
         deriv = _derivatives(table, logenergy, logpress, pressure_violation,
-                             fields["dedt"], fields["dpderho"], fields["dpdrhoe"], branch)
+                             fields["dedt"], fields["dpderho"], fields["dpdrhoe"], branch, switch)
+        del switch, pressure_violation
 
         # Repair 4: munu
         canonical = continued["mu_e"] - continued["muhat"]
@@ -1385,6 +1453,7 @@ def clean(input_path, output_path=None, energy_reference="remove-shift", baryon_
             "nodes_replaced": int(np.count_nonzero(munu_set)),
             "max_abs_delta_mev": _maximum(np.abs(fields["munu"] - canonical)[munu_set]),
         }
+        del canonical
 
         # Repair 5: energy reference and baryon mass
         shift_out = shift if keep_shift else 0.0
@@ -1398,6 +1467,7 @@ def clean(input_path, output_path=None, energy_reference="remove-shift", baryon_
             dpderho=k * deriv["dpderho"],
             munu=munu,
         )
+        del continued
         logrho_out = table["logrho"] + log_k
         mass_factor = k * m_ref
 
@@ -1413,10 +1483,13 @@ def clean(input_path, output_path=None, energy_reference="remove-shift", baryon_
 
         item1 = deriv["item1"]
         with np.errstate(divide="ignore", invalid="ignore"):
-            dpdt = deriv["dpdt_stencil"]
-            mismatch = np.abs(deriv["dpderho"] * deriv["dedt"] / dpdt - 1.0)
+            dpdt = deriv.pop("item1_dpdt")
+            mismatch = np.abs(deriv["dpderho"][item1] * deriv["dedt"][item1] / dpdt - 1.0)
         rho_out = (10.0 ** logrho_out)[None, None, :]
-        terms = (np.abs(projection["first"]) + np.abs(projection["second"])) / projection["enthalpy_density"]
+        rho_item1 = np.broadcast_to(rho_out, item1.shape)[item1]
+        terms = ((np.abs(projection["first"][item1]) + np.abs(projection["second"][item1]))
+                 / projection["enthalpy_density"][item1])
+        del projection
         record["derivatives"] = {
             "item1_nodes": int(np.count_nonzero(item1)),
             "nonfinite_nodes": int(np.count_nonzero(deriv["nonfinite"])),
@@ -1425,10 +1498,11 @@ def clean(input_path, output_path=None, energy_reference="remove-shift", baryon_
             "item1_nodes_also_pressure_repair": int(np.count_nonzero(item1 & deriv["item3"])),
             "top_row_test": deriv["top_record"],
             "item1_inside_energy_violation_blocks": int(np.count_nonzero(item1 & energy_violation)),
-            "item1_max_abs_dpderho_over_rho": _maximum(np.abs(out["dpderho"] / rho_out)[item1]),
-            "item1_max_bulk_terms_over_w": _maximum(terms[item1]),
-            "item1_max_abs_dpderho_dedt_over_dPdT_minus_1": _finite_maximum(mismatch[item1]),
+            "item1_max_abs_dpderho_over_rho": _maximum(np.abs(out["dpderho"][item1] / rho_item1)),
+            "item1_max_bulk_terms_over_w": _maximum(terms),
+            "item1_max_abs_dpderho_dedt_over_dPdT_minus_1": _finite_maximum(mismatch),
         }
+        del dpdt, mismatch, terms, rho_item1
         record["energy_reference_transform"] = {
             "k": k,
             "log10_k": log_k,
@@ -1437,7 +1511,7 @@ def clean(input_path, output_path=None, energy_reference="remove-shift", baryon_
             "nrpyleakage_nb_bias_factor": mass_factor / M_U_MEV,
             "nrpyleakage_density_constant_factor": NRPYLEAKAGE_GEOM_TO_CGS_D * CGS_TO_CODE_DENSITY,
         }
-        out_table = {**table, "fields": out}
+        out_table = {**table, "logrho": logrho_out, "fields": out}
         record["relations_output"] = _relation_residuals(
             out_table, logrho_out, out["logenergy"], shift_out, logpress, entropy, mass_factor,
         )
@@ -1478,6 +1552,8 @@ def clean(input_path, output_path=None, energy_reference="remove-shift", baryon_
         output_h5.close()
         output_h5 = None
 
+        pressure_set = logpress != fields["logpress"]
+        del out_table, out, entropy, logpress, munu
         with h5py.File(temporary, "r") as written:
             view = _read_view(written)
             copied_mismatch = [name for name in copied if not _objects_equal(input_h5[name], written[name])]
@@ -1485,6 +1561,7 @@ def clean(input_path, output_path=None, energy_reference="remove-shift", baryon_
             stored_manifest = json.loads(written[MANIFEST_GROUP]["manifest_json"][()].decode("utf-8"))
         reference = {
             "input": table,
+            "edge_blocks": edge,
             "pre_transform": {"logenergy": logenergy, "dedt": deriv["dedt"], "dpdrhoe": deriv["dpdrhoe"],
                               "dpderho": deriv["dpderho"]},
             "k": k,
@@ -1495,7 +1572,7 @@ def clean(input_path, output_path=None, energy_reference="remove-shift", baryon_
             "change_sets": {
                 "logenergy": energy_changed,
                 "entropy": entropy_changed,
-                "logpress": (logpress != fields["logpress"]),
+                "logpress": pressure_set,
                 "dedt": item1,
                 "dpderho": deriv["nonfinite"] | deriv["top"] | deriv["item3"],
                 "dpdrhoe": deriv["nonfinite"] | deriv["top"] | deriv["item3"] | branch,
