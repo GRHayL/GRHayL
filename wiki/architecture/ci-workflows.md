@@ -57,9 +57,7 @@ Evidence (CI behavior): `.github/actions/code-coverage/action.yml::codecov/codec
 
 Claim status: contested; contradiction: CONTR-0006. See [CONTR-0006](../contradictions.md#contr-0006).
 
-Claim status: contested; contradiction: CONTR-0007. See [CONTR-0007](../contradictions.md#contr-0007).
-
-In `.github/actions/compile_GRHayL/action.yml`, the macOS GCC `CC` command substitution contains an unmatched quote in its `egrep` call, and the macOS clang branch passes `--cflags` twice so `configure` retains only the later include flag and drops coverage flags.
+The macOS compile action selects the versioned GCC executable under the Homebrew GCC prefix or the Clang executable under the LLVM prefix. The Clang invocation passes the LLVM include path and coverage flags together in one `--cflags` argument.
 
 Evidence (CI behavior): `.github/actions/compile_GRHayL/action.yml::--cflags`.
 

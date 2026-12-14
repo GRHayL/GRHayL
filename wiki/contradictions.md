@@ -8,7 +8,7 @@ Active source discrepancies and unreconciled drift are tracked below. Recording 
 
 - Follow [KB Rules](SCHEMA.md#contradiction-rules): keep only `contested` and `stale` claims in `## Register`, paired with `### CONTR-XXXX` subsections and literal inline markers (`Claim status: contested; contradiction: CONTR-0001.` or `stale`) on every affected leaf.
 - Look up one entry with `rg -n -F '| CONTR-0001 |' wiki/contradictions.md` and read its `### CONTR-XXXX` subsection.
-- Retire resolved entries in the resolving commit once affected leaves are reconciled and all `#contr-*` links are removed. Retired IDs: CONTR-0008.
+- Retire resolved entries in the resolving commit once affected leaves are reconciled and all `#contr-*` links are removed. Retired IDs: CONTR-0007, CONTR-0008.
 
 ## Register
 
@@ -20,7 +20,6 @@ Active source discrepancies and unreconciled drift are tracked below. Recording 
 | CONTR-0004 | contested | [RefData](tests/reference-data-and-test-drivers.md); [ET](tests/et-legacy-comparison.md) | `README.md` states fixed `input * (1 + 1e-14)`; `data_gen/*.c` use test-specific random scales. |
 | CONTR-0005 | contested | [CI](architecture/ci-workflows.md); [GRHayLib](implementations/grhaylib-verification.md) | Implementation-only edits can select Ubuntu GCC jobs, which exercise standalone GRHayL. |
 | CONTR-0006 | contested | [CI Workflows](architecture/ci-workflows.md) | Coverage action runs on Ubuntu clang (missing-file comment) and commented Intel/macOS-GCC collection bodies. |
-| CONTR-0007 | contested | [CI Workflows](architecture/ci-workflows.md) | `compile_GRHayL/action.yml` has unmatched macOS GCC quote and repeated clang `--cflags` overwritten by `configure`. |
 | CONTR-0009 | contested | [Atmosphere](gems/atmosphere.md); [API](architecture/public-api-map.md) | `ghl_set_prims_to_radial_falloff_atm` is declared with incomplete source, omitted from manifest/tests. |
 | CONTR-0010 | contested | [TabLayout](gems/eos/tabulated-table-layout.md); [Errors](tests/expected-failure-and-error-keys.md) | `unit_test_code_error.c` reinitializes one live `tab_eos` without freeing table memory. |
 | CONTR-0011 | contested | [Metric ADM](core/metric-adm.md) | `ghl_initialize_metric` divides by `fabs(detgamma)`; determinant-enforced init warns (`void`) on negative det. |
@@ -73,14 +72,6 @@ Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::changed-paths`; corrobor
 - Resolution check: inspect `code-coverage/action.yml` and every workflow job invoking it, verifying active collection commands or removal of no-op invocations.
 
 Evidence (CI behavior): `.github/actions/code-coverage/action.yml::codecov/codecov-action@v5`; corroboration: `github-actions-MacOS-gcc.yml`.
-
-### CONTR-0007
-
-- Competing sources & authority: `.github/actions/compile_GRHayL/action.yml` macOS GCC `CC` command substitution (unmatched quote in `egrep`) and repeated macOS clang `--cflags` arguments versus `configure` retaining only the final `--cflags` value. `configure` and shell syntax decide actual execution; [CI Workflows](architecture/ci-workflows.md) is `contested`.
-- Recheck trigger: edits to `.github/actions/compile_GRHayL/action.yml` or `configure` `--cflags` parsing.
-- Resolution check: inspect macOS GCC quoting and clang `--cflags` consolidation in `.github/actions/compile_GRHayL/action.yml` and confirm `configure` preserves all intended flags.
-
-Evidence (CI behavior): `.github/actions/compile_GRHayL/action.yml::--cflags`; corroboration: `configure::--cflags`.
 
 ### CONTR-0009
 
