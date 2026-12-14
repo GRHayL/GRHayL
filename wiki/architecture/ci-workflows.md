@@ -86,7 +86,7 @@ for p in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
 - [.github/workflows/github-actions-MacOS-gcc.yml](../../.github/workflows/github-actions-MacOS-gcc.yml) - macOS GCC matrix
 - [.github/workflows/github-actions-MacOS-clang.yml](../../.github/workflows/github-actions-MacOS-clang.yml) - macOS Clang matrix
 - [.github/actions/OS_setup/action.yml](../../.github/actions/OS_setup/action.yml) - OS dependency installation
-- [.github/actions/compile_GRHayL/action.yml](../../.github/actions/compile_GRHayL/action.yml) - configure/compile/install action and macOS quoting/flag issues
+- [.github/actions/compile_GRHayL/action.yml](../../.github/actions/compile_GRHayL/action.yml) - compiler selection, build flags and installation
 - [.github/actions/code-coverage/action.yml](../../.github/actions/code-coverage/action.yml) - compiler-specific coverage collection and Codecov upload
 - [.github/run_tests.sh](../../.github/run_tests.sh) - scripted local test replay driver
 - [.github/et-legacy-testdata-ref](../../.github/et-legacy-testdata-ref) - pinned TestData reference for flux/ET_Legacy downloads

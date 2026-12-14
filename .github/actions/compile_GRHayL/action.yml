@@ -10,19 +10,22 @@ runs:
   using: "composite"
   steps:
     - if: runner.os == 'Linux' && inputs.compiler == 'gcc'
-      run: CC=gcc ./configure --prefix=`pwd` --cflags='-ftest-coverage -fprofile-arcs'
+      run: CC=gcc ./configure --prefix="$PWD" --cflags='-ftest-coverage -fprofile-arcs'
       shell: bash
 
     - if: runner.os == 'Linux' && inputs.compiler == 'clang'
-      run: CC=clang ./configure --prefix=`pwd` --cflags='-fprofile-instr-generate -fcoverage-mapping'
+      run: CC=clang ./configure --prefix="$PWD" --cflags='-fprofile-instr-generate -fcoverage-mapping'
       shell: bash
 
     - if: runner.os == 'Linux' && inputs.compiler == 'intel'
       run: |
         source /opt/intel/oneapi/setvars.sh
-        printenv >> $GITHUB_ENV
-        CC=icx ./configure --prefix=`pwd` --cflags='-ftest-coverage -fprofile-arcs'
-        export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib
+        # Persist only the compiler environment needed by make and the tests.
+        dirname "$(command -v icx)" >> "$GITHUB_PATH"
+        for name in LD_LIBRARY_PATH LIBRARY_PATH CPATH; do
+          printf '%s=%s\n' "$name" "${!name}" >> "$GITHUB_ENV"
+        done
+        CC=icx ./configure --prefix="$PWD" --cflags='-ftest-coverage -fprofile-arcs'
       shell: bash
 
     - if: runner.os == 'MacOS' && inputs.compiler == 'gcc'
