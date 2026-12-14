@@ -17,7 +17,7 @@ Evidence (descriptive behavior): `GRHayL/Neutrinos/NRPyLeakage/make.code.defn::S
 
 ### EOS-Dependent Routine Flows
 
-- **Leakage.** Prepare the thermochemical state and free populations from the six-output EOS callback. Use the selected interactions to assemble transport opacities and, where requested, apply optical-depth suppression to emission. The luminosity entry point also applies the pointwise metric and Lorentz factors.
+- **Leakage.** Prepare the thermochemical state and free populations from the six-output EOS callback. Use the selected interactions to assemble transport opacities and, where requested, apply optical-depth suppression to emission. When the diffusion ratio overflows and gives zero emission at positive opacity, the electron-flavor routines recompute the suppressed rate in logarithmic form. The luminosity entry point also applies the pointwise metric and Lorentz factors.
 - **Material rates.** The combined source translation unit shares local state and coefficient preparation with the leakage calculation. The material entry point uses equilibrium degeneracies and stages the number and energy coefficients and optional pair packet before publishing them. A pair packet from the separate leakage extractor instead uses the leakage optical-depth anchor.
 - **Error handling.** Unsupported configurations and EOS or intermediate evaluation failures can stop a call before publication. Legacy leakage sanitizers apply at final writeback; the material and pair interfaces have their own [transactional output guarantees](api-and-data.md#error-behavior-and-writeback-guarantees).
 

@@ -256,15 +256,27 @@ static inline double nrpyl_effective_emission_with_decay(
       double phase_space,
       const nrpyl_decay_tail *tail,
       int weight) {
-  if(!tail->recovered || nrpyl_isnormal(opacity) || tau == 0.0 || free_rate == 0.0) {
-    return nrpyl_effective_emission_rate(free_rate, tau, opacity, phase_space);
+  if(tau == 0.0 || free_rate == 0.0) {
+    return free_rate;
   }
 
-  const double decay_opacity = weight == 0 ? tail->opacity.number : tail->opacity.energy;
-  const double other_opacity = opacity - decay_opacity;
-  double log_opacity = tail->log_opacity[weight];
-  if(other_opacity > 0.0) {
-    log_opacity = nrpyl_cc_log_add(log_opacity, log(other_opacity));
+  double log_opacity;
+  if(!tail->recovered || nrpyl_isnormal(opacity)) {
+    const double rate = nrpyl_effective_emission_rate(free_rate, tau, opacity, phase_space);
+    /* Even a normal opacity can give an overflowing diffusion ratio.
+     * Retry only when division lost a potentially representable rate. */
+    if(rate != 0.0 || opacity == 0.0) {
+      return rate;
+    }
+    log_opacity = log(opacity);
+  }
+  else {
+    const double decay_opacity = weight == 0 ? tail->opacity.number : tail->opacity.energy;
+    const double other_opacity = opacity - decay_opacity;
+    log_opacity = tail->log_opacity[weight];
+    if(other_opacity > 0.0) {
+      log_opacity = nrpyl_cc_log_add(log_opacity, log(other_opacity));
+    }
   }
   const double log_free_rate = log(free_rate);
   const double log_ratio = 2.0 * log(fabs(tau)) + log(6.0 / NRPyLeakage_c_light)

@@ -421,6 +421,12 @@ static __attribute__((target("avx2"), noinline)) ghl_error_codes_t nrpyl_cc_deca
       int panels,
       double emission[2],
       double inverse[2]) {
+  /* The eight-node rule loses accuracy near a full panel at high T.
+   * Bound its dimensionless width without coarsening a finer user grid. */
+  const int min_panels = (int)ceil(hi / 1.875);
+  if(panels < min_panels) {
+    panels = min_panels;
+  }
   /* f(z) differs from one by at most exp(-32) over the full window.
    * The dispatcher already bounds both FD arguments and the window size. */
   if(z0 + hi <= -32.0) {

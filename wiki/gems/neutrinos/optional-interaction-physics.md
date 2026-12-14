@@ -95,6 +95,9 @@ Evidence (descriptive behavior): `NRPyLeakage_interactions.h::nrpyl_selected_bet
 
 ##### Guarded AVX2 Quadrature
 
+The AVX2 quadrature limits each panel to a width of 1.875 in $E_\nu/T$.
+A smaller configured step takes precedence. This limits the energy-moment
+error near the upper edge of a single panel at high temperature.
 The AVX2 leakage evaluator sets the charged-lepton occupation to one when
 its Fermi argument stays at or below `-32` across the entire decay window.
 The relative error from this replacement is bounded by $e^{-32}$ before
@@ -108,7 +111,7 @@ AVX2 evaluation. The scalar evaluator handles material rates that request
 unblocked emission and leakage states outside the AVX2 domain.
 [Decay implementation](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_decay.h)
 
-For the cold LS220 comparison at $T=0.1$ and $0.5$ MeV with thin optical depths,
+For the earlier cold LS220 comparison at $T=0.1$ and $0.5$ MeV with thin optical depths,
 decay and inverse decay added about 35% for opacities, 18% for opacities plus
 matter sources, and 22% for luminosities, in units of the corresponding
 public NRPyLeakage call. These increments compare decay enabled and disabled

@@ -174,14 +174,14 @@ static void check_decay_quadrature(void) {
   for(size_t i = 0; i < sizeof states / sizeof *states; i++) {
     const double T = states[i][0], mu = states[i][1], eta = states[i][2],
                  q = states[i][3];
-    double only[2];
+    double only[2], joint_emit[2], joint_inverse[2];
     REQUIRE(
           nrpyl_cc_decay_joint_moments(T, mu, eta, 1, q, NULL, only, NULL)
           == ghl_success);
     REQUIRE(
-          nrpyl_cc_decay_joint_moments(T, mu, eta, 1, q, emit, inverse, NULL)
+          nrpyl_cc_decay_joint_moments(T, mu, eta, 1, q, joint_emit, joint_inverse, NULL)
           == ghl_success);
-    REQUIRE(only[0] == inverse[0] && only[1] == inverse[1]);
+    REQUIRE(only[0] == joint_inverse[0] && only[1] == joint_inverse[1]);
     REQUIRE(
           nrpyl_cc_decay_joint_moments(T, mu, eta, 1, q, emit, inverse, material)
           == ghl_success);
@@ -190,6 +190,12 @@ static void check_decay_quadrature(void) {
       REQUIRE(
             nrpyl_cc_decay_moments(T, mu, eta, 1, q, (nrpyl_cc_decay_mode)mode, &n, &e)
             == ghl_success);
+      if(mode != nrpyl_cc_decay_material_emission) {
+        const double *joint
+              = mode == nrpyl_cc_decay_blocked_emission ? joint_emit : joint_inverse;
+        REQUIRE(
+              close_relative(n, joint[0], 6.e-6) && close_relative(e, joint[1], 6.e-6));
+      }
       REQUIRE(close_relative(n, pair[0], 1.e-11) && close_relative(e, pair[1], 1.e-11));
       REQUIRE(
             nrpyl_cc_decay_moments_with_logs(
@@ -200,6 +206,13 @@ static void check_decay_quadrature(void) {
             && close_relative(exp(logs[1]), pair[1], 1.e-11));
     }
   }
+  /* Antineutrino energy moment just inside the upper edge of one panel.
+   * Reference from independent high-precision integration in E_nu/T. */
+  REQUIRE(
+        nrpyl_cc_decay_joint_moments(
+              50., 700., -10., -1, 100.51099894949617, emit, inverse, NULL)
+        == ghl_success);
+  REQUIRE(close_relative(emit[1], 2.3043638853905516e-6, 6.e-6));
   /* F3 overflows in the log fallback and in the ordinary traversal when
    * the quadrature prefactor itself rounds to zero. */
   REQUIRE(
@@ -328,6 +341,14 @@ static void check_decay_range(void) {
     }
     REQUIRE(tails->recovered);
   }
+  /* The diffusion ratio exceeds DBL_MAX even though the rate is normal.
+   * Evaluate the diffusion limit directly, without the large ratio. */
+  const nrpyl_decay_tail ordinary = { 0 };
+  const double limited
+        = nrpyl_effective_emission_with_decay(1.e42, 1.e8, 1.e-296, 1.e35, &ordinary, 1);
+  REQUIRE(
+        close_relative(limited, 1.e-296 * 1.e35 * NRPyLeakage_c_light / 6.e16, 1.e-12));
+  REQUIRE(nrpyl_effective_emission_with_decay(1., 1., 0., 1., &ordinary, 1) == 0.);
   const double tiny = DBL_MIN / 4.;
   const nrpyl_decay_tail tail = { .recovered = true,
                                   .opacity = { tiny, tiny },
