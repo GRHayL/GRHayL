@@ -205,18 +205,22 @@ static ghl_error_codes_t nrpyl_recover_decay_tail(
         = log(NRPyLeakage_N_A * NRPyLeakage_sigma_0 * nrpyl_cc_strength()
               / (NRPyLeakage_m_e_c2 * NRPyLeakage_m_e_c2))
           + log(state->rho_cgs) + 2.0 * log(T);
-  double logs[2], ignored_number, ignored_energy;
-  ghl_error_codes_t error = nrpyl_cc_decay_moments_with_logs(
-        T, state->mu_e, eta, sign, state->reaction_gap, nrpyl_cc_decay_inverse_absorption,
-        &ignored_number, &ignored_energy, logs);
-  if(error != ghl_success) {
-    return error;
+  double moments[2][2];
+  for(int k = 0; k <= (int)include_emission; ++k) {
+    double ignored_number, ignored_energy;
+    const ghl_error_codes_t error = nrpyl_cc_decay_moments_with_logs(
+          T, state->mu_e, eta, sign, state->reaction_gap,
+          k == 0 ? nrpyl_cc_decay_inverse_absorption : nrpyl_cc_decay_blocked_emission,
+          &ignored_number, &ignored_energy, moments[k]);
+    if(error != ghl_success) {
+      return error;
+    }
   }
   const double scale = log_opacity + log_targets[sign < 0];
   const double units = NRPyLeakage_units_geom_to_cgs_L;
   double opacity[2], correction[2];
   for(int k = 0; k < 2; ++k) {
-    const double value = scale + logs[k];
+    const double value = scale + moments[0][k];
     tail->log_opacity[k] = value;
     opacity[k] = nrpyl_pair_exp(value);
     const double geometric = nrpyl_pair_exp(value + log(units));
@@ -229,18 +233,12 @@ static ghl_error_codes_t nrpyl_recover_decay_tail(
   tail->recovered = true;
   tail->geom_correction = (nrpyl_beta_moments){ correction[0], correction[1] };
   if(include_emission) {
-    error = nrpyl_cc_decay_moments_with_logs(
-          T, state->mu_e, eta, sign, state->reaction_gap, nrpyl_cc_decay_blocked_emission,
-          &ignored_number, &ignored_energy, logs);
-    if(error != ghl_success) {
-      return error;
-    }
     const double log_T = log(T);
     const double log_emission = log_opacity + log_targets[sign > 0] + 3.0 * log_T
                                 + log(4.0 * M_PI * NRPyLeakage_c_light / NRPyLeakage_hc3);
     tail->emission = (nrpyl_beta_moments){
-      nrpyl_pair_exp(log_emission + logs[0]),
-      nrpyl_pair_exp(log_emission + log_T + logs[1])
+      nrpyl_pair_exp(log_emission + moments[1][0]),
+      nrpyl_pair_exp(log_emission + log_T + moments[1][1])
     };
     if(!robust_isfinite(tail->emission.number) || !robust_isfinite(tail->emission.energy)) {
       return ghl_error_nrpyleakage_nonfinite_output;

@@ -23,7 +23,7 @@ Evidence (descriptive behavior): `nrpyleakage_main.h::main`; corroboration: `run
 | `classifier_fallback` | Portable floating-point classification. (Ev: `unit_test_nrpyleakage_classifier_fallback.c::main`) |
 | `interactions` | Configuration and composition selection, legacy defaults, coherent opacity additions, pair extraction and cold irradiation. (Ev: `unit_test_nrpyleakage_interactions.c::main`) |
 | `legacy_rates` | Historical channel-rate compatibility and failure handling. (Ev: `unit_test_nrpyleakage_legacy_rates.c::main`) |
-| `material_rates` | Number and energy coefficients, capture eligibility, scattering groups, pair packet, subnormal limits, and unchanged outputs on failure. (Ev: `unit_test_nrpyleakage_material_rates.c::main`) |
+| `material_rates` | Number and energy coefficients, capture eligibility, scattering groups, pair packet, and unchanged outputs on failure. Decay checks compare joint and separate quadrature, exercise the logarithmic fallback, and verify subnormal opacities. (Ev: `unit_test_nrpyleakage_material_rates.c::main`) |
 | `nc_recoil` | Number and energy factors, target and species selections, domain limits, and disabled-build behavior. (Ev: `unit_test_nrpyleakage_nc_recoil.c::main`) |
 | `archived_kernels` | Independent angular, WeakRates, NuLib, pair, and nucleon decay reference panels, including supported historical reference data file versions. (Ev: `unit_test_nrpyleakage_archived_kernels.c::main`) |
 

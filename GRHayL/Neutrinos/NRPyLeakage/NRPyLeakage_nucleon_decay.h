@@ -66,11 +66,12 @@ static inline ghl_error_codes_t nrpyl_cc_decay_window(
       const double eta_nu,
       const int sign,
       const double q,
+      const double step,
       double *hi,
       int *panels) {
-  const double step = NRPyLeakage_cc_quadrature_step;
-  if(!(T > 0.0) || !robust_isfinite(T) || !robust_isfinite(mu_e) || !robust_isfinite(eta_nu) || !robust_isfinite(q)
-     || (sign != 1 && sign != -1) || !(step > 0.0) || !robust_isfinite(step)) {
+  if(!(T > 0.0) || !robust_isfinite(T) || !robust_isfinite(mu_e)
+     || !robust_isfinite(eta_nu) || !robust_isfinite(q) || (sign != 1 && sign != -1)
+     || !(step > 0.0) || !robust_isfinite(step)) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
   *hi = (-sign * q - NRPyLeakage_m_e_c2) / T;
@@ -78,8 +79,9 @@ static inline ghl_error_codes_t nrpyl_cc_decay_window(
   if(*hi <= 0.0) {
     return ghl_success;
   }
+  /* The positive bounds also reject an infinite window or panel count. */
   const double count = ceil(*hi / step);
-  if(!robust_isfinite(*hi) || *hi > 1.e6 || !robust_isfinite(count) || count > INT_MAX || count < 1.) {
+  if(*hi > 1.e6 || !(count >= 1. && count <= INT_MAX)) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
   *panels = (int)count;
@@ -91,6 +93,98 @@ typedef enum {
   nrpyl_cc_decay_blocked_emission = 1,
   nrpyl_cc_decay_inverse_absorption = 2
 } nrpyl_cc_decay_mode;
+
+/* All quadrature weights and occupations are nonnegative. Check both
+ * moments before publishing either one, including on the vector path. */
+static inline ghl_error_codes_t nrpyl_decay_publish(
+      double en,
+      double ee,
+      double in,
+      double ie,
+      double mn,
+      double me,
+      double emission[2],
+      double inverse[2],
+      double material[2]) {
+  const double moments[] = { en, ee, in, ie, mn, me };
+  for(size_t i = 0; i < sizeof moments / sizeof *moments; ++i) {
+    if(!robust_isfinite(moments[i]) || moments[i] < 0.) {
+      return ghl_error_nrpyleakage_medium_invalid;
+    }
+  }
+  if(emission != NULL) {
+    emission[0] = en;
+    emission[1] = ee;
+  }
+  inverse[0] = in;
+  inverse[1] = ie;
+  if(material != NULL) {
+    material[0] = mn;
+    material[1] = me;
+  }
+  return ghl_success;
+}
+
+static inline ghl_error_codes_t nrpyl_decay_publish_pair(
+      double n,
+      double e,
+      double log_n,
+      double log_e,
+      double *number,
+      double *energy,
+      double logs[2]) {
+  if(logs != NULL) {
+    if((!robust_isfinite(log_n) && log_n != -INFINITY)
+       || (!robust_isfinite(log_e) && log_e != -INFINITY)) {
+      return ghl_error_nrpyleakage_medium_invalid;
+    }
+    logs[0] = log_n;
+    logs[1] = log_e;
+    *number = *energy = 0.;
+    return ghl_success;
+  }
+  n += exp(log_n);
+  e += exp(log_e);
+  if(!robust_isfinite(n) || !robust_isfinite(e) || n < 0. || e < 0.) {
+    return ghl_error_nrpyleakage_medium_invalid;
+  }
+  *number = n;
+  *energy = e;
+  return ghl_success;
+}
+
+static inline bool nrpyl_decay_positive(double value) {
+  return value > 0. && robust_isfinite(value);
+}
+
+/* Orders two and three are fixed valid keys. The fits can overflow at
+ * large degeneracy, so validate their values before division. */
+static inline bool nrpyl_decay_normalization(double eta, double *F2, double *F3) {
+  NRPyLeakage_Fermi_Dirac_integrals(2, eta, F2);
+  NRPyLeakage_Fermi_Dirac_integrals(3, eta, F3);
+  return nrpyl_decay_positive(*F2) && nrpyl_decay_positive(*F3);
+}
+
+/* The dilute traversal factors out the fugacity and integrates exp(-x),
+ * whose number and energy integrals are 2 and 6. */
+static inline ghl_error_codes_t nrpyl_decay_finish_joint(
+      double eta,
+      double en,
+      double ee,
+      double in,
+      double ie,
+      double mn,
+      double me,
+      double emission[2],
+      double inverse[2],
+      double material[2]) {
+  double F2 = 2., F3 = 6.;
+  if(eta >= -40. && !nrpyl_decay_normalization(eta, &F2, &F3)) {
+    return ghl_error_nrpyleakage_medium_invalid;
+  }
+  return nrpyl_decay_publish(
+        en, ee, in / F2, ie / F3, mn, me, emission, inverse, material);
+}
 
 /* Elastic decay and inverse decay, complementary to ordinary capture.
  * sign=+1: p -> n e+ nu; sign=-1: n -> p e- antinu.
@@ -108,14 +202,13 @@ static inline ghl_error_codes_t nrpyl_cc_decay_moments_with_logs(
       double *number,
       double *energy,
       double logs[2]) {
-  if(mode < nrpyl_cc_decay_material_emission
-     || mode > nrpyl_cc_decay_inverse_absorption) {
+  if((unsigned)mode > nrpyl_cc_decay_inverse_absorption) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
   double hi;
   int panels;
-  const ghl_error_codes_t err
-        = nrpyl_cc_decay_window(T, mu_e, eta_nu, sign, q, &hi, &panels);
+  const ghl_error_codes_t err = nrpyl_cc_decay_window(
+        T, mu_e, eta_nu, sign, q, NRPyLeakage_cc_quadrature_step, &hi, &panels);
   if(err != ghl_success) {
     return err;
   }
@@ -177,13 +270,7 @@ static inline ghl_error_codes_t nrpyl_cc_decay_moments_with_logs(
   }
   if(mode == nrpyl_cc_decay_inverse_absorption) {
     double F2 = 2., F3 = 6.;
-    if(!dilute) {
-      if(NRPyLeakage_Fermi_Dirac_integrals(2, eta_nu, &F2)
-         || NRPyLeakage_Fermi_Dirac_integrals(3, eta_nu, &F3)) {
-        return ghl_error_nrpyleakage_medium_invalid;
-      }
-    }
-    if(!robust_isfinite(F2) || !robust_isfinite(F3) || F2 <= 0. || F3 <= 0.) {
+    if(!dilute && !nrpyl_decay_normalization(eta_nu, &F2, &F3)) {
       return ghl_error_nrpyleakage_medium_invalid;
     }
     N /= F2;
@@ -191,24 +278,7 @@ static inline ghl_error_codes_t nrpyl_cc_decay_moments_with_logs(
     log_N -= log(F2);
     log_E -= log(F3);
   }
-  if(logs != NULL) {
-    if((!robust_isfinite(log_N) && log_N != -INFINITY)
-       || (!robust_isfinite(log_E) && log_E != -INFINITY)) {
-      return ghl_error_nrpyleakage_medium_invalid;
-    }
-    logs[0] = log_N;
-    logs[1] = log_E;
-    *number = *energy = 0.0;
-    return ghl_success;
-  }
-  N += exp(log_N);
-  E += exp(log_E);
-  if(!robust_isfinite(N) || !robust_isfinite(E) || N < 0. || E < 0.) {
-    return ghl_error_nrpyleakage_medium_invalid;
-  }
-  *number = N;
-  *energy = E;
-  return ghl_success;
+  return nrpyl_decay_publish_pair(N, E, log_N, log_E, number, energy, logs);
 }
 static inline ghl_error_codes_t nrpyl_cc_decay_moments(
       double T, double mu_e, double eta_nu, int sign, double q,
@@ -232,6 +302,10 @@ nrpyl_cc_decay_occupations(const double z, double *occupation, double *complemen
 }
 
 #ifdef NRPYL_HAVE_DECAY_AVX2
+static inline bool nrpyl_decay_vector_window(double z0, double hi, bool avx2) {
+  return fabs(z0) <= 256.0 && fabs(z0 + hi) <= 256.0 && avx2;
+}
+
 /* Eight Gauss-Legendre nodes on [0,1], with the scalar endpoint transform.
  * Dispatch calls this only for ordinary scalar leakage moments. */
 static inline __attribute__((target("avx2"), always_inline)) ghl_error_codes_t
@@ -326,11 +400,6 @@ nrpyl_cc_decay_avx2_integrate(
       ie += energy[lane];
     }
   }
-  double F2, F3;
-  if(NRPyLeakage_Fermi_Dirac_integrals(2, eta_nu, &F2)
-     || NRPyLeakage_Fermi_Dirac_integrals(3, eta_nu, &F3)) {
-    return ghl_error_nrpyleakage_medium_invalid;
-  }
   /* On every node, vacancy_lepton * vacancy_nu equals
    * occupation_lepton * occupation_nu * exp(z + y). Here z + y is
    * independent of the integration variable. Scale the raw inverse moments
@@ -340,27 +409,18 @@ nrpyl_cc_decay_avx2_integrate(
     en = in * ratio;
     ee = ie * ratio;
   }
-  if(!robust_isfinite(F2) || !robust_isfinite(F3) || F2 <= 0.0 || F3 <= 0.0) {
-    return ghl_error_nrpyleakage_medium_invalid;
-  }
-  in /= F2;
-  ie /= F3;
-  if(!robust_isfinite(en) || !robust_isfinite(ee) || !robust_isfinite(in) || !robust_isfinite(ie) || en < 0.0
-     || ee < 0.0 || in < 0.0 || ie < 0.0) {
-    return ghl_error_nrpyleakage_medium_invalid;
-  }
-  if(emission != NULL) {
-    emission[0] = en;
-    emission[1] = ee;
-  }
-  inverse[0] = in;
-  inverse[1] = ie;
-  return ghl_success;
+  return nrpyl_decay_finish_joint(
+        eta_nu, en, ee, in, ie, 0., 0., emission, inverse, NULL);
 }
 
 static __attribute__((target("avx2"), noinline)) ghl_error_codes_t nrpyl_cc_decay_avx2(
-      double T, double z0, double eta, double hi, int panels,
-      double emission[2], double inverse[2]) {
+      double T,
+      double z0,
+      double eta,
+      double hi,
+      int panels,
+      double emission[2],
+      double inverse[2]) {
   /* f(z) differs from one by at most exp(-32) over the full window.
    * The dispatcher already bounds both FD arguments and the window size. */
   if(z0 + hi <= -32.0) {
@@ -382,24 +442,9 @@ static inline ghl_error_codes_t nrpyl_cc_decay_joint_scalar(
       const double q,
       double emission[2],
       double inverse[2],
-      double material[2]) {
-  double hi;
-  int panels;
-  ghl_error_codes_t err = nrpyl_cc_decay_window(T, mu_e, eta_nu, sign, q, &hi, &panels);
-  if(err != ghl_success) {
-    return err;
-  }
-  if(panels == 0) {
-    inverse[0] = inverse[1] = 0.0;
-    if(emission != NULL) {
-      emission[0] = emission[1] = 0.0;
-    }
-    if(material != NULL) {
-      material[0] = material[1] = 0.0;
-    }
-    return ghl_success;
-  }
-
+      double material[2],
+      const double hi,
+      const int panels) {
   const bool dilute = eta_nu < -40.0;
   const double width = hi / panels;
   double en = 0.0, ee = 0.0, in = 0.0, ie = 0.0, mn = 0.0, me = 0.0;
@@ -424,22 +469,24 @@ static inline ghl_error_codes_t nrpyl_cc_decay_joint_scalar(
       /* Keep the inverse calculation on the same arithmetic path even
        * when the caller does not request emission. */
       if(pref > 0.0 && (emit < 1.e-250 || absorb < 1.e-250)) {
-        if(emission != NULL) {
-          err = nrpyl_cc_decay_moments(
-                T, mu_e, eta_nu, sign, q, nrpyl_cc_decay_blocked_emission, &en, &ee);
+        /* Recompute only the requested moments, preserving the same
+         * all-or-nothing publication as the ordinary traversal. */
+        double *numbers[] = { &mn, &en, &in };
+        double *energies[] = { &me, &ee, &ie };
+        for(int mode = nrpyl_cc_decay_material_emission;
+            mode <= nrpyl_cc_decay_inverse_absorption; ++mode) {
+          if((mode == nrpyl_cc_decay_material_emission && !material)
+             || (mode == nrpyl_cc_decay_blocked_emission && !emission)) {
+            continue;
+          }
+          const ghl_error_codes_t error = nrpyl_cc_decay_moments(
+                T, mu_e, mode == nrpyl_cc_decay_material_emission ? 0. : eta_nu, sign, q,
+                (nrpyl_cc_decay_mode)mode, numbers[mode], energies[mode]);
+          if(error != ghl_success) {
+            return error;
+          }
         }
-        if(err == ghl_success) {
-          err = nrpyl_cc_decay_moments(
-                T, mu_e, eta_nu, sign, q, nrpyl_cc_decay_inverse_absorption, &in, &ie);
-        }
-        if(err == ghl_success && material != NULL) {
-          err = nrpyl_cc_decay_moments(
-                T, mu_e, 0.0, sign, q, nrpyl_cc_decay_material_emission, &mn, &me);
-        }
-        if(err != ghl_success) {
-          return err;
-        }
-        goto publish;
+        return nrpyl_decay_publish(en, ee, in, ie, mn, me, emission, inverse, material);
       }
       const double a = pref * absorb;
       in += a;
@@ -456,35 +503,8 @@ static inline ghl_error_codes_t nrpyl_cc_decay_joint_scalar(
       }
     }
   }
-  double F2 = 2.0, F3 = 6.0;
-  if(!dilute
-     && (NRPyLeakage_Fermi_Dirac_integrals(2, eta_nu, &F2)
-         || NRPyLeakage_Fermi_Dirac_integrals(3, eta_nu, &F3))) {
-    return ghl_error_nrpyleakage_medium_invalid;
-  }
-  if(!robust_isfinite(F2) || !robust_isfinite(F3) || F2 <= 0.0 || F3 <= 0.0) {
-    return ghl_error_nrpyleakage_medium_invalid;
-  }
-  in /= F2;
-  ie /= F3;
-
-publish:
-  if(!robust_isfinite(en) || !robust_isfinite(ee) || !robust_isfinite(in) || !robust_isfinite(ie) || !robust_isfinite(mn)
-     || !robust_isfinite(me) || en < 0.0 || ee < 0.0 || in < 0.0 || ie < 0.0 || mn < 0.0
-     || me < 0.0) {
-    return ghl_error_nrpyleakage_medium_invalid;
-  }
-  if(emission != NULL) {
-    emission[0] = en;
-    emission[1] = ee;
-  }
-  inverse[0] = in;
-  inverse[1] = ie;
-  if(material != NULL) {
-    material[0] = mn;
-    material[1] = me;
-  }
-  return ghl_success;
+  return nrpyl_decay_finish_joint(
+        eta_nu, en, ee, in, ie, mn, me, emission, inverse, material);
 }
 
 /* Keep the vector dispatcher and its scalar fallback out of the leakage
@@ -503,11 +523,10 @@ ghl_error_codes_t nrpyl_cc_decay_joint_moments(
       double emission[2],
       double inverse[2],
       double material[2]) {
-#ifdef NRPYL_HAVE_DECAY_AVX2
   double hi;
   int panels;
-  const ghl_error_codes_t err
-        = nrpyl_cc_decay_window(T, mu_e, eta_nu, sign, q, &hi, &panels);
+  const ghl_error_codes_t err = nrpyl_cc_decay_window(
+        T, mu_e, eta_nu, sign, q, NRPyLeakage_cc_quadrature_step, &hi, &panels);
   if(err != ghl_success) {
     return err;
   }
@@ -521,6 +540,7 @@ ghl_error_codes_t nrpyl_cc_decay_joint_moments(
     }
     return ghl_success;
   }
+#ifdef NRPYL_HAVE_DECAY_AVX2
   /* Stay within the sampled window and temperature range. Both FD
    * arguments are bounded at the endpoints, so their product never enters
    * the scalar logarithmic path. Preserve the dilute inverse convention. */
@@ -528,13 +548,13 @@ ghl_error_codes_t nrpyl_cc_decay_joint_moments(
      && NRPyLeakage_cc_quadrature_step <= 2.0 && eta_nu >= -40.0 && eta_nu <= 256.0) {
     const double edge = NRPyLeakage_m_e_c2 + sign * mu_e;
     const double z0 = edge / T;
-    if(fabs(z0) <= 256.0 && fabs(z0 + hi) <= 256.0 && __builtin_cpu_supports("avx2")) {
+    if(nrpyl_decay_vector_window(z0, hi, __builtin_cpu_supports("avx2"))) {
       return nrpyl_cc_decay_avx2(T, z0, eta_nu, hi, panels, emission, inverse);
     }
   }
 #undef NRPYL_HAVE_DECAY_AVX2
 #endif
   return nrpyl_cc_decay_joint_scalar(
-        T, mu_e, eta_nu, sign, q, emission, inverse, material);
+        T, mu_e, eta_nu, sign, q, emission, inverse, material, hi, panels);
 }
 #endif // NRPYLEAKAGE_NUCLEON_DECAY_H_
