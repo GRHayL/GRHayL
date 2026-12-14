@@ -22,10 +22,12 @@ required=(
   electron_pair_annihilation_reference.bin
   heavy_nucleus_angular_reference.bin
   heavy_nucleus_weakrates_reference.bin
+  nucleon_decay_moment_reference.bin
 )
 if [[ $1 == enabled ]]; then
   required+=(grey_pair_cold_nurates.bin nrpyleakage_default_interactions_reference.bin
-             pair_annihilation_energy_reference.bin)
+             pair_annihilation_energy_reference.bin nucleon_decay_leakage_unperturbed.bin
+             nucleon_decay_leakage_perturbed.bin)
 fi
 if [[ $2 == enabled ]]; then
   required+=(nc_recoil_independent.bin)
@@ -50,15 +52,6 @@ fi
 if [[ ! -r $manifest ]]; then
   echo "Missing NRPyLeakage reference data manifest: $manifest" >&2
   exit 1
-fi
-archived_options=()
-# The historical download pin predates the decay fixtures.
-if [[ -n ${NEUTRINO_FIXTURE_DIR:-} ]] || grep -Eq '  nucleon_decay_(moment_reference|leakage_(unperturbed|perturbed))\.bin$' "$manifest"; then
-  required+=(nucleon_decay_moment_reference.bin)
-  if [[ $1 == enabled ]]; then
-    required+=(nucleon_decay_leakage_unperturbed.bin nucleon_decay_leakage_perturbed.bin)
-  fi
-  archived_options+=(--nucleon-decay)
 fi
 if [[ -z ${NEUTRINO_FIXTURE_DIR:-} ]]; then
   for name in "${required[@]}"; do
@@ -88,7 +81,7 @@ if [[ $1 == disabled ]]; then
   bash .github/run_nrpyleakage_error_tests.sh
 fi
 ./test/unit_test_nrpyleakage_classifier_fallback
-./test/unit_test_nrpyleakage_archived_kernels "$fixtures" "${archived_options[@]}"
+./test/unit_test_nrpyleakage_archived_kernels "$fixtures" --nucleon-decay
 ./test/unit_test_nrpyleakage_physics "$fixtures/alpha_scattering_independent.bin"
 if [[ $1 == enabled ]]; then
   ./test/unit_test_nrpyleakage_interactions \

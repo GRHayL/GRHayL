@@ -14,7 +14,7 @@ The runner downloads the required reference files and the SHA-256 manifest from
 for local historical replays. The separate SLy4 EOS table and legacy reference files
 use the existing CI downloads.
 
-[Canonical reference data provenance](https://github.com/GRHayL/TestData/blob/19edfbd2644daff15b81ed6e536933cf8a2cbfca/Neutrinos/PROVENANCE.md) ·
+[Canonical reference data provenance](https://github.com/GRHayL/TestData/blob/176ef77dc907722e484db3dc58469443ca6ff146/Neutrinos/PROVENANCE.md) ·
 [TestData license](https://github.com/GRHayL/TestData/blob/main/LICENSE)
 
 | File stem | Source and quantity compared |
@@ -33,13 +33,12 @@ use the existing CI downloads.
 Set `NEUTRINO_FIXTURE_DIR` to use the `Neutrinos/` directory of a local
 TestData checkout. The runner checks every required file against that
 directory's `SHA256SUMS`. The directory also contains `PROVENANCE.md`.
-The local replay requires the decay moment file and, with HDF5 enabled,
-both public leakage files. It compares both endpoints with independent
+Both hosted and local replays require the decay moment file and, with HDF5 enabled,
+both public leakage files. The runner compares both endpoints with independent
 values and applies the inherited luminosity perturbation check and
 relative roundoff allowance to the public outputs. The public pairs vary
 density at roundoff scale. The archived moment comparison tests the
-response to a larger change in the reaction gap. The current download pin predates these files. The hosted runner
-includes the decay replay when the pinned manifest lists the new files.
+response to a larger change in the reaction gap.
 
 Build the library and focused executables from a configured GRHayL root
 
