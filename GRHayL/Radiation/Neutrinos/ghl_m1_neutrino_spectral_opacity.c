@@ -89,8 +89,8 @@ ghl_error_codes_t ghl_m1_neutrino_spectral_opacities_validated(
   const double ordinary_ratio = mean / rates->mean_energy;
   /* The quotients are nonnegative. Use the wide calculation when rounding
    * produces DBL_MAX so the upper bound is tested at the wider precision. */
-  const bool ordinary = mean >= DBL_MIN && mean <= DBL_MAX
-                        && ordinary_ratio >= DBL_MIN && ordinary_ratio < DBL_MAX;
+  const bool ordinary = mean >= DBL_MIN && mean <= DBL_MAX && ordinary_ratio >= DBL_MIN
+                        && ordinary_ratio < DBL_MAX;
   long double ratio = ordinary_ratio;
   if(!ordinary) {
     /* Combine exponents before restoring the range of the quotient so the
@@ -99,8 +99,9 @@ ghl_error_codes_t ghl_m1_neutrino_spectral_opacities_validated(
     const double energy = frexp(J, &energy_exponent);
     const double number = frexp(n_com, &number_exponent);
     const double mean_energy = frexp(rates->mean_energy, &mean_exponent);
-    ratio = ldexpl(((long double)energy / number) / mean_energy,
-                   energy_exponent - number_exponent - mean_exponent);
+    ratio = ldexpl(
+          ((long double)energy / number) / mean_energy,
+          energy_exponent - number_exponent - mean_exponent);
   }
   if(!(ratio <= DBL_MAX)) {
     return ghl_error_m1_invalid_state;
@@ -117,20 +118,25 @@ ghl_error_codes_t ghl_m1_neutrino_spectral_opacities_validated(
   const double r = result.mean_energy_ratio;
   const double square = r > sqrt(DBL_MIN) && r < sqrt(DBL_MAX) ? r * r : 0.0;
   if(rates->opacities_are_energy_squared
-     && (!scale_opacity(rates->kappa_a_N, ratio, square, &result.kappa_a_N,
-                        &result.absorption_number_factor)
-         || !scale_opacity(rates->kappa_a_E, ratio, square, &result.kappa_a_E,
-                           &result.absorption_energy_factor))) {
+     && (!scale_opacity(
+               rates->kappa_a_N, ratio, square, &result.kappa_a_N,
+               &result.absorption_number_factor)
+         || !scale_opacity(
+               rates->kappa_a_E, ratio, square, &result.kappa_a_E,
+               &result.absorption_energy_factor))) {
     return ghl_error_m1_invalid_state;
   }
   const double elastic = rates->opacities_are_energy_squared
-                               ? rates->kappa_s : rates->kappa_s_energy_squared;
-  if(!scale_opacity(elastic, ratio, square, &result.kappa_s, &result.scattering_factor)) {
+                               ? rates->kappa_s
+                               : rates->kappa_s_energy_squared;
+  if(!scale_opacity(
+           elastic, ratio, square, &result.kappa_s, &result.scattering_factor)) {
     return ghl_error_m1_invalid_state;
   }
   if(rates->kappa_s_fixed > 0.0) {
     result.kappa_s += rates->kappa_s_fixed;
-    result.scattering_factor = (double)fminl((long double)result.kappa_s / rates->kappa_s, DBL_MAX);
+    result.scattering_factor
+          = (double)fminl((long double)result.kappa_s / rates->kappa_s, DBL_MAX);
   }
   result.kappa_tr = result.kappa_a_E + result.kappa_s;
   if(!isfinite(result.kappa_tr)) {
@@ -179,6 +185,12 @@ static ghl_error_codes_t compute_neutrino_transport_opacities(
   if(!ghl_m1_pair_inverse_agrees(rates)) {
     return ghl_error_m1_invalid_state;
   }
+  ghl_m1_neutrino_inelastic_coefficients electron[2];
+  const ghl_error_codes_t neps
+        = ghl_m1_neutrino_electron_inelastic(rates, current, electron);
+  if(neps != ghl_success) {
+    return neps;
+  }
   for(int s = 0; s < ghl_m1_neutrino_species_count; ++s) {
     double pair = 0.0;
     if(s != ghl_m1_neutrino_nux) {
@@ -190,7 +202,10 @@ static ghl_error_codes_t compute_neutrino_transport_opacities(
       }
     }
     double inelastic_drag = 0.0;
-    if(rates[s].inelastic_scattering) {
+    if(s < 2 && rates[s].inelastic_scattering) {
+      inelastic_drag = electron[s].momentum_relaxation;
+    }
+    else if(rates[s].inelastic_scattering) {
       ghl_m1_neutrino_inelastic_coefficients inelastic;
       /* The spectral opacity pass validated this unchanged packet. */
       const ghl_error_codes_t error = ghl_m1_neutrino_inelastic_coefficients_validated(

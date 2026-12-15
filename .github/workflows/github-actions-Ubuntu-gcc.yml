@@ -15,18 +15,72 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04]
+        os: [ubuntu-22.04, ubuntu-24.04, macos-15, macos-26]
+        compiler: [gcc, clang, intel]
         hdf5: [enabled, disabled]
+        exclude:
+          - {os: macos-15, compiler: intel}
+          - {os: macos-26, compiler: intel}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/OS_setup
         with:
-          compiler: 'gcc'
+          compiler: ${{ matrix.compiler }}
       - uses: ./.github/actions/run_m1
         with:
-          compiler: 'gcc'
+          compiler: ${{ matrix.compiler }}
           hdf5: ${{ matrix.hdf5 }}
+
+      - name: Select reference and coverage build
+        id: replay
+        if: matrix.os == 'ubuntu-24.04' && matrix.compiler == 'gcc' && matrix.hdf5 == 'enabled'
+        run: |
+          ref=$(cat .github/neutrino-replay-testdata-ref)
+          [[ $ref =~ ^[0-9a-f]{40}$ ]]
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.replay.outputs.ref
+        with:
+          repository: GRHayL/TestData
+          ref: ${{ steps.replay.outputs.ref }}
+          sparse-checkout: Neutrinos
+          path: replay-data
+          persist-credentials: false
+      - name: Replay cross-code and independent interaction references
+        if: steps.replay.outputs.ref
+        env:
+          NEUTRINO_FIXTURE_DIR: ${{ github.workspace }}/replay-data/Neutrinos
+        run: |
+          ref=$(cat .github/radiation-testdata-ref)
+          [[ $ref =~ ^[0-9a-f]{40}$ ]]
+          for name in neps_{nue,anue,nux}_independent.bin; do
+            curl -fL --retry 5 -o "$NEUTRINO_FIXTURE_DIR/$name" \
+              "https://raw.githubusercontent.com/GRHayL/TestData/$ref/radiation/$name"
+          done
+          cp Unit_Tests/neutrino_reference/*.bin "$NEUTRINO_FIXTURE_DIR/"
+          cat Unit_Tests/neutrino_reference/SHA256SUMS >> "$NEUTRINO_FIXTURE_DIR/SHA256SUMS"
+          bash Unit_Tests/run_neutrino_reference_replays.sh
+      - name: Measure M1 coverage
+        id: coverage
+        if: steps.replay.outputs.ref
+        run: |
+          python3 -m pip install gcovr==8.9
+          status=0
+          python3 -m gcovr -r . --gcov-ignore-errors no_working_dir_found \
+            --filter 'GRHayL/(Radiation/|include/ghl_m1\.h$|GRHayL_Core/abort_if_error\.c$)' \
+            --xml m1-coverage.xml --print-summary --fail-under-line 100 --fail-under-branch 100 || status=$?
+          if [[ -f m1-coverage.xml ]]; then
+            bash .github/actions/code-coverage/normalize_headers.sh gcc m1-coverage.xml
+          fi
+          exit "$status"
+      - uses: codecov/codecov-action@v5
+        if: ${{ !cancelled() && steps.coverage.outcome != 'skipped' && hashFiles('m1-coverage.xml') != '' }}
+        with:
+          files: m1-coverage.xml
+          flags: m1
+          disable_search: true
+          fail_ci_if_error: true
 
   changed-paths:
     runs-on: ubuntu-24.04

@@ -117,7 +117,8 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
   const double tmp_28 = heavy_fd.F4 / heavy_fd.F2;
   const double tmp_30 = heavy_fd.F5 / heavy_fd.F3;
   double wm_sc[3][2][2];
-  error = nrpyl_select_nc_recoil(config, medium, B_n, B_p, T, tmp_4, tmp_20, false, wm_sc);
+  error = nrpyl_select_nc_recoil(
+        config, medium, B_n, B_p, T, tmp_4, tmp_20, false, wm_sc);
   if(error != ghl_success) {
     return error;
   }
@@ -137,58 +138,58 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
   }
   kappa->nue[0]
         = NRPyLeakage_units_geom_to_cgs_L
-          * (NRPYL_ENABLED(
-                   config, scatter_neutrons,
-                   EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_10 * tmp_7, 0, 0, 1)))
-             + NRPYL_ENABLED(
-                   config, scatter_protons,
-                   EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_11 * tmp_7, 0, 0, 0)))
-             + (enable_nue_cc ? EnsureFinite(nrpyl_cc_opacity(
-                                      tmp_6, Y_np, beta_nue_absorption.number))
-                           : 0.0)
-             + decay_tail[0].opacity.number)
+                * (NRPYL_ENABLED(
+                         config, scatter_neutrons,
+                         EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_10 * tmp_7, 0, 0, 1)))
+                   + NRPYL_ENABLED(
+                         config, scatter_protons,
+                         EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_11 * tmp_7, 0, 0, 0)))
+                   + (enable_nue_cc ? EnsureFinite(nrpyl_cc_opacity(
+                                            tmp_6, Y_np, beta_nue_absorption.number))
+                                    : 0.0)
+                   + decay_tail[0].opacity.number)
           + decay_tail[0].geom_correction.number;
   kappa->nue[1]
         = NRPyLeakage_units_geom_to_cgs_L
-          * (NRPYL_ENABLED(
-                   config, scatter_protons,
-                   EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_15 * tmp_17, 0, 1, 0)))
-             + NRPYL_ENABLED(
-                   config, scatter_neutrons,
-                   EnsureFinite(
-                         NRPYL_WM_SCATTER(wm_sc, tmp_10 * tmp_15 * tmp_6, 0, 1, 1)))
-             + (enable_nue_cc ? EnsureFinite(nrpyl_cc_opacity(
-                                      tmp_6, Y_np, beta_nue_absorption.energy))
-                           : 0.0)
-             + decay_tail[0].opacity.energy)
+                * (NRPYL_ENABLED(
+                         config, scatter_protons,
+                         EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_15 * tmp_17, 0, 1, 0)))
+                   + NRPYL_ENABLED(
+                         config, scatter_neutrons,
+                         EnsureFinite(NRPYL_WM_SCATTER(
+                               wm_sc, tmp_10 * tmp_15 * tmp_6, 0, 1, 1)))
+                   + (enable_nue_cc ? EnsureFinite(nrpyl_cc_opacity(
+                                            tmp_6, Y_np, beta_nue_absorption.energy))
+                                    : 0.0)
+                   + decay_tail[0].opacity.energy)
           + decay_tail[0].geom_correction.energy;
   kappa->anue[0]
         = NRPyLeakage_units_geom_to_cgs_L
-          * (NRPYL_ENABLED(
-                   config, scatter_protons,
-                   EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_17 * tmp_22, 1, 0, 0)))
-             + NRPYL_ENABLED(
-                   config, scatter_neutrons,
-                   EnsureFinite(
-                         NRPYL_WM_SCATTER(wm_sc, tmp_10 * tmp_22 * tmp_6, 1, 0, 1)))
-             + (enable_anue_cc ? EnsureFinite(nrpyl_cc_opacity(
-                                       tmp_6, Y_pn, beta_anue_absorption.number))
-                           : 0.0)
-             + decay_tail[1].opacity.number)
+                * (NRPYL_ENABLED(
+                         config, scatter_protons,
+                         EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_17 * tmp_22, 1, 0, 0)))
+                   + NRPYL_ENABLED(
+                         config, scatter_neutrons,
+                         EnsureFinite(NRPYL_WM_SCATTER(
+                               wm_sc, tmp_10 * tmp_22 * tmp_6, 1, 0, 1)))
+                   + (enable_anue_cc ? EnsureFinite(nrpyl_cc_opacity(
+                                             tmp_6, Y_pn, beta_anue_absorption.number))
+                                     : 0.0)
+                   + decay_tail[1].opacity.number)
           + decay_tail[1].geom_correction.number;
   kappa->anue[1]
         = NRPyLeakage_units_geom_to_cgs_L
-          * (NRPYL_ENABLED(
-                   config, scatter_protons,
-                   EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_17 * tmp_26, 1, 1, 0)))
-             + NRPYL_ENABLED(
-                   config, scatter_neutrons,
-                   EnsureFinite(
-                         NRPYL_WM_SCATTER(wm_sc, tmp_10 * tmp_26 * tmp_6, 1, 1, 1)))
-             + (enable_anue_cc ? EnsureFinite(nrpyl_cc_opacity(
-                                       tmp_6, Y_pn, beta_anue_absorption.energy))
-                           : 0.0)
-             + decay_tail[1].opacity.energy)
+                * (NRPYL_ENABLED(
+                         config, scatter_protons,
+                         EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_17 * tmp_26, 1, 1, 0)))
+                   + NRPYL_ENABLED(
+                         config, scatter_neutrons,
+                         EnsureFinite(NRPYL_WM_SCATTER(
+                               wm_sc, tmp_10 * tmp_26 * tmp_6, 1, 1, 1)))
+                   + (enable_anue_cc ? EnsureFinite(nrpyl_cc_opacity(
+                                             tmp_6, Y_pn, beta_anue_absorption.energy))
+                                     : 0.0)
+                   + decay_tail[1].opacity.energy)
           + decay_tail[1].geom_correction.energy;
   kappa->nux[0]
         = NRPyLeakage_units_geom_to_cgs_L

@@ -11,18 +11,13 @@ extern "C" {
 /** @file ghl_m1_dense_solver.h
  * @ingroup m1_solver
  *
- * Dimension-parameterized dense linear solve primitives shared by the local
- * implicit M1 collision stages. These are the state-free numerical core of
- * the dense-local Newton update: Gaussian elimination with partial pivoting
- * on a caller-owned system, plus an optional equilibration (row/column
- * scaling) that changes linear-system units only. They carry no
- * matter/neutrino component layout, no residual or stage policy, and no host
- * state; callers own matrix assembly, convergence criteria, and timestep
- * policy. The one-shot routines retain the loop order, arithmetic, and
- * failure behavior of the historical fixed-dimension implementation at the
- * same dimension. The reusable LU form uses the same partial-pivot policy
- * but retains the multipliers and permutations for subsequent right-hand
- * sides instead of eliminating a right-hand side during factorization.
+ * Gaussian elimination with partial pivoting on a caller-owned matrix.
+ * All solves rescale pending right-hand sides by powers of two to preserve
+ * small updates until division by later pivots. If scaling overflows or
+ * restoring a nonzero solution rounds it to zero, the solve returns
+ * ghl_error_m1_dense_scaling_underflow. Equilibration also changes the
+ * units of the matrix and unknowns. Reusable LU retains the multipliers
+ * and permutations for subsequent right-hand sides.
  */
 
 /** @ingroup m1_solver
@@ -36,7 +31,7 @@ extern "C" {
  * positive.
  *
  * On entry the buffer holds the coefficient matrix and b the right-hand
- * side; both are modified in place (LU factors and pivoted right-hand side).
+ * side; both are modified in place (upper triangle and transformed right-hand side).
  * On success result holds the solution and the function returns ghl_success. On failure,
  * the result and post-call buffer contents are unspecified. The solve fails when any
  * pivot candidate column has no finite entry larger than DBL_MIN, when an elimination
@@ -123,24 +118,11 @@ ghl_error_codes_t ghl_m1_dense_linear_solve_equilibrated_checked(
       double result[],
       const double scale[]);
 
-/** Legacy dense-solver entry points retaining the 1/0 success convention.
- * Argument layout and buffer mutation match the corresponding checked calls. */
+/** Compatibility entry point for the GRHayLM1 coupled stage.
+ * Accepts a contiguous matrix, including a C two-dimensional array.
+ * Returns one on success and zero on failure. Use the checked form for
+ * a specific error code (ghl_success is zero). */
 int ghl_m1_dense_linear_solve(size_t n, void *matrix, double b[], double result[]);
-
-int ghl_m1_dense_lu_factor(size_t n, void *matrix, size_t pivots[]);
-
-int ghl_m1_dense_lu_solve(
-      size_t n,
-      const void *matrix,
-      const size_t pivots[],
-      double b[]);
-
-int ghl_m1_dense_linear_solve_equilibrated(
-      size_t n,
-      void *matrix,
-      double b[],
-      double result[],
-      const double scale[]);
 
 #ifdef __cplusplus
 }

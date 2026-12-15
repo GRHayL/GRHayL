@@ -82,8 +82,7 @@ double ghl_rusanov_candidate_finite(
         }
         const ghl_m1_compensated_pair sum
               = ghl_m1_compensated_sum(0.5 * physical_flux_L, 0.5 * physical_flux_R);
-        return fma(-0.5 * speed, delta.hi, sum.hi)
-               + fma(-0.5 * speed, delta.lo, sum.lo);
+        return fma(-0.5 * speed, delta.hi, sum.hi) + fma(-0.5 * speed, delta.lo, sum.lo);
       }
       return candidate;
     }

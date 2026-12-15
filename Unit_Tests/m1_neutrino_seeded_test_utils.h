@@ -14,7 +14,6 @@
 
 #include <stdint.h>
 
-#include "m1_test_prng.h"
 #include "m1_test_utils.h"
 
 #define M1_NEUTRINO_SEEDED_PRNG_VERSION "splitmix64-v1"

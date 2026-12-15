@@ -1,7 +1,7 @@
 /* Collision-free moving transport gives the exact residual x-base,
  * independent of the angular closure and finite timestep. */
-#include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_spectral_solve.h"
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_inelastic.h"
+#include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_spectral_solve.h"
 #include "m1_test_utils.h"
 #include <string.h>
 #ifdef __linux__
@@ -13,7 +13,10 @@ static bool reject_newton_matrix;
 static unsigned rejected_matrices;
 
 ghl_error_codes_t ghl_m1_dense_linear_solve_checked(
-      size_t n, double matrix[], double rhs[], double solution[]) {
+      size_t n,
+      double matrix[],
+      double rhs[],
+      double solution[]) {
   if(reject_newton_matrix && n == 5) {
     ++rejected_matrices;
     return ghl_error_m1_dense_singular_pivot;
@@ -27,30 +30,92 @@ ghl_error_codes_t ghl_m1_dense_linear_solve_checked(
 }
 #endif
 
+static void check_thermal_guess(void) {
+  ghl_m1_parameters p;
+  ghl_abort_if_error(
+        ghl_m1_initialize(1.e-5, 1.e-15, 1., 1.e-6, 1.e-10, 100, 1.e-10, &p));
+  ghl_abort_if_error(ghl_m1_set_state_admission(ghl_m1_state_admission_positive, &p));
+  p.epsilon_c = 1.e-18;
+  const ghl_m1_neutrino_parameters nu = { 0 };
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+  ghl_primitive_quantities fluid = { .u0 = 1. };
+  ghl_m1_neutrino_rates rates
+        = { .species = ghl_m1_neutrino_nux,
+            .inelastic_scattering = true,
+            .spectral = { .available = true, .temperature_MeV = 3. } };
+  ghl_abort_if_error(ghl_m1_neutrino_inelastic_equilibrium_moments(
+        3., -11.9, 4., &rates.n_eq, &rates.J_eq));
+  rates.mean_energy = rates.J_eq / rates.n_eq;
+  ghl_abort_if_error(ghl_m1_validate_neutrino_rates(&rates, NULL));
+  ghl_m1_spectral_context c = { .m1 = &p,
+                                .nu = &nu,
+                                .metric = &metric,
+                                .prims = &fluid,
+                                .rates = &rates,
+                                .h = 1.,
+                                .energy_scale = rates.J_eq,
+                                .number_scale = rates.n_eq,
+                                .conserved_number = rates.n_eq,
+                                .base = { .8, 0., 0., 0., 1. } };
+  double x[5], r[5];
+  ghl_m1_neutrino_state state = { .E = .8 * rates.J_eq, .N = rates.n_eq };
+  M1_TEST_CHECK(ghl_m1_spectral_thermal_guess(&c, &state, x, r));
+  M1_TEST_CHECK(fabs(x[0] - 1.) < 1.e-9 && x[4] == 1. && isfinite(r[0]));
+  state.N = -rates.n_eq;
+  M1_TEST_CHECK(!ghl_m1_spectral_thermal_guess(&c, &state, x, r));
+  state.N = 0.;
+  M1_TEST_CHECK(!ghl_m1_spectral_thermal_guess(&c, &state, x, r));
+
+  /* A counterstreaming beam has Gamma_N = 1 / (W (1+v)).
+   * Isotropizing at fixed lab number drops n_com by 1-v, taking
+   * eta below the table edge at -12. Neither omission nor a hard
+   * domain error supplies a usable thermal seed. */
+  fluid.vU[0] = .4;
+  fluid.u0 = 1. / sqrt(1. - .4 * .4);
+  const double boost = fluid.u0 * 1.4;
+  state.E = .8 * rates.J_eq / (boost * boost);
+  state.F[0] = -state.E;
+  state.N = rates.n_eq / boost;
+  c.conserved_number = state.N;
+  c.base[0] = state.E / c.energy_scale;
+  c.base[1] = -c.base[0];
+  c.base[4] = state.N / c.number_scale;
+  ghl_abort_if_error(ghl_m1_spectral_compute_residual(&c, c.base, r));
+  M1_TEST_CHECK(!ghl_m1_spectral_thermal_guess(&c, &state, x, r));
+  rates.omit_inelastic_outside_radiation_domain = true;
+  M1_TEST_CHECK(!ghl_m1_spectral_thermal_guess(&c, &state, x, r));
+  M1_TEST_CHECK(c.inelastic_workspace.omitted_outside_radiation_domain);
+}
+
 static void check_scattering_boundary_jacobian(void) {
   ghl_m1_parameters p;
-  ghl_abort_if_error(ghl_m1_initialize(
-        1.e-5, 1.e-15, 1., 1.e-6, 1.e-10, 100, 1.e-10, &p));
+  ghl_abort_if_error(
+        ghl_m1_initialize(1.e-5, 1.e-15, 1., 1.e-6, 1.e-10, 100, 1.e-10, &p));
   const ghl_m1_neutrino_parameters nu = { .transported_spectrum = true };
   ghl_metric_quantities metric;
   ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
   const ghl_primitive_quantities rest = { .u0 = 1. };
-  ghl_m1_neutrino_rates rates = {
-    .species = ghl_m1_neutrino_nux, .inelastic_scattering = true,
-    .omit_inelastic_outside_radiation_domain = true,
-    .spectral = { .available = true, .temperature_MeV = 3. }
-  };
+  ghl_m1_neutrino_rates rates
+        = { .species = ghl_m1_neutrino_nux,
+            .inelastic_scattering = true,
+            .omit_inelastic_outside_radiation_domain = true,
+            .spectral = { .available = true, .temperature_MeV = 3. } };
   ghl_abort_if_error(ghl_m1_neutrino_inelastic_equilibrium_moments(
         3., 0., 4., &rates.n_eq, &rates.J_eq));
   rates.mean_energy = rates.J_eq / rates.n_eq;
   double number, hot_edge;
-  ghl_abort_if_error(ghl_m1_neutrino_inelastic_equilibrium_moments(
-        12., 0., 4., &number, &hot_edge));
-  ghl_m1_spectral_context context = {
-    .m1 = &p, .nu = &nu, .metric = &metric, .prims = &rest, .rates = &rates,
-    .h = 1., .energy_scale = hot_edge, .number_scale = number,
-    .conserved_number = number
-  };
+  ghl_abort_if_error(
+        ghl_m1_neutrino_inelastic_equilibrium_moments(12., 0., 4., &number, &hot_edge));
+  ghl_m1_spectral_context context = { .m1 = &p,
+                                      .nu = &nu,
+                                      .metric = &metric,
+                                      .prims = &rest,
+                                      .rates = &rates,
+                                      .h = 1.,
+                                      .energy_scale = hot_edge,
+                                      .number_scale = number,
+                                      .conserved_number = number };
   /* At fixed number the spectrum crosses the hot edge as energy rises.
    * With the base point on either side, the Jacobian must reject the
    * otherwise admissible perturbation that changes the scattering model. */
@@ -59,42 +124,53 @@ static void check_scattering_boundary_jacobian(void) {
     memcpy(context.base, x, sizeof x);
     double r[5], probe_r[5], jac[5][5];
     ghl_abort_if_error(ghl_m1_spectral_compute_residual(&context, x, r));
-    M1_TEST_CHECK(context.inelastic_workspace.omitted_outside_radiation_domain == omitted);
+    M1_TEST_CHECK(
+          context.inelastic_workspace.omitted_outside_radiation_domain == omitted);
 
     const double delta = fmax(p.fd_epsilon_rel * x[0], p.fd_epsilon_abs / hot_edge);
     double probe[5];
     memcpy(probe, x, sizeof probe);
     probe[0] += omitted ? -delta : delta;
     ghl_abort_if_error(ghl_m1_spectral_compute_residual(&context, probe, probe_r));
-    M1_TEST_CHECK(context.inelastic_workspace.omitted_outside_radiation_domain != omitted);
+    M1_TEST_CHECK(
+          context.inelastic_workspace.omitted_outside_radiation_domain != omitted);
     probe[0] = x[0] + (omitted ? delta : -delta);
     ghl_abort_if_error(ghl_m1_spectral_compute_residual(&context, probe, probe_r));
-    M1_TEST_CHECK(context.inelastic_workspace.omitted_outside_radiation_domain == omitted);
+    M1_TEST_CHECK(
+          context.inelastic_workspace.omitted_outside_radiation_domain == omitted);
 
     ghl_abort_if_error(ghl_m1_spectral_compute_jacobian(&context, x, r, jac));
     const double expected = (probe_r[0] - r[0]) / (probe[0] - x[0]);
     M1_TEST_CHECK(fabs(jac[0][0] - expected) <= 4. * DBL_EPSILON * fabs(expected));
-    M1_TEST_CHECK(context.inelastic_workspace.omitted_outside_radiation_domain == omitted);
+    M1_TEST_CHECK(
+          context.inelastic_workspace.omitted_outside_radiation_domain == omitted);
   }
 }
 
 static void check_unresolved_jacobian_probe(void) {
   ghl_m1_parameters params;
-  ghl_abort_if_error(ghl_m1_initialize(
-        1.e-5, 1., 1., DBL_MIN, DBL_MIN, 100, 1.e-10, &params));
+  ghl_abort_if_error(
+        ghl_m1_initialize(1.e-5, 1., 1., DBL_MIN, DBL_MIN, 100, 1.e-10, &params));
   const ghl_m1_neutrino_parameters nu = { .transported_spectrum = true };
   ghl_metric_quantities metric;
   ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
   const ghl_primitive_quantities rest = { .u0 = 1. };
-  const ghl_m1_neutrino_rates rates = {
-    .species = ghl_m1_neutrino_nux, .opacities_are_energy_squared = true,
-    .n_eq = 1., .J_eq = 1., .mean_energy = 1.,
-    .kappa_s = DBL_MAX, .kappa_tr = DBL_MAX
-  };
-  ghl_m1_spectral_context context = {
-    .m1 = &params, .nu = &nu, .metric = &metric, .prims = &rest, .rates = &rates,
-    .h = .5, .energy_scale = 1., .number_scale = 1., .base = { 1., 0., 0., 0., 1. }
-  };
+  const ghl_m1_neutrino_rates rates = { .species = ghl_m1_neutrino_nux,
+                                        .opacities_are_energy_squared = true,
+                                        .n_eq = 1.,
+                                        .J_eq = 1.,
+                                        .mean_energy = 1.,
+                                        .kappa_s = DBL_MAX,
+                                        .kappa_tr = DBL_MAX };
+  ghl_m1_spectral_context context = { .m1 = &params,
+                                      .nu = &nu,
+                                      .metric = &metric,
+                                      .prims = &rest,
+                                      .rates = &rates,
+                                      .h = .5,
+                                      .energy_scale = 1.,
+                                      .number_scale = 1.,
+                                      .base = { 1., 0., 0., 0., 1. } };
   /* Raising E overflows the transported opacity. Lowering E violates the
    * floor. Halving the probe eventually rounds back to the base state,
    * which cannot supply a finite difference either. */
@@ -102,11 +178,13 @@ static void check_unresolved_jacobian_probe(void) {
   double r[5], jac[5][5];
   ghl_abort_if_error(ghl_m1_spectral_compute_residual(&context, x, r));
   M1_TEST_CHECK(r[0] == 0.);
-  M1_TEST_CHECK(ghl_m1_spectral_compute_jacobian(&context, x, r, jac)
-                == ghl_error_m1_invalid_implicit_jacobian);
+  M1_TEST_CHECK(
+        ghl_m1_spectral_compute_jacobian(&context, x, r, jac)
+        == ghl_error_m1_invalid_implicit_jacobian);
 }
 
 int main(void) {
+  check_thermal_guess();
   check_scattering_boundary_jacobian();
   check_unresolved_jacobian_probe();
   ghl_m1_parameters p;
@@ -116,9 +194,11 @@ int main(void) {
   ghl_metric_quantities g;
   ghl_initialize_metric(1, 0, 0, 0, 1, 0, 0, 1, 0, 1, &g);
   ghl_primitive_quantities prim = { .u0 = 1 / sqrt(.99), .vU = { .1, 0, 0 } };
-  ghl_m1_neutrino_rates rates
-        = { .species = ghl_m1_neutrino_nux, .n_eq = 1, .J_eq = 3, .mean_energy = 3,
-            .opacities_are_energy_squared = true };
+  ghl_m1_neutrino_rates rates = { .species = ghl_m1_neutrino_nux,
+                                  .n_eq = 1,
+                                  .J_eq = 3,
+                                  .mean_energy = 3,
+                                  .opacities_are_energy_squared = true };
   ghl_m1_spectral_context c = { .m1 = &p,
                                 .nu = &nu,
                                 .metric = &g,
@@ -180,14 +260,16 @@ int main(void) {
      * Newton step, even when the finite-difference probes all succeeded. */
     endpoint = (ghl_m1_neutrino_state){ .E = -1., .N = -2. };
     reject_newton_matrix = true;
-    M1_TEST_CHECK(ghl_m1_spectral_iterate_from_guess(&c, guess, r, &endpoint, &diag)
-                  == ghl_error_m1_invalid_implicit_jacobian);
+    M1_TEST_CHECK(
+          ghl_m1_spectral_iterate_from_guess(&c, guess, r, &endpoint, &diag)
+          == ghl_error_m1_invalid_implicit_jacobian);
     reject_newton_matrix = false;
     M1_TEST_CHECK(rejected_matrices == 1 && endpoint.E == -1. && endpoint.N == -2.);
     M1_TEST_CHECK(diag.newton_iterations == 0 && !memcmp(guess, trial, sizeof guess));
 #endif
-    M1_TEST_CHECK(ghl_m1_spectral_iterate_from_guess(&c, guess, r, &endpoint, &diag)
-                  == ghl_success);
+    M1_TEST_CHECK(
+          ghl_m1_spectral_iterate_from_guess(&c, guess, r, &endpoint, &diag)
+          == ghl_success);
     M1_TEST_CHECK(diag.newton_iterations == 1 && endpoint.E == c.base[0]);
     p.newton_max_iterations = saved_budget;
   }
@@ -195,8 +277,7 @@ int main(void) {
    * A nonzero residual in that case cannot be accepted as converged. */
   {
     ghl_m1_parameters tight = p;
-    ghl_abort_if_error(ghl_m1_set_newton_tolerances(
-          DBL_MIN, nextafter(0., 1.), &tight));
+    ghl_abort_if_error(ghl_m1_set_newton_tolerances(DBL_MIN, nextafter(0., 1.), &tight));
     tight.newton_max_iterations = 0;
     ghl_m1_spectral_context tiny = c;
     tiny.m1 = &tight;
@@ -209,8 +290,9 @@ int main(void) {
     ghl_m1_implicit_solve_diagnostics diag = { 0 };
     ghl_abort_if_error(ghl_m1_spectral_compute_residual(&tiny, guess, residual));
     M1_TEST_CHECK(residual[0] != 0.);
-    M1_TEST_CHECK(ghl_m1_spectral_iterate_from_guess(&tiny, guess, residual, &endpoint, &diag)
-                  == ghl_error_m1_implicit_solve_failure);
+    M1_TEST_CHECK(
+          ghl_m1_spectral_iterate_from_guess(&tiny, guess, residual, &endpoint, &diag)
+          == ghl_error_m1_implicit_solve_failure);
     M1_TEST_CHECK(diag.residual_scaled_norm == INFINITY && endpoint.E == -1.);
 
     /* Overflow in the relative tolerance must fail as well. */
@@ -219,8 +301,9 @@ int main(void) {
     tiny.m1 = &tight;
     memcpy(guess, trial, sizeof guess);
     ghl_abort_if_error(ghl_m1_spectral_compute_residual(&tiny, guess, residual));
-    M1_TEST_CHECK(ghl_m1_spectral_iterate_from_guess(&tiny, guess, residual, &endpoint, &diag)
-                  == ghl_error_m1_implicit_solve_failure);
+    M1_TEST_CHECK(
+          ghl_m1_spectral_iterate_from_guess(&tiny, guess, residual, &endpoint, &diag)
+          == ghl_error_m1_implicit_solve_failure);
     M1_TEST_CHECK(diag.residual_scaled_norm == INFINITY && endpoint.E == -1.);
   }
   c.number_scale = DBL_MAX;
@@ -285,8 +368,7 @@ int main(void) {
 
   const ghl_primitive_quantities valid_prims = prim;
   prim.vU[0] = 2.;
-  M1_TEST_CHECK(
-        ghl_m1_spectral_compute_residual(&c, x, r) == ghl_error_u0_singular);
+  M1_TEST_CHECK(ghl_m1_spectral_compute_residual(&c, x, r) == ghl_error_u0_singular);
   prim = valid_prims;
 
   /* The pressure closure is scale-safe at this energy, but converting
@@ -398,7 +480,8 @@ int main(void) {
     ghl_m1_neutrino_current current;
     M1_TEST_CHECK(
           ghl_m1_neutrino_derive_current(
-                &scale_params, &nu, &g, &prim, &energy_only, &current) == ghl_success);
+                &scale_params, &nu, &g, &prim, &energy_only, &current)
+          == ghl_success);
     nd = (ghl_m1_neutrino_diagnostics){ 0 };
     M1_TEST_CHECK(
           ghl_m1_solve_neutrino_spectral_update(
@@ -422,8 +505,9 @@ int main(void) {
   nd = (ghl_m1_neutrino_diagnostics){ 0 };
   M1_TEST_CHECK(
         ghl_m1_solve_neutrino_spectral_update(
-              &invalid_merit, &nu, &g, &prim, &transparent, 0., 1., &dilute,
-              &out, &exchange, &diag, &nd) == ghl_error_m1_implicit_terminal_fallback);
+              &invalid_merit, &nu, &g, &prim, &transparent, 0., 1., &dilute, &out,
+              &exchange, &diag, &nd)
+        == ghl_error_m1_implicit_terminal_fallback);
   M1_TEST_CHECK(
         out.E == dilute.E && out.N == dilute.N && exchange.dE_rad == 0.
         && nd.source_terminal_fallbacks == 1);

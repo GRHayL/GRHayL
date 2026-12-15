@@ -5,11 +5,11 @@
 #define _DARWIN_C_SOURCE
 #endif
 
-#include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_rate_backend.h"
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_inelastic.h"
+#include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_rate_backend.h"
+#include "ghl_neutrino_rate_provider.h"
 #include "ghl_nrpyleakage_legacy_rates.h"
 #include "ghl_nrpyleakage_material.h"
-#include "ghl_neutrino_rate_provider.h"
 #include "ghl_radiation.h"
 #include "m1_neutrino_rate_provider_reference.h"
 #ifndef GHL_DISABLE_HDF5
@@ -17,7 +17,7 @@
 #include <hdf5.h>
 #endif
 #include "ghl_nrpyleakage_nc_recoil.h"
-#include "m1_test_prng.h"
+#include "m1_test_utils.h"
 
 #include <errno.h>
 #include <fenv.h>
@@ -28,8 +28,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-
-#include "m1_neutrino_rate_provider_reference.inc"
 
 /*
  * Deterministic property coverage for the M1 frozen-rate provider boundary.
@@ -452,7 +450,6 @@ make_primitives(m1_test_rng *restrict rng, ghl_primitive_quantities *restrict pr
   prims->press = prims->rho * prims->eps * 0.1;
   prims->entropy = m1_test_rng_between(rng, 0.05, 2.0);
 }
-
 
 static double reference_safe_exp(const double x) {
   const double bounded = fmin(40.0, fmax(-40.0, x));
@@ -1509,7 +1506,6 @@ static void test_recovery_publication_and_post_thermo_failures(void) {
   }
 }
 
-
 #ifndef GHL_DISABLE_HDF5
 static void test_production_provider_context_validation(
       const ghl_neutrino_rate_provider_context *restrict baseline,
@@ -2151,7 +2147,8 @@ static void test_production_recovery_from_generated_table(void) {
     { ghl_neutrino_rate_failure_transparent, ghl_neutrino_rate_channel_pair, false },
     { ghl_neutrino_rate_failure_equilibrium, ghl_neutrino_rate_channel_pair, false },
     { ghl_neutrino_rate_failure_equilibrium,
-      ghl_neutrino_rate_channel_pair | ghl_neutrino_rate_channel_charged_current, false },
+      ghl_neutrino_rate_channel_pair | ghl_neutrino_rate_channel_charged_current,
+      false },
     { ghl_neutrino_rate_failure_equilibrium,
       ghl_neutrino_rate_channel_pair | ghl_neutrino_rate_channel_nucleon_decay, true },
   };
@@ -2159,9 +2156,11 @@ static void test_production_recovery_from_generated_table(void) {
     provider.channel_mask = cases[i].channels;
     provider.failure_policy = cases[i].policy;
     provider.medium.use_decay = cases[i].decay;
-    const bool transparent = provider.failure_policy == ghl_neutrino_rate_failure_transparent;
-    const bool charged_current = cases[i].decay
-          || (provider.channel_mask & ghl_neutrino_rate_channel_charged_current) != 0;
+    const bool transparent
+          = provider.failure_policy == ghl_neutrino_rate_failure_transparent;
+    const bool charged_current
+          = cases[i].decay
+            || (provider.channel_mask & ghl_neutrino_rate_channel_charged_current) != 0;
     ghl_neutrino_rate_provider_cache cache;
     ghl_neutrino_rate_provider_cache_initialize(&cache);
     const ghl_neutrino_rate_provider_cache cache_before = cache;
@@ -2271,12 +2270,12 @@ static void test_production_representability_transaction(
   cache.eos_snapshot = &eos;
   const ghl_neutrino_rate_provider_cache cache_before = cache;
 
-  const ghl_nrpyleakage_composition material = {0.,0.,.5,.5};
+  const ghl_nrpyleakage_composition material = { 0., 0., .5, .5 };
   ghl_nrpyleakage_config config = NRPyLeakage_default_config();
   config.nc_recoil = NRPyLeakage_enable_nc_recoil_form_factors;
   const ghl_error_codes_t raw_error = NRPyLeakage_compute_prepared_material_rates_v1(
         &config, &provider->medium, &material, prims.rho, prims.Y_e, T,
-        &(ghl_nrpyleakage_material_rates_v1){0}, NULL);
+        &(ghl_nrpyleakage_material_rates_v1){ 0 }, NULL);
   require_condition(
         raw_error != ghl_success,
         "representability fixture did not fail at the raw boundary", 3060);
@@ -2288,7 +2287,8 @@ static void test_production_representability_transaction(
   ghl_neutrino_rate_provider_diagnostics diagnostics = { 0 };
   const ghl_error_codes_t error = ghl_neutrino_rate_provider_compute_cell(
         provider, &cache, &diagnostics, &eos, &prims, rates);
-  require_error(error, ghl_error_m1_microphysics_failure, "representability failure", 3060);
+  require_error(
+        error, ghl_error_m1_microphysics_failure, "representability failure", 3060);
   require_condition(
         memcmp(&cache, &cache_before, sizeof(cache)) == 0
               && same_rate_bundle(rates, rates_before),
@@ -2773,11 +2773,12 @@ static void test_production_alpha_scattering(
         ghl_neutrino_rate_provider_compute_cell(
               &coherent_provider, &supplied_cache, NULL, eos, prims, gated_active),
         ghl_success, "adapter supplied zero heavy-nucleus fraction", 3226);
-  require_condition(same_rate_bundle(baseline, gated_active)
-                          && supplied_cache.rate_medium_snapshot.has_X_h
-                          && !supplied_cache.rate_medium_snapshot.has_Abar
-                          && !supplied_cache.rate_medium_snapshot.has_Zbar,
-                    "zero heavy fraction required nuclear mass or charge", 3226);
+  require_condition(
+        same_rate_bundle(baseline, gated_active)
+              && supplied_cache.rate_medium_snapshot.has_X_h
+              && !supplied_cache.rate_medium_snapshot.has_Abar
+              && !supplied_cache.rate_medium_snapshot.has_Zbar,
+        "zero heavy fraction required nuclear mass or charge", 3226);
 
   composition_fixture.marker = DBL_EPSILON;
   composition_fixture.provide_composition = true;
@@ -2854,8 +2855,10 @@ static void test_table_provider(const char *restrict table_path) {
         (provider.channel_mask & pair_families) == pair_families
               && default_provider.channel_mask
                        == ((provider.channel_mask & ~pair_families) | default_additions),
-        "default and explicit providers selected the wrong pair, plasmon, bremsstrahlung, or "
-        "inelastic scattering channels", 3000);
+        "default and explicit providers selected the wrong pair, plasmon, "
+        "bremsstrahlung, or "
+        "inelastic scattering channels",
+        3000);
   require_condition(
         default_provider.omit_heavy_inelastic_outside_material_domain
               && !provider.omit_heavy_inelastic_outside_material_domain,
@@ -2969,9 +2972,8 @@ static void test_table_provider(const char *restrict table_path) {
 
     /* A stale provider or medium field requires recomputing the same rates. */
     {
-      const provider_medium_adapter_fixture snapshot_composition = {
-        .result = ghl_success, .marker = 0.0, .provide_composition = true
-      };
+      const provider_medium_adapter_fixture snapshot_composition
+            = { .result = ghl_success, .marker = 0.0, .provide_composition = true };
       ghl_neutrino_rate_provider_context seed_provider = provider;
       seed_provider.medium_eos_adapter = provider_test_medium_adapter;
       seed_provider.medium_eos_adapter_context = &snapshot_composition;
@@ -4315,26 +4317,28 @@ static void test_backend_opacity_options(void) {
   const int mask = ghl_neutrino_rate_channel_beta_nue
                    | ghl_neutrino_rate_channel_beta_anue
                    | ghl_neutrino_rate_channel_electron_pair;
-  ghl_nrpyleakage_medium medium = {0};
+  ghl_nrpyleakage_medium medium = { 0 };
   ghl_nrpyleakage_material_rates_v1 raw;
-  const ghl_nrpyleakage_composition composition = {12.,8.,.7,.2};
-  require_error(NRPyLeakage_compute_prepared_material_rates_v1(NULL, &medium,
-       &composition, thermo.rho, thermo.Ye, thermo.T, &raw, NULL),
-       ghl_success, "ordinary material opacities", 3864);
+  const ghl_nrpyleakage_composition composition = { 12., 8., .7, .2 };
+  require_error(
+        NRPyLeakage_compute_prepared_material_rates_v1(
+              NULL, &medium, &composition, thermo.rho, thermo.Ye, thermo.T, &raw, NULL),
+        ghl_success, "ordinary material opacities", 3864);
   ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count];
   double mismatch[ghl_m1_neutrino_species_count];
   bool mismatch_valid[ghl_m1_neutrino_species_count];
   require_error(
         ghl_m1_neutrino_rate_backend_assemble_with_medium(
               &medium, true, mask, 4.0, thermo.rho, thermo.T, thermo.Ye, thermo.muhat,
-              thermo.mu_e, thermo.mu_p, thermo.mu_n, thermo.X_n, thermo.X_p,
-              rates, mismatch, mismatch_valid),
+              thermo.mu_e, thermo.mu_p, thermo.mu_n, thermo.X_n, thermo.X_p, rates,
+              mismatch, mismatch_valid),
         ghl_success, "assemble opacities without stimulated absorption", 3864);
   for(int s = ghl_m1_neutrino_nue; s <= ghl_m1_neutrino_anue; ++s) {
     const double length = NRPyLeakage_units_geom_to_cgs_L;
     require_condition(
           rates[s].kappa_a_N_cc > 0.0 && rates[s].kappa_a_E > 0.0
-                && rates[s].kappa_a_N_cc == length * raw.capture[s].kappa_absorption.number
+                && rates[s].kappa_a_N_cc
+                         == length * raw.capture[s].kappa_absorption.number
                 && rates[s].kappa_a_E == length * raw.capture[s].kappa_absorption.energy,
           "unstimulated absorption must use the raw absorption opacities", 3864);
     require_condition(
@@ -4342,47 +4346,114 @@ static void test_backend_opacity_options(void) {
           "disabling inverse blocking retains pair emission", 3864);
   }
 
+  for(int bad = 0; bad < 4; ++bad) {
+    require_error(
+          ghl_m1_neutrino_rate_backend_assemble_with_medium(
+                &medium, false, mask, 4., thermo.rho, thermo.T, thermo.Ye,
+                bad == 0 ? NAN : thermo.muhat, bad == 1 ? NAN : thermo.mu_e,
+                bad == 2 ? NAN : thermo.mu_p, bad == 3 ? NAN : thermo.mu_n, thermo.X_n,
+                thermo.X_p, rates, NULL, mismatch_valid),
+          ghl_error_m1_microphysics_failure, "nonfinite backend potential", 3864);
+  }
+  ghl_nrpyleakage_medium unblocked = { .disable_nucleon_blocking = true };
+  require_error(
+        ghl_m1_neutrino_rate_backend_assemble_with_medium(
+              &unblocked, false, mask, 4., thermo.rho, thermo.T, thermo.Ye, thermo.muhat,
+              thermo.mu_e, thermo.mu_p, thermo.mu_n, thermo.X_n, thermo.X_p, rates, NULL,
+              mismatch_valid),
+        ghl_success, "capture without nucleon blocking", 3864);
+  require_condition(
+        mismatch_valid[0] && mismatch_valid[1] && !mismatch_valid[2]
+              && rates[0].kappa_a_N_cc > 0.,
+        "capture selection without mismatch values", 3864);
+
+  /* A dilute minority retains forward bremsstrahlung even with inverse
+   * reactions disabled. */
+  ghl_nrpyleakage_medium emission = { .pair_inverse = ghl_pair_inverse_off };
+  require_error(
+        ghl_m1_neutrino_rate_backend_assemble_with_medium(
+              &emission, false, ghl_neutrino_rate_channel_electron_bremsstrahlung, 4.,
+              thermo.rho, thermo.T, thermo.Ye, 710. * thermo.T, 0., thermo.mu_p,
+              thermo.mu_n, thermo.X_n, thermo.X_p, rates, NULL, NULL),
+        ghl_success, "dilute emission only", 3864);
+  require_condition(
+        rates[0].dilute_lte && rates[0].inverse_number == 0.
+              && rates[0].inverse_energy == 0.
+              && rates[0].eta_N_pair[ghl_m1_neutrino_pair_process_bremsstrahlung] > 0.,
+        "dilute forward emission", 3864);
+  require_error(
+        ghl_m1_validate_neutrino_rates(rates, NULL), ghl_success, "valid dilute rates",
+        3864);
+
+  if(M1_TEST_SCALED_PAIR_TAIL) {
+    for(int veto = 0; veto < 2; ++veto) {
+      ghl_nrpyleakage_medium fixed = { .disable_pair_vacancy = true };
+      require_error(
+            ghl_m1_neutrino_rate_backend_assemble_with_medium(
+                  veto ? &fixed : NULL, false, ghl_neutrino_rate_channel_electron_pair,
+                  4., thermo.rho, thermo.T, thermo.Ye, 940. * thermo.T, 940. * thermo.T,
+                  thermo.mu_p, thermo.mu_n, thermo.X_n, thermo.X_p, rates, NULL, NULL),
+            ghl_success, "logarithmic annihilation tail", 3864);
+      require_condition(
+            rates[0].log_annihilation.active
+                  && rates[0].log_annihilation.use_trial_vacancy == !veto,
+            "logarithmic pair vacancy selection", 3864);
+    }
+  }
+
   /* Use separately assembled coherent opacity as the reference for a mixed
    * material packet. The absorption includes capture or heavy thermal pairs. */
-  ghl_nrpyleakage_medium targets = { .use_coherent_scattering = true, .has_X_h = true,
-                                     .has_Abar = true, .has_Zbar = true,
-                                     .X_h = .08, .Abar = 56., .Zbar = 26. };
+  ghl_nrpyleakage_medium targets = { .use_coherent_scattering = true,
+                                     .has_X_h = true,
+                                     .has_Abar = true,
+                                     .has_Zbar = true,
+                                     .X_h = .08,
+                                     .Abar = 56.,
+                                     .Zbar = 26. };
   ghl_m1_neutrino_rates coherent[ghl_m1_neutrino_species_count];
-  require_error(ghl_m1_neutrino_rate_backend_assemble_with_medium(
-                      &targets, false, ghl_neutrino_rate_channel_coherent_targets, 4., thermo.rho,
-                      thermo.T, thermo.Ye, thermo.muhat, thermo.mu_e, thermo.mu_p, thermo.mu_n,
-                      thermo.X_n, thermo.X_p, coherent, mismatch, mismatch_valid),
-                ghl_success, "assemble point nuclei alone", 3864);
+  require_error(
+        ghl_m1_neutrino_rate_backend_assemble_with_medium(
+              &targets, false, ghl_neutrino_rate_channel_coherent_targets, 4.,
+              thermo.rho, thermo.T, thermo.Ye, thermo.muhat, thermo.mu_e, thermo.mu_p,
+              thermo.mu_n, thermo.X_n, thermo.X_p, coherent, mismatch, mismatch_valid),
+        ghl_success, "assemble point nuclei alone", 3864);
   const int mixed_mask = ghl_neutrino_rate_channel_charged_current
                          | ghl_neutrino_rate_channel_heavy_pair
                          | ghl_neutrino_rate_channel_nucleon_scattering;
   const ghl_m1_neutrino_parameters transported = { .transported_spectrum = true };
   for(int veto = 0; veto <= 1; ++veto) {
     targets.disable_nc_recoil = veto != 0;
-    require_error(ghl_m1_neutrino_rate_backend_assemble_with_medium(
-                        &targets, false, mixed_mask, 4., thermo.rho, thermo.T, thermo.Ye,
-                        thermo.muhat, thermo.mu_e, thermo.mu_p, thermo.mu_n, thermo.X_n,
-                        thermo.X_p, rates, mismatch, mismatch_valid),
-                  ghl_success, "assemble mixed physical opacities", 3864);
+    require_error(
+          ghl_m1_neutrino_rate_backend_assemble_with_medium(
+                &targets, false, mixed_mask, 4., thermo.rho, thermo.T, thermo.Ye,
+                thermo.muhat, thermo.mu_e, thermo.mu_p, thermo.mu_n, thermo.X_n,
+                thermo.X_p, rates, mismatch, mismatch_valid),
+          ghl_success, "assemble mixed physical opacities", 3864);
     for(int s = 0; s < ghl_m1_neutrino_species_count; ++s) {
       const ghl_m1_neutrino_rates *r = &rates[s];
       ghl_m1_neutrino_opacities op;
-      require_error(ghl_m1_compute_neutrino_spectral_opacities(
-                          &transported, r, 2. * r->J_eq, r->n_eq, &op),
-                    ghl_success, "dilate the physical scattering spectrum", 3864);
-      require_condition(coherent[s].kappa_s > 0. && r->kappa_s > coherent[s].kappa_s
-                              && r->kappa_a_N > 0. && r->kappa_a_E > 0.
-                              && op.kappa_a_N == r->kappa_a_N && op.kappa_a_E == r->kappa_a_E,
-                        "physical absorption must keep both material coefficients", 3864);
+      require_error(
+            ghl_m1_compute_neutrino_spectral_opacities(
+                  &transported, r, 2. * r->J_eq, r->n_eq, &op),
+            ghl_success, "dilate the physical scattering spectrum", 3864);
+      require_condition(
+            coherent[s].kappa_s > 0. && r->kappa_s > coherent[s].kappa_s
+                  && r->kappa_a_N > 0. && r->kappa_a_E > 0.
+                  && op.kappa_a_N == r->kappa_a_N && op.kappa_a_E == r->kappa_a_E,
+            "physical absorption must keep both material coefficients", 3864);
       const double quadratic = NRPyLeakage_enable_nc_recoil_form_factors && !veto
-                                     ? coherent[s].kappa_s : r->kappa_s;
-      require_value_close(op.kappa_s, r->kappa_s + 3. * quadratic, "mixed elastic scattering", 3864);
-      require_value_close(op.kappa_tr, r->kappa_a_E + op.kappa_s, "mixed transport sum", 3864);
+                                     ? coherent[s].kappa_s
+                                     : r->kappa_s;
+      require_value_close(
+            op.kappa_s, r->kappa_s + 3. * quadratic, "mixed elastic scattering", 3864);
+      require_value_close(
+            op.kappa_tr, r->kappa_a_E + op.kappa_s, "mixed transport sum", 3864);
     }
   }
 
-  require_condition(!ghl_pair_inverse_valid(1u << 3),
-                    "retired density-only inverse selection must be rejected", 3864);
+  require_condition(
+        !ghl_pair_inverse_valid(1u << 3),
+        "retired density-only inverse selection must be rejected", 3864);
   medium.pair_inverse = ghl_pair_inverse_default;
   const int decay_pair_mask = ghl_neutrino_rate_channel_nucleon_decay
                               | ghl_neutrino_rate_channel_electron_pair;
@@ -4400,8 +4471,8 @@ static void test_backend_opacity_options(void) {
                   && rates[s].eta_N_pair[ghl_m1_neutrino_pair_process_pair] > 0.0,
             "disabling inverse annihilation must retain pair emission", 3864);
     }
-    const double opacity
-          = rates[ghl_m1_neutrino_nue].kappa_a_N_cc + rates[ghl_m1_neutrino_anue].kappa_a_N_cc;
+    const double opacity = rates[ghl_m1_neutrino_nue].kappa_a_N_cc
+                           + rates[ghl_m1_neutrino_anue].kappa_a_N_cc;
     require_condition(
           decay != 0 ? opacity > 0.0 : opacity == 0.0,
           "decay-only charged-current opacity must follow the decay switch", 3864);
@@ -4482,10 +4553,13 @@ static void test_provider_composition_lookup_error(void) {
     .table_T_min = 1.0,
     .table_T_max = 10.0,
     .table_Y_e_max = 1.0,
-    .N_rho = 2, .N_T = 2, .N_Ye = 2,
+    .N_rho = 2,
+    .N_T = 2,
+    .N_Ye = 2,
     .table_all = &table_placeholder,
   };
-  const ghl_primitive_quantities prims = { .rho = 1.e-5, .temperature = 3.0, .Y_e = 0.2 };
+  const ghl_primitive_quantities prims
+        = { .rho = 1.e-5, .temperature = 3.0, .Y_e = 0.2 };
   ghl_error_codes_t (*saved_lookup)(
         const ghl_eos_parameters *restrict, const double, const double, const double,
         double *restrict, double *restrict, double *restrict, double *restrict,
@@ -4665,8 +4739,9 @@ static void test_inelastic_material_cache(void) {
           ghl_neutrino_rate_provider_compute_cell_with_inelastic_coefficients(
                 &provider, &cache, NULL, &eos, &prims, J, n_com, fresh, uncached),
           ghl_error_m1_invalid_state, "inelastic radiation failure", 3863);
-    require_condition(!memcmp(fresh, reused, sizeof fresh)
-                      && !memcmp(uncached, cached, sizeof uncached),
+    require_condition(
+          !memcmp(fresh, reused, sizeof fresh)
+                && !memcmp(uncached, cached, sizeof uncached),
           "radiation failure published a partial inelastic packet", 3863);
     n_com[s] = saved_number;
   }
@@ -4734,7 +4809,6 @@ static void test_alpha_regression_table_provider(void) {
 }
 #endif
 
-
 static void test_reference_cache_without_diagnostics(void) {
   m1_test_reference_provider_context provider;
   require_error(
@@ -4775,16 +4849,16 @@ static void test_backend_scattering_calibration_failure(void) {
   bool mismatch_valid[ghl_m1_neutrino_species_count];
   require_error(
         ghl_m1_neutrino_rate_backend_assemble_with_medium(
-              NULL, false, ghl_neutrino_rate_channel_inelastic_scattering, INFINITY, thermo.rho,
-              thermo.T, thermo.Ye, thermo.muhat, thermo.mu_e, thermo.mu_p, thermo.mu_n,
-              thermo.X_n, thermo.X_p, rates, mismatch, mismatch_valid),
+              NULL, false, ghl_neutrino_rate_channel_inelastic_scattering, INFINITY,
+              thermo.rho, thermo.T, thermo.Ye, thermo.muhat, thermo.mu_e, thermo.mu_p,
+              thermo.mu_n, thermo.X_n, thermo.X_p, rates, mismatch, mismatch_valid),
         ghl_error_m1_microphysics_failure,
         "nonfinite multiplicity calibration rejection", 9101);
   require_error(
         ghl_m1_neutrino_rate_backend_assemble_with_medium(
-              NULL, false, ghl_neutrino_rate_channel_inelastic_scattering, 1.0e300, thermo.rho,
-              thermo.T, thermo.Ye, thermo.muhat, thermo.mu_e, thermo.mu_p, thermo.mu_n,
-              thermo.X_n, thermo.X_p, rates, mismatch, mismatch_valid),
+              NULL, false, ghl_neutrino_rate_channel_inelastic_scattering, 1.0e300,
+              thermo.rho, thermo.T, thermo.Ye, thermo.muhat, thermo.mu_e, thermo.mu_p,
+              thermo.mu_n, thermo.X_n, thermo.X_p, rates, mismatch, mismatch_valid),
         ghl_error_m1_microphysics_failure, "overflow multiplicity calibration rejection",
         9102);
 #else
@@ -4793,12 +4867,61 @@ static void test_backend_scattering_calibration_failure(void) {
   bool mismatch_valid[ghl_m1_neutrino_species_count];
   require_error(
         ghl_m1_neutrino_rate_backend_assemble_with_medium(
-              NULL, false, ghl_neutrino_rate_channel_inelastic_scattering, INFINITY, 1.0e-4,
-              10.0, 0.20, 12.0, 8.0, 18.0, 5.0, 0.70, 0.20, rates, mismatch,
+              NULL, false, ghl_neutrino_rate_channel_inelastic_scattering, INFINITY,
+              1.0e-4, 10.0, 0.20, 12.0, 8.0, 18.0, 5.0, 0.70, 0.20, rates, mismatch,
               mismatch_valid),
         ghl_error_used_disabled_hdf5, "disabled-backend calibration route refusal",
         9101);
 #endif
+}
+
+static void test_inverse_rate_validation(void) {
+  const ghl_m1_neutrino_rates electron = { .species = ghl_m1_neutrino_nue,
+                                           .lepton_weight = 1.,
+                                           .mean_energy = 1.,
+                                           .n_eq = 1.,
+                                           .J_eq = 1. };
+  for(int i = 0; i < 8; ++i) {
+    ghl_m1_neutrino_rates bad = electron;
+    switch(i) {
+      case 0:
+        bad.inverse_energy = NAN;
+        break;
+      case 1:
+        bad.inverse_energy = -1.;
+        break;
+      case 2:
+        bad.inverse_energy = 1.;
+        break;
+      case 3:
+        bad.inverse_number = 1.;
+        break;
+      case 4:
+        bad.dilute_lte = true;
+        break;
+      case 5:
+        bad.dilute_lte = true;
+        bad.species = ghl_m1_neutrino_nux;
+        bad.lepton_weight = 0.;
+        break;
+      case 6:
+        bad.spectral.available = true;
+        break;
+      case 7:
+        bad.eta_N_pair[0] = 1.;
+        bad.J_eq = 0.;
+        break;
+    }
+    ghl_m1_neutrino_diagnostics d = { 0 };
+    require_error(
+          ghl_m1_validate_neutrino_rates(&bad, &d), ghl_error_m1_microphysics_failure,
+          "inconsistent rate metadata", 9200 + i);
+    require_condition(
+          d.provider_validation_failures == 1, "rate rejection count", 9200 + i);
+    require_error(
+          ghl_m1_validate_neutrino_rates(&bad, NULL), ghl_error_m1_microphysics_failure,
+          "rate rejection without diagnostics", 9200 + i);
+  }
 }
 
 int main(int argc, char **argv) {
@@ -4828,6 +4951,7 @@ int main(int argc, char **argv) {
   }
 
   m1_test_rng rng = { .state = UINT64_C(0x4d3150524f564944) };
+  test_inverse_rate_validation();
   test_reference_cache_without_diagnostics();
   test_default_provider(&rng);
   test_provider_cache_provenance();

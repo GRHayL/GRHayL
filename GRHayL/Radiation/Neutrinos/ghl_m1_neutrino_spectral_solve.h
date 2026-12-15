@@ -35,6 +35,14 @@ ghl_error_codes_t ghl_m1_spectral_compute_jacobian(
       const double residual[5],
       double jacobian[5][5]);
 
+/* Construct a thermal Newton seed and its residual for an inelastic
+ * heating step. Only use x and r on success. */
+bool ghl_m1_spectral_thermal_guess(
+      ghl_m1_spectral_context *c,
+      const ghl_m1_neutrino_state *initial,
+      double x[5],
+      double r[5]);
+
 /* residual comes from a successful residual evaluation at x. */
 ghl_error_codes_t ghl_m1_spectral_iterate_from_guess(
       ghl_m1_spectral_context *context,
@@ -44,6 +52,21 @@ ghl_error_codes_t ghl_m1_spectral_iterate_from_guess(
       ghl_m1_implicit_solve_diagnostics *diagnostics);
 
 /* Coupled five-variable endpoint solve for spectrum-dependent sources. */
+ghl_error_codes_t ghl_m1_solve_neutrino_spectral_update_internal(
+      const ghl_m1_parameters *restrict m1_params,
+      const ghl_m1_neutrino_parameters *restrict nu_params,
+      const ghl_metric_quantities *restrict metric,
+      const ghl_primitive_quantities *restrict prims_frozen,
+      const ghl_m1_neutrino_rates *restrict rates,
+      bool rates_validated,
+      const double dt,
+      const double n_b_cons,
+      const ghl_m1_neutrino_state *restrict state_in,
+      ghl_m1_neutrino_state *restrict state_out,
+      ghl_m1_neutrino_exchange *restrict exchange,
+      ghl_m1_implicit_solve_diagnostics *restrict solve_diagnostics,
+      ghl_m1_neutrino_diagnostics *restrict neutrino_diagnostics);
+
 ghl_error_codes_t ghl_m1_solve_neutrino_spectral_update(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_m1_neutrino_parameters *restrict nu_params,

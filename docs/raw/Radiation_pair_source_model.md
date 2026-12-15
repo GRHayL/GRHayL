@@ -141,9 +141,9 @@ convert its normalization before calling this interface.
 
 Both species' outputs are initialized to their source bases with zero exchange
 packets. Validation, source solves, bounds checks, and exchange assembly must
-all succeed before either candidate is published. Number-floor injections
-are not part of this conserving operation; a host that repairs input states
-must track that repair separately. The host applies a common admissible
+all succeed before either candidate is published. An active pair reaction rejects a number-floor injection on either leg.
+With all pair terms disabled, the independent updates retain their usual
+number-floor repairs and diagnostics. The host applies a common admissible
 limiter to both radiation and all matter increments before matter recovery.
 
 Single-species source operations cannot evaluate electron-flavor pair

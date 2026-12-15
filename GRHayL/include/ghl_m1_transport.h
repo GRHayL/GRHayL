@@ -10,18 +10,14 @@ extern "C" {
 /** @file ghl_m1_transport.h
  * @ingroup m1_transport
  *
- * Host-independent conservative low-order-anchor blend primitives for M1
- * transport. These are the state-free admissibility and retained-factor
- * helpers backing the conservative low-order-anchor correction
+ * Blend an admissible low-order flux L^L with the candidate flux L^C
+ * when the grid does not resolve the mean free path.
  *
- *     L^theta = L^L + theta (L^C - L^L),   0 <= theta <= 1,
+ *     L^theta = L^L + theta (L^C - L^L),   0 <= theta <= 1.
  *
- * for an optically underresolved opacity-aware candidate flux. They expose
- * only the per-cell/per-face mathematics; they carry no host policy, no
- * ownership or redistribution composition, and no stage/time-integration
- * semantics. No automatic host migration is implied by these declarations:
- * existing host code paths and APIs are unchanged, and these additive entry
- * points may be adopted only by an explicit host update owned elsewhere.
+ * The cell limiter bounds theta using the energy floor and flux cone.
+ * The caller supplies the face admissibility check and applies the same
+ * limited flux to both cells sharing the face.
  */
 
 /** @ingroup m1_transport

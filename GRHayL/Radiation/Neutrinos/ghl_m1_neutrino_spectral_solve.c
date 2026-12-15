@@ -1,6 +1,6 @@
+#include "ghl_m1_neutrino_spectral_solve.h"
 #include "../ghl_m1_utils.h"
 #include "ghl_m1_dense_solver.h"
-#include "ghl_m1_neutrino_spectral_solve.h"
 #include <float.h>
 #include <string.h>
 
@@ -107,8 +107,8 @@ ghl_error_codes_t ghl_m1_spectral_compute_residual(
       return error;
     }
     ghl_m1_neutrino_current current;
-    error = ghl_m1_neutrino_build_current_from_moments(
-          c->metric, c->nu, &state, &comoving, V, W, &current);
+    error = ghl_m1_neutrino_build_current_with_pressure(
+          c->prims, c->metric, c->nu, &state, &comoving, &closure, V, W, &current);
     if(error != ghl_success) {
       return error;
     }
@@ -116,7 +116,7 @@ ghl_error_codes_t ghl_m1_spectral_compute_residual(
     double number_source;
     error = ghl_m1_neutrino_project_interaction_sources_validated(
           c->nu, &state, c->rates, &comoving, &current, VD, W, &source, &number_source,
-          &c->inelastic_workspace);
+          NULL, &c->inelastic_workspace);
     if(error != ghl_success) {
       return error;
     }
@@ -296,6 +296,41 @@ ghl_error_codes_t ghl_m1_spectral_iterate_from_guess(
   return ghl_error_m1_implicit_solve_failure;
 }
 
+bool ghl_m1_spectral_thermal_guess(
+      ghl_m1_spectral_context *c,
+      const ghl_m1_neutrino_state *initial,
+      double x[5],
+      double r[5]) {
+  ghl_m1_neutrino_state guess;
+  ghl_m1_neutrino_current current;
+  ghl_m1_neutrino_inelastic_coefficients inelastic;
+  double V[3], VD[3], W;
+  if(ghl_m1_neutrino_derive_current_with_velocity(
+           c->m1, c->nu, c->metric, c->prims, initial, NULL, &current, NULL, V, VD, &W)
+           != ghl_success
+     || ghl_m1_neutrino_inelastic_coefficients_validated(
+              c->rates, current.J, current.n_com, &inelastic, &c->inelastic_workspace)
+              != ghl_success
+     || inelastic.energy_source <= 0.0) {
+    return false;
+  }
+  /* Boost an isotropic spectrum at the initial comoving thermal target.
+   * Newton recomputes the number current and target at the trial state. */
+  const double J = inelastic.J_eq_number;
+  const double enthalpy_W2 = (4.0 / 3.0) * J * W * W;
+  guess.E = J + (4.0 / 3.0) * J * (W - 1.0) * (W + 1.0);
+  for(int i = 0; i < 3; ++i) {
+    guess.F[i] = enthalpy_W2 * VD[i];
+  }
+  guess.N = initial->N;
+  ghl_m1_spectral_pack_state(c, &guess, x);
+  if(ghl_m1_spectral_compute_residual(c, x, r) != ghl_success
+     || c->inelastic_workspace.omitted_outside_radiation_domain) {
+    return false;
+  }
+  return true;
+}
+
 static ghl_error_codes_t ghl_m1_spectral_solve_step(
       ghl_m1_spectral_context *c,
       const ghl_m1_neutrino_state *initial,
@@ -317,7 +352,8 @@ static ghl_error_codes_t ghl_m1_spectral_solve_step(
        && c->prims->vU[2] + c->metric->betaU[2] == 0.0) {
       ghl_m1_neutrino_opacities opacity;
       if(ghl_m1_neutrino_spectral_opacities_validated(
-               c->nu, c->rates, initial->E, initial->N, &opacity) == ghl_success
+               c->nu, c->rates, initial->E, initial->N, &opacity)
+               == ghl_success
          && isinf(c->h * opacity.kappa_tr)) {
         *endpoint = *initial;
         for(int i = 0; i < 3; ++i) {
@@ -367,41 +403,19 @@ static ghl_error_codes_t ghl_m1_spectral_solve_step(
   /* In cold spectra the heating rate can increase with energy. Newton
    * started on that side can step away from the hotter BE root. Retry
    * from isotropic, fixed-number thermal equilibrium in the fluid frame. */
-  ghl_m1_neutrino_current current;
-  ghl_m1_neutrino_inelastic_coefficients inelastic;
-  double V[3], VD[3], W;
-  if(ghl_m1_neutrino_derive_current_with_velocity(
-           c->m1, c->nu, c->metric, c->prims, initial, NULL, &current, NULL, V, VD, &W)
-           != ghl_success
-     || ghl_m1_neutrino_inelastic_coefficients_validated(
-              c->rates, current.J, current.n_com, &inelastic, &c->inelastic_workspace)
-              != ghl_success
-     || inelastic.energy_source <= 0.0) {
-    return error;
-  }
-  /* Boost an isotropic spectrum at the initial comoving thermal target.
-   * Newton recomputes the number current and target at the trial state. */
-  const double J = inelastic.J_eq_number;
-  const double enthalpy_W2 = (4.0 / 3.0) * J * W * W;
-  guess.E = J + (4.0 / 3.0) * J * (W - 1.0) * (W + 1.0);
-  for(int i = 0; i < 3; ++i) {
-    guess.F[i] = enthalpy_W2 * VD[i];
-  }
-  guess.N = initial->N;
-  ghl_m1_spectral_pack_state(c, &guess, x);
-  if(ghl_m1_spectral_compute_residual(c, x, r) != ghl_success
-     || c->inelastic_workspace.omitted_outside_radiation_domain) {
+  if(!ghl_m1_spectral_thermal_guess(c, initial, x, r)) {
     return error;
   }
   return ghl_m1_spectral_iterate_from_guess(c, x, r, endpoint, diag);
 }
 
-ghl_error_codes_t ghl_m1_solve_neutrino_spectral_update(
+ghl_error_codes_t ghl_m1_solve_neutrino_spectral_update_internal(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_m1_neutrino_parameters *restrict nu_params,
       const ghl_metric_quantities *restrict metric,
       const ghl_primitive_quantities *restrict prims_frozen,
       const ghl_m1_neutrino_rates *restrict rates,
+      bool rates_validated,
       const double dt,
       const double n_b_cons,
       const ghl_m1_neutrino_state *restrict state_in,
@@ -426,7 +440,8 @@ ghl_error_codes_t ghl_m1_solve_neutrino_spectral_update(
     error = ghl_error_m1_invalid_metric;
     goto hard_failure;
   }
-  error = ghl_m1_neutrino_validate_single_species_rates(rates, NULL);
+  error = rates_validated ? ghl_success
+                          : ghl_m1_neutrino_validate_single_species_rates(rates, NULL);
   if(error != ghl_success) {
     goto hard_failure;
   }
@@ -449,15 +464,34 @@ ghl_error_codes_t ghl_m1_solve_neutrino_spectral_update(
                                 .energy_scale = fmax(state_in->E, rates->J_eq),
                                 .number_scale = fmax(state_in->N, rates->n_eq),
                                 .closure_fallback = false };
-  if(c.number_scale == 0.0) {
-    c.number_scale = c.energy_scale / rates->mean_energy;
-  }
-  /* Current validation requires finite positive E, so max(E, J_eq) is positive. */
-  if(!isfinite(c.number_scale) || c.number_scale <= 0.0 || !isfinite(dt * metric->lapse)) {
+  /* Positive admission permits exact vacuum. With zero LTE targets,
+   * Kirchhoff balance forces zero emission and scattering has no seeds. */
+  if(!isfinite(dt * metric->lapse)) {
     error = ghl_error_m1_invalid_state;
     goto hard_failure;
   }
-  for(int count = 1; count <= (m1_params->host_owns_source_retries ? 1 : 16); count *= 2) {
+  if(c.energy_scale == 0.0 && c.number_scale == 0.0) {
+    error = ghl_m1_neutrino_check_EN_bounds(state_in, nu_params, &current);
+    if(error != ghl_success) {
+      goto hard_failure;
+    }
+    solve_diagnostics->residual_scaled_norm = solve_diagnostics->residual_max_norm = 0.0;
+    solve_diagnostics->solution_path_flags = ghl_m1_solution_path_primary_convergence
+                                             | ghl_m1_solution_path_endpoint_acceptance;
+    ++neutrino_diagnostics->source_converged;
+    ghl_m1_neutrino_populate_mean_energy_diagnostics(
+          state_in, &current, nu_params, rates, neutrino_diagnostics);
+    return ghl_success;
+  }
+  if(c.number_scale == 0.0) {
+    c.number_scale = c.energy_scale / rates->mean_energy;
+  }
+  if(c.energy_scale <= 0.0 || !isfinite(c.number_scale) || c.number_scale <= 0.0) {
+    error = ghl_error_m1_invalid_state;
+    goto hard_failure;
+  }
+  const int limit = ghl_m1_neutrino_max_substeps(m1_params->host_owns_source_retries);
+  for(int count = 1; count <= limit; count *= 2) {
     ghl_m1_neutrino_state endpoint = *state_in;
     ghl_m1_implicit_solve_diagnostics candidate;
     ghl_m1_initialize_implicit_solve_diagnostics(&candidate);
@@ -469,6 +503,16 @@ ghl_error_codes_t ghl_m1_solve_neutrino_spectral_update(
       if(error != ghl_success) {
         success = false;
         break;
+      }
+      /* Scaling and unpacking can change an invariant by one ulp. */
+      if(rates->eta_N == 0.0 && rates->kappa_a_N == 0.0) {
+        next.N = endpoint.N;
+      }
+      if(!rates->inelastic_scattering && rates->kappa_a_E == 0.0
+         && prims_frozen->vU[0] + metric->betaU[0] == 0.0
+         && prims_frozen->vU[1] + metric->betaU[1] == 0.0
+         && prims_frozen->vU[2] + metric->betaU[2] == 0.0) {
+        next.E = endpoint.E;
       }
       endpoint = next;
     }
@@ -482,6 +526,12 @@ ghl_error_codes_t ghl_m1_solve_neutrino_spectral_update(
                      : 0u);
     *solve_diagnostics = candidate;
     if(!success) {
+      /* Overflow in a scaled residual can be step-dependent. A material
+       * table failure, in contrast, cannot be cured by halving the step. */
+      if(error != ghl_error_m1_invalid_state
+         && !ghl_m1_schedule_error_allows_retry(error)) {
+        goto hard_failure;
+      }
       continue;
     }
     const double dL = ghl_m1_neutrino_backward_euler_lepton_delta_validated(
@@ -527,4 +577,22 @@ ghl_error_codes_t ghl_m1_solve_neutrino_spectral_update(
 hard_failure:
   ++neutrino_diagnostics->source_failures;
   return error;
+}
+
+ghl_error_codes_t ghl_m1_solve_neutrino_spectral_update(
+      const ghl_m1_parameters *restrict m1_params,
+      const ghl_m1_neutrino_parameters *restrict nu_params,
+      const ghl_metric_quantities *restrict metric,
+      const ghl_primitive_quantities *restrict prims_frozen,
+      const ghl_m1_neutrino_rates *restrict rates,
+      const double dt,
+      const double n_b_cons,
+      const ghl_m1_neutrino_state *restrict state_in,
+      ghl_m1_neutrino_state *restrict state_out,
+      ghl_m1_neutrino_exchange *restrict exchange,
+      ghl_m1_implicit_solve_diagnostics *restrict solve_diagnostics,
+      ghl_m1_neutrino_diagnostics *restrict neutrino_diagnostics) {
+  return ghl_m1_solve_neutrino_spectral_update_internal(
+        m1_params, nu_params, metric, prims_frozen, rates, false, dt, n_b_cons, state_in,
+        state_out, exchange, solve_diagnostics, neutrino_diagnostics);
 }

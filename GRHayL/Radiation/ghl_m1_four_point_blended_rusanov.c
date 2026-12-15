@@ -166,8 +166,9 @@ ghl_error_codes_t ghl_m1_compute_four_point_blended_flux(
   if(low_weight < DBL_MIN && dissipation > 0.0 && phi < 1.0) {
     /* Here 1 - low_weight rounds to one. Combine the exponents before
      * rounding the low flux contribution to avoid losing it entirely. */
-    *flux_num = flux_high + ghl_m1_scaled_product_ratio(
-          dissipation, 1.0 - phi, flux_low, 1.0, false);
+    *flux_num
+          = flux_high
+            + ghl_m1_scaled_product_ratio(dissipation, 1.0 - phi, flux_low, 1.0, false);
   }
   else if(low_weight <= 0.5) {
     *flux_num = flux_high - low_weight * difference;

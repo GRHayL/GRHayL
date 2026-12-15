@@ -117,7 +117,8 @@ ghl_error_codes_t ghl_m1_compute_diffusion_flux(
    * When diffusion is small, cancel the shift before adding it. */
   const double alpha = metric_face->lapse;
   const double beta = metric_face->betaU[d];
-  const double advection = ghl_m1_difference_of_products(alpha, F_adv, beta, scalar_shift);
+  const double advection
+        = ghl_m1_difference_of_products(alpha, F_adv, beta, scalar_shift);
   const double asymptotic = fabs(F_diff) >= 0.5 * fabs(F_adv) || !isfinite(advection)
                                   ? ghl_m1_difference_of_products(
                                           alpha, F_adv - F_diff, beta, scalar_shift)
@@ -138,16 +139,15 @@ ghl_error_codes_t ghl_m1_compute_diffusion_flux(
     /* Include lapse, volume and blend before rounding the diffusive term.
      * This also works when long double has the same range as double. */
     int ew, ed, eg, ea, ev, eb;
-    const double product = frexp(W_face, &ew) * frexp(D_face, &ed)
-                           * frexp(gradient, &eg) * frexp(alpha, &ea)
-                           * frexp(metric_face->sqrt_detgamma, &ev) * frexp(asym_weight, &eb);
+    const double product = frexp(W_face, &ew) * frexp(D_face, &ed) * frexp(gradient, &eg)
+                           * frexp(alpha, &ea) * frexp(metric_face->sqrt_detgamma, &ev)
+                           * frexp(asym_weight, &eb);
     const double diffusion = scalbn(product, ew + ed + eg + ea + ev + eb);
     const double adv = ghl_m1_scaled_product_ratio(
           asym_weight, metric_face->sqrt_detgamma, advection, 1.0, false);
     corrected_flux_candidate = hyperbolic + (adv - diffusion);
   }
-  if(!isfinite(corrected_flux_candidate)
-     || (fabs(F_adv) < DBL_MIN && V_face[d] != 0.0)
+  if(!isfinite(corrected_flux_candidate) || (fabs(F_adv) < DBL_MIN && V_face[d] != 0.0)
      || (fabs(asymptotic) < DBL_MIN && F_adv != F_diff
          && fabs(alpha * (F_adv - F_diff)) < DBL_MIN && isnormal(F_diff))) {
     /* The lapse, volume and blend can restore a flux outside double range.

@@ -131,7 +131,9 @@ ghl_error_codes_t NRPyLeakage_compute_prepared_material_rates_v1(
       const ghl_nrpyleakage_config *restrict config,
       const ghl_nrpyleakage_medium *restrict medium,
       const ghl_nrpyleakage_composition *restrict composition,
-      double rho, double Ye, double T,
+      double rho,
+      double Ye,
+      double T,
       ghl_nrpyleakage_material_rates_v1 *restrict rates,
       ghl_nrpyleakage_pair_coefficients *restrict pair);
 
@@ -145,7 +147,9 @@ ghl_error_codes_t NRPyLeakage_compute_prepared_relaxation_rates_v1(
       const ghl_nrpyleakage_config *restrict config,
       const ghl_nrpyleakage_medium *restrict medium,
       const ghl_nrpyleakage_composition *restrict composition,
-      double rho, double Ye, double T,
+      double rho,
+      double Ye,
+      double T,
       ghl_nrpyleakage_material_rates_v1 *restrict rates,
       ghl_nrpyleakage_pair_coefficients *restrict pair);
 
@@ -164,7 +168,9 @@ ghl_error_codes_t NRPyLeakage_compute_prepared_material_rates_log_lte(
       const ghl_nrpyleakage_config *restrict config,
       const ghl_nrpyleakage_medium *restrict medium,
       const ghl_nrpyleakage_composition *restrict composition,
-      double rho, double Ye, double T,
+      double rho,
+      double Ye,
+      double T,
       ghl_nrpyleakage_material_rates_v1 *restrict rates,
       ghl_nrpyleakage_pair_coefficients *restrict pair,
       ghl_nrpyleakage_log_lte *restrict logs);

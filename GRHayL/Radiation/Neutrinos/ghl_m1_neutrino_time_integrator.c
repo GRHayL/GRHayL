@@ -1,7 +1,7 @@
+#include "ghl_m1_neutrino_time_integrator.h"
 #include "../ghl_m1_utils.h"
 #include "ghl_m1_dense_solver.h"
 #include "ghl_m1_neutrino_implicit.h"
-#include "ghl_m1_time_integrator.h"
 #include <float.h>
 #include <limits.h>
 #include <string.h>
@@ -250,23 +250,25 @@ static ghl_error_codes_t source_current(
       const ghl_m1_neutrino_parameters *nu,
       const source_state *s,
       ghl_m1_neutrino_current *current,
-      double V[3], double VD[3], double *W) {
+      ghl_m1_closure *closure,
+      double V[3],
+      double VD[3],
+      double *W) {
   const ghl_m1_neutrino_state state = source_undensitize(c, s);
   const ghl_m1_rad_state rad
         = { .E = state.E, .F = { state.F[0], state.F[1], state.F[2] } };
-  ghl_m1_closure closure;
   const ghl_error_codes_t error = ghl_m1_compute_closure_with_primitives(
-        c->params, c->metric, c->prims, &rad, &closure);
+        c->params, c->metric, c->prims, &rad, closure);
   if(error != ghl_success) {
     return error;
   }
-  if(closure.solve_status == ghl_m1_closure_solve_endpoint_fallback
-     || closure.solve_status == ghl_m1_closure_solve_iteration_exhausted) {
+  if(closure->solve_status == ghl_m1_closure_solve_endpoint_fallback
+     || closure->solve_status == ghl_m1_closure_solve_iteration_exhausted) {
     c->diagnostics->closure_fallback_observed = true;
     return ghl_error_m1_implicit_admissibility;
   }
   return ghl_m1_neutrino_derive_current_with_velocity(
-        c->params, nu, c->metric, c->prims, &state, &closure, current, NULL, V, VD, W);
+        c->params, nu, c->metric, c->prims, &state, closure, current, NULL, V, VD, W);
 }
 
 static ghl_error_codes_t source_endpoint(
@@ -275,7 +277,8 @@ static ghl_error_codes_t source_endpoint(
       const source_state *s) {
   ghl_m1_neutrino_current current;
   double V[3], VD[3], W;
-  ghl_error_codes_t error = source_current(c, nu, s, &current, V, VD, &W);
+  ghl_m1_closure closure;
+  ghl_error_codes_t error = source_current(c, nu, s, &current, &closure, V, VD, &W);
   if(error != ghl_success) {
     return error;
   }
@@ -303,7 +306,8 @@ static ghl_error_codes_t source_stage(
   out->N_tail = base->N_tail;
   ghl_m1_neutrino_current current;
   double V[3], VD[3], W;
-  error = source_current(c, nu, out, &current, V, VD, &W);
+  ghl_m1_closure closure;
+  error = source_current(c, nu, out, &current, &closure, V, VD, &W);
   if(error != ghl_success) {
     return c->diagnostics->closure_fallback_observed
                  ? error
@@ -339,9 +343,9 @@ static ghl_error_codes_t source_stage(
       *number_delta = out->N - base->N;
     }
   }
-  if(!isfinite(*number_delta) || !isfinite(out->N)) {
-    return ghl_error_m1_implicit_admissibility;
-  }
+  /* The current builder below rejects nonfinite N and enforces N_floor.
+   * On success the replacement delta above is a difference of finite
+   * nonnegative numbers, while the original delta already passed isfinite. */
   /* E/F is unchanged by the number solve. The checked current retains the
    * original J,Hn,H^i, so reuse those moments instead of solving closure and
    * transforming them again. Rebuild the NUMBER-dependent current: N/Gamma,
@@ -351,8 +355,8 @@ static ghl_error_codes_t source_stage(
             .Hn = current.h_n,
             .HU = { current.HU[0], current.HU[1], current.HU[2] } };
   const ghl_m1_neutrino_state state = source_undensitize(c, out);
-  error = ghl_m1_neutrino_build_current_from_moments(
-        c->metric, nu, &state, &moments, V, W, &current);
+  error = ghl_m1_neutrino_build_current_with_pressure(
+        c->prims, c->metric, nu, &state, &moments, &closure, V, W, &current);
   if(error == ghl_success) {
     error = ghl_m1_neutrino_check_EN_bounds(&state, nu, &current);
   }
@@ -415,7 +419,7 @@ static ghl_error_codes_t source_method_step(
   return error;
 }
 
-static long double source_error_ratio(
+long double ghl_m1_source_error_ratio(
       double fine,
       double coarse,
       double initial,
@@ -563,8 +567,8 @@ static ghl_error_codes_t ros2_evaluate(
     return error;
   }
   ghl_m1_neutrino_current current;
-  error = ghl_m1_neutrino_build_current_from_moments(
-        c->metric, nu, &state, &moments, e->V, e->W, &current);
+  error = ghl_m1_neutrino_build_current_with_pressure(
+        c->prims, c->metric, nu, &state, &moments, &e->closure, e->V, e->W, &current);
   if(error != ghl_success) {
     return error;
   }
@@ -577,7 +581,8 @@ static ghl_error_codes_t ros2_evaluate(
   const double alpha = c->metric->lapse;
   const double scale = alpha * c->metric->sqrt_detgamma;
   ghl_m1_sources sources;
-  error = ghl_m1_neutrino_project_EF_sources(&moments, e->VD, e->W, c->rates, Q, &sources);
+  error = ghl_m1_neutrino_project_EF_sources(
+        &moments, e->VD, e->W, c->rates, Q, &sources);
   if(error != ghl_success) {
     return error;
   }
@@ -740,12 +745,9 @@ ghl_error_codes_t ghl_m1_time_integrator_evolve_source_ros2(
         return error;
       }
       const double increment = rates->lepton_weight * delta;
-      const double sum = lepton + increment;
-      lepton_tail += fabs(lepton) >= fabs(increment) ? (lepton - sum) + increment
-                                                     : (increment - sum) + lepton;
-      lepton = sum;
-      if(!isfinite(lepton) || !isfinite(lepton_tail)) {
-        return ghl_error_m1_invalid_state;
+      error = ghl_m1_accumulate_lepton(increment, &lepton, &lepton_tail);
+      if(error != ghl_success) {
+        return error;
       }
       current = next;
       evaluation = endpoint;
@@ -871,31 +873,26 @@ ghl_error_codes_t ghl_m1_time_integrator_evolve_source(
       for(int i = 0; i < 4; ++i) {
         estimate = fmaxl(
               estimate,
-              source_error_ratio(
+              ghl_m1_source_error_ratio(
                     fine.U[i], full.U[i], current.U[i], time->absolute_tolerance,
                     time->relative_tolerance, divisor, 0));
       }
       estimate = fmaxl(
             estimate,
-            source_error_ratio(
+            ghl_m1_source_error_ratio(
                   fine.N, full.N, current.N, controls->number_absolute_tolerance,
                   time->relative_tolerance, divisor,
                   (long double)fine.N_tail - full.N_tail));
       estimate = fmaxl(
-            estimate, source_error_ratio(
+            estimate, ghl_m1_source_error_ratio(
                             fine_lepton, full_lepton, full_lepton,
                             controls->lepton_absolute_tolerance,
                             time->relative_tolerance, divisor, 0));
     }
     if(error == ghl_success && estimate <= 1.0L) {
-      /* Neumaier accumulation keeps cancellation-sensitive signed quadrature
-       * independent of rounded endpoint subtraction and accepted-step count. */
-      const double sum = lepton + fine_lepton;
-      lepton_tail += fabs(lepton) >= fabs(fine_lepton) ? (lepton - sum) + fine_lepton
-                                                       : (fine_lepton - sum) + lepton;
-      lepton = sum;
-      if(!isfinite(lepton) || !isfinite(lepton_tail)) {
-        return ghl_error_m1_invalid_state;
+      error = ghl_m1_accumulate_lepton(fine_lepton, &lepton, &lepton_tail);
+      if(error != ghl_success) {
+        return error;
       }
       ++diagnostics->accepted_steps;
       diagnostics->largest_accepted_error

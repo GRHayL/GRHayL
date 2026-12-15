@@ -14,7 +14,8 @@ static bool consistent_current(double N, double flux, double velocity) {
   }
   const double expected = N * velocity;
   return isfinite(expected)
-         && fabs(flux - expected) <= 128.0 * DBL_EPSILON * fmax(fabs(flux), fabs(expected));
+         && fabs(flux - expected)
+                  <= 128.0 * DBL_EPSILON * fmax(fabs(flux), fabs(expected));
 }
 
 /* Combined scalar N and E/F_i symmetric Rusanov flux across a single face.
@@ -102,7 +103,8 @@ ghl_error_codes_t ghl_m1_compute_neutrino_rusanov_flux(
   }
   for(int i = 0; i < 3; ++i) {
     if(!consistent_current(state_L->N, number_flux_L[i], number_transport_velocity_L[i])
-       || !consistent_current(state_R->N, number_flux_R[i], number_transport_velocity_R[i])) {
+       || !consistent_current(
+             state_R->N, number_flux_R[i], number_transport_velocity_R[i])) {
       return ghl_error_m1_invalid_state;
     }
   }

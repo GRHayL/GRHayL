@@ -95,22 +95,7 @@ runs:
 
     - if: runner.os == 'Linux' && (inputs.compiler == 'gcc' || inputs.compiler == 'clang')
       run: |
-        # Map installed header symlinks back to their tracked source paths.
-        for header in build/include/ghl/*.h; do
-          if [[ ! -L "$header" ]]; then
-            continue
-          fi
-          source_path=$(realpath --relative-to="$PWD" "$header")
-          if [[ "${{ inputs.compiler }}" == 'gcc' ]]; then
-            sed -i "s|filename=\"$header\"|filename=\"$source_path\"|g" coverage.xml
-          else
-            for report in coverage.lcov nrpyleakage-*-library.lcov; do
-              if [[ -f "$report" ]]; then
-                sed -i "s|^SF:$PWD/$header$|SF:$source_path|" "$report"
-              fi
-            done
-          fi
-        done
+        bash .github/actions/code-coverage/normalize_headers.sh "${{ inputs.compiler }}" coverage.xml
       shell: bash
 
     - uses: actions/upload-artifact@v4

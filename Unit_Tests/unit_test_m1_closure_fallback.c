@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "../GRHayL/Radiation/ghl_m1_closure_private.h"
+#include "../GRHayL/Radiation/ghl_m1_minerbo_root.h"
 #include "../GRHayL/Radiation/ghl_m1_utils.h"
 #include "ghl_m1.h"
 #include "m1_test_utils.h"
@@ -1226,13 +1227,15 @@ static void check_decomposition_trace_overflow(void) {
    * inverse component and cannot be represented even after dividing by 3. */
   metric.gammaUU[0][0] = 16.0;
   ghl_m1_closure closure;
-  if(ghl_m1_compute_closure_with_primitives(&params, &metric, &rest, &streaming, &closure)
+  if(ghl_m1_compute_closure_with_primitives(
+           &params, &metric, &rest, &streaming, &closure)
            != ghl_success
      || !closure.four_point_compatibility || closure.xi != 1.0) {
     fail("thick trace overflow did not retain the streaming closure");
   }
   if(ghl_m1_compute_closure_decomposition_diagnostic(
-           &params, &metric, &rest, &streaming, &diagnostic) != ghl_error_m1_invalid_state
+           &params, &metric, &rest, &streaming, &diagnostic)
+           != ghl_error_m1_invalid_state
      || memcmp(&diagnostic, &saved, sizeof diagnostic) != 0) {
     fail("overflowing thick trace published a closure diagnostic");
   }
@@ -1297,14 +1300,13 @@ static void check_derivative_fallbacks(void) {
 
   /* Choose the stored pressure difference so the derivative of the
    * normalized closure residual with respect to xi^2 vanishes at xi=1. */
-  const ghl_m1_collision_geometry singular_geometry = {
-    .valid = true, .W = 1.25, .VU = { 0.6 }, .VD = { 0.6 }
-  };
-  const ghl_m1_collision_species_prepared singular_species = {
-    .closure = { .four_point_compatibility = true,
-                 .solve_status = ghl_m1_closure_solve_converged, .xi = 1.0 },
-    .thickDD = { { 5.0 / 18.0 } }
-  };
+  const ghl_m1_collision_geometry singular_geometry
+        = { .valid = true, .W = 1.25, .VU = { 0.6 }, .VD = { 0.6 } };
+  const ghl_m1_collision_species_prepared singular_species
+        = { .closure = { .four_point_compatibility = true,
+                         .solve_status = ghl_m1_closure_solve_converged,
+                         .xi = 1.0 },
+            .thickDD = { { 5.0 / 18.0 } } };
   const ghl_m1_rad_state singular_state = { .E = 1.0, .F = { 0.5 } };
   if(ghl_m1_closure_private_prepared_derivatives(
            &metric, &rest, &singular_state, &singular_geometry, &singular_species, dP)
@@ -1312,6 +1314,16 @@ static void check_derivative_fallbacks(void) {
     fail("singular closure residual published a pressure derivative");
   }
 
+  const ghl_m1_rad_state vacuum = { 0 };
+  ghl_m1_collision_species_prepared overflow = singular_species;
+  overflow.thickDD[0][0] = DBL_MAX;
+  if(ghl_m1_closure_private_radiation_derivatives(
+           &metric, &rest, &vacuum, &species.closure, dP)
+     || ghl_m1_closure_private_prepared_derivatives(
+           &metric, &rest, &singular_state, &singular_geometry, &overflow, dP)
+     || memcmp(dP, saved, sizeof dP) != 0) {
+    fail("vacuum or overflowing residual derivative published a pressure derivative");
+  }
   ghl_m1_closure unfinished = species.closure;
   unfinished.solve_status = ghl_m1_closure_solve_iteration_exhausted;
   const ghl_primitive_quantities invalid_velocity = { .vU = { NAN } };
@@ -1422,7 +1434,167 @@ static void check_derivative_energy_range(void) {
   }
 }
 
+static void check_minerbo_proposals(void) {
+  /* Nonpositive thin energy, absent bracket, small derivative and
+   * a poorly conditioned root beyond the Newton iteration budget. */
+  const ghl_m1_minerbo_polynomial rejected[] = { { 1, -1, .25, 0, 0 },
+                                                 { 1, 0, .25, .75, 0 },
+                                                 { 1, 0, .25, 2, -2 },
+                                                 { 1, 5, .125, 3, 9 } };
+  for(size_t i = 0; i < sizeof rejected / sizeof rejected[0]; i++) {
+    double xi = -1;
+    if(ghl_m1_minerbo_propose(rejected[i], &xi) || xi != -1) {
+      fail("rejected Minerbo trial changed the initial estimate");
+    }
+  }
+  /* Newton overshoots both sides of the bracket in these two cases. */
+  const ghl_m1_minerbo_polynomial bounded[]
+        = { { 1, 0, .25, 2, -3 }, { 1, 0, .5, -10, 8 } };
+  for(int i = 0; i < 2; i++) {
+    double xi = -1;
+    const ghl_m1_minerbo_polynomial p = bounded[i];
+    const int n = ghl_m1_minerbo_propose(p, &xi);
+    const double z = xi * xi, w = z * (3 - xi + 3 * z) / 5;
+    if(!n || !(xi > 0 && xi < 1) || fabs(z - p.h - w * (p.dh + w * p.hh)) > 1.e-13) {
+      fail("safeguarded Newton step failed to recover the interior root");
+    }
+  }
+}
+
+static void compare_prepared_root(
+      ghl_m1_parameters p,
+      int axis,
+      double speed,
+      double energy,
+      double flux_factor) {
+  ghl_metric_quantities g;
+  m1_setup_flat_metric(&g);
+  ghl_primitive_quantities v = { 0 };
+  v.vU[axis] = speed;
+  ghl_m1_rad_state rad = { .E = energy };
+  rad.F[axis] = energy * flux_factor;
+  ghl_m1_collision_geometry geometry = { 0 };
+  ghl_m1_collision_species_prepared species = { 0 };
+  ghl_m1_closure reference;
+  ghl_abort_if_error(
+        ghl_m1_compute_closure_with_primitives(&p, &g, &v, &rad, &reference));
+  ghl_abort_if_error(
+        ghl_m1_closure_private_prepare(&p, &g, &v, &rad, &geometry, &species));
+  if(!geometry.valid || !(fabs(species.closure.xi - reference.xi) < 1.e-10)
+     || !(species.closure.root_residual <= p.closure_root_residual_tolerance)) {
+    fail("prepared collision closure disagrees with Brent");
+  }
+}
+
+static void check_prepared_roots(void) {
+  ghl_m1_parameters p;
+  setup_parameters(&p);
+  p.epsilon_c = 1.e-18;
+  p.state_admission = ghl_m1_state_admission_positive;
+  for(int axis = 0; axis < 3; axis++) {
+    compare_prepared_root(p, axis, .25, 1, 0);
+    compare_prepared_root(p, axis, 0, 1, 1.e-8);
+  }
+  compare_prepared_root(p, 0, 0, 1, 0);
+  compare_prepared_root(p, 0, 0, 1, 1 - 1.e-11);
+  compare_prepared_root(p, 0, .5, sqrt(DBL_MIN), .75);
+  compare_prepared_root(p, 0, .59, 1, .999999);
+  compare_prepared_root(p, 0, .7, 1, .375);
+
+  /* Each nondefault root control must be respected independently. */
+  ghl_m1_parameters custom = p;
+  custom.closure_root_max_iterations = 99;
+  compare_prepared_root(custom, 0, 0, 1, .375);
+  custom = p;
+  custom.closure_root_tolerance = 1.e-13;
+  compare_prepared_root(custom, 0, 0, 1, .375);
+  custom = p;
+  custom.closure_root_residual_tolerance = 1.e-11;
+  compare_prepared_root(custom, 0, 0, 1, .375);
+}
+
+static void check_boosted_pressure_limits(void) {
+  ghl_metric_quantities g;
+  m1_setup_flat_metric(&g);
+  ghl_m1_parameters p;
+  setup_parameters(&p);
+  p.epsilon_c = 1.e-18;
+  p.state_admission = ghl_m1_state_admission_positive;
+  ghl_primitive_quantities v = { .vU = { .95 } };
+  ghl_m1_rad_state rad = { .E = 1, .F = { 1 + 48 * DBL_EPSILON } };
+  ghl_m1_closure candidate = { .P = { { 1 } } }, out = { .xi = -1 };
+  if(ghl_m1_closure_private_publish_fallback(&p, &g, &v, &rad, &candidate, &out)
+           != ghl_error_m1_invalid_state
+     || out.xi != -1) {
+    fail("boosted fallback accepted a superluminal comoving flux");
+  }
+  if(ghl_m1_compute_closure_with_primitives(&p, &g, &v, &rad, &out)
+           != ghl_error_m1_invalid_state
+     || out.xi != -1) {
+    fail("primary closure accepted a superluminal comoving flux");
+  }
+
+  /* At the bottom of the subnormal range a redshifted beam can
+   * round to J=0 even though the Eulerian pressure is nonzero. */
+  rad.E = rad.F[0] = candidate.P[0][0] = nextafter(0., 1.);
+  if(ghl_m1_closure_private_publish_fallback(&p, &g, &v, &rad, &candidate, &out)
+           != ghl_error_m1_invalid_state
+     || out.xi != -1) {
+    fail("fallback published a beam with zero comoving energy");
+  }
+
+  /* A damaged inverse metric can leave the covariant pressure and
+   * longitudinal contraction intact but overflow the transverse norm. */
+  rad = (ghl_m1_rad_state){ .E = 1, .F = { 0, 0, .5 } };
+  candidate = (ghl_m1_closure){ .P = { { .25 }, { 0, .25 }, { 0, 0, .5 } } };
+  g.gammaUU[1][2] = 0x1p600;
+  if(ghl_m1_closure_private_publish_fallback(&p, &g, &v, &rad, &candidate, &out)
+           != ghl_error_m1_invalid_state
+     || out.xi != -1) {
+    fail("fallback published an overflowing transverse flux norm");
+  }
+}
+
+static void check_cached_boost(void) {
+  ghl_metric_quantities g;
+  m1_setup_flat_metric(&g);
+  ghl_m1_parameters p;
+  setup_parameters(&p);
+  const ghl_primitive_quantities rest = { .u0 = 1 };
+  ghl_m1_rad_state rad = { .E = 1, .F = { .5 } };
+  ghl_m1_collision_geometry geometry = { 0 };
+  ghl_m1_collision_species_prepared species = { 0 };
+  ghl_abort_if_error(
+        ghl_m1_closure_private_prepare(&p, &g, &rest, &rad, &geometry, &species));
+  /* A stale boost with zero spatial velocity must still satisfy the
+   * tensor residual before a proposed scalar root can be accepted. */
+  geometry.W = nextafter(1., 2.);
+  geometry.VD[0] = .1;
+  geometry.W2 = SQR(geometry.W);
+  const ghl_error_codes_t err
+        = ghl_m1_closure_private_prepare(&p, &g, &rest, &rad, &geometry, &species);
+  /* With V^i=0, J=W^2 E and H^i=W F^i in the trial tensor.
+   * The supplied covariant velocity sets Hn=-0.1 H^x. */
+  const double expected = .5 * sqrt(.99) / geometry.W;
+  if(err != ghl_success || !(fabs(species.closure.xi - expected) < 1.e-10)
+     || !(species.closure.root_residual <= p.closure_root_residual_tolerance)) {
+    fail("cached boost bypassed tensor residual check");
+  }
+  geometry.W = 1.e100;
+  geometry.VD[0] = 0;
+  geometry.W2 = SQR(geometry.W);
+  rad = (ghl_m1_rad_state){ .E = 1.e140 };
+  if(ghl_m1_closure_private_prepare(&p, &g, &rest, &rad, &geometry, &species)
+     != ghl_error_m1_invalid_state) {
+    fail("cached boost published an unrepresentable root");
+  }
+}
+
 int main(void) {
+  check_cached_boost();
+  check_boosted_pressure_limits();
+  check_minerbo_proposals();
+  check_prepared_roots();
   check_private_comoving_invariant();
   check_fallback_covariance_rejection();
   check_private_fallback_invariants();

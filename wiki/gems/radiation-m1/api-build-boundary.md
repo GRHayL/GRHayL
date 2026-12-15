@@ -36,7 +36,7 @@ Evidence (scientific/interface requirement): `ghl_m1_neutrino_rate_backend.c::NR
 | [ghl_m1_transport.h](../../../GRHayL/include/ghl_m1_transport.h) | Bounds a conservative flux correction from an admissible low-order state and checks the retained factor at the actual face. |
 | [ghl_m1_stress_energy.h](../../../GRHayL/include/ghl_m1_stress_energy.h) | Computes one species' contravariant tensor, one state's covariant tensor from its closure, or the covariant sum over species. |
 | [ghl_m1_time_integrator.h](../../../GRHayL/include/ghl_m1_time_integrator.h) | Optional single-species, frozen-grey E/F integration and complete number, E/F and exchange updates. |
-| [ghl_m1_dense_solver.h](../../../GRHayL/include/ghl_m1_dense_solver.h) | Dense linear solves on caller-owned row-major buffers. The `_checked` functions return `ghl_error_codes_t`. The legacy wrappers return one on success and zero on failure. |
+| [ghl_m1_dense_solver.h](../../../GRHayL/include/ghl_m1_dense_solver.h) | Dense linear solves on caller-owned row-major buffers. The `_checked` functions return `ghl_error_codes_t`. The GRHayLM1 compatibility call `ghl_m1_dense_linear_solve` returns one on success and zero on failure. |
 | [ghl_neutrino_rate_provider.h](../../../GRHayL/include/ghl_neutrino_rate_provider.h) | Production provider context, channel and failure policies, cache, diagnostics, initialization, and frozen cell-rate computation. |
 | [ghl_radiation.h](../../../GRHayL/include/ghl_radiation.h) | Aggregate header for core, M1, provider, and legacy NRPyLeakage radiation declarations. |
 | `ghl_nrpyleakage.h` | Leakage declarations and the [shared material API](#material-api-prerequisite). |

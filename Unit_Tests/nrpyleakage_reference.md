@@ -8,7 +8,7 @@ baseline and perturbed endpoints. The V3 NuLib and WeakRates panels retain
 the first occurrence of each distinct complete pair.
 
 The focused runner uses the full commit SHA in
-[neutrino-replay-testdata-ref](../../.github/neutrino-replay-testdata-ref).
+[neutrino-replay-testdata-ref](../.github/neutrino-replay-testdata-ref).
 The runner downloads the required reference files and the SHA-256 manifest from
 `Neutrinos/` at that revision. The readers also accept v1 and v2 reference files
 for local historical replays. The separate SLy4 EOS table and legacy reference files

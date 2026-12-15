@@ -29,7 +29,7 @@ NRPyLeakage supports optional coherent nuclear scattering, free-nucleon recoil,
 static blocking, shifted capture, and explicit grey pair sources. It also
 provides local material coefficients for a caller's transport scheme.
 [Interaction options and API examples](wiki/gems/neutrinos/api-and-data.md#interaction-selection) ·
-[TestData and reference tests](Unit_Tests/nrpyleakage_reference/README.md)
+[TestData and reference tests](Unit_Tests/nrpyleakage_reference.md)
 
 ### Building the M1 branch
 

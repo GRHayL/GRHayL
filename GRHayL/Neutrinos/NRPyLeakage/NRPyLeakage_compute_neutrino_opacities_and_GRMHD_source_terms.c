@@ -96,16 +96,20 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
 
   nrpyl_material_state material;
   const bool capture_logs = resolved && (enable_nue_cc || enable_anue_cc);
-  const bool scattering_logs = resolved && (config->scatter_neutrons || config->scatter_protons);
+  const bool scattering_logs
+        = resolved && (config->scatter_neutrons || config->scatter_protons);
   ghl_error_codes_t error;
   if(prepared) {
     material.muhat = prepared->muhat;
     material.mu_e = prepared->mu_e;
     material.X_n = prepared->X_n;
     material.X_p = prepared->X_p;
-    error = nrpyl_finish_material(medium, rho, T, capture_logs, scattering_logs, &material);
-  } else {
-    error = nrpyl_prepare_material(medium, eos, rho, Y_e, T, capture_logs, scattering_logs, &material);
+    error = nrpyl_finish_material(
+          medium, rho, T, capture_logs, scattering_logs, &material);
+  }
+  else {
+    error = nrpyl_prepare_material(
+          medium, eos, rho, Y_e, T, capture_logs, scattering_logs, &material);
   }
   if(error != ghl_success) {
     return error;
@@ -220,18 +224,17 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   }
   if(resolved == NULL && nrpyl_evaluate_beta_targets(medium, X_n, X_p)) {
     error = nrpyl_selected_beta_source_moments(
-          config, medium, T, &material, tmp_6, tmp_15, &nue_fd,
-          &anue_fd, &beta_nue_emission, &beta_anue_emission, &beta_nue_absorption,
+          config, medium, T, &material, tmp_6, tmp_15, &nue_fd, &anue_fd,
+          &beta_nue_emission, &beta_anue_emission, &beta_nue_absorption,
           &beta_anue_absorption, decay_tail);
     if(error != ghl_success) {
       return error;
     }
   }
-  const double tmp_11
-        = (beta_nue_emission.number != 0.0
-                   ? EnsureFinite(Y_pn * tmp_10 * beta_nue_emission.number)
-                   : 0.0)
-          + decay_tail[0].emission.number;
+  const double tmp_11 = (beta_nue_emission.number != 0.0
+                               ? EnsureFinite(Y_pn * tmp_10 * beta_nue_emission.number)
+                               : 0.0)
+                        + decay_tail[0].emission.number;
   const double tmp_16 = tmp_16_fd;
   const double tmp_17 = (1.0 / (tmp_16));
   const double tmp_18 = tmp_18_fd;
@@ -336,11 +339,10 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
                            : 0.0)
           + decay_tail[0].opacity.number;
   const double tmp_55 = 4 * ((T) * (T) * (T)) * tmp_8;
-  const double tmp_58
-        = (beta_anue_emission.number != 0.0
-                   ? EnsureFinite(Y_np * tmp_10 * beta_anue_emission.number)
-                   : 0.0)
-          + decay_tail[1].emission.number;
+  const double tmp_58 = (beta_anue_emission.number != 0.0
+                               ? EnsureFinite(Y_np * tmp_10 * beta_anue_emission.number)
+                               : 0.0)
+                        + decay_tail[1].emission.number;
   const double tmp_60 = anue_fd.F2;
   const double tmp_61 = anue_fd.F4;
   const double tmp_62 = tmp_42 * tmp_61 / tmp_60;
@@ -353,8 +355,8 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
                         EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_48 * tmp_62, 1, 0, 0)))
                   + (enable_anue_cc ? EnsureFinite(nrpyl_cc_opacity(
                                             tmp_42, Y_pn, beta_anue_absorption.number))
-                           : 0.0)
-          + decay_tail[1].opacity.number;
+                                    : 0.0)
+                  + decay_tail[1].opacity.number;
   const double tmp_68 = pair.mean_energy;
   const double tmp_69 = plasmon.mean_energy;
   const double tmp_70 = heavy_fd.F3;
@@ -410,7 +412,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
                 EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_41 * tmp_42 * tmp_84, 1, 1, 1)))
           + (enable_anue_cc ? EnsureFinite(nrpyl_cc_opacity(
                                     tmp_42, Y_pn, beta_anue_absorption.energy))
-                           : 0.0)
+                            : 0.0)
           + decay_tail[1].opacity.energy;
   const double tmp_87 = heavy_fd.F4 / heavy_fd.F2;
   if(resolved == NULL) {
@@ -452,14 +454,14 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
     *R_source = NRPyLeakage_amu * NRPyLeakage_units_cgs_to_geom_R
                 * (-R_eff_nue + R_eff_anue);
     *Q_source = nrpyl_matter_energy_source(Q_eff_nue, Q_eff_anue, Q_eff_nux);
-    kappa->nue[0]
-          = NRPyLeakage_units_geom_to_cgs_L * tmp_53 + decay_tail[0].geom_correction.number;
-    kappa->nue[1]
-          = NRPyLeakage_units_geom_to_cgs_L * tmp_81 + decay_tail[0].geom_correction.energy;
-    kappa->anue[0]
-          = NRPyLeakage_units_geom_to_cgs_L * tmp_65 + decay_tail[1].geom_correction.number;
-    kappa->anue[1]
-          = NRPyLeakage_units_geom_to_cgs_L * tmp_86 + decay_tail[1].geom_correction.energy;
+    kappa->nue[0] = NRPyLeakage_units_geom_to_cgs_L * tmp_53
+                    + decay_tail[0].geom_correction.number;
+    kappa->nue[1] = NRPyLeakage_units_geom_to_cgs_L * tmp_81
+                    + decay_tail[0].geom_correction.energy;
+    kappa->anue[0] = NRPyLeakage_units_geom_to_cgs_L * tmp_65
+                     + decay_tail[1].geom_correction.number;
+    kappa->anue[1] = NRPyLeakage_units_geom_to_cgs_L * tmp_86
+                     + decay_tail[1].geom_correction.energy;
     kappa->nux[0]
           = NRPyLeakage_units_geom_to_cgs_L
             * (NRPYL_ENABLED(
@@ -606,9 +608,10 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
       }
       if(s < 2) {
         if(relaxation_only && resolved->capture_relaxation_eligible && !decay
-           && resolved->capture_selected[s] && nrpyl_evaluate_beta_targets(medium, X_n, X_p)
-           && nrpyl_material_capture_slopes(&material, T, eta[s], s, tmp_10, cc_opacity,
-                                            resolved)) {
+           && resolved->capture_selected[s]
+           && nrpyl_evaluate_beta_targets(medium, X_n, X_p)
+           && nrpyl_material_capture_slopes(
+                 &material, T, eta[s], s, tmp_10, cc_opacity, resolved)) {
           continue;
         }
         error = nrpyl_material_fill_cc(
@@ -653,7 +656,8 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
       const double linear[] = { heavy_plasmon_number, heavy_plasmon_energy, tmp_26 };
       if(!nrpyl_material_all_normal(linear, sizeof linear / sizeof *linear)
          || plasmon.gamma > -log(DBL_MIN)) {
-        const ghl_nrpyleakage_moment_pair_v1 log_rate = nrpyl_plasmon_logs(T, tmp_1, 0.0, 0.0, tmp_47);
+        const ghl_nrpyleakage_moment_pair_v1 log_rate
+              = nrpyl_plasmon_logs(T, tmp_1, 0.0, 0.0, tmp_47);
         heavy_plasmon_number = nrpyl_pair_exp(log_rate.number);
         heavy_plasmon_energy = nrpyl_pair_exp(log_rate.energy);
       }
@@ -764,7 +768,8 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
     for(int species = 0; species < 2; ++species) {
       if(!robust_isfinite(packet.n_eq[species]) || packet.n_eq[species] < 0.0
          || !robust_isfinite(packet.J_eq[species]) || packet.J_eq[species] < 0.0
-         || (active && !logs && (packet.n_eq[species] == 0.0 || packet.J_eq[species] == 0.0))) {
+         || (active && !logs
+             && (packet.n_eq[species] == 0.0 || packet.J_eq[species] == 0.0))) {
         return ghl_error_nrpyleakage_pair_invalid;
       }
     }
@@ -800,8 +805,8 @@ NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_config(
       double *restrict R_source,
       double *restrict Q_source) {
   return nrpyl_compute_sources_and_coefficients(
-        config, medium, eos, rho, Y_e, T, tau, kappa, R_source, Q_source, NULL, NULL, NULL, NULL,
-        false);
+        config, medium, eos, rho, Y_e, T, tau, kappa, R_source, Q_source, NULL, NULL,
+        NULL, NULL, false);
 }
 
 /*
@@ -887,8 +892,8 @@ static ghl_error_codes_t material_rates(
   ghl_nrpyleakage_pair_coefficients candidate_pair = { 0 };
   const ghl_error_codes_t error = nrpyl_compute_sources_and_coefficients(
         config, medium, eos, rho, Ye, T, NULL, NULL, NULL, NULL,
-        pair ? &candidate_pair : NULL, &candidate, prepared, logs ? &candidate_logs : NULL,
-        relaxation_only);
+        pair ? &candidate_pair : NULL, &candidate, prepared,
+        logs ? &candidate_logs : NULL, relaxation_only);
   if(error != ghl_success) {
     return error;
   }
@@ -915,8 +920,9 @@ ghl_error_codes_t NRPyLeakage_compute_material_rates_v1(
 }
 
 static bool valid_composition(const ghl_nrpyleakage_composition *composition) {
-  return composition && robust_isfinite(composition->muhat) && robust_isfinite(composition->mu_e)
-         && robust_isfinite(composition->X_n) && robust_isfinite(composition->X_p);
+  return composition && robust_isfinite(composition->muhat)
+         && robust_isfinite(composition->mu_e) && robust_isfinite(composition->X_n)
+         && robust_isfinite(composition->X_p);
 }
 
 ghl_error_codes_t NRPyLeakage_compute_prepared_material_rates_v1(
@@ -931,32 +937,39 @@ ghl_error_codes_t NRPyLeakage_compute_prepared_material_rates_v1(
   if(!valid_composition(composition)) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
-  return material_rates(composition, config, medium, NULL, rho, Ye, T, rates, pair, NULL, false);
+  return material_rates(
+        composition, config, medium, NULL, rho, Ye, T, rates, pair, NULL, false);
 }
 
 ghl_error_codes_t NRPyLeakage_compute_prepared_relaxation_rates_v1(
       const ghl_nrpyleakage_config *restrict config,
       const ghl_nrpyleakage_medium *restrict medium,
       const ghl_nrpyleakage_composition *restrict composition,
-      double rho, double Ye, double T,
+      double rho,
+      double Ye,
+      double T,
       ghl_nrpyleakage_material_rates_v1 *restrict rates,
       ghl_nrpyleakage_pair_coefficients *restrict pair) {
   if(!valid_composition(composition)) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
-  return material_rates(composition, config, medium, NULL, rho, Ye, T, rates, pair, NULL, true);
+  return material_rates(
+        composition, config, medium, NULL, rho, Ye, T, rates, pair, NULL, true);
 }
 
 ghl_error_codes_t NRPyLeakage_compute_prepared_material_rates_log_lte(
       const ghl_nrpyleakage_config *restrict config,
       const ghl_nrpyleakage_medium *restrict medium,
       const ghl_nrpyleakage_composition *restrict composition,
-      double rho, double Ye, double T,
+      double rho,
+      double Ye,
+      double T,
       ghl_nrpyleakage_material_rates_v1 *restrict rates,
       ghl_nrpyleakage_pair_coefficients *restrict pair,
       ghl_nrpyleakage_log_lte *restrict logs) {
   if(!logs || !valid_composition(composition)) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
-  return material_rates(composition, config, medium, NULL, rho, Ye, T, rates, pair, logs, false);
+  return material_rates(
+        composition, config, medium, NULL, rho, Ye, T, rates, pair, logs, false);
 }

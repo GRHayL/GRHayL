@@ -1,7 +1,7 @@
 #include "ghl_m1.h"
 #include "ghl_m1_closure_private.h"
-#include "ghl_m1_utils.h"
 #include "ghl_m1_minerbo_root.h"
+#include "ghl_m1_utils.h"
 #include <float.h>
 #include <string.h>
 
@@ -232,8 +232,7 @@ ghl_error_codes_t ghl_m1_compute_minerbo_decomposition(
           thin_candidate[i][j] += ghl_m1_tensor_term(
                 metric->gammaUU[i][k], metric->gammaUU[j][l], ws.PthinDD[k + 1][l + 1]);
           thick_candidate[i][j] += ghl_m1_tensor_term(
-                metric->gammaUU[i][k], metric->gammaUU[j][l],
-                ws.PthickDD[k + 1][l + 1]);
+                metric->gammaUU[i][k], metric->gammaUU[j][l], ws.PthickDD[k + 1][l + 1]);
         }
       }
     }
@@ -432,8 +431,9 @@ static ghl_error_codes_t evaluate_minerbo(
       const double thin = ws->PthinDD[mu][nu], thick = ws->PthickDD[mu][nu];
       PDD[mu][nu] = ws->aligned_boost && dthin > 0.5 ? fma(dthick, thick - thin, thin)
                                                      : dthin * thin + dthick * thick;
-      const double stress = energy_scale * ws->nD[mu] * ws->nD[nu] + ws->FD[mu] * ws->nD[nu]
-                     + ws->nD[mu] * ws->FD[nu] + PDD[mu][nu];
+      const double stress = energy_scale * ws->nD[mu] * ws->nD[nu]
+                            + ws->FD[mu] * ws->nD[nu] + ws->nD[mu] * ws->FD[nu]
+                            + PDD[mu][nu];
       if(!isfinite(stress)) {
         return ghl_error_m1_invalid_state;
       }
@@ -852,12 +852,12 @@ static ghl_m1_minerbo_polynomial minerbo_polynomial(const minerbo_workspace *ws)
   for(int i = 0; i < 3; ++i) {
     double thick = 0.0, thin = 0.0;
     for(int j = 0; j < 3; ++j) {
-      thick += ws->PthickDD[i+1][j+1] * ws->VU[j];
-      thin += ws->PthinDD[i+1][j+1] * ws->VU[j];
+      thick += ws->PthickDD[i + 1][j + 1] * ws->VU[j];
+      thin += ws->PthinDD[i + 1][j + 1] * ws->VU[j];
     }
-    B[i] = (ws->FD[i+1] - thick) / E;
+    B[i] = (ws->FD[i + 1] - thick) / E;
     dB[i] = (thick - thin) / E;
-    a -= (ws->FD[i+1] / E + B[i]) * ws->VU[i];
+    a -= (ws->FD[i + 1] / E + B[i]) * ws->VU[i];
     b -= dB[i] * ws->VU[i];
   }
   ghl_m1_minerbo_polynomial p = { a * SQR(ws->W), b * SQR(ws->W), 0, 0, 0 };
@@ -881,17 +881,23 @@ static ghl_m1_minerbo_polynomial minerbo_polynomial(const minerbo_workspace *ws)
 }
 
 static bool minerbo_regular_root(
-      const ghl_m1_parameters *params, minerbo_workspace *ws, double flux_factor,
+      const ghl_m1_parameters *params,
+      minerbo_workspace *ws,
+      double flux_factor,
       ghl_m1_closure_root_result *root) {
   if(ws->scaled_residual || ws->W > 1.25 || params->closure_root_max_iterations != 100
      || params->closure_root_tolerance != 1.e-12
-     || params->closure_root_residual_tolerance != 1.e-10 || flux_factor >= 1.0 - 1.e-10)
+     || params->closure_root_residual_tolerance != 1.e-10
+     || flux_factor >= 1.0 - 1.e-10) {
     return false;
+  }
   double xi = flux_factor;
   int iterations = 0;
   if(ws->VU[0] != 0.0 || ws->VU[1] != 0.0 || ws->VU[2] != 0.0 || ws->W != 1.0) {
     iterations = ghl_m1_minerbo_propose(minerbo_polynomial(ws), &xi);
-    if(!iterations) return false;
+    if(!iterations) {
+      return false;
+    }
   }
   else if(xi < 1.e-5 && (ws->FD[1] != 0 || ws->FD[2] != 0 || ws->FD[3] != 0)) {
     return false;
@@ -900,8 +906,11 @@ static bool minerbo_regular_root(
    * A failed trial must not change the scale used at the Brent endpoints. */
   const ghl_error_codes_t error = evaluate_minerbo(ws, xi, &root->evaluation);
   ws->scaled_residual = false;
-  if(error != ghl_success || !(root->evaluation.normalized_residual
-      <= fmin(params->closure_root_residual_tolerance, 1.e-14 * xi))) return false;
+  if(error != ghl_success
+     || !(root->evaluation.normalized_residual
+          <= fmin(params->closure_root_residual_tolerance, 1.e-14 * xi))) {
+    return false;
+  }
   root->xi = xi;
   root->iterations = iterations;
   root->status = ghl_m1_closure_solve_converged;
@@ -1082,7 +1091,7 @@ static ghl_error_codes_t ghl_m1_compute_closure_minerbo_internal(
   /* The exact beam endpoint uses only spatial pressures. Its time
    * components can overflow even when the spatial dyad is finite. */
   const bool null_beam = fabs(flux_factor - 1.0) <= 8.0 * DBL_EPSILON
-                    && ghl_m1_is_null_beam(metric, rad_state);
+                         && ghl_m1_is_null_beam(metric, rad_state);
   error = build_minerbo_workspace(metric, prims, rad_state, &ws, geometry, null_beam);
   if(error != ghl_success) {
     return error;
@@ -1141,7 +1150,8 @@ static ghl_error_codes_t ghl_m1_compute_closure_minerbo_internal(
     ghl_m1_closure_root_result root;
     /* Preserve Brent rounding in the public stress-energy and transport
      * tensors. The prepared collision operator checks its own residual. */
-    if(!geometry || !species || !minerbo_regular_root(m1_params, &ws, flux_factor, &root)) {
+    if(!geometry || !species
+       || !minerbo_regular_root(m1_params, &ws, flux_factor, &root)) {
       error = ghl_m1_closure_private_solve_root(
             m1_params, evaluate_workspace_minerbo, &ws, &root);
     }
@@ -1303,7 +1313,8 @@ static bool radiation_derivatives(
       }
     }
   }
-  else if(build_minerbo_workspace(metric, prims, state, &ws, NULL, false) != ghl_success) {
+  else if(
+        build_minerbo_workspace(metric, prims, state, &ws, NULL, false) != ghl_success) {
     return false;
   }
   const double xi = closure->xi, z = xi * xi;

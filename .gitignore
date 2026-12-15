@@ -3,6 +3,9 @@ Makefile
 *.asc
 *.txt
 *.bin
+!/Unit_Tests/neutrino_reference/neps_nulib_reference.bin
+!/Unit_Tests/neutrino_reference/capture_shift_nurates.bin
+!/Unit_Tests/neutrino_reference/nc_recoil_nulib_nurates.bin
 *.h5
 *.o
 

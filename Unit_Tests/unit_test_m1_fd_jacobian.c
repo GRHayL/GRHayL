@@ -1917,6 +1917,121 @@ static void test_neutrino_schedule_driver(void) {
 
 /* Failed thin updates must leave the input and diagnostics intact even when
  * the failure occurs after the explicit E/F increment has been computed. */
+static void test_repair_budget_overflow(
+      const ghl_m1_parameters *params,
+      const ghl_metric_quantities *metric) {
+  const ghl_m1_neutrino_parameters nu = { .N_floor = 1. };
+  for(int i = 0; i < 3; ++i) {
+    ghl_m1_neutrino_state state = { .E = 1. };
+    ghl_m1_neutrino_diagnostics diag = { 0 }, before;
+    if(i == 0) {
+      state.N = -DBL_MAX;
+      diag.repair_dN = DBL_MAX;
+    }
+    else if(i == 1) {
+      state.E = -DBL_MAX;
+      diag.repair_dE = DBL_MAX;
+    }
+    else {
+      state.F[2] = 0.5 * DBL_MAX;
+      diag.repair_dF[2] = DBL_MAX;
+    }
+    ghl_m1_neutrino_state original, repaired = state;
+    memcpy(&original, &state, sizeof state);
+    memcpy(&before, &diag, sizeof diag);
+    M1_TEST_REQUIRE_ERROR(
+          ghl_m1_repair_neutrino_state(params, &nu, metric, &repaired, NULL),
+          ghl_success, "repair without accumulated diagnostics", i);
+    M1_TEST_REQUIRE_ERROR(
+          ghl_m1_repair_neutrino_state(params, &nu, metric, &state, &diag),
+          ghl_error_m1_invalid_state, "overflow in accumulated repair magnitude", i);
+    M1_TEST_REQUIRE(
+          !memcmp(&diag, &before, sizeof diag)
+                && !memcmp(&state, &original, sizeof state),
+          "repair overflow changed state or diagnostics", i);
+  }
+}
+
+static void test_number_current_boundaries(void) {
+  ghl_metric_quantities metric;
+  m1_setup_flat_metric(&metric);
+  const ghl_m1_neutrino_parameters nu = { 0 };
+  ghl_m1_neutrino_state state = { 0 };
+  ghl_m1_comoving moments = { 0 };
+  const double rest[3] = { 0 };
+  const ghl_m1_closure closure = { 0 };
+  ghl_m1_neutrino_current current = { .Gamma_N = 7. };
+  M1_TEST_REQUIRE_ERROR(
+        ghl_m1_neutrino_build_current_with_pressure(
+              NULL, &metric, &nu, &state, &moments, &closure, rest, 1., &current),
+        ghl_error_m1_null_pointer, "pressure projection needs primitives", 0);
+  /* A single residual moment rules out the exact vacuum normalization. */
+  double *fields[]
+        = { &state.N,   &state.E,    &state.F[0],    &state.F[1],    &state.F[2],
+            &moments.J, &moments.Hn, &moments.HU[0], &moments.HU[1], &moments.HU[2] };
+  for(int i = 0; i < 10; ++i) {
+    *fields[i] = fields[i] == &moments.J ? -DBL_MIN : DBL_MIN;
+    M1_TEST_REQUIRE_ERROR(
+          ghl_m1_neutrino_build_current_from_moments(
+                &metric, &nu, &state, &moments, rest, 1., &current),
+          ghl_error_m1_invalid_state, "inconsistent vacuum moments", i);
+    M1_TEST_REQUIRE(current.Gamma_N == 7., "invalid vacuum published current", i);
+    *fields[i] = 0.;
+  }
+  /* An inconsistent inverse metric can invalidate the alignment test.
+   * The direct pressure projection must still reject a spacelike current. */
+  const ghl_primitive_quantities prims = { .vU = { .9375 } };
+  state = (ghl_m1_neutrino_state){ .N = 1., .E = 1., .F = { .75 } };
+  moments = (ghl_m1_comoving){ .J = 1., .Hn = 2. };
+  for(int i = 0; i < 2; ++i) {
+    metric.gammaUU[0][0] = i == 0 ? -1. : .25;
+    ghl_m1_closure pressure = { .P = { { 1. } } };
+    M1_TEST_REQUIRE_ERROR(
+          ghl_m1_neutrino_build_current_with_pressure(
+                &prims, &metric, &nu, &state, &moments, &pressure, prims.vU,
+                1. / sqrt(1. - .9375 * .9375), &current),
+          ghl_error_m1_invalid_state, "spacelike projected number current", i);
+    M1_TEST_REQUIRE(current.Gamma_N == 7., "spacelike projection published current", i);
+  }
+}
+
+static void test_coordinate_number_flux_range(void) {
+  ghl_metric_quantities metric;
+  m1_setup_flat_metric(&metric);
+  ghl_m1_neutrino_state state = { .N = .25 };
+  double velocity[3] = { .5 };
+  M1_TEST_REQUIRE(
+        ghl_m1_neutrino_coordinate_number_flux(&metric, &state, 0, .125, velocity)
+              == .125,
+        "zero energy must avoid F/E", 0);
+  state.E = 1.;
+  M1_TEST_REQUIRE(
+        ghl_m1_neutrino_coordinate_number_flux(&metric, &state, 0, .1, velocity) == .1,
+        "independent diffusive flux was lost", 1);
+  velocity[0] = metric.betaU[0] = 1.;
+  M1_TEST_REQUIRE(
+        ghl_m1_neutrino_coordinate_number_flux(&metric, &state, 0, .25, velocity) == 0.,
+        "null transport cannot use a fluid rest frame", 2);
+  /* Scaling E by 1/2 would make the normal component subnormal. */
+  metric.betaU[0] = 0.;
+  state.F[0] = velocity[0] = DBL_MIN;
+  M1_TEST_REQUIRE(
+        ghl_m1_neutrino_coordinate_number_flux(
+              &metric, &state, 0, .25 * DBL_MIN, velocity)
+              == .25 * DBL_MIN,
+        "subnormal scaled normal flux", 3);
+  /* The energy flux overflows before multiplication by N/E. */
+  metric.lapse = DBL_MAX;
+  metric.betaU[0] = -DBL_MAX;
+  state.E = 1.5;
+  state.F[0] = .75;
+  velocity[0] = .5;
+  M1_TEST_REQUIRE(
+        ghl_m1_neutrino_coordinate_number_flux(&metric, &state, 0, .125, velocity)
+              == .375 * DBL_MAX,
+        "finite coordinate number flux lost to energy overflow", 4);
+}
+
 static void test_neutrino_implicit_partial_branches(
       const ghl_m1_parameters *params,
       const ghl_metric_quantities *metric) {
@@ -2631,6 +2746,9 @@ int main(void) {
   test_newton_independent_trial_admissibility(&m1_params, &metric);
   test_newton_callback_metric_rejection(&m1_params, &metric);
   test_neutrino_schedule_driver();
+  test_repair_budget_overflow(&m1_params, &metric);
+  test_number_current_boundaries();
+  test_coordinate_number_flux_range();
   test_neutrino_implicit_partial_branches(&m1_params, &metric);
   test_public_newton_boundaries(&m1_params, &metric);
   test_newton_coverage_boundaries(&m1_params, &metric);

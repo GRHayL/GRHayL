@@ -1,5 +1,5 @@
-#include "ghl_m1.h"
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_fermi_dirac.h"
+#include "ghl_m1.h"
 #include <fenv.h>
 #include <float.h>
 #include <math.h>
@@ -68,7 +68,8 @@ static long double fd(int power, long double eta) {
  * when a caller accidentally supplies the same slot for both results. */
 static int check_fd_invalid_inputs(void) {
   double first = 17.0, second = 19.0;
-  const ghl_m1_neutrino_fermi_dirac_status_t invalid = ghl_m1_neutrino_fermi_dirac_invalid_moments;
+  const ghl_m1_neutrino_fermi_dirac_status_t invalid
+        = ghl_m1_neutrino_fermi_dirac_invalid_moments;
   double *const slots[][2] = { { NULL, &second }, { &first, NULL }, { &first, &first } };
   for(size_t slot = 0; slot < sizeof slots / sizeof slots[0]; ++slot) {
     double *const left = slots[slot][0], *const right = slots[slot][1];
@@ -83,8 +84,10 @@ static int check_fd_invalid_inputs(void) {
   const double bad[] = { NAN, -INFINITY, -1.0 };
   for(size_t i = 0; i < sizeof bad / sizeof bad[0]; ++i) {
     if(ghl_m1_neutrino_fermi_dirac_equilibrium(bad[i], &first, &second) != invalid
-       || ghl_m1_neutrino_fermi_dirac_reconstruct(bad[i], 3.0, &first, &second) != invalid
-       || ghl_m1_neutrino_fermi_dirac_reconstruct(1.0, bad[i], &first, &second) != invalid) {
+       || ghl_m1_neutrino_fermi_dirac_reconstruct(bad[i], 3.0, &first, &second)
+                != invalid
+       || ghl_m1_neutrino_fermi_dirac_reconstruct(1.0, bad[i], &first, &second)
+                != invalid) {
       fprintf(stderr, "FD routines accepted invalid moment %g\n", bad[i]);
       return 1;
     }
@@ -96,7 +99,8 @@ static int check_fd_invalid_inputs(void) {
   if(ghl_m1_neutrino_fermi_dirac_integrals(1.e80, &first, &second) != invalid
      || ghl_m1_neutrino_fermi_dirac_integrals(DBL_MAX, &first, &second) != invalid
      || ghl_m1_neutrino_fermi_dirac_equilibrium(DBL_MAX, &first, &second) != invalid
-     || ghl_m1_neutrino_fermi_dirac_reconstruct(DBL_MIN, DBL_MAX, &first, &second) != invalid
+     || ghl_m1_neutrino_fermi_dirac_reconstruct(DBL_MIN, DBL_MAX, &first, &second)
+              != invalid
      || ghl_m1_neutrino_fermi_dirac_reconstruct(1.0, 0.0, &first, &second)
               != ghl_m1_neutrino_fermi_dirac_below_pauli_bound
      || first != 17.0 || second != 19.0) {
@@ -146,16 +150,43 @@ static int check_fd_energy_range(void) {
   return 0;
 }
 
+static int check_fd_brackets(void) {
+  /* Even 80 halvings of this loose bracket leave the upper endpoint
+   * far from the order-one solution. */
+  double eta = 7., energy = 11.;
+  if(ghl_m1_neutrino_fermi_dirac_invert(false, 0., 0., -1., 1.e40, 1.e40, &eta, &energy)
+           != ghl_m1_neutrino_fermi_dirac_invalid_moments
+     || eta != 7. || energy != 11.) {
+    fprintf(stderr, "Unconverged FD inversion published a result\n");
+    return 1;
+  }
+  /* Start at the classical lower bound for a highly degenerate gas.
+   * Periodic bisection should recover the Sommerfeld limit. */
+  const double ln = log(1.e60);
+  const double edge = cbrt(3.e60);
+  if(ghl_m1_neutrino_fermi_dirac_invert(
+           false, ln, ln, ln - log(2.), ln - log(2.), 2. * edge, &eta, &energy)
+           != ghl_m1_neutrino_fermi_dirac_success
+     || fabs(eta / edge - 1.) > 512. * DBL_EPSILON
+     || fabs(energy / pow(edge, 4.) - .25) > 512. * DBL_EPSILON) {
+    fprintf(stderr, "FD inversion failed from the classical lower bound\n");
+    return 1;
+  }
+  return 0;
+}
+
 static int check_fd_limits(void) {
   double eta = 7.0, J = 11.0, theta = 13.0;
-  if(ghl_m1_neutrino_fermi_dirac_equilibrium(0.0, &eta, &J) != ghl_m1_neutrino_fermi_dirac_success
+  if(ghl_m1_neutrino_fermi_dirac_equilibrium(0.0, &eta, &J)
+           != ghl_m1_neutrino_fermi_dirac_success
      || eta != -INFINITY || J != 0.0) {
     fprintf(
           stderr, "Fermi–Dirac vacuum equilibrium must have zero energy and negative "
                   "infinite degeneracy\n");
     return 1;
   }
-  if(ghl_m1_neutrino_fermi_dirac_reconstruct(0.0, 0.0, &theta, &eta) != ghl_m1_neutrino_fermi_dirac_success
+  if(ghl_m1_neutrino_fermi_dirac_reconstruct(0.0, 0.0, &theta, &eta)
+           != ghl_m1_neutrino_fermi_dirac_success
      || theta != 0.0 || eta != -INFINITY) {
     fprintf(stderr, "Fermi–Dirac vacuum reconstruction returned a nonvacuum spectrum\n");
     return 1;
@@ -165,7 +196,9 @@ static int check_fd_limits(void) {
    * that round back to the current iterate. Check the recovered moments
    * across both large and small physical scales. */
   const double moments[][2] = {
-    { 1., 1.09299 }, { 1., 0x1.c77ecc8555e1ep+0 }, { 1., 1.082 },
+    { 1., 1.09299 },
+    { 1., 0x1.c77ecc8555e1ep+0 },
+    { 1., 1.082 },
 #if FLT_RADIX == 2 && DBL_MAX_EXP >= 1024 && DBL_MIN_EXP <= -1021
     { 0x1.9ef3c84f3028bp+169, 0x1.73cd60b0bf498p+226 },
     { 0x1.8bd175175113fp-709, 0x1.5afde4fff04fbp-944 },
@@ -176,16 +209,16 @@ static int check_fd_limits(void) {
     const double number = moments[i][0], energy = moments[i][1];
     /* Exponentiating the inverted logarithms converts absolute log
      * roundoff into relative error in the moments. */
-    const double tolerance = DBL_EPSILON
-                             * fmax(128., 16. * fmax(fabs(log(number)), fabs(log(energy))));
+    const double tolerance
+          = DBL_EPSILON * fmax(128., 16. * fmax(fabs(log(number)), fabs(log(energy))));
     double F2, F3;
     if(ghl_m1_neutrino_fermi_dirac_reconstruct(number, energy, &theta, &eta)
              != ghl_m1_neutrino_fermi_dirac_success
-       || ghl_m1_neutrino_fermi_dirac_integrals(eta, &F2, &F3) != ghl_m1_neutrino_fermi_dirac_success
+       || ghl_m1_neutrino_fermi_dirac_integrals(eta, &F2, &F3)
+                != ghl_m1_neutrino_fermi_dirac_success
        || !(theta > 0.0 && isfinite(eta))
        || fabs(F2 * theta * theta * theta - number) > tolerance * number
-       || fabs(F3 * theta * theta * theta * theta - energy)
-                > tolerance * energy) {
+       || fabs(F3 * theta * theta * theta * theta - energy) > tolerance * energy) {
       fprintf(
             stderr,
             "Bracketed Fermi–Dirac inversion failed the moment round trip at J=%.17g\n",
@@ -209,7 +242,8 @@ static int check_fd_limits(void) {
   /* Even the smallest positive number moment admits a finite-temperature
    * Boltzmann spectrum. At J/n=3 its temperature ratio is one. */
   const double smallest_number = nextafter(0.0, 1.0);
-  if(ghl_m1_neutrino_fermi_dirac_reconstruct(smallest_number, 3.0 * smallest_number, &theta, &eta)
+  if(ghl_m1_neutrino_fermi_dirac_reconstruct(
+           smallest_number, 3.0 * smallest_number, &theta, &eta)
            != ghl_m1_neutrino_fermi_dirac_success
      || fabs(theta - 1.0) > 512.0 * DBL_EPSILON || !(eta < -700.0)) {
     fprintf(stderr, "Fermi–Dirac reconstruction failed at the smallest number moment\n");
@@ -253,7 +287,8 @@ int main(void) {
    * in every microphysics configuration, making its normalized mean T^2 F5/F3. */
   const double eta[] = { -2.0, -50.0, 500.0 };
   const double temperatures[] = { 0.1, 0.2 };
-  int failures = check_fd_limits() + check_fd_invalid_inputs() + check_fd_energy_range();
+  int failures = check_fd_brackets() + check_fd_limits() + check_fd_invalid_inputs()
+                 + check_fd_energy_range();
   for(unsigned j = 0; j < sizeof(eta) / sizeof(*eta); ++j) {
     const long double f2 = fd(2, eta[j]), f3 = fd(3, eta[j]), f5 = fd(5, eta[j]);
     if(!isfinite(f3) || !isfinite(f5) || f3 <= 0.0L || f5 <= 0.0L) {

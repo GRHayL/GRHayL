@@ -44,6 +44,8 @@ typedef enum {
   fault_thick_current,
   fault_thick_lepton,
   fault_velocity,
+  fault_pair_repair,
+  fault_jacobian_velocity,
   fault_pair_exchange_first,
   fault_pair_exchange_second,
   fault_implicit_endpoint_closure,
@@ -55,6 +57,7 @@ static bool route_thick;
 static int endpoint_repair_call, endpoint_component, closures_before_repair;
 static int time_integrator_closure_call;
 static int closure_calls, moments_calls, repair_calls, realizability_calls, adm_calls;
+static int jacobian_velocity_call;
 static int assemble_calls, current_calls, velocity_calls;
 
 static void fail_case(const char *reason, const fault_stage selected, const bool thick) {
@@ -95,8 +98,9 @@ ghl_error_codes_t ghl_m1_compute_closure_with_primitives(
   const ghl_error_codes_t error = real(m1_params, metric, prims, rad_state, closure);
   if(error == ghl_success && stage == fault_time_integrator_closure
      && closure_calls == time_integrator_closure_call) {
-    closure->solve_status = closure_calls == 1 ? ghl_m1_closure_solve_endpoint_fallback
-                                               : ghl_m1_closure_solve_iteration_exhausted;
+    closure->solve_status = closure_calls == 1
+                                  ? ghl_m1_closure_solve_endpoint_fallback
+                                  : ghl_m1_closure_solve_iteration_exhausted;
   }
   return error;
 }
@@ -150,6 +154,10 @@ ghl_error_codes_t ghl_m1_repair_neutrino_state(
       ghl_m1_neutrino_state *restrict state,
       ghl_m1_neutrino_diagnostics *restrict diagnostics) {
   ++repair_calls;
+  /* The first two exchanges belong to the independent updates. */
+  if(stage == fault_pair_repair && assemble_calls == 2) {
+    return ghl_error_m1_invalid_state;
+  }
   if(stage == fault_second_repair && repair_calls == 2) {
     return ghl_error_m1_invalid_state;
   }
@@ -324,7 +332,8 @@ ghl_error_codes_t ghl_m1_finish_scaled_norm_ratio(
    * velocity through the moments path, so the first norm failure under this
    * stage can only be the thick/scattering dispatch recheck. */
   ++velocity_calls;
-  if(stage == fault_velocity && velocity_calls == 1) {
+  if((stage == fault_velocity && velocity_calls == 1)
+     || (stage == fault_jacobian_velocity && velocity_calls == jacobian_velocity_call)) {
     /* ghl_m1_compute_eulerian_velocity maps any scaled-norm failure to
      * ghl_error_u0_singular unconditionally. */
     return ghl_error_m1_invalid_state;
@@ -485,7 +494,7 @@ static void run_pair_case(
         m1_params, nu_params, &metric, &prims, rates, state_input, state_transport, 0.25,
         3.0, state_out, exchange, diagnostics, neutrino_diagnostics);
   if(error != ghl_error_m1_invalid_state) {
-    fail_case("pair final exchange failure did not propagate", stage, false);
+    fail_case("pair stage failure did not propagate", stage, false);
   }
   for(int species = 0; species < 2; ++species) {
     if(diagnostics[species].path != ghl_m1_neutrino_source_path_hard_failure
@@ -513,10 +522,41 @@ static void run_pair_case(
     }
   }
   if(assemble_calls != expected_error_calls) {
-    fail_case(
-          "pair final exchange injection did not reach the intended species", stage,
-          false);
+    fail_case("unexpected number of exchanges before pair rollback", stage, false);
   }
+  stage = fault_none;
+}
+
+static void test_jacobian_velocity_failure(const ghl_m1_parameters *params) {
+  ghl_metric_quantities metric;
+  m1_setup_flat_metric(&metric);
+  const ghl_primitive_quantities prims = { .vU = { 0.6 }, .u0 = 1.25 };
+  ghl_m1_neutrino_rates rates;
+  make_rates(ghl_m1_neutrino_nux, 0., 1., 0., 1., 1., 0., 0., &rates);
+  const ghl_m1_neutrino_implicit_context context = {
+    .m1_params = params, .metric = &metric, .prims_frozen = &prims, .rates = &rates
+  };
+  const double U[4] = { 1., 0.25, 0., 0. };
+  double matrix[4][4];
+  /* The final norm in the analytic assembly recovers the fluid velocity
+   * after differentiating the pressure. Locate it with a successful solve. */
+  velocity_calls = 0;
+  M1_TEST_REQUIRE(
+        ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure(
+              &context, 0.1, U, NULL, matrix)
+              && velocity_calls > 0,
+        "moving analytic Jacobian control", 4911);
+  jacobian_velocity_call = velocity_calls;
+  velocity_calls = 0;
+  const double sentinel[4][4] = { { -1. } };
+  memcpy(matrix, sentinel, sizeof matrix);
+  stage = fault_jacobian_velocity;
+  M1_TEST_REQUIRE(
+        !ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure(
+              &context, 0.1, U, NULL, matrix)
+              && velocity_calls == jacobian_velocity_call
+              && !memcmp(matrix, sentinel, sizeof matrix),
+        "failed velocity recovery published an analytic Jacobian", 4911);
   stage = fault_none;
 }
 
@@ -528,6 +568,24 @@ static void test_repaired_endpoint_closure(const ghl_m1_parameters *params) {
   const ghl_m1_neutrino_rates rates
         = { .species = ghl_m1_neutrino_nux, .n_eq = 1., .J_eq = 1., .mean_energy = 1. };
   const ghl_m1_neutrino_state input = { .E = 1., .N = 1., .F = { 0.1, 0., 0. } };
+  /* Fail the number repair after the energy and flux repair succeeded. */
+  {
+    ghl_m1_neutrino_state out;
+    ghl_m1_neutrino_exchange exchange;
+    int admitted = 0;
+    stage = fault_second_repair;
+    repair_calls = 0;
+    M1_TEST_REQUIRE_ERROR(
+          ghl_m1_try_neutrino_explicit_thin_update(
+                params, &nu, &metric, &prims, &rates, 0.1, 1., &input, &admitted, &out,
+                &exchange),
+          ghl_error_m1_invalid_state, "thin endpoint number repair", 4910);
+    M1_TEST_REQUIRE(
+          admitted && repair_calls == 2 && !memcmp(&input, &out, sizeof input),
+          "failed number repair published a thin endpoint", 4910);
+    require_zero_exchange(&exchange, "failed thin number repair", 4910);
+    stage = fault_none;
+  }
   for(int implicit = 0; implicit <= 1; ++implicit) {
     for(endpoint_component = 0; endpoint_component < 4; ++endpoint_component) {
       repair_calls = closure_calls = 0;
@@ -592,6 +650,7 @@ static void test_repaired_endpoint_closure(const ghl_m1_parameters *params) {
 
 static void
 test_pair_final_exchange_failures(const ghl_m1_parameters *restrict m1_params) {
+  run_pair_case(m1_params, fault_pair_repair, 2);
   run_pair_case(m1_params, fault_pair_exchange_first, 3);
   run_pair_case(m1_params, fault_pair_exchange_second, 4);
 }
@@ -616,12 +675,17 @@ static void test_time_integrator_closure_failure(const ghl_m1_parameters *params
     ghl_m1_neutrino_state out = saved;
     ghl_m1_neutrino_exchange exchange = { .dE_rad = -3. };
     ghl_m1_time_integrator_diagnostics diagnostics;
-    M1_TEST_REQUIRE_ERROR(ghl_m1_time_integrator_evolve_source(params, &nu, &metric, &prims, &rates,
-          .1, 1., &input, &out, &exchange, &controls, &diagnostics),
-          ghl_error_m1_implicit_admissibility, "local integrator closure fallback", 4910);
-    M1_TEST_REQUIRE(diagnostics.closure_fallback_observed
-          && diagnostics.rejected_steps == (unsigned)(time_integrator_closure_call - 1)
-          && !memcmp(&out, &saved, sizeof out) && exchange.dE_rad == -3.,
+    M1_TEST_REQUIRE_ERROR(
+          ghl_m1_time_integrator_evolve_source(
+                params, &nu, &metric, &prims, &rates, .1, 1., &input, &out, &exchange,
+                &controls, &diagnostics),
+          ghl_error_m1_implicit_admissibility, "local integrator closure fallback",
+          4910);
+    M1_TEST_REQUIRE(
+          diagnostics.closure_fallback_observed
+                && diagnostics.rejected_steps
+                         == (unsigned)(time_integrator_closure_call - 1)
+                && !memcmp(&out, &saved, sizeof out) && exchange.dE_rad == -3.,
           "local integrator published output or miscounted the rejected stage", 4910);
   }
   stage = fault_none;

@@ -1,6 +1,6 @@
-#include "ghl_neutrino_rate_provider_private.h"
 #include "ghl_m1_neutrino_rate_backend.h"
 #include "ghl_m1_neutrino_inelastic.h"
+#include "ghl_neutrino_rate_provider_private.h"
 
 #ifdef GHL_DISABLE_HDF5
 
@@ -88,11 +88,11 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
 
 #else
 
-#include "ghl_nrpyleakage_material.h"
-#include "ghl_nrpyleakage_legacy_rates.h"
+#include "ghl_m1_neutrino_implicit.h"
 #include "ghl_nrpyeos_tabulated.h"
 #include "ghl_nrpyleakage.h"
-#include "ghl_m1_neutrino_implicit.h"
+#include "ghl_nrpyleakage_legacy_rates.h"
+#include "ghl_nrpyleakage_material.h"
 #include <float.h>
 #include <math.h>
 #include <string.h>
@@ -174,8 +174,9 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
       double beta_kirchhoff_relative_mismatch[ghl_m1_neutrino_species_count],
       bool beta_kirchhoff_mismatch_valid[ghl_m1_neutrino_species_count]) {
 
-  if(!isfinite(mu_p) || !isfinite(mu_n) || nu_x_multiplicity != 4.0)
+  if(!isfinite(mu_p) || !isfinite(mu_n) || nu_x_multiplicity != 4.0) {
     return ghl_error_m1_microphysics_failure;
+  }
   const int mask = channel_mask;
   const ghl_nrpyleakage_config config = {
     .beta_nue = mask & m1_beta_nue,
@@ -185,7 +186,8 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
     .scatter_protons = mask & m1_protons,
     .coherent_scattering = mask & m1_nuclei,
     .alpha_scattering = mask & m1_nuclei,
-    .nc_recoil = NRPyLeakage_enable_nc_recoil_form_factors && medium && !medium->disable_nc_recoil,
+    .nc_recoil
+    = NRPyLeakage_enable_nc_recoil_form_factors && medium && !medium->disable_nc_recoil,
     .pair_nue_anue = mask & m1_electron_pair,
     .pair_nux_anux = mask & m1_heavy_pair,
     .plasmon_nue_anue = mask & m1_electron_plasmon,
@@ -193,11 +195,12 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
     .brems_nue_anue = mask & m1_electron_brems,
     .brems_nux_anux = mask & m1_heavy_brems,
   };
-  const ghl_nrpyleakage_composition composition = {muhat, mu_e, X_n, X_p};
+  const ghl_nrpyleakage_composition composition = { muhat, mu_e, X_n, X_p };
   ghl_nrpyleakage_material_rates_v1 material;
-  ghl_nrpyleakage_pair_coefficients pair = {0};
-  const bool pairs = config.pair_nue_anue || config.plasmon_nue_anue || config.brems_nue_anue;
-  const double eta[] = {(mu_e - muhat)/T, (muhat - mu_e)/T, 0.0};
+  ghl_nrpyleakage_pair_coefficients pair = { 0 };
+  const bool pairs
+        = config.pair_nue_anue || config.plasmon_nue_anue || config.brems_nue_anue;
+  const double eta[] = { (mu_e - muhat) / T, (muhat - mu_e) / T, 0.0 };
   const double L0 = NRPyLeakage_units_geom_to_cgs_L;
   const double t0 = NRPyLeakage_units_geom_to_cgs_T;
   const double E0
@@ -211,23 +214,32 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
    * target. Keep the ordinary path unchanged for resolved populations. */
   const double minority = -fabs(eta[0]);
   const bool dilute = minority < -40.0
-        && minority + log(24.0 * M_PI / NRPyLeakage_hc3) + 4.0 * log(T)
-                  + log(energy_density_conversion) < log(DBL_MIN);
+                      && minority + log(24.0 * M_PI / NRPyLeakage_hc3) + 4.0 * log(T)
+                                     + log(energy_density_conversion)
+                               < log(DBL_MIN);
   ghl_nrpyleakage_log_lte logs;
   ghl_error_codes_t err;
   if(dilute) {
     err = NRPyLeakage_compute_prepared_material_rates_log_lte(
-          &config, medium, &composition, rho, Ye, T, &material, pairs ? &pair : NULL, &logs);
-  } else if(!ordinary && !beta_kirchhoff_relative_mismatch && !beta_kirchhoff_mismatch_valid) {
+          &config, medium, &composition, rho, Ye, T, &material, pairs ? &pair : NULL,
+          &logs);
+  }
+  else if(
+        !ordinary && !beta_kirchhoff_relative_mismatch
+        && !beta_kirchhoff_mismatch_valid) {
     err = NRPyLeakage_compute_prepared_relaxation_rates_v1(
           &config, medium, &composition, rho, Ye, T, &material, pairs ? &pair : NULL);
-  } else {
+  }
+  else {
     err = NRPyLeakage_compute_prepared_material_rates_v1(
           &config, medium, &composition, rho, Ye, T, &material, pairs ? &pair : NULL);
   }
   if(err != ghl_success) {
-    return err == ghl_error_nrpyleakage_blocking || err == ghl_error_nrpyleakage_nonfinite_output || !isfinite(mu_e) || !isfinite(muhat)
-           ? ghl_error_m1_microphysics_failure : err;
+    return err == ghl_error_nrpyleakage_blocking
+                       || err == ghl_error_nrpyleakage_nonfinite_output
+                       || !isfinite(mu_e) || !isfinite(muhat)
+                 ? ghl_error_m1_microphysics_failure
+                 : err;
   }
   for(int s = 0; s < ghl_m1_neutrino_species_count; ++s) {
     const ghl_nrpyleakage_species_rates_v1 *rr = &material.species[s];
@@ -243,15 +255,19 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
     out->species = (ghl_m1_neutrino_species_t)s;
     out->lepton_weight = ghl_m1_species_lepton_weight(out->species);
     const double raw_n_eq = multiplicity * rr->equilibrium.number * volume;
-    const double raw_J_eq = multiplicity * rr->equilibrium.energy * energy_density_conversion;
+    const double raw_J_eq
+          = multiplicity * rr->equilibrium.energy * energy_density_conversion;
     out->dilute_lte = dilute && s != ghl_m1_neutrino_nux;
     const bool tail = out->dilute_lte && eta[s] < 0.0;
-    if(!tail && (raw_n_eq <= 0.0 || raw_J_eq <= 0.0)) {
+    /* Prepared material rates require positive moments outside the log
+     * tail. Multiplicity and volume only increase the number moment, but
+     * converting energy to geometric units can still underflow. */
+    if(!tail && raw_J_eq <= 0.0) {
       return ghl_error_m1_microphysics_failure;
     }
     out->n_eq = tail ? exp(logs.equilibrium[s].number + log(volume)) : raw_n_eq;
-    out->mean_energy = tail ? 3.0 * T * (energy_density_conversion / volume)
-                            : raw_J_eq / raw_n_eq;
+    out->mean_energy
+          = tail ? 3.0 * T * (energy_density_conversion / volume) : raw_J_eq / raw_n_eq;
     out->J_eq = tail ? out->n_eq * out->mean_energy : raw_J_eq;
 
     if(s != ghl_m1_neutrino_nux) {
@@ -260,20 +276,23 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
         const double beta = cc->eta_blocked.number * number_emissivity_conversion;
         const double kirchhoff = cc->kappa_absorption.number * L0 * out->n_eq;
         beta_kirchhoff_relative_mismatch[s]
-              = fabs(beta - kirchhoff) / fmax(fmax(fabs(beta), fabs(kirchhoff)), DBL_MIN);
+              = fabs(beta - kirchhoff)
+                / fmax(fmax(fabs(beta), fabs(kirchhoff)), DBL_MIN);
       }
-      const ghl_nrpyleakage_moment_pair_v1 opacity = ordinary || !material.capture_relaxation_eligible
-            ? cc->kappa_absorption : cc->kappa_relaxation;
+      const ghl_nrpyleakage_moment_pair_v1 opacity
+            = ordinary || !material.capture_relaxation_eligible ? cc->kappa_absorption
+                                                                : cc->kappa_relaxation;
       out->kappa_a_N_cc = out->kappa_a_N = opacity.number * L0;
       out->kappa_a_E = opacity.energy * L0;
       out->pair_inverse = medium ? medium->pair_inverse : 0;
       out->annihilation_vacuum = pair.annihilation_vacuum;
       if(pair.has_log_annihilation) {
         out->log_annihilation = (ghl_m1_neutrino_log_annihilation){
-          .active = true, .use_trial_vacancy = !medium || !medium->disable_pair_vacancy,
+          .active = true,
+          .use_trial_vacancy = !medium || !medium->disable_pair_vacancy,
           .log_number = pair.log_annihilation_number + log(number_emissivity_conversion),
           .log_energy = pair.log_annihilation_energy + log(energy_emissivity_conversion),
-          .log_odds = {pair.log_annihilation_odds[0], pair.log_annihilation_odds[1]}
+          .log_odds = { pair.log_annihilation_odds[0], pair.log_annihilation_odds[1] }
         };
       }
       for(int c = 0; c < ghl_nrpyleakage_pair_process_count; ++c) {
@@ -286,26 +305,35 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
          * coefficient must be identical on the two legs. */
         const int pl = ghl_m1_neutrino_pair_process_plasmon;
         const double log_time_volume = log(t0 / volume);
-        out->eta_N_pair[pl] = exp(logs.plasmon.number + log(number_emissivity_conversion));
-        out->eta_E_pair[pl] = exp(logs.plasmon.energy + log(energy_emissivity_conversion));
+        out->eta_N_pair[pl]
+              = exp(logs.plasmon.number + log(number_emissivity_conversion));
+        out->eta_E_pair[pl]
+              = exp(logs.plasmon.energy + log(energy_emissivity_conversion));
         if(nrpyl_pair_inverse_enabled(out->pair_inverse, pl)) {
-          out->inverse_number = exp(logs.plasmon.number - logs.equilibrium[0].number
-                                    - logs.equilibrium[1].number + log_time_volume);
-          out->inverse_energy = exp(logs.plasmon.energy - logs.equilibrium[s].energy
-                                    - logs.equilibrium[1 - s].number + log_time_volume);
+          out->inverse_number
+                = exp(logs.plasmon.number - logs.equilibrium[0].number
+                      - logs.equilibrium[1].number + log_time_volume);
+          out->inverse_energy
+                = exp(logs.plasmon.energy - logs.equilibrium[s].energy
+                      - logs.equilibrium[1 - s].number + log_time_volume);
         }
         const int br = ghl_m1_neutrino_pair_process_bremsstrahlung;
         if(config.brems_nue_anue && nrpyl_pair_inverse_enabled(out->pair_inverse, br)) {
-          out->inverse_number += exp(log(pair.eta_N[br]) - logs.equilibrium[0].number
-                                     - logs.equilibrium[1].number + log_time_volume);
-          out->inverse_energy += exp(log(pair.eta_E[s][br]) - logs.equilibrium[s].energy
-                                     - logs.equilibrium[1 - s].number + log_time_volume);
+          out->inverse_number += exp(
+                log(pair.eta_N[br]) - logs.equilibrium[0].number
+                - logs.equilibrium[1].number + log_time_volume);
+          out->inverse_energy += exp(
+                log(pair.eta_E[s][br]) - logs.equilibrium[s].energy
+                - logs.equilibrium[1 - s].number + log_time_volume);
         }
       }
-    } else {
+    }
+    else {
       /* Thermal emissivities and equilibrium moments are per heavy species. */
-      out->kappa_a_N = material.heavy_thermal_emission.number * t0 / rr->equilibrium.number;
-      out->kappa_a_E = material.heavy_thermal_emission.energy * t0 / rr->equilibrium.energy;
+      out->kappa_a_N
+            = material.heavy_thermal_emission.number * t0 / rr->equilibrium.number;
+      out->kappa_a_E
+            = material.heavy_thermal_emission.energy * t0 / rr->equilibrium.energy;
     }
     out->kappa_s_energy_squared = rr->scatter_e2.energy * L0;
     out->kappa_s_fixed = rr->scatter_fixed.energy * L0;
@@ -315,10 +343,13 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
     out->eta_E = out->kappa_a_E * out->J_eq;
     out->eta_N_cc = out->kappa_a_N_cc * out->n_eq;
     out->spectral = (ghl_m1_neutrino_spectral_data){
-      .available = true, .temperature_MeV = T, .mu_e_MeV = mu_e,
-      .eta = eta[s], .sign = (int)out->lepton_weight,
-      .use_decay = s != ghl_m1_neutrino_nux && medium && medium->use_decay
-                   && config.nucleon_decay,
+      .available = true,
+      .temperature_MeV = T,
+      .mu_e_MeV = mu_e,
+      .eta = eta[s],
+      .sign = (int)out->lepton_weight,
+      .use_decay
+      = s != ghl_m1_neutrino_nux && medium && medium->use_decay && config.nucleon_decay,
     };
     const int inelastic_channel[] = {
       [ghl_m1_neutrino_nue] = ghl_neutrino_rate_channel_nue_inelastic_scattering,
@@ -359,6 +390,7 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble(
       double beta_kirchhoff_relative_mismatch[ghl_m1_neutrino_species_count],
       bool beta_kirchhoff_mismatch_valid[ghl_m1_neutrino_species_count]) {
   return ghl_m1_neutrino_rate_backend_assemble_with_medium(
-        NULL, false, channel_mask, nu_x_multiplicity, rho, T, Ye, muhat, mu_e, mu_p, mu_n, X_n,
-        X_p, rates, beta_kirchhoff_relative_mismatch, beta_kirchhoff_mismatch_valid);
+        NULL, false, channel_mask, nu_x_multiplicity, rho, T, Ye, muhat, mu_e, mu_p,
+        mu_n, X_n, X_p, rates, beta_kirchhoff_relative_mismatch,
+        beta_kirchhoff_mismatch_valid);
 }

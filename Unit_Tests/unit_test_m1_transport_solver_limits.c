@@ -1,16 +1,13 @@
 #include "ghl_m1_dense_solver.h"
 #include "ghl_m1_transport.h"
+#include "m1_test_utils.h"
 
 #include <fenv.h>
 #include <float.h>
 #include <math.h>
 #include <string.h>
 
-#define CHECK(expr)                                \
-  do {                                             \
-    if(!(expr))                                    \
-      ghl_error("Line %d: %s\n", __LINE__, #expr); \
-  } while(0)
+#define CHECK(condition) M1_TEST_CHECK(condition)
 
 static void check_cone_limits(void) {
   const ghl_m1_parameters params = { .epsilon_c = 0. };
@@ -234,19 +231,153 @@ static void check_dense_input_limits(void) {
     if(missing < 4) {
       CHECK(!ghl_m1_dense_linear_solve(n, matrix, rhs, out));
     }
-    CHECK(!ghl_m1_dense_linear_solve_equilibrated(
-          n, matrix, rhs, out, missing == 4 ? NULL : &scale));
+    CHECK(ghl_m1_dense_linear_solve_equilibrated_checked(
+                n, matrix, rhs, out, missing == 4 ? NULL : &scale)
+          != ghl_success);
     if(missing < 3) {
-      CHECK(!ghl_m1_dense_lu_factor(n, matrix, missing == 2 ? NULL : &pivot));
+      CHECK(ghl_m1_dense_lu_factor_checked(n, matrix, missing == 2 ? NULL : &pivot)
+            != ghl_success);
     }
     if(missing < 4) {
-      CHECK(!ghl_m1_dense_lu_solve(n, matrix, missing == 3 ? NULL : &pivot, rhs));
+      CHECK(ghl_m1_dense_lu_solve_checked(n, matrix, missing == 3 ? NULL : &pivot, rhs)
+            != ghl_success);
     }
     CHECK(a == 1. && b == 2. && x == -1. && pivot == 0);
   }
   double nonfinite[2][2] = { { 1., 0. }, { NAN, 1. } };
   size_t pivots[2];
-  CHECK(!ghl_m1_dense_lu_factor(2, nonfinite, pivots));
+  CHECK(ghl_m1_dense_lu_factor_checked(2, &nonfinite[0][0], pivots) != ghl_success);
+}
+
+static void check_scaled_solves(void) {
+  /* A normal multiplier times the RHS can round to zero before the
+   * next division. Check both triangular orientations and reuse L and U. */
+  for(int k = 0; k < 2; ++k) {
+    const double t = k ? 0.5 : 0x1p-600;
+    const double r = k ? 0x1p-1074 : 0x1p-600;
+    for(int i = 0; i < 2; ++i) {
+      double a[4] = { 1., 0., 0., 1. }, lu[4], b[2] = { 0. }, x[2];
+      a[2 * (1 - i) + i] = a[3 * (1 - i)] = t;
+      b[i] = r;
+      memcpy(lu, a, sizeof a);
+      ghl_abort_if_error(ghl_m1_dense_linear_solve_checked(2, a, b, x));
+      CHECK(x[i] == r && x[1 - i] == -r);
+      size_t pivots[2];
+      ghl_abort_if_error(ghl_m1_dense_lu_factor_checked(2, lu, pivots));
+      for(int sign = -1; sign <= 1; sign += 2) {
+        b[i] = sign * r;
+        b[1 - i] = 0.;
+        ghl_abort_if_error(ghl_m1_dense_lu_solve_checked(2, lu, pivots, b));
+        CHECK(b[i] == sign * r && b[1 - i] == -sign * r);
+      }
+    }
+  }
+  /* Deferred division keeps a multiplier smaller than the least subnormal.
+   * The large first RHS restores a finite, nonzero coupling. */
+  double lu[3][3] = { { 0x1p600 }, { 0x1p-500, 1. }, { 0x1p599, 0., 1. } };
+  size_t pivot[3];
+  double rhs[3] = { 0x1p600, 0., 0x1p599 };
+  ghl_abort_if_error(ghl_m1_dense_lu_factor_checked(3, &lu[0][0], pivot));
+  ghl_abort_if_error(ghl_m1_dense_lu_solve_checked(3, &lu[0][0], pivot, rhs));
+  CHECK(rhs[0] == 1. && rhs[1] == -0x1p-500 && rhs[2] == 0.);
+
+  /* A subnormal intermediate update re-enters normal range at the
+   * second pivot. Exercise both elimination and back substitution. */
+  const double units[2] = { 1., 1. };
+  double x[2];
+  for(int i = 0; i < 2; ++i) {
+    double a[2][2] = { { 1., 0. }, { 0., 1. } }, b[2] = { 0. };
+    a[1 - i][i] = 0x1p-600;
+    a[1 - i][1 - i] = 0x1p-600;
+    b[i] = 0x1p-600;
+    ghl_abort_if_error(
+          ghl_m1_dense_linear_solve_equilibrated_checked(2, &a[0][0], b, x, units));
+    CHECK(x[i] == 0x1p-600 && x[1 - i] == -0x1p-600);
+  }
+  double wide[3][3] = { { 1. }, { 0x1p-600, 1. }, { 0., 0., 1. } };
+  const double ones[3] = { 1., 1., 1. };
+  double incompatible[3] = { 0x1p-600, 0., DBL_MAX }, answer[3];
+  CHECK(ghl_m1_dense_linear_solve_equilibrated_checked(
+              3, &wide[0][0], incompatible, answer, ones)
+        == ghl_error_m1_dense_scaling_underflow);
+  double a[2][2] = { { 1. }, { 0., 1. } }, b[2] = { DBL_MIN, 1. };
+  const double scales[2] = { 0x1p100, 1. };
+  ghl_abort_if_error(
+        ghl_m1_dense_linear_solve_equilibrated_checked(2, &a[0][0], b, x, scales));
+  CHECK(x[0] == DBL_MIN && x[1] == 1.);
+}
+
+static void check_dense_range_errors(void) {
+  double x[3];
+  const double t = 0x1p-600;
+  /* A common rescaling would overflow an independent row. Both forward
+   * and backward substitution must diagnose the incompatible range. */
+  for(int i = 0; i < 2; ++i) {
+    double a[9] = { 1., 0., 0., 0., 1., 0., 0., 0., 1. };
+    a[i ? 2 : 6] = t;
+    double b[3] = { i ? 0. : t, DBL_MAX, i ? t : 0. };
+    size_t pivots[3];
+    ghl_abort_if_error(ghl_m1_dense_lu_factor_checked(3, a, pivots));
+    CHECK(ghl_m1_dense_lu_solve_checked(3, a, pivots, b)
+          == ghl_error_m1_dense_scaling_underflow);
+  }
+  /* An update at DBL_MIN is already normal. An unnecessary common shift
+   * would overflow the unrelated last row. */
+  double edge[9] = { 1., 0., 0., .5, 1., 0., 0., 0., 1. },
+         load[3] = { 2. * DBL_MIN, 0., DBL_MAX };
+  ghl_abort_if_error(ghl_m1_dense_linear_solve_checked(3, edge, load, x));
+  CHECK(x[0] == 2. * DBL_MIN && x[1] == -DBL_MIN && x[2] == DBL_MAX);
+  /* A finite first pivot can require a deferred multiplier. */
+  double lower[4] = { 0x1p600, 0., t, 1. };
+  double rhs[2] = { 0x1p600, 0. };
+  ghl_abort_if_error(ghl_m1_dense_linear_solve_checked(2, lower, rhs, x));
+  CHECK(x[0] == 1. && x[1] == -t);
+  double tiny = 0x1p-1074, two = 2.;
+  CHECK(ghl_m1_dense_linear_solve_checked(1, &two, &tiny, x)
+        == ghl_error_m1_dense_scaling_underflow);
+  double zero = 0.;
+  CHECK(ghl_m1_dense_linear_solve_checked(1, &zero, &two, x)
+        == ghl_error_m1_dense_singular_pivot);
+  double upper[9] = { 1., 0., 1., 0., 1., 2., 0., 0., 1. }, y[3] = { 0., 0., 2. };
+  ghl_abort_if_error(ghl_m1_dense_linear_solve_checked(3, upper, y, x));
+  CHECK(x[0] == -2. && x[1] == -4. && x[2] == 2.);
+  size_t bad[2] = { 0, 0 };
+  CHECK(ghl_m1_dense_lu_solve_checked(2, lower, bad, rhs)
+        == ghl_error_m1_dense_invalid_pivot);
+  bad[1] = ~(size_t)1;
+  CHECK(ghl_m1_dense_lu_solve_checked(2, lower, bad, rhs)
+        == ghl_error_m1_dense_invalid_pivot);
+
+  /* Distinguish initial overflow from loss caused by the common shift. */
+  for(int k = 0; k < 3; ++k) {
+    double a[4] = { 1., 0., 0., 1. }, b[2] = { DBL_MIN, k == 2 ? INFINITY : DBL_MAX };
+    const double scale[2] = { 4., k == 0 ? 1. : .5 };
+    CHECK(ghl_m1_dense_linear_solve_equilibrated_checked(2, a, b, x, scale)
+          == (k == 0 ? ghl_error_m1_dense_scaling_underflow
+                     : ghl_error_m1_dense_nonfinite_scaled_entry));
+  }
+  /* Rescaling an off-diagonal entry may preserve it exactly, round a
+   * nonzero subnormal, or round it to zero. */
+  for(int k = 0; k < 3; ++k) {
+    double a[4] = { 1., k * 0x1p-1074 + 0x1p-1074, 0., 1. }, b[2] = { 0., 0. };
+    const double scale[2] = { 2., 1. };
+    const ghl_error_codes_t status
+          = ghl_m1_dense_linear_solve_equilibrated_checked(2, a, b, x, scale);
+    if(k == 1 || (k == 2 && LDBL_MANT_DIG == DBL_MANT_DIG)) {
+      CHECK(status == ghl_success && a[1] > 0.);
+    }
+    else {
+      CHECK(status == ghl_error_m1_dense_scaling_underflow);
+    }
+  }
+  /* Nonfinite inputs on the deferred paths must never produce success. */
+  double invalid_rhs[2] = { INFINITY, 0. }, deferred[4] = { 0x1p600, 0., t, 1. };
+  CHECK(ghl_m1_dense_linear_solve_checked(2, deferred, invalid_rhs, x)
+        == ghl_error_m1_dense_nonfinite_solution);
+  double invalid_column[4] = { 0x1p600, INFINITY, t, 1. };
+  size_t pivots[2];
+  CHECK(ghl_m1_dense_lu_factor_checked(2, invalid_column, pivots)
+        == ghl_error_m1_dense_singular_pivot);
 }
 
 static void check_dense_solves(void) {
@@ -254,36 +385,43 @@ static void check_dense_solves(void) {
   double a[2][2], rhs[2] = { 4., 6. }, x[2];
   size_t pivot[2];
   memcpy(a, matrix, sizeof a);
-  CHECK(ghl_m1_dense_lu_factor(2, a, pivot));
-  CHECK(ghl_m1_dense_lu_solve(2, a, pivot, rhs) && rhs[0] == 1. && rhs[1] == 2.);
+  CHECK(ghl_m1_dense_lu_factor_checked(2, &a[0][0], pivot) == ghl_success);
+  CHECK(ghl_m1_dense_lu_solve_checked(2, &a[0][0], pivot, rhs) == ghl_success
+        && rhs[0] == 1. && rhs[1] == 2.);
   double second[2] = { -2., 7. };
-  CHECK(ghl_m1_dense_lu_solve(2, a, pivot, second) && second[0] == 2.
-        && second[1] == -1.);
+  CHECK(ghl_m1_dense_lu_solve_checked(2, &a[0][0], pivot, second) == ghl_success
+        && second[0] == 2. && second[1] == -1.);
   pivot[1] = 2;
-  CHECK(!ghl_m1_dense_lu_solve(2, a, pivot, second));
+  CHECK(ghl_m1_dense_lu_solve_checked(2, &a[0][0], pivot, second) != ghl_success);
 
   memcpy(a, matrix, sizeof a);
   const double scales[2] = { .5, 4. };
   double b[2] = { 4., 6. };
-  CHECK(ghl_m1_dense_linear_solve_equilibrated(2, a, b, x, scales) && x[0] == 1.
-        && x[1] == 2.);
+  CHECK(ghl_m1_dense_linear_solve_equilibrated_checked(2, &a[0][0], b, x, scales)
+              == ghl_success
+        && x[0] == 1. && x[1] == 2.);
   const double bad_scale[] = { 0., -1., NAN, INFINITY };
   for(size_t i = 0; i < sizeof bad_scale / sizeof bad_scale[0]; ++i) {
-    CHECK(!ghl_m1_dense_linear_solve_equilibrated(1, a, b, x, &bad_scale[i]));
+    CHECK(ghl_m1_dense_linear_solve_equilibrated_checked(
+                1, &a[0][0], b, x, &bad_scale[i])
+          != ghl_success);
   }
   double singular[2][2] = { { 1., 2. }, { 2., 4. } };
-  CHECK(!ghl_m1_dense_linear_solve_equilibrated(2, singular, b, x, scales));
+  CHECK(ghl_m1_dense_linear_solve_equilibrated_checked(2, &singular[0][0], b, x, scales)
+        != ghl_success);
   double tiny = 2. * DBL_MIN, large = DBL_MAX;
   CHECK(!ghl_m1_dense_linear_solve(1, &tiny, &large, x));
   double pivot_inf = INFINITY;
-  CHECK(!ghl_m1_dense_lu_factor(1, &pivot_inf, pivot));
+  CHECK(ghl_m1_dense_lu_factor_checked(1, &pivot_inf, pivot) != ghl_success);
 
   /* The off-diagonal update is below one ulp of the receiving row.
    * Scaling up the entire RHS to retain it would overflow. */
   double triangular[2][2] = { { 1., 1e-300 }, { 0., 1. } };
   double wide_rhs[2] = { 1e300, 1e-100 };
   const double identity[2] = { 1., 1. };
-  CHECK(ghl_m1_dense_linear_solve_equilibrated(2, triangular, wide_rhs, x, identity));
+  CHECK(ghl_m1_dense_linear_solve_equilibrated_checked(
+              2, &triangular[0][0], wide_rhs, x, identity)
+        == ghl_success);
   CHECK(x[0] == 1e300 && x[1] == 1e-100);
 
   /* Both systems have finite inputs. Scaling overflows first the RHS,
@@ -291,22 +429,72 @@ static void check_dense_solves(void) {
   const double units[2] = { .25, 1. };
   double large_rhs[2] = { DBL_MAX, 0. }, zero_rhs[2] = { 0. };
   double coupled[2][2] = { { 1., DBL_MAX }, { 0., 1. } };
-  CHECK(!ghl_m1_dense_linear_solve_equilibrated(2, coupled, large_rhs, x, units));
-  CHECK(!ghl_m1_dense_linear_solve_equilibrated(2, coupled, zero_rhs, x, units));
+  CHECK(ghl_m1_dense_linear_solve_equilibrated_checked(
+              2, &coupled[0][0], large_rhs, x, units)
+        != ghl_success);
+  CHECK(ghl_m1_dense_linear_solve_equilibrated_checked(
+              2, &coupled[0][0], zero_rhs, x, units)
+        != ghl_success);
   /* The equilibrated solution fits, but restoring physical units overflows. */
   double half = .5, large_value = DBL_MAX;
   const double unit = 2.;
-  CHECK(!ghl_m1_dense_linear_solve_equilibrated(1, &half, &large_value, x, &unit));
+  CHECK(ghl_m1_dense_linear_solve_equilibrated_checked(1, &half, &large_value, x, &unit)
+        != ghl_success);
+}
+
+static void check_flux_precision(void) {
+  const double left = 1., right = DBL_MAX, physical = DBL_MAX;
+  double flux;
+  ghl_abort_if_error(
+        ghl_calculate_Rusanov_flux(&left, &right, &physical, &physical, 1, 2., &flux));
+  CHECK(flux == 1.);
+  /* Small limiter weights survive multiplication by a large flux. */
+  ghl_abort_if_error(
+        ghl_m1_compute_four_point_blended_flux(0x1p60, -1., 0x1p-60, false, 1., &flux));
+  CHECK(flux == 0x1p-60);
+  ghl_abort_if_error(
+        ghl_m1_compute_four_point_blended_flux(0., 0x1p100, .5, false, DBL_MIN, &flux));
+  CHECK(flux == 0x1p-923);
+
+  const ghl_m1_parameters p = { .epsilon_c = 0., .zeta_min = 1.e-10 };
+  const double zero[3] = { 0. }, outside[3] = { DBL_MIN };
+  double theta;
+  ghl_abort_if_error(ghl_m1_transport_cone_blend_factor(
+        &p, NULL, 0., .5 * DBL_MIN, zero, .5 * DBL_MIN, outside, &theta));
+  CHECK(theta * DBL_MIN == .5 * DBL_MIN);
+
+  /* A rounded velocity near the light cone still represents this W. */
+  ghl_metric_quantities g;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &g);
+  const double v[3] = { 1. - 0x1p-40 };
+  const double W = 1. / sqrt(0x1p-39 + DBL_EPSILON);
+  double blend;
+  ghl_abort_if_error(ghl_m1_compute_diffusion_flux(
+        &p, &g, 0, 0., 1., 1., true, 1., true, zero, W, v, 1000., 0., 1., &flux,
+        &blend));
+  CHECK(blend == 0. && fabs(flux / (W * W * v[0]) - 4. / 3.) < 1.e-14);
+  /* A large gradient exceeds double before the diffusion coefficient
+   * is applied. An unrepresentable result must be rejected atomically. */
+  g.gammaUU[0][0] = 4.;
+  g.gammaDD[0][0] = .25;
+  g.sqrt_detgamma = .5;
+  const double grad[3] = { DBL_MAX };
+  flux = 3.;
+  CHECK(ghl_m1_compute_diffusion_flux(
+              &p, &g, 0, 0., 1., 1., true, 1., true, grad, 1., zero, 1000., 1., 1.,
+              &flux, NULL)
+        == ghl_error_m1_invalid_state);
+  CHECK(flux == 3.);
 }
 
 static void check_thick_dissipation(void) {
   ghl_m1_parameters params;
-  ghl_abort_if_error(ghl_m1_initialize(1e-12, 1e-100, 1e-8, 1e-6, 1e-12, 20, 1e-10, &params));
+  ghl_abort_if_error(
+        ghl_m1_initialize(1e-12, 1e-100, 1e-8, 1e-6, 1e-12, 20, 1e-10, &params));
   ghl_metric_quantities metric;
   ghl_initialize_metric(1, 0, 0, 0, 1, 0, 0, 1, 0, 1, &metric);
-  const double state[4][5] = {
-    { 1e200, 1e200 }, { 1e200, 1e200 }, { 3e200, 3e200 }, { 3e200, 3e200 }
-  };
+  const double state[4][5]
+        = { { 1e200, 1e200 }, { 1e200, 1e200 }, { 3e200, 3e200 }, { 3e200, 3e200 } };
   const double left[5] = { 0, 0, 1e200 / 3 }, right[5] = { 0, 0, 1e200 };
   double flux[5];
   ghl_m1_four_point_transport_diagnostics diag;
@@ -316,10 +504,13 @@ static void check_thick_dissipation(void) {
 }
 
 int main(void) {
+  check_flux_precision();
   check_thick_dissipation();
   check_cone_limits();
   check_face_limits();
   check_dense_input_limits();
+  check_dense_range_errors();
   check_dense_solves();
+  check_scaled_solves();
   return 0;
 }

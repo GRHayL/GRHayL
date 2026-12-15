@@ -8,6 +8,7 @@
           ghl_m1_neutrino_pair_extinction.h \
           ghl_m1_neutrino_rate_backend.h \
           ghl_m1_neutrino_spectral_solve.h \
+          ghl_m1_neutrino_time_integrator.h \
           ghl_neutrino_rate_provider_private.h
 
 # Source files in this directory that need compiled:

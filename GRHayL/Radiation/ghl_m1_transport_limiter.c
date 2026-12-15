@@ -1,13 +1,9 @@
 #include "ghl_m1_transport.h"
 #include "ghl_m1_utils.h"
 
-/* Strict-cone admissibility and retained actual-face factor protocol for the
- * conservative low-order-anchor M1 transport correction. These routines are
- * host-independent: they carry no ownership, redistribution composition, or
- * stage/time semantics. The flat (identity-metric) norm uses the exact
- * hypot chain of the commissioned limiter so Minkowski results are bitwise
- * identical away from the cone boundary; the metric path reuses the validated
- * uniformly scaled SPD Cholesky norm of ghl_m1_utils.h. */
+/* Limit the flux correction so the updated energy and flux remain inside
+ * the realizability cone. Use nested hypot calls for the identity metric
+ * and the scaled Cholesky norm for a general inverse spatial metric. */
 
 /* Validate the cell metric used by the strict cone and report whether it is
  * exactly the identity. The inverse spatial metric gammaUU must be finite,

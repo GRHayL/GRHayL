@@ -1,9 +1,9 @@
-#include "ghl_pair_forward_blocking.h"
-#include "ghl_pair_number_source.h"
 #include "../ghl_m1_closure_private.h"
 #include "../ghl_m1_utils.h"
 #include "ghl_m1_neutrino_implicit.h"
 #include "ghl_m1_neutrino_pair_extinction.h"
+#include "ghl_pair_forward_blocking.h"
+#include "ghl_pair_number_source.h"
 #include "ghl_radiation.h"
 #include <string.h>
 
@@ -23,8 +23,8 @@ static ghl_pair_forward_leg forward_leg(double odds, double dilution, double bou
    * from odds can erase the unit term near full occupation. */
   const double gain = ghl_pair_forward_vacancy(odds, dilution, bound);
   const double free_gain = ghl_pair_forward_vacancy(odds, dilution, 0.0);
-  const bool kink = bound > 0.0 && odds > 0.0
-                    && free_gain == (1.0 - bound) * (1.0 + odds);
+  const bool kink
+        = bound > 0.0 && odds > 0.0 && free_gain == (1.0 - bound) * (1.0 + odds);
   return (ghl_pair_forward_leg){ gain, gain > free_gain, kink };
 }
 
@@ -50,31 +50,27 @@ static bool prepare_forward_pair_derivatives(
     const ghl_m1_neutrino_log_annihilation *log_rate = &rates[0].log_annihilation;
     const int ann = ghl_m1_neutrino_pair_process_pair;
     for(int s = 0; s < 2; ++s) {
-      if(!(fabs(log_rate->log_odds[s]) < 40.0)
-         || !isnormal(rates[s].eta_E_pair[ann]) || !isnormal(rates[s].eta_N_pair[ann]))
+      if(!(fabs(log_rate->log_odds[s]) < 40.0) || !isnormal(rates[s].eta_E_pair[ann])
+         || !isnormal(rates[s].eta_N_pair[ann])) {
         return false;
+      }
       odds[s] = log_rate->use_trial_vacancy ? exp(log_rate->log_odds[s]) : 0.0;
     }
   }
-  const double dilute[2] = {
-    ghl_pair_dilution(current[0].n_com, rates[0].n_eq),
-    ghl_pair_dilution(current[1].n_com, rates[1].n_eq)
-  };
-  const ghl_pair_forward_leg leg[2] = {
-    forward_leg(
-          odds[0], dilute[0], nu[0].pair_max_occupation),
-    forward_leg(odds[1], dilute[1], nu[1].pair_max_occupation)
-  };
+  const double dilute[2] = { ghl_pair_dilution(current[0].n_com, rates[0].n_eq),
+                             ghl_pair_dilution(current[1].n_com, rates[1].n_eq) };
+  const ghl_pair_forward_leg leg[2]
+        = { forward_leg(odds[0], dilute[0], nu[0].pair_max_occupation),
+            forward_leg(odds[1], dilute[1], nu[1].pair_max_occupation) };
   const double number = leg[0].gain * leg[1].gain;
   const double split = dilute[0] * dilute[1] * vacuum->energy_asymmetry;
   for(int s = 0; s < 2; ++s) {
     const int partner = 1 - s;
-    const double dn_gain
-          = leg[s].limited ? 0.0 : -leg[partner].gain * odds[s];
+    const double dn_gain = leg[s].limited ? 0.0 : -leg[partner].gain * odds[s];
     const double dn_split = -dilute[partner] * vacuum->energy_asymmetry;
-    pair->blocking_kink[s]
-          = (current[s].n_com <= rates[s].n_eq && leg[s].kink)
-            || (current[s].n_com == rates[s].n_eq && (dn_gain != 0.0 || dn_split != 0.0));
+    pair->blocking_kink[s] = (current[s].n_com <= rates[s].n_eq && leg[s].kink)
+                             || (current[s].n_com == rates[s].n_eq
+                                 && (dn_gain != 0.0 || dn_split != 0.0));
     if(current[s].n_com < rates[s].n_eq) {
       pair->forward_n[s][0] = dn_gain / rates[s].n_eq;
       pair->forward_n[s][1]
@@ -108,7 +104,8 @@ static void compute_analytic_columns(
    * and scattering responses absent from the grey derivative below. The
    * host finite-differences the same checked full source in those modes. */
   for(int s = 0; s < ghl_m1_neutrino_species_count; ++s) {
-    if(ghl_m1_uses_transported_opacity(&nu[s], &rates[s]) || rates[s].inelastic_scattering) {
+    if(ghl_m1_uses_transported_opacity(&nu[s], &rates[s])
+       || rates[s].inelastic_scattering) {
       return;
     }
   }
@@ -159,6 +156,10 @@ static void compute_analytic_columns(
     }
     const double floor
           = nu[s].Gamma_N_floor == 0 ? 64 * DBL_EPSILON : nu[s].Gamma_N_floor;
+    /* At exact vacuum there is no differentiable current normalization. */
+    if(current[s].J == 0.0) {
+      return;
+    }
     const double gamma = W - current[s].h_n / current[s].J;
     /* The special N=0/singular-Gamma convention has no admissible N slope. */
     if(!(gamma > floor) || !isfinite(gamma)) {
@@ -224,8 +225,7 @@ static void compute_analytic_columns(
     }
   }
   for(int s = 0; s < 2; ++s) {
-    for(int p = first_inverse;
-        p < ghl_m1_neutrino_pair_process_count; ++p) {
+    for(int p = first_inverse; p < ghl_m1_neutrino_pair_process_count; ++p) {
       const int partner = 1 - s;
       energy_ok[s][p] = true;
       if(rates[s].dilute_lte) {
@@ -281,15 +281,13 @@ static void compute_analytic_columns(
         continue;
       }
       if(origin < 2) {
-        for(int p = first_inverse;
-            p < ghl_m1_neutrino_pair_process_count; ++p) {
+        for(int p = first_inverse; p < ghl_m1_neutrino_pair_process_count; ++p) {
           number_pair -= number_coeff[origin][p] * dn[origin][q];
         }
       }
       for(int s = 0; s < 2; ++s) {
         if(origin == 1 - s && dn[origin][q] != 0) {
-          for(int p = first_inverse;
-              p < ghl_m1_neutrino_pair_process_count; ++p) {
+          for(int p = first_inverse; p < ghl_m1_neutrino_pair_process_count; ++p) {
             if(!energy_ok[s][p]) {
               representable = false;
               break;
@@ -309,7 +307,7 @@ static void compute_analytic_columns(
 
         const int ann = ghl_m1_neutrino_pair_process_pair;
         number_pair += rates[origin].eta_N_pair[ann]
-                             * (forward_pair.forward_n[origin][0] * number_slope);
+                       * (forward_pair.forward_n[origin][0] * number_slope);
         for(int s = 0; s < 2; ++s) {
           de[s] = rates[s].eta_E_pair[ann]
                   * (forward_pair.forward_n[origin][s + 1] * number_slope);

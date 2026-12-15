@@ -3,10 +3,7 @@
 #include <float.h>
 #include <math.h>
 
-/* ROS2 previously lived under the private M1 header's Clang contraction-off
- * policy; the historical one-shot dense solve did not. Retain that distinction
- * without duplicating either elimination or back substitution. GCC keeps its
- * established contraction policy in both paths. */
+/* Keep ROS2 LU updates free of fused multiply-add contraction on Clang. */
 static inline double lu_subtract_product(double a, double b, double c) {
 #if defined(__clang__)
 #pragma clang fp contract(off)
@@ -31,36 +28,66 @@ scaled_quotient(double multiplier, double numerator, double pivot, int shift) {
   return scalbn(m * n / p, em + en - ep + shift);
 }
 
+/* A subnormal update cannot affect a row whose ulp exceeds twice
+ * DBL_MIN. Ignore such rows when deciding whether to scale the RHS. */
+static double smallest_coupling(
+      size_t n,
+      const double matrix[],
+      const double b[],
+      size_t column,
+      size_t first,
+      size_t end) {
+  double smallest = DBL_MAX;
+  for(size_t i = first; i < end; ++i) {
+    const double entry = fabs(matrix[i * n + column]);
+    if(fabs(b[i]) <= 4.0 * DBL_MIN / DBL_EPSILON && entry > 0.0) {
+      smallest = fmin(smallest, entry);
+    }
+  }
+  return smallest;
+}
+
 /* A tiny RHS update can become a leading term after division by a
  * later pivot. Keep the pending rows in common binary units during
  * both elimination and back substitution. */
 static bool scale_rhs_for_column(
-      size_t n, double b[], double numerator, double pivot, double smallest,
+      size_t n,
+      double b[],
+      double numerator,
+      double pivot,
+      double smallest,
       int *shift) {
-  if(numerator == 0.0 || !isfinite(numerator) || smallest == DBL_MAX
-     || (long double)smallest * fabs(numerator) / fabs(pivot) >= DBL_MIN) {
+  if(numerator == 0.0 || !isfinite(numerator) || smallest == DBL_MAX) {
     return true;
   }
-  const int extra = DBL_MIN_EXP - ilogb(smallest) - ilogb(fabs(numerator))
-                    + ilogb(fabs(pivot));
-  if(extra > 0) {
-    for(size_t i = 0; i < n; ++i) {
-      b[i] = scalbn(b[i], extra);
-      if(!isfinite(b[i])) {
-        return false;
-      }
-    }
-    *shift += extra;
+  /* Find the minimum shift that normalizes the smallest update. Computing
+   * its mantissa separately avoids underflow in the range check itself. */
+  int es, en, ep;
+  const double ms = frexp(smallest, &es);
+  const double mn = frexp(fabs(numerator), &en);
+  const double mp = frexp(fabs(pivot), &ep);
+  const int extra = DBL_MIN_EXP - 1 - (es + en - ep + ilogb(ms * mn / mp));
+  if(extra <= 0) {
+    return true;
   }
+  for(size_t i = 0; i < n; ++i) {
+    b[i] = scalbn(b[i], extra);
+    if(!isfinite(b[i])) {
+      return false;
+    }
+  }
+  *shift += extra;
   return true;
 }
 
-/* One elimination kernel, two storage policies. The historical one-shot
- * solve updates b during elimination and zeros the lower triangle, preserving
- * its arithmetic order. Reusable LU instead retains multipliers/pivots and
- * swaps their already-built lower-triangle prefixes with the full rows. */
-static ghl_error_codes_t
-dense_eliminate(const size_t n, double matrix[], size_t pivots[], double b[], int *shift) {
+/* In a one-shot solve, eliminate b along with the matrix. For reusable LU,
+ * keep the lower triangle and apply the row swaps to earlier columns too. */
+static ghl_error_codes_t dense_eliminate(
+      const size_t n,
+      double matrix[],
+      size_t pivots[],
+      double b[],
+      int *shift) {
   double (*const a)[n] = (double (*)[n])matrix;
   for(size_t k = 0; k < n; ++k) {
     size_t pivot_row = k;
@@ -99,14 +126,7 @@ dense_eliminate(const size_t n, double matrix[], size_t pivots[], double b[], in
       }
     }
     if(shift != NULL && k + 1 < n) {
-      /* Subnormal updates cannot affect rows whose ulp exceeds twice
-       * DBL_MIN. Scaling these can overflow an unrelated large RHS. */
-      smallest = DBL_MAX;
-      for(size_t i = k + 1; i < n; ++i) {
-        if(fabs(b[i]) <= 4.0 * DBL_MIN / DBL_EPSILON && a[i][k] != 0.0) {
-          smallest = fmin(smallest, fabs(a[i][k]));
-        }
-      }
+      smallest = smallest_coupling(n, matrix, b, k, k + 1, n);
       if(!scale_rhs_for_column(n, b, b[k], pivot_size, smallest, shift)) {
         return ghl_error_m1_dense_scaling_underflow;
       }
@@ -142,23 +162,46 @@ dense_eliminate(const size_t n, double matrix[], size_t pivots[], double b[], in
 }
 
 static ghl_error_codes_t dense_back_substitute(
-      const size_t n,
+      size_t n,
       const double matrix[],
-      const double b[],
+      double b[],
       double result[],
-      const bool reusable_lu) {
+      const double scale[],
+      int shift,
+      bool reusable_lu) {
   const double (*const a)[n] = (const double (*)[n])matrix;
-  /* Back substitution; index order mirrors the historical signed loop. */
-  for(ptrdiff_t i = (ptrdiff_t)n - 1; i >= 0; --i) {
-    double numerator = b[i];
-    for(size_t j = (size_t)i + 1; j < n; ++j) {
-      numerator = reusable_lu
-                        ? lu_subtract_product(numerator, a[i][j], result[j])
-                        : numerator - a[i][j] * result[j];
+  /* Substitute by column so each quotient can be applied to every
+   * remaining row and restored to physical units before storing it. */
+  for(size_t i = n; i-- > 0;) {
+    const double numerator = b[i];
+    const double pivot = a[i][i];
+    if(!isfinite(numerator)) {
+      return ghl_error_m1_dense_nonfinite_solution;
     }
-    result[i] = numerator / a[i][i];
+    const double z = numerator / pivot;
+    const bool rescale = numerator != 0.0 && (fabs(z) < DBL_MIN || !isfinite(z));
+    const double unit = scale ? scale[i] : 1.0;
+    result[i] = (rescale || shift) ? scaled_quotient(unit, numerator, pivot, -shift)
+                                   : unit * z;
+    if(numerator != 0.0 && result[i] == 0.0) {
+      return ghl_error_m1_dense_scaling_underflow;
+    }
     if(!isfinite(result[i])) {
       return ghl_error_m1_dense_nonfinite_solution;
+    }
+    const double smallest = smallest_coupling(n, matrix, b, i, 0, i);
+    const int previous_shift = shift;
+    if(!scale_rhs_for_column(i, b, numerator, pivot, smallest, &shift)) {
+      return ghl_error_m1_dense_scaling_underflow;
+    }
+    const int extra = shift - previous_shift;
+    for(size_t j = 0; j < i; ++j) {
+      if(rescale || extra) {
+        b[j] -= scaled_quotient(a[j][i], numerator, pivot, extra);
+      }
+      else {
+        b[j] = reusable_lu ? lu_subtract_product(b[j], a[j][i], z) : b[j] - a[j][i] * z;
+      }
     }
   }
   return ghl_success;
@@ -175,11 +218,12 @@ ghl_error_codes_t ghl_m1_dense_linear_solve_checked(
   if(n == 0) {
     return ghl_error_m1_dense_invalid_dimension;
   }
-  const ghl_error_codes_t error = dense_eliminate(n, matrix, NULL, b, NULL);
+  int shift = 0;
+  const ghl_error_codes_t error = dense_eliminate(n, matrix, NULL, b, &shift);
   if(error != ghl_success) {
     return error;
   }
-  return dense_back_substitute(n, matrix, b, result, false);
+  return dense_back_substitute(n, matrix, b, result, NULL, shift, false);
 }
 
 ghl_error_codes_t
@@ -214,22 +258,27 @@ ghl_error_codes_t ghl_m1_dense_lu_solve_checked(
     b[k] = b[p];
     b[p] = temporary;
   }
-  for(size_t i = 0; i < n; ++i) {
-    for(size_t j = 0; j < i; ++j) {
-      if(pivots[j] >= n) {
-        const double factor = a[i][j] / a[j][j];
-        if(a[i][j] != 0.0 && fabs(factor) < DBL_MIN) {
-          b[i] -= scaled_quotient(b[j], a[i][j], a[j][j], 0);
-          continue;
-        }
-        b[i] = lu_subtract_product(b[i], factor, b[j]);
+  /* Apply L by columns, preserving the right-hand side in shared units.
+   * An ordinary multiplier can still produce a subnormal update. */
+  int shift = 0;
+  for(size_t j = 0; j + 1 < n; ++j) {
+    const bool deferred = pivots[j] >= n;
+    const double pivot = deferred ? a[j][j] : 1.0;
+    const double smallest = smallest_coupling(n, matrix, b, j, j + 1, n);
+    if(!scale_rhs_for_column(n, b, b[j], pivot, smallest, &shift)) {
+      return ghl_error_m1_dense_scaling_underflow;
+    }
+    for(size_t i = j + 1; i < n; ++i) {
+      const double factor = a[i][j] / pivot;
+      if(deferred && fabs(factor) < DBL_MIN) {
+        b[i] -= scaled_quotient(b[j], a[i][j], pivot, 0);
       }
       else {
-        b[i] = lu_subtract_product(b[i], a[i][j], b[j]);
+        b[i] = lu_subtract_product(b[i], factor, b[j]);
       }
     }
   }
-  return dense_back_substitute(n, matrix, b, b, true);
+  return dense_back_substitute(n, matrix, b, b, NULL, shift, true);
 }
 
 ghl_error_codes_t ghl_m1_dense_linear_solve_equilibrated_checked(
@@ -295,42 +344,7 @@ ghl_error_codes_t ghl_m1_dense_linear_solve_equilibrated_checked(
     return error;
   }
 
-  /* Substitute by column so each quotient can be applied to every
-   * remaining row and restored to physical units before storing it. */
-  for(size_t i = n; i-- > 0;) {
-    const double numerator = b[i];
-    const double pivot = a[i][i];
-    if(!isfinite(numerator)) {
-      return ghl_error_m1_dense_nonfinite_solution;
-    }
-    const double z = numerator / pivot;
-    const bool rescale = numerator != 0.0 && (fabs(z) < DBL_MIN || !isfinite(z));
-    result[i] = (rescale || shift) ? scaled_quotient(scale[i], numerator, pivot, -shift)
-                                   : scale[i] * z;
-    if(numerator != 0.0 && result[i] == 0.0) {
-      return ghl_error_m1_dense_scaling_underflow;
-    }
-    if(!isfinite(result[i])) {
-      return ghl_error_m1_dense_nonfinite_solution;
-    }
-    double smallest = DBL_MAX;
-    for(size_t j = 0; j < i; ++j) {
-      const double entry = fabs(a[j][i]);
-      if(fabs(b[j]) <= 4.0 * DBL_MIN / DBL_EPSILON && entry > 0.0 && entry < smallest) {
-        smallest = entry;
-      }
-    }
-    const int previous_shift = shift;
-    if(!scale_rhs_for_column(i, b, numerator, pivot, smallest, &shift)) {
-      return ghl_error_m1_dense_scaling_underflow;
-    }
-    const int extra = shift - previous_shift;
-    for(size_t j = 0; j < i; ++j) {
-      b[j] -= rescale || extra ? scaled_quotient(a[j][i], numerator, pivot, extra)
-                              : a[j][i] * z;
-    }
-  }
-  return ghl_success;
+  return dense_back_substitute(n, matrix, b, result, scale, shift, false);
 }
 
 int ghl_m1_dense_linear_solve(
@@ -339,26 +353,4 @@ int ghl_m1_dense_linear_solve(
       double b[],
       double result[]) {
   return ghl_m1_dense_linear_solve_checked(n, matrix, b, result) == ghl_success;
-}
-
-int ghl_m1_dense_lu_factor(const size_t n, void *matrix, size_t pivots[]) {
-  return ghl_m1_dense_lu_factor_checked(n, matrix, pivots) == ghl_success;
-}
-
-int ghl_m1_dense_lu_solve(
-      const size_t n,
-      const void *matrix,
-      const size_t pivots[],
-      double b[]) {
-  return ghl_m1_dense_lu_solve_checked(n, matrix, pivots, b) == ghl_success;
-}
-
-int ghl_m1_dense_linear_solve_equilibrated(
-      const size_t n,
-      void *matrix,
-      double b[],
-      double result[],
-      const double scale[]) {
-  return ghl_m1_dense_linear_solve_equilibrated_checked(n, matrix, b, result, scale)
-         == ghl_success;
 }

@@ -78,8 +78,8 @@ static inline double ghl_m1_compensated_dot3(const double a[3], const double b[3
 }
 
 /* Accumulate a triple product without rounding away the low part of x*y. */
-static inline void ghl_m1_add_triple_product(
-      ghl_m1_compensated_pair *sum, double x, double y, double z) {
+static inline void
+ghl_m1_add_triple_product(ghl_m1_compensated_pair *sum, double x, double y, double z) {
   const double xy = x * y;
   if(fabs(xy) < DBL_MIN && x != 0.0 && y != 0.0 && isfinite(z)) {
     /* A small shift product can underflow before the pressure restores
@@ -94,7 +94,8 @@ static inline void ghl_m1_add_triple_product(
 /* Evaluate 1 - F_i F^i/E^2 for positive energy. Common binary
  * scaling keeps the terms in range and preserves near-beam deficits. */
 static inline double ghl_m1_flux_squared_deficit(
-      const ghl_metric_quantities *metric, const ghl_m1_rad_state *state) {
+      const ghl_metric_quantities *metric,
+      const ghl_m1_rad_state *state) {
   int exponent;
   const double energy = frexp(state->E, &exponent);
   double flux[3];
@@ -111,8 +112,8 @@ static inline double ghl_m1_flux_squared_deficit(
   return -(gap.hi + gap.lo) / SQR(energy);
 }
 
-static inline bool ghl_m1_is_null_beam(
-      const ghl_metric_quantities *metric, const ghl_m1_rad_state *state) {
+static inline bool
+ghl_m1_is_null_beam(const ghl_metric_quantities *metric, const ghl_m1_rad_state *state) {
   return state->E > 0.0 && ghl_m1_flux_squared_deficit(metric, state) == 0.0;
 }
 
@@ -144,12 +145,17 @@ static inline double ghl_m1_isotropic_energy_from_flux(
 /* Match the Eulerian zero-flux pressure construction exactly. A caller
  * can supply an anisotropic pressure even when the flux vanishes. */
 static inline bool ghl_m1_is_eulerian_isotropic(
-      const ghl_metric_quantities *metric, const ghl_m1_rad_state *rad,
+      const ghl_metric_quantities *metric,
+      const ghl_m1_rad_state *rad,
       const ghl_m1_closure *closure) {
   for(int i = 0; i < 3; ++i) {
-    if(rad->F[i] != 0.0) return false;
+    if(rad->F[i] != 0.0) {
+      return false;
+    }
     for(int j = 0; j < 3; ++j) {
-      if(closure->P[i][j] != rad->E * (metric->gammaUU[i][j] / 3.0)) return false;
+      if(closure->P[i][j] != rad->E * (metric->gammaUU[i][j] / 3.0)) {
+        return false;
+      }
     }
   }
   return true;
@@ -158,12 +164,14 @@ static inline bool ghl_m1_is_eulerian_isotropic(
 /* Only the pressure is required of a supplied closure. Verify the dyad
  * before using a null-beam identity, even when the flux factor rounds to one. */
 static inline bool ghl_m1_matches_beam_pressure(
-      const ghl_m1_rad_state *state, const ghl_m1_closure *closure,
+      const ghl_m1_rad_state *state,
+      const ghl_m1_closure *closure,
       const double F_con[3]) {
   for(int i = 0; i < 3; ++i) {
     for(int j = i; j < 3; ++j) {
       const double Pij = F_con[i] * (F_con[j] / state->E);
-      if(!isfinite(Pij) || fabs(Pij - closure->P[i][j]) > 8.0 * DBL_EPSILON * fabs(Pij)) {
+      if(!isfinite(Pij)
+         || fabs(Pij - closure->P[i][j]) > 8.0 * DBL_EPSILON * fabs(Pij)) {
         return false;
       }
     }
@@ -172,8 +180,10 @@ static inline bool ghl_m1_matches_beam_pressure(
 }
 
 static inline bool ghl_m1_get_beam_flux(
-      const ghl_metric_quantities *metric, const ghl_m1_rad_state *state,
-      const ghl_m1_closure *closure, double F_con[3]) {
+      const ghl_metric_quantities *metric,
+      const ghl_m1_rad_state *state,
+      const ghl_m1_closure *closure,
+      double F_con[3]) {
   if(!ghl_m1_is_null_beam(metric, state)) {
     return false;
   }
@@ -186,16 +196,21 @@ static inline bool ghl_m1_get_beam_flux(
 /* Retain the rounding error of V = (v + beta)/alpha. In a nearly
  * parallel beam it can be comparable to the entire Doppler factor. */
 static inline double ghl_m1_velocity_remainder(
-      const ghl_metric_quantities *metric, const ghl_primitive_quantities *prims,
-      const double VU[3], const int i) {
-  const ghl_m1_compensated_pair u = ghl_m1_compensated_sum(prims->vU[i], metric->betaU[i]);
+      const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims,
+      const double VU[3],
+      const int i) {
+  const ghl_m1_compensated_pair u
+        = ghl_m1_compensated_sum(prims->vU[i], metric->betaU[i]);
   return (fma(-VU[i], metric->lapse, u.hi) + u.lo) / metric->lapse;
 }
 
 /* Evaluate (E - F_i V^i)/E in units of a common binary energy scale. */
 static inline double ghl_m1_beam_factor(
-      const ghl_metric_quantities *metric, const ghl_primitive_quantities *prims,
-      const ghl_m1_rad_state *state, const double VU[3]) {
+      const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims,
+      const ghl_m1_rad_state *state,
+      const double VU[3]) {
   int exponent;
   const double energy = frexp(state->E, &exponent);
   ghl_m1_compensated_pair gap = { energy, 0.0 };
@@ -290,7 +305,9 @@ static inline double ghl_m1_thick_energy(
 /* A value at the rounded densitized floor can divide to the previous
  * representable energy. Only restore that one-step round trip. */
 static inline double ghl_m1_undensitize_energy(
-      const ghl_m1_parameters *params, double volume, double densitized) {
+      const ghl_m1_parameters *params,
+      double volume,
+      double densitized) {
   const double energy = densitized / volume;
   if(params->state_admission == ghl_m1_state_admission_configured_floor
      && energy < params->E_floor && energy > 0.0
@@ -401,8 +418,8 @@ static inline double ghl_m1_tensor_term(double a, double b, double component) {
   if(a == 0.0 || b == 0.0 || component == 0.0) {
     return 0.0;
   }
-  if(fabs(a) <= sqrt(DBL_MAX) && fabs(b) <= sqrt(DBL_MAX)
-     && fabs(a) >= sqrt(DBL_MIN) && fabs(b) >= sqrt(DBL_MIN)) {
+  if(fabs(a) <= sqrt(DBL_MAX) && fabs(b) <= sqrt(DBL_MAX) && fabs(a) >= sqrt(DBL_MIN)
+     && fabs(b) >= sqrt(DBL_MIN)) {
     return a * b * component;
   }
   return ghl_m1_scaled_product_ratio(a, b, component, 1.0, false);
@@ -418,7 +435,8 @@ static inline void ghl_m1_lower_spatial_tensor(
       double sum = 0.0;
       for(int k = 0; k < 3; k++) {
         for(int l = 0; l < 3; l++) {
-          sum += ghl_m1_tensor_term(metric->gammaDD[i][k], metric->gammaDD[j][l], tensor_UU[k][l]);
+          sum += ghl_m1_tensor_term(
+                metric->gammaDD[i][k], metric->gammaDD[j][l], tensor_UU[k][l]);
         }
       }
       tensor_DD[i][j] = sum;
@@ -475,6 +493,24 @@ ghl_error_codes_t ghl_m1_finish_scaled_norm_ratio(
       double denom,
       double scaled_norm,
       double *ratio);
+
+/* Restore the binary scale of ||L^T x|| after diagonal equilibration.
+ * For nonzero x, a zero normalized norm signals loss of the contraction.
+ * The final ratio itself may legitimately round to zero. */
+static inline ghl_error_codes_t ghl_m1_finish_equilibrated_norm_ratio(
+      const double scaled_norm,
+      const int exponent,
+      const double denom,
+      double *restrict ratio) {
+  int e;
+  const double fraction = frexp(denom, &e);
+  const double result = scalbn(scaled_norm / fraction, exponent - e);
+  if(!isfinite(result) || scaled_norm == 0.0) {
+    return ghl_error_m1_invalid_state;
+  }
+  *ratio = result;
+  return ghl_success;
+}
 
 /* Evaluate sqrt(x^T A x)/denom without materializing an overflow- or
  * underflow-prone quadratic form. A is assumed finite SPD and denom positive. */
@@ -572,14 +608,7 @@ static inline ghl_error_codes_t ghl_m1_scaled_norm_ratio(
   const double scaled_norm
         = sqrt(LT_x[0] * LT_x[0] + LT_x[1] * LT_x[1] + LT_x[2] * LT_x[2]);
   if(equilibrate) {
-    int e;
-    const double fraction = frexp(denom, &e);
-    const double result = scalbn(scaled_norm / fraction, exponent - e);
-    if(!isfinite(result) || scaled_norm == 0.0) {
-      return ghl_error_m1_invalid_state;
-    }
-    *ratio = result;
-    return ghl_success;
+    return ghl_m1_finish_equilibrated_norm_ratio(scaled_norm, exponent, denom, ratio);
   }
   return ghl_m1_finish_scaled_norm_ratio(x_scale, A_scale, denom, scaled_norm, ratio);
 }
@@ -718,7 +747,8 @@ static inline ghl_error_codes_t ghl_m1_validate_realizability_state_flux(
   }
 
   const bool vacuum = positive && rad_state->E == 0.0;
-  if(vacuum && (rad_state->F[0] != 0.0 || rad_state->F[1] != 0.0 || rad_state->F[2] != 0.0)) {
+  if(vacuum
+     && (rad_state->F[0] != 0.0 || rad_state->F[1] != 0.0 || rad_state->F[2] != 0.0)) {
     return ghl_error_m1_invalid_state;
   }
   /* A unit denominator at exact vacuum preserves the metric checks without

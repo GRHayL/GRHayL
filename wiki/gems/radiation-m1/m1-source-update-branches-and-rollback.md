@@ -27,7 +27,7 @@ nonnegative `thermalized_number_threshold` returns `ghl_error_m1_invalid_state`,
 and `allow_closure_fallback` still governs acceptance. For fixed grey
 coefficients, the dispatcher selects among the following branches.
 
-Evidence (descriptive behavior): `ghl_m1_neutrino_source_update.c::ghl_m1_solve_neutrino_source_update`; corroboration: `ghl_m1_neutrino_implicit_solve.c::ghl_m1_solve_neutrino_spectral_update`.
+Evidence (descriptive behavior): `ghl_m1_neutrino_source_update.c::ghl_m1_solve_neutrino_source_update`; corroboration: `ghl_m1_neutrino_implicit_solve.c::solve_neutrino_implicit_homogeneous_update`.
 
 | path | selection and operation |
 | --- | --- |

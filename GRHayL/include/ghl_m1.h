@@ -1215,7 +1215,8 @@ typedef struct ghl_m1_neutrino_rates {
   double inelastic_number_scale, inelastic_energy_scale;
   /** Omit heavy scattering for a radiation state outside the lookup domain. */
   bool omit_inelastic_outside_radiation_domain;
-  /** The inverse plasmon and bremsstrahlung selections must match for both electron flavors. */
+  /** The inverse plasmon and bremsstrahlung selections must match for both electron
+   * flavors. */
   unsigned int pair_inverse;
   /** For dilute electron flavors the projected LTE products can vanish.
    * The reciprocal coefficients multiply the partner number and either
@@ -1338,8 +1339,8 @@ ghl_error_codes_t ghl_m1_compute_neutrino_transport_opacities_from_closures(
  *   - ghl_error_m1_null_pointer if rates, partner_n_com, or opacity is NULL;
  *   - ghl_error_m1_microphysics_failure if species identity tags mismatch or
  *     if inelastic scattering is active or the completed opacity is invalid.
- *   - ghl_error_m1_invalid_state for invalid pair inputs or incompatible inverse selections.
- * opacity[] is unchanged on every error return.
+ *   - ghl_error_m1_invalid_state for invalid pair inputs or incompatible inverse
+ * selections. opacity[] is unchanged on every error return.
  */
 ghl_error_codes_t ghl_m1_compute_neutrino_transport_opacities(
       const ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count],
@@ -1850,9 +1851,12 @@ ghl_error_codes_t ghl_m1_compute_neutrino_collision_radiation_jacobian_prepared(
  * A false return requires a full collision evaluation at the probe.
  */
 bool ghl_m1_neutrino_collision_matter_probe(
-      const ghl_m1_parameters *params, const ghl_m1_neutrino_parameters nu[3],
-      const ghl_metric_quantities *metric, const ghl_primitive_quantities *prims,
-      const ghl_m1_neutrino_state state[3], const ghl_m1_neutrino_rates rates[3],
+      const ghl_m1_parameters *params,
+      const ghl_m1_neutrino_parameters nu[3],
+      const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims,
+      const ghl_m1_neutrino_state state[3],
+      const ghl_m1_neutrino_rates rates[3],
       const ghl_m1_neutrino_collision_prepared *base,
       ghl_m1_neutrino_collision_rhs rhs[3]);
 
@@ -2314,8 +2318,8 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
  * After required pointer validation, outputs are transactional: validation,
  * both source stages, endpoint
  * bounds, and exchange assembly must succeed before either species is
- * published. Number-floor repair is rejected rather than injected into the
- * conserving update.
+ * published. An active pair reaction rejects number-floor repair in either
+ * stage to conserve the shared number increment.
  *
  * This is a first-order split grey collision model, with number-current
  * normalizations and partner occupancies frozen during their subsolves; see

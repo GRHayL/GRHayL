@@ -36,7 +36,8 @@ static inline double ghl_pair_scaled_net_times(
   if(balance >= 0.0) {
     const ghl_scaled_positive net = ghl_scaled_positive_multiply(
           reciprocal, ghl_scaled_positive_from_double(balance));
-    const ghl_scaled_positive gain = ghl_scaled_positive_add(ghl_scaled_positive_add(a, b), net);
+    const ghl_scaled_positive gain
+          = ghl_scaled_positive_add(ghl_scaled_positive_add(a, b), net);
     return ghl_scaled_to_double_times(gain.mantissa, gain.exponent, scale);
   }
 
@@ -157,10 +158,11 @@ static inline double ghl_pair_moment_source(
     const double ratio = u * v;
     if(nrpyl_isnormal(u) && nrpyl_isnormal(v) && nrpyl_isnormal(ratio)
        && ratio < 0x1p53) {
-      const double balance
-            = ghl_scaled_product_balance(1.0 - ratio, first, second, first_eq, second_eq);
+      const double balance = ghl_scaled_product_balance(
+            1.0 - ratio, first, second, first_eq, second_eq);
       const double net_reciprocal = reciprocal * balance;
-      const double result = ghl_pair_sum_sources(forward_emission, only_forward, net_reciprocal);
+      const double result
+            = ghl_pair_sum_sources(forward_emission, only_forward, net_reciprocal);
       // Round a subnormal contribution only after combining it with emission.
       const bool reciprocal_in_range = (balance == 0.0) | nrpyl_isnormal(net_reciprocal);
       if(reciprocal_in_range & robust_isfinite(result)) {
@@ -172,31 +174,46 @@ static inline double ghl_pair_moment_source(
   const ghl_scaled_positive gain = ghl_scaled_positive_multiply(
         ghl_scaled_positive_from_double(eta[0]),
         ghl_scaled_positive_from_double(forward));
-  return ghl_pair_number_source_scaled(selection, eta, gain, first, second, first_eq, second_eq);
+  return ghl_pair_number_source_scaled(
+        selection, eta, gain, first, second, first_eq, second_eq);
 }
 
 /* Reciprocal energy opacity for validated moments. Keep intermediate
  * powers of two separate when the ordinary ratios leave the normal range. */
 static inline double ghl_pair_extinction_terms(
-      double pl, double br, double J_eq, double partner, double partner_eq) {
-  if(partner == 0.0) return 0.0;
+      double pl,
+      double br,
+      double J_eq,
+      double partner,
+      double partner_eq) {
+  if(partner == 0.0) {
+    return 0.0;
+  }
   const double reciprocal = pl + br;
-  if(reciprocal == 0.0) return 0.0;
+  if(reciprocal == 0.0) {
+    return 0.0;
+  }
   const double rate = reciprocal / J_eq;
   const double occupancy = partner / partner_eq;
-  if(nrpyl_isnormal(rate) && nrpyl_isnormal(occupancy)) return rate * occupancy;
+  if(nrpyl_isnormal(rate) && nrpyl_isnormal(occupancy)) {
+    return rate * occupancy;
+  }
   const ghl_scaled_positive emission = ghl_scaled_positive_add(
         ghl_scaled_positive_from_double(pl), ghl_scaled_positive_from_double(br));
   const ghl_scaled_positive scaled = ghl_scaled_positive_multiply(
         ghl_scaled_positive_ratio(emission, ghl_scaled_positive_from_double(J_eq)),
-        ghl_scaled_positive_ratio(ghl_scaled_positive_from_double(partner),
-                                  ghl_scaled_positive_from_double(partner_eq)));
+        ghl_scaled_positive_ratio(
+              ghl_scaled_positive_from_double(partner),
+              ghl_scaled_positive_from_double(partner_eq)));
   return scalbn(scaled.mantissa, scaled.exponent);
 }
 
 static inline double ghl_pair_extinction(
-      unsigned int selection, const double eta[3], double J_eq,
-      double partner, double partner_eq) {
+      unsigned int selection,
+      const double eta[3],
+      double J_eq,
+      double partner,
+      double partner_eq) {
   const double pl = nrpyl_pair_inverse_enabled(selection, 1) ? eta[1] : 0.0;
   const double br = nrpyl_pair_inverse_enabled(selection, 2) ? eta[2] : 0.0;
   return ghl_pair_extinction_terms(pl, br, J_eq, partner, partner_eq);

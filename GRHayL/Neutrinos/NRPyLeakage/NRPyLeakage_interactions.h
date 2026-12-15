@@ -28,8 +28,12 @@ typedef struct {
  * generated leakage opacity, source, and luminosity expressions.
  */
 static inline ghl_error_codes_t nrpyl_finish_material(
-      const ghl_nrpyleakage_medium *medium, double rho, double T,
-      bool capture_logs, bool scattering_logs, nrpyl_material_state *material) {
+      const ghl_nrpyleakage_medium *medium,
+      double rho,
+      double T,
+      bool capture_logs,
+      bool scattering_logs,
+      nrpyl_material_state *material) {
   material->rho_cgs = rho * NRPyLeakage_units_geom_to_cgs_D;
   double eta_n_minus_eta_p;
   ghl_error_codes_t error = nrpyl_prepare_nucleon_targets(
@@ -250,13 +254,14 @@ static ghl_error_codes_t nrpyl_recover_decay_tail(
   tail->geom_correction = (nrpyl_beta_moments){ correction[0], correction[1] };
   if(include_emission) {
     const double log_T = log(T);
-    const double log_emission = log_opacity + log_targets[sign > 0] + 3.0 * log_T
-                                + log(4.0 * M_PI * NRPyLeakage_c_light / NRPyLeakage_hc3);
-    tail->emission = (nrpyl_beta_moments){
-      nrpyl_pair_exp(log_emission + moments[1][0]),
-      nrpyl_pair_exp(log_emission + log_T + moments[1][1])
-    };
-    if(!robust_isfinite(tail->emission.number) || !robust_isfinite(tail->emission.energy)) {
+    const double log_emission
+          = log_opacity + log_targets[sign > 0] + 3.0 * log_T
+            + log(4.0 * M_PI * NRPyLeakage_c_light / NRPyLeakage_hc3);
+    tail->emission
+          = (nrpyl_beta_moments){ nrpyl_pair_exp(log_emission + moments[1][0]),
+                                  nrpyl_pair_exp(log_emission + log_T + moments[1][1]) };
+    if(!robust_isfinite(tail->emission.number)
+       || !robust_isfinite(tail->emission.energy)) {
       status = ghl_error_nrpyleakage_nonfinite_output;
     }
   }
@@ -278,7 +283,8 @@ static inline double nrpyl_effective_emission_with_decay(
 
   double log_opacity;
   if(!tail->recovered || nrpyl_isnormal(opacity)) {
-    const double rate = nrpyl_effective_emission_rate(free_rate, tau, opacity, phase_space);
+    const double rate
+          = nrpyl_effective_emission_rate(free_rate, tau, opacity, phase_space);
     /* Even a normal opacity can give an overflowing diffusion ratio.
      * Retry only when division lost a potentially representable rate. */
     if(rate != 0.0 || opacity == 0.0) {
@@ -287,7 +293,8 @@ static inline double nrpyl_effective_emission_with_decay(
     log_opacity = log(opacity);
   }
   else {
-    const double decay_opacity = weight == 0 ? tail->opacity.number : tail->opacity.energy;
+    const double decay_opacity
+          = weight == 0 ? tail->opacity.number : tail->opacity.energy;
     const double other_opacity = opacity - decay_opacity;
     log_opacity = tail->log_opacity[weight];
     if(other_opacity > 0.0) {
@@ -321,12 +328,14 @@ static inline ghl_error_codes_t nrpyl_add_decay_pair(
     return error;
   }
   const double target = sign > 0 ? state->Y_np : state->Y_pn;
-  const double scale = nrpyl_nucleon_opacity_scale(T, state->rho_cgs) * nrpyl_cc_strength();
-  if(!nrpyl_isnormal(target) || !nrpyl_isnormal(inverse[0]) || !nrpyl_isnormal(inverse[1])
-     || !nrpyl_isnormal(scale * target * inverse[0])
+  const double scale
+        = nrpyl_nucleon_opacity_scale(T, state->rho_cgs) * nrpyl_cc_strength();
+  if(!nrpyl_isnormal(target) || !nrpyl_isnormal(inverse[0])
+     || !nrpyl_isnormal(inverse[1]) || !nrpyl_isnormal(scale * target * inverse[0])
      || !nrpyl_isnormal(scale * target * inverse[1])
-     || (emission && (!nrpyl_isnormal(forward[0]) || !nrpyl_isnormal(forward[1])
-                     || !nrpyl_isnormal(sign > 0 ? state->Y_pn : state->Y_np)))) {
+     || (emission
+         && (!nrpyl_isnormal(forward[0]) || !nrpyl_isnormal(forward[1])
+             || !nrpyl_isnormal(sign > 0 ? state->Y_pn : state->Y_np)))) {
     const ghl_error_codes_t recovery = nrpyl_recover_decay_tail(
           medium, state, T, eta, sign, emission != NULL, tail);
     /* Range failures leave a complete tail for final output sanitization.

@@ -1,14 +1,14 @@
-#include "NRPyLeakage_pair_range.h"
 #include "NRPyLeakage_pair_forward_blocking.h"
 #include "NRPyLeakage_pair_number_source.h"
+#include "NRPyLeakage_pair_range.h"
 #include <float.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
 
-#include "ghl_radiation.h"
 #include "NRPyLeakage_scaled_positive.h"
+#include "ghl_radiation.h"
 
 /*
  * Instantaneous isotropic grey electron-flavor pair sources. This pure helper
@@ -98,8 +98,9 @@ static bool nrpyl_pair_evaluate_scaled(
     }
     const int partner = 1 - s;
     const double *eta = coefficients->eta_E[s];
-    extinction[s] = ghl_pair_extinction(coefficients->pair_inverse, eta, coefficients->J_eq[s],
-                                        radiation->n[partner], coefficients->n_eq[partner]);
+    extinction[s] = ghl_pair_extinction(
+          coefficients->pair_inverse, eta, coefficients->J_eq[s], radiation->n[partner],
+          coefficients->n_eq[partner]);
     energy_source[s] = ghl_pair_number_source_scaled(
           coefficients->pair_inverse, eta, forward[s], radiation->n[partner],
           radiation->J[s], coefficients->n_eq[partner], coefficients->J_eq[s]);
@@ -341,11 +342,12 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
     }
     const int partner = 1 - s;
     const double *eta = eta_E[s];
-    extinction[s] = ghl_pair_extinction(selection, eta, coefficients->J_eq[s],
-                                        radiation->n[partner], coefficients->n_eq[partner]);
+    extinction[s] = ghl_pair_extinction(
+          selection, eta, coefficients->J_eq[s], radiation->n[partner],
+          coefficients->n_eq[partner]);
     energy_source[s] = ghl_pair_moment_source(
-          selection, eta, forward_ratios[s + 1], radiation->n[partner],
-          radiation->J[s], coefficients->n_eq[partner], coefficients->J_eq[s]);
+          selection, eta, forward_ratios[s + 1], radiation->n[partner], radiation->J[s],
+          coefficients->n_eq[partner], coefficients->J_eq[s]);
     if(!robust_isfinite(energy_source[s]) || !robust_isfinite(extinction[s])) {
       return ghl_error_nrpyleakage_nonfinite_output;
     }

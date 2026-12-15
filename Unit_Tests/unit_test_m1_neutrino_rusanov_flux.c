@@ -41,10 +41,52 @@ static void check_densitized_jump(const ghl_m1_parameters *params) {
   double N, E, F[3];
   /* The coordinate light speed cancels the volume exactly. */
   if(ghl_m1_compute_neutrino_rusanov_flux(
-           params, &nu, &metric, ghl_m1_dirn0, &left, &right, &closure, &closure,
-           zero, zero, zero, zero, 0x1p-500, &N, &E, F) != ghl_success
+           params, &nu, &metric, ghl_m1_dirn0, &left, &right, &closure, &closure, zero,
+           zero, zero, zero, 0x1p-500, &N, &E, F)
+           != ghl_success
      || N != -0.5 * right.N) {
     fail_case("densitized number jump underflowed", 386);
+  }
+}
+
+static void check_densitized_cancellation(const ghl_m1_parameters *params) {
+  /* Stretch a transverse axis so the volume is 2^500 while the normal
+   * velocity remains unrestricted up to unity. A current with alpha v
+   * equal to the signed speed cancels a one-sided jump exactly. */
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(4, 0, 0, 0, 1, 0, 0, 0x1p1000, 0, 1, &metric);
+  const ghl_m1_neutrino_parameters nu = { 0 };
+  ghl_m1_closure closure = { .chi = 1.0 / 3.0 };
+  for(int i = 0; i < 3; ++i) {
+    closure.P[i][i] = metric.gammaUU[i][i] / 3.0;
+  }
+  const double cases[][3] = { /* speed, density, normal velocity on the populated side */
+                              { 0, 1, 0 },
+                              { 2, 0x1p-1040, 0 },
+                              { 2, 0x1p-1040, 0.25 },
+                              { 2, 0x1p524, 0.5 },
+                              { 2, 0x1p523, 0.5 }
+  };
+  for(int i = 0; i < 5; ++i) {
+    for(int side = 0; side < 2; ++side) {
+      const double sign = side ? 1 : -1;
+      ghl_m1_neutrino_state states[2] = { { .E = 1 }, { .E = 1 } };
+      double currents[2][3] = { { 0 } }, velocities[2][3] = { { 0 } };
+      states[side].N = cases[i][1];
+      velocities[side][0] = sign * cases[i][2];
+      currents[side][0] = states[side].N * velocities[side][0];
+      double N, E, F[3];
+      const double expected
+            = sign * (0x1p499 * cases[i][1]) * (4 * cases[i][2] - cases[i][0]);
+      if(ghl_m1_compute_neutrino_rusanov_flux(
+               params, &nu, &metric, ghl_m1_dirn0, states, states + 1, &closure,
+               &closure, currents[0], currents[1], velocities[0], velocities[1],
+               cases[i][0], &N, &E, F)
+               != ghl_success
+         || N != expected) {
+        fail_case("incorrect densitized one-sided current", i);
+      }
+    }
   }
 }
 
@@ -1015,24 +1057,27 @@ static void check_rusanov_arithmetic_boundaries(const ghl_m1_parameters *params)
 }
 
 static void check_stationary_current(
-      const ghl_m1_parameters *params, const ghl_m1_neutrino_parameters *nu) {
+      const ghl_m1_parameters *params,
+      const ghl_m1_neutrino_parameters *nu) {
   ghl_metric_quantities metric;
   ghl_initialize_metric(5, 3, 0, 0, 1, 0, 0, 1, 0, 1, &metric);
   /* Eulerian rest, isotropic radiation comoving with stationary fluid,
    * and a one-ulp departure from the first stationary solution. */
   for(int i = 0; i < 3; ++i) {
-    const ghl_primitive_quantities prims = {
-      .u0 = i == 1 ? 0.25 : 0.2, .vU = { i == 1 ? 0 : -3 }
-    };
-    const ghl_m1_neutrino_state state = {
-      .E = i == 1 ? 7 : 5, .F = { i == 1 ? 5 : i == 2 ? nextafter(3., 4.) : 3 }, .N = 0x1p55
-    };
+    const ghl_primitive_quantities prims
+          = { .u0 = i == 1 ? 0.25 : 0.2, .vU = { i == 1 ? 0 : -3 } };
+    const ghl_m1_neutrino_state state = { .E = i == 1 ? 7 : 5,
+                                          .F = { i == 1   ? 5
+                                                 : i == 2 ? nextafter(3., 4.)
+                                                          : 3 },
+                                          .N = 0x1p55 };
     ghl_m1_neutrino_current current;
     double flux;
     if(ghl_m1_neutrino_derive_current(params, nu, &metric, &prims, &state, &current)
              != ghl_success
        || ghl_m1_neutrino_physical_number_flux_from_current(
-             &metric, &state, &current, ghl_m1_dirn0, &flux) != ghl_success
+                &metric, &state, &current, ghl_m1_dirn0, &flux)
+                != ghl_success
        || flux != (i == 2 ? 16.0 : 0.0)) {
       fail_case("incorrect number flux near stationarity", i);
     }
@@ -1056,6 +1101,7 @@ int main(int argc, char **argv) {
   }
   ghl_m1_neutrino_parameters nu_params;
   m1_neutrino_seeded_default_parameters(&nu_params);
+  check_densitized_cancellation(&m1_params);
   check_stationary_current(&m1_params, &nu_params);
   if(fixture_dir != NULL) {
     char error[256] = { 0 };

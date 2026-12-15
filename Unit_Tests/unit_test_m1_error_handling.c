@@ -6,8 +6,11 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_implicit.h"
+#include "../GRHayL/Radiation/ghl_m1_rusanov_private.h"
 #include "../GRHayL/Radiation/ghl_m1_utils.h"
 #include "ghl_m1.h"
+#include "ghl_m1_stress_energy.h"
+#include "ghl_m1_transport.h"
 #include "m1_helpers/m1_thcm1_fixture_utils.h"
 #include "m1_helpers/m1_thcm1_transport_fixture.h"
 #include "m1_test_utils.h"
@@ -56,6 +59,9 @@ static const fatal_error_case m1_error_cases[] = {
   { ghl_error_m1_invalid_metric, "M1 operation received an invalid metric" },
   { ghl_error_m1_invalid_implicit_jacobian,
     "M1 implicit solve produced an invalid Jacobian" },
+  { ghl_error_m1_invalid_state_admission,
+    "Unknown M1 radiation energy admission policy" },
+  { ghl_error_m1_dense_scaling_underflow, "M1 dense scaling would lose precision" },
   { ghl_error_m1_invalid_state, "M1 operation received an invalid radiation state" },
   { ghl_error_m1_implicit_admissibility,
     "M1 implicit trial state is outside the admissible domain" },
@@ -139,6 +145,13 @@ static const fatal_error_case shared_error_cases[] = {
   { ghl_error_nn_c2p_missing_array, "missing one or more arrays" },
   { ghl_error_nn_c2p_invalid_kind, "unsupported transform or output kind" },
   { ghl_error_nn_c2p_invalid_number, "non-finite or invalid numeric data" },
+  { ghl_error_nrpyleakage_medium_unavailable,
+    "requires additional EOS composition data" },
+  { ghl_error_nrpyleakage_medium_invalid,
+    "invalid EOS composition data or reaction inputs" },
+  { ghl_error_nrpyleakage_pair_invalid, "Invalid NRPyLeakage pair coefficients" },
+  { ghl_error_nrpyleakage_pair_number_range,
+    "pair number source is outside binary64 range" },
   { ghl_error_nrpyleakage_blocking, "nucleon-blocking evaluator received invalid data" },
   { ghl_error_nrpyleakage_nonfinite_output, "replaced one or more non-finite outputs" },
   { ghl_error_invalid_neos, "Hybrid EOS piece count is outside the supported range" },
@@ -2186,7 +2199,7 @@ static void check_neutrino_repair_boundaries(void) {
 /* The canonical repair evaluates its scaled flux norm via the interposable
  * ghl_m1_finish_scaled_norm_ratio. To exercise its guarded post-repair
  * rejections without changing accepted-input behavior, this interposer
- * scripts the second ratio evaluation only. Everything else delegates to
+ * scripts selected ratio evaluations. Everything else delegates to
  * the library under RTLD_NEXT. Linux-only per the ELF interposition
  * requirement; macOS builds omit these cases and still run the ordinary
  * repair boundary tests. */
@@ -2225,6 +2238,11 @@ ghl_error_codes_t ghl_m1_finish_scaled_norm_ratio(
     }
   }
   const int call = m1_finish_script.calls++;
+  /* Simulate a rescale landing one ulp outside the strict cone. */
+  if(call == 1 && m1_finish_script.fail_on_call == 2) {
+    *ratio = m1_finish_script.return_value;
+    return ghl_success;
+  }
   if(call == m1_finish_script.fail_on_call) {
     *ratio = m1_finish_script.return_value;
     return m1_finish_script.return_code;
@@ -2235,6 +2253,54 @@ ghl_error_codes_t ghl_m1_finish_scaled_norm_ratio(
 #endif /* __linux__ */
 
 #if defined(__linux__)
+/* A nonfinite scalar retry must not replace the finite original flux
+ * or apply the retry's reduced volume to it. Interpose only on the
+ * requested scaled number jump and delegate every other component. */
+static double failing_retry_speed;
+static bool retry_failed;
+
+double ghl_rusanov_candidate_finite(
+      double left,
+      double right,
+      double fL,
+      double fR,
+      double speed) {
+  if(failing_retry_speed > 0 && speed == failing_retry_speed && left == 0
+     && right == DBL_MIN && fL == 0 && fR == 0) {
+    retry_failed = true;
+    return INFINITY;
+  }
+  typedef double (*candidate_fn)(double, double, double, double, double);
+  candidate_fn candidate
+        = (candidate_fn)dlsym(RTLD_NEXT, "ghl_rusanov_candidate_finite");
+  if(candidate == NULL) {
+    fail_test("could not resolve scalar Rusanov kernel");
+  }
+  return candidate(left, right, fL, fR, speed);
+}
+
+static void check_failed_number_flux_retry(void) {
+  ghl_m1_parameters params;
+  ghl_abort_if_error(
+        ghl_m1_initialize(0.5, 1.e-12, 1, 1.e-6, 1.e-10, 100, 1.e-10, &params));
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1, 0, 0, 0, 16, 0, 0, 1, 0, 1, &metric);
+  const ghl_m1_neutrino_parameters nu = { 0 };
+  const ghl_m1_neutrino_state left = { .E = 1 }, right = { .E = 1, .N = DBL_MIN };
+  const ghl_m1_closure closure = { .chi = 1, .P = { { 0.0625 } } };
+  const double zero[3] = { 0 };
+  double N, E, F[3];
+  /* Speed 1/2 gives -DBL_MIN/4 before multiplication by volume four. */
+  failing_retry_speed = 2;
+  const ghl_error_codes_t error = ghl_m1_compute_neutrino_rusanov_flux(
+        &params, &nu, &metric, ghl_m1_dirn0, &left, &right, &closure, &closure, zero,
+        zero, zero, zero, 0.5, &N, &E, F);
+  failing_retry_speed = 0;
+  if(error != ghl_success || !retry_failed || N != -DBL_MIN || E != 0 || F[0] != 4) {
+    fail_test("failed scalar retry corrupted densitized flux");
+  }
+}
+
 static void check_repair_post_ratio_contract(void) {
   ghl_m1_parameters params;
   require_error_code(
@@ -2282,6 +2348,42 @@ static void check_repair_post_ratio_contract(void) {
   }
   if(m1_finish_script.calls != 2) {
     fail_test("cone rejection did not reach the second norm evaluation");
+  }
+  for(int i = 0; i < 2; ++i) {
+    m1_finish_script
+          = (scripted_finish_context){ .fail_on_call = 2,
+                                       .return_value = focus,
+                                       .return_code
+                                       = i ? ghl_success : ghl_error_m1_invalid_state };
+    state = original;
+    require_error_code(
+          ghl_m1_realizability_repair(&params, &metric, &state),
+          ghl_error_m1_invalid_state,
+          "repair published an unverified inward adjustment");
+    if(m1_finish_script.calls != 3 || memcmp(&state, &original, sizeof state)) {
+      fail_test("failed inward adjustment changed state or skipped verification");
+    }
+  }
+  /* At the rounded cone boundary the direct hypot comparison passes.
+   * Failure of the strict ratio check must still reject the anchor. */
+  const double flux[3] = { permitted_flux_factor };
+  m1_finish_script
+        = (scripted_finish_context){ .fail_on_call = 0,
+                                     .return_code = ghl_error_m1_invalid_state };
+  double theta = -1;
+  require_error_code(
+        ghl_m1_transport_cone_blend_factor(&params, NULL, 0, 1, flux, 1, flux, &theta),
+        ghl_error_m1_implicit_admissibility, "limiter admitted an unverified anchor");
+  if(theta != -1 || m1_finish_script.calls != 1) {
+    fail_test("invalid cone evaluation");
+  }
+  /* A zero norm cannot define a pencil direction. */
+  m1_finish_script = (scripted_finish_context){ .fail_on_call = 0 };
+  double speed;
+  ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
+        &metric, &original, ghl_m1_dirn1, &speed));
+  if(speed != 1) {
+    fail_test("degenerate norm did not retain light speed");
   }
   m1_finish_script = (scripted_finish_context){ .calls = 0, .fail_on_call = -1 };
 }
@@ -2887,7 +2989,8 @@ static void check_closure_decomposition_basis(void) {
   const double direction[3] = { 0.6, 0.8, 0.0 };
   double thin[3][3], thick[3][3];
   require_error_code(
-        ghl_m1_compute_minerbo_decomposition(&params, &metric, &rest, &beam, thin, thick),
+        ghl_m1_compute_minerbo_decomposition(
+              &params, &metric, &rest, &beam, thin, thick),
         ghl_success, "flat-space pressure decomposition");
   for(int i = 0; i < 3; ++i) {
     for(int j = 0; j < 3; ++j) {
@@ -2961,7 +3064,8 @@ static void check_closure_decomposition_basis(void) {
               &params, &metric, &slow, &streaming_fallback, &closure),
         ghl_success, "finite contravariant fallback pressure");
   if(closure.four_point_compatibility) {
-    fail_test("unrepresentable isotropic basis case did not enter the Eulerian fallback");
+    fail_test(
+          "unrepresentable isotropic basis case did not enter the Eulerian fallback");
   }
   require_error_code(
         ghl_m1_compute_closure_decomposition_diagnostic(
@@ -2972,12 +3076,133 @@ static void check_closure_decomposition_basis(void) {
   }
 }
 
+static ghl_error_codes_t
+identity_residual(const void *context, const double U[4], double residual[4]) {
+  const double *target = context;
+  for(int i = 0; i < 4; ++i) {
+    residual[i] = U[i] - target[i];
+  }
+  return ghl_success;
+}
+
+static ghl_error_codes_t identity_jacobian(
+      const void *context,
+      const double U[4],
+      const double residual[4],
+      double jacobian[4][4]) {
+  (void)context;
+  (void)U;
+  (void)residual;
+  for(int i = 0; i < 4; ++i) {
+    for(int j = 0; j < 4; ++j) {
+      jacobian[i][j] = i == j;
+    }
+  }
+  return ghl_success;
+}
+
+static void check_positive_newton_admission(void) {
+  ghl_m1_parameters params;
+  ghl_abort_if_error(
+        ghl_m1_initialize(0.5, 1.e-12, 1, 1.e-6, 1.e-10, 100, 1.e-10, &params));
+  params.state_admission = ghl_m1_state_admission_positive;
+  ghl_metric_quantities metric;
+  m1_setup_flat_metric(&metric);
+  metric.sqrt_detgamma = 4;
+  const ghl_m1_newton_callbacks callbacks
+        = { .residual = identity_residual, .jacobian = identity_jacobian };
+  /* Each initial guess is an exact root. Undensitizing by four hides
+   * the smallest nonzero input, so admission must inspect U itself. */
+  const double tiny = nextafter(0.0, 1.0);
+  const double roots[][4] = { { 0 },       { 1 },          { -1 },           { tiny },
+                              { 0, tiny }, { 0, 0, tiny }, { 0, 0, 0, tiny } };
+  for(int i = 0; i < 7; ++i) {
+    double out[4] = { -2 };
+    require_error_code(
+          ghl_m1_newton_solve_4d(
+                &params, &metric, &callbacks, roots[i], roots[i], out, NULL),
+          i < 2 ? ghl_success : ghl_error_m1_implicit_admissibility,
+          "incorrect positive Newton admission");
+    if(i < 2 ? memcmp(out, roots[i], sizeof out) != 0 : out[0] != -2) {
+      fail_test("Newton published incorrect root");
+    }
+  }
+}
+
+static void check_beam_source_limits(void) {
+  ghl_m1_parameters params;
+  ghl_abort_if_error(
+        ghl_m1_initialize(DBL_EPSILON, 1.e-12, 1, 1.e-6, 1.e-10, 100, 1.e-10, &params));
+  ghl_metric_quantities metric, d[3] = { 0 };
+  m1_setup_flat_metric(&metric);
+  const ghl_primitive_quantities prims = { .u0 = 1 };
+  ghl_stress_energy stress;
+  for(int i = 1; i < 3; ++i) {
+    ghl_m1_neutrino_state states[3] = { { .E = 1, .F = { 0.25 } },
+                                        { .E = 1, .F = { 0.25 } },
+                                        { .E = 1, .F = { 0.25 } } };
+    states[i].F[0] = -0.25;
+    ghl_abort_if_error(ghl_m1_compute_neutrino_species_tmunu_lowered(
+          &params, &metric, &prims, states, &stress));
+    if(stress.T4[0][1] != -0.25) {
+      fail_test("species momentum cancellation failed");
+    }
+  }
+  ghl_m1_rad_state rad = { .E = 2, .F = { 2 } };
+  ghl_m1_closure closure = { .chi = 1, .P = { { 2 } } };
+  ghl_extrinsic_curvature curv = { 0 };
+  ghl_m1_sources sources;
+  curv.K[0][0] = DBL_MIN / 4;
+  for(int i = 0; i < 2; ++i) {
+    metric.sqrt_detgamma = i ? 4 : 1;
+    ghl_abort_if_error(ghl_m1_compute_geometry_sources(
+          &params, &metric, d, d + 1, d + 2, &curv, &rad, &closure, &sources));
+    if(sources.S_E != metric.sqrt_detgamma * (DBL_MIN / 2)) {
+      fail_test("lost beam pressure source");
+    }
+  }
+  m1_setup_flat_metric(&metric);
+  /* Within closure roundoff, retain supplied transverse pressure. */
+  closure.P[1][1] = DBL_EPSILON;
+  curv.K[1][1] = 1;
+  ghl_abort_if_error(ghl_m1_compute_geometry_sources(
+        &params, &metric, d, d + 1, d + 2, &curv, &rad, &closure, &sources));
+  ghl_abort_if_error(
+        ghl_m1_compute_stress_energy(&params, &metric, &rad, &closure, &stress));
+  if(sources.S_E != DBL_EPSILON || stress.T4[2][2] != DBL_EPSILON) {
+    fail_test("discarded transverse pressure");
+  }
+  closure.P[1][1] = 0;
+  metric.betaU[1] = DBL_MAX;
+  require_error_code(
+        ghl_m1_compute_stress_energy(&params, &metric, &rad, &closure, &stress),
+        ghl_error_m1_invalid_state, "accepted overflowing shifted beam");
+
+  /* The norm is 2 F_x < E, but raising the index gives 4 F_x. */
+  ghl_initialize_metric(1, 0, 0, 0, 0.25, 0, 0, 1, 0, 1, &metric);
+  rad.E = 0.75 * DBL_MAX;
+  rad.F[0] = 0.3125 * DBL_MAX;
+  closure.P[0][0] = 0;
+  closure.P[1][1] = rad.E;
+  sources.S_E = 7;
+  require_error_code(
+        ghl_m1_compute_geometry_sources(
+              &params, &metric, d, d + 1, d + 2, &curv, &rad, &closure, &sources),
+        ghl_error_m1_invalid_state, "accepted overflowing raised flux");
+  if(sources.S_E != 7) {
+    fail_test("published invalid geometry source");
+  }
+}
+
 int main(void) {
+  check_positive_newton_admission();
+  check_beam_source_limits();
   check_closure_decomposition_basis();
   check_closure_covariance_boundaries();
   check_jacobi_iteration_contract();
   check_upward_rounding_overflows();
 #if defined(__linux__)
+  check_failed_number_flux_retry();
   check_repair_post_ratio_contract();
 #endif
   check_psd_congruence_overflow();

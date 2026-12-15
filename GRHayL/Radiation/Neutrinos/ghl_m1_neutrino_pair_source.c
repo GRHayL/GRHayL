@@ -1,10 +1,10 @@
-#include "ghl_pair_forward_blocking.h"
-#include "ghl_pair_number_source.h"
 #include "../ghl_m1_utils.h"
 #include "ghl_m1.h"
-#include "ghl_radiation.h"
 #include "ghl_m1_neutrino_implicit.h"
 #include "ghl_m1_neutrino_pair_extinction.h"
+#include "ghl_pair_forward_blocking.h"
+#include "ghl_pair_number_source.h"
+#include "ghl_radiation.h"
 
 #include <math.h>
 
@@ -84,14 +84,16 @@ ghl_error_codes_t ghl_m1_pair_prepare_log_rates(
 ghl_error_codes_t ghl_m1_pair_forward_factors(
       const ghl_m1_neutrino_parameters nu_params[2],
       const ghl_m1_neutrino_current current[2],
-      const ghl_m1_neutrino_rates rates[2], double forward[3]) {
+      const ghl_m1_neutrino_rates rates[2],
+      double forward[3]) {
   forward[0] = forward[1] = forward[2] = 1.0;
   if(!ghl_m1_pair_annihilation_active(rates)) {
     return ghl_success;
   }
   for(int s = 0; s < 2; ++s) {
     if(rates[s].J_eq <= 0.0
-       || !(nu_params[s].pair_max_occupation >= 0.0 && nu_params[s].pair_max_occupation <= 1.0)
+       || !(nu_params[s].pair_max_occupation >= 0.0
+            && nu_params[s].pair_max_occupation <= 1.0)
        || (current[s].n_com > 0.0 && !(current[s].J > 0.0))) {
       return ghl_error_m1_invalid_state;
     }
@@ -99,11 +101,10 @@ ghl_error_codes_t ghl_m1_pair_forward_factors(
   const ghl_nrpyleakage_pair_vacuum *vacuum = &rates[0].annihilation_vacuum;
   if(vacuum->unblocking[0] != 0.0 || vacuum->unblocking[1] != 0.0
      || vacuum->energy_asymmetry != 0.0) {
-    const double dilution[2] = {
-      ghl_pair_dilution(current[0].n_com, rates[0].n_eq),
-      ghl_pair_dilution(current[1].n_com, rates[1].n_eq)
-    };
-    const double bounds[2] = { nu_params[0].pair_max_occupation, nu_params[1].pair_max_occupation };
+    const double dilution[2] = { ghl_pair_dilution(current[0].n_com, rates[0].n_eq),
+                                 ghl_pair_dilution(current[1].n_com, rates[1].n_eq) };
+    const double bounds[2]
+          = { nu_params[0].pair_max_occupation, nu_params[1].pair_max_occupation };
     ghl_pair_forward_from_dilution(vacuum, dilution, bounds, forward);
     for(int m = 0; m < 3; ++m) {
       if(!isfinite(forward[m]) || !(forward[m] > 0.0)) {
@@ -143,7 +144,8 @@ static bool ghl_m1_pair_number_extent_scaled(
   const ghl_scaled_positive denominator = ghl_scaled_positive_add(B, root);
   /* Reaching the quadratic requires emission or a nonempty smaller leg.
    * Its scaled constant is positive, so a zero root would lose number. */
-  return ghl_m1_scaled_positive_divide(&two_C, &denominator, endpoint) && *endpoint > 0.0;
+  return ghl_m1_scaled_positive_divide(&two_C, &denominator, endpoint)
+         && *endpoint > 0.0;
 }
 
 /* Solve the shared extent equation by evolving the smaller endpoint number.
@@ -174,7 +176,8 @@ static ghl_error_codes_t ghl_m1_pair_number_extent(
   const double *emission = rates[0].eta_N_pair;
   double selected[3];
   for(int c = 0; c < 3; ++c) {
-    selected[c] = nrpyl_pair_inverse_enabled(rates[0].pair_inverse, c) ? emission[c] : 0.0;
+    selected[c]
+          = nrpyl_pair_inverse_enabled(rates[0].pair_inverse, c) ? emission[c] : 0.0;
   }
   const double *inverse = selected;
   const bool dilute = rates[0].dilute_lte;
@@ -184,8 +187,9 @@ static ghl_error_codes_t ghl_m1_pair_number_extent(
     const double gain = ghl_m1_pair_forward_number(rates[0].eta_N_pair, forward, h);
     new_number[0] = state[0].N + gain;
     new_number[1] = state[1].N + gain;
-    return isfinite(new_number[0]) && isfinite(new_number[1]) ? ghl_success
-                                                             : ghl_error_m1_implicit_admissibility;
+    return isfinite(new_number[0]) && isfinite(new_number[1])
+                 ? ghl_success
+                 : ghl_error_m1_implicit_admissibility;
   }
   const double annihilation = emission[ghl_m1_neutrino_pair_process_pair];
   double q = forward * annihilation;
@@ -247,7 +251,8 @@ static ghl_error_codes_t ghl_m1_pair_number_extent(
       const ghl_scaled_positive term
             = ghl_scaled_positive_from_double(rates[0].eta_N_pair[process]);
       scaled_q = ghl_scaled_positive_add(scaled_q, term);
-      scaled_H = ghl_scaled_positive_add(scaled_H, ghl_scaled_positive_from_double(inverse[process]));
+      scaled_H = ghl_scaled_positive_add(
+            scaled_H, ghl_scaled_positive_from_double(inverse[process]));
     }
     /* The dilute coefficient already contains both LTE denominators. */
     if(dilute) {
@@ -286,27 +291,34 @@ static ghl_error_codes_t ghl_m1_pair_number_extent(
 
 /* Only inverse plasmon decay and bremsstrahlung contribute to energy extinction. */
 ghl_error_codes_t ghl_m1_neutrino_pair_energy_extinction(
-      const ghl_m1_neutrino_rates *restrict rates, const double partner_n_com,
-      const double partner_n_eq, double *restrict kappa_a_E) {
+      const ghl_m1_neutrino_rates *restrict rates,
+      const double partner_n_com,
+      const double partner_n_eq,
+      double *restrict kappa_a_E) {
   if(rates == NULL || kappa_a_E == NULL || !isfinite(partner_n_com)
      || partner_n_com < 0.0 || !ghl_pair_inverse_valid(rates->pair_inverse)) {
     return ghl_error_m1_invalid_state;
   }
   if(rates->dilute_lte) {
     if(rates->pair_inverse != rates->dilute_pair_inverse
-       || (rates->pair_inverse == ghl_pair_inverse_off && rates->inverse_energy != 0.0)) {
+       || (rates->pair_inverse == ghl_pair_inverse_off
+           && rates->inverse_energy != 0.0)) {
       return ghl_error_m1_invalid_state;
     }
     return ghl_m1_pair_dilute_product(rates->inverse_energy, partner_n_com, kappa_a_E)
-                 ? ghl_success : ghl_error_m1_invalid_state;
+                 ? ghl_success
+                 : ghl_error_m1_invalid_state;
   }
   double kappa = 0.0;
-  for(int p = ghl_m1_neutrino_pair_process_plasmon; p < ghl_m1_neutrino_pair_process_count; ++p) {
-    if(!nrpyl_pair_inverse_enabled(rates->pair_inverse, p) || rates->eta_E_pair[p] == 0.0) {
+  for(int p = ghl_m1_neutrino_pair_process_plasmon;
+      p < ghl_m1_neutrino_pair_process_count; ++p) {
+    if(!nrpyl_pair_inverse_enabled(rates->pair_inverse, p)
+       || rates->eta_E_pair[p] == 0.0) {
       continue;
     }
     if(!(isfinite(rates->eta_E_pair[p]) && rates->eta_E_pair[p] >= 0.0
-         && isfinite(rates->J_eq) && rates->J_eq > 0.0 && isfinite(partner_n_eq) && partner_n_eq > 0.0)) {
+         && isfinite(rates->J_eq) && rates->J_eq > 0.0 && isfinite(partner_n_eq)
+         && partner_n_eq > 0.0)) {
       return ghl_error_m1_invalid_state;
     }
     double contribution;
@@ -345,8 +357,10 @@ ghl_error_codes_t ghl_m1_pair_make_effective_rates(
   if(extinction_error != ghl_success) {
     return extinction_error;
   }
-  *emission = (ghl_m1_pair_emission){ .rates = pair_rates, .partner = partner_n_com,
-                                     .partner_eq = partner_n_eq, .forward = forward };
+  *emission = (ghl_m1_pair_emission){ .rates = pair_rates,
+                                      .partner = partner_n_com,
+                                      .partner_eq = partner_n_eq,
+                                      .forward = forward };
   ghl_scaled_positive *scaled_emission = &emission->scaled;
   if(!isfinite(eta_E)) {
     *scaled_emission = ghl_scaled_positive_multiply(
@@ -378,21 +392,6 @@ ghl_error_codes_t ghl_m1_pair_make_effective_rates(
   effective_rates->inelastic_scattering = false;
   ghl_m1_pair_zero_fields(effective_rates);
   return ghl_success;
-}
-
-static void ghl_m1_pair_record_ef_repair(
-      const ghl_m1_neutrino_state *restrict before,
-      const ghl_m1_neutrino_state *restrict after,
-      ghl_m1_neutrino_diagnostics *restrict diagnostics) {
-  bool changed = before->E != after->E;
-  diagnostics->repair_dE += fabs(after->E - before->E);
-  for(int i = 0; i < 3; ++i) {
-    changed |= before->F[i] != after->F[i];
-    diagnostics->repair_dF[i] += fabs(after->F[i] - before->F[i]);
-  }
-  if(changed) {
-    diagnostics->EF_repairs++;
-  }
 }
 
 /* For equal energy and momentum extinction, the J terms cancel in the
@@ -505,7 +504,7 @@ static ghl_error_codes_t ghl_m1_pair_attempt_schedule(
       }
     }
 
-    double forward[3] = {1., 1., 1.};
+    double forward[3] = { 1., 1., 1. };
     ghl_m1_neutrino_rates corrected[2];
     const ghl_m1_neutrino_rates *trial = rates;
     ghl_m1_neutrino_state candidate_state[ghl_m1_pair_species_count]
@@ -515,7 +514,8 @@ static ghl_error_codes_t ghl_m1_pair_attempt_schedule(
       if(rates[0].log_annihilation.active) {
         error = ghl_m1_pair_prepare_log_rates(nu_params, current, rates, corrected);
         trial = corrected;
-      } else {
+      }
+      else {
         error = ghl_m1_pair_forward_factors(nu_params, current, rates, forward);
       }
       if(error != ghl_success) {
@@ -544,9 +544,8 @@ static ghl_error_codes_t ghl_m1_pair_attempt_schedule(
         const double partner_n_com
               = candidate_state[partner].N / current[partner].Gamma_N;
         error = ghl_m1_pair_make_effective_rates(
-              &trial[species], partner_n_com, trial[partner].n_eq,
-              forward[species + 1], &effective_rates,
-              &emission);
+              &trial[species], partner_n_com, trial[partner].n_eq, forward[species + 1],
+              &effective_rates, &emission);
         if(error != ghl_success) {
           return error;
         }
@@ -602,21 +601,14 @@ static ghl_error_codes_t ghl_m1_pair_attempt_schedule(
       for(int i = 0; i < 3; ++i) {
         repaired_state.F[i] = U_out[i + 1] / sqrt_detgamma;
       }
-      /* Newton publishes only finite, admissible U_out values. This division
-       * is the same round trip checked on its success path; the energy repair
-       * below handles its allowed one-ULP floor rounding. */
-      const ghl_m1_neutrino_state before_repair = repaired_state;
-      ghl_m1_rad_state rad_state = ghl_m1_neutrino_project_rad_state(&repaired_state);
-      /* Public validation and Newton's accepted-state check establish the
-       * same configuration, SPD metric, finite flux, and positive energy
-       * required by realizability_repair. Its error exits cannot occur here. */
-      (void)ghl_m1_realizability_repair(m1_params, metric, &rad_state);
-      repaired_state.E = rad_state.E;
-      for(int i = 0; i < 3; ++i) {
-        repaired_state.F[i] = rad_state.F[i];
+      /* The number-floor veto above guarantees an E/F-only repair. Use
+       * the same checked diagnostic accumulation as the independent stage. */
+      error = ghl_m1_repair_neutrino_state(
+            m1_params, &nu_params[species], metric, &repaired_state,
+            &current_diagnostics[species]);
+      if(error != ghl_success) {
+        return error;
       }
-      ghl_m1_pair_record_ef_repair(
-            &before_repair, &repaired_state, &current_diagnostics[species]);
       /* A zero step can expose a round-trip repair without changing the
        * already validated source base or publishing a pair exchange. */
       if(h != 0.0) {
@@ -747,8 +739,9 @@ ghl_error_codes_t ghl_m1_solve_neutrino_pair_source_update(
             error, state_transport, state_out, exchange, diagnostics,
             neutrino_diagnostics);
     }
-    if(stage_diagnostics[species].N_floor_repairs
-       != neutrino_diagnostics[species].N_floor_repairs) {
+    if(pair_rates_active
+       && stage_diagnostics[species].N_floor_repairs
+                != neutrino_diagnostics[species].N_floor_repairs) {
       return ghl_m1_pair_publish_abort(
             ghl_error_m1_invalid_state, state_transport, state_out, exchange,
             diagnostics, neutrino_diagnostics);
@@ -767,20 +760,18 @@ ghl_error_codes_t ghl_m1_solve_neutrino_pair_source_update(
     return ghl_success;
   }
 
-  const int fallback_schedule[] = { 1, 2, 4, 8, 16 };
-  const int num_schedules
-        = m1_params->host_owns_source_retries ? 1 : (int)(sizeof(fallback_schedule) / sizeof(fallback_schedule[0]));
+  const int limit = ghl_m1_neutrino_max_substeps(m1_params->host_owns_source_retries);
   ghl_m1_neutrino_state pair_state[ghl_m1_pair_species_count];
   ghl_m1_neutrino_diagnostics pair_diagnostics[ghl_m1_pair_species_count];
   ghl_m1_implicit_solve_diagnostics pair_solve_diagnostics[ghl_m1_pair_species_count];
   int successful_substeps = 0;
-  for(int schedule = 0; schedule < num_schedules; ++schedule) {
+  for(int count = 1; count <= limit; count *= 2) {
     error = ghl_m1_pair_attempt_schedule(
           m1_params, nu_params, metric, prims_frozen, rates, nonpair_state,
-          stage_diagnostics, dt, fallback_schedule[schedule], pair_state,
-          pair_diagnostics, pair_solve_diagnostics);
+          stage_diagnostics, dt, count, pair_state, pair_diagnostics,
+          pair_solve_diagnostics);
     if(error == ghl_success) {
-      successful_substeps = fallback_schedule[schedule];
+      successful_substeps = count;
       break;
     }
     if(!ghl_m1_schedule_error_allows_retry(error)) {

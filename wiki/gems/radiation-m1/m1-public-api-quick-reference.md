@@ -106,15 +106,19 @@ Jacobian fallbacks, and optional local source methods, see
 
 Include [ghl_m1_dense_solver.h](../../../GRHayL/include/ghl_m1_dense_solver.h)
 directly. All systems use a positive dimension and contiguous row-major
-storage. The checked routines return `ghl_error_codes_t`. Their legacy
-counterparts return one for success and zero for failure.
+storage. The checked routines return `ghl_error_codes_t`. Success is
+`ghl_success` (zero). The GRHayLM1 coupled stage uses the compatibility
+call `ghl_m1_dense_linear_solve`, which returns one for success and zero
+for failure. The solves use a common power of two to keep small updates
+representable until division by a later pivot. A range failure during
+rescaling returns `ghl_error_m1_dense_scaling_underflow` in the checked API.
 
-| Checked call | Legacy call | Use |
-| --- | --- | --- |
-| `ghl_m1_dense_linear_solve_checked` | `ghl_m1_dense_linear_solve` | Solve with partial pivoting, overwriting the matrix and right-hand side. The solution goes to `result`. |
-| `ghl_m1_dense_linear_solve_equilibrated_checked` | `ghl_m1_dense_linear_solve_equilibrated` | For positive finite scales `D` solve `(D⁻¹ A D) z = D⁻¹ b` and return `D z`. |
-| `ghl_m1_dense_lu_factor_checked` | `ghl_m1_dense_lu_factor` | Retain the factors in the matrix and the pivot information in a separate array. |
-| `ghl_m1_dense_lu_solve_checked` | `ghl_m1_dense_lu_solve` | Pass both arrays unchanged at the original dimension for each new right-hand side. The solution replaces that right-hand side. |
+| Checked call | Use |
+| --- | --- |
+| `ghl_m1_dense_linear_solve_checked` | Solve with partial pivoting, overwriting the matrix and right-hand side. The solution goes to `result`. |
+| `ghl_m1_dense_linear_solve_equilibrated_checked` | For positive finite scales `D` solve `(D⁻¹ A D) z = D⁻¹ b` and return `D z`. |
+| `ghl_m1_dense_lu_factor_checked` | Retain the factors in the matrix and the pivot information in a separate array. |
+| `ghl_m1_dense_lu_solve_checked` | Pass both arrays unchanged at the original dimension for each new right-hand side. The solution replaces that right-hand side. |
 
 Keep the pivot array intact. A complemented pivot flags a lower column
 whose multiplier would underflow. The solve applies its division during

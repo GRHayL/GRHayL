@@ -97,7 +97,8 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
   nrpyl_beta_moments beta_nue_absorption = { 0.0, 0.0 };
   nrpyl_beta_moments beta_anue_absorption = { 0.0, 0.0 };
   double wm_sc[3][2][2];
-  error = nrpyl_select_nc_recoil(config, medium, B_n, B_p, T, tmp_6, tmp_14, false, wm_sc);
+  error = nrpyl_select_nc_recoil(
+        config, medium, B_n, B_p, T, tmp_6, tmp_14, false, wm_sc);
   if(error != ghl_success) {
     return error;
   }
@@ -117,8 +118,8 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
   }
   if(nrpyl_evaluate_beta_targets(medium, X_n, X_p)) {
     error = nrpyl_selected_beta_source_moments(
-          config, medium, T, &material, tmp_6, tmp_14, &nue_fd,
-          &anue_fd, &beta_nue_emission, &beta_anue_emission, &beta_nue_absorption,
+          config, medium, T, &material, tmp_6, tmp_14, &nue_fd, &anue_fd,
+          &beta_nue_emission, &beta_anue_emission, &beta_nue_absorption,
           &beta_anue_absorption, decay_tail);
     if(error != ghl_success) {
       return error;
@@ -225,7 +226,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
                 EnsureFinite(NRPYL_WM_SCATTER(wm_sc, tmp_42 * tmp_47 * tmp_57, 1, 1, 0)))
           + (enable_anue_cc ? EnsureFinite(nrpyl_cc_opacity(
                                     tmp_42, Y_pn, beta_anue_absorption.energy))
-                           : 0.0)
+                            : 0.0)
           + decay_tail[1].opacity.energy;
   double kappa_nux
         = NRPYL_ENABLED(

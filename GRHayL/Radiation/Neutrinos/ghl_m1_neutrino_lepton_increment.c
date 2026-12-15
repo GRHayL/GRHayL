@@ -1,5 +1,6 @@
 #include "ghl_m1.h"
 #include "ghl_m1_neutrino_implicit.h"
+#include "ghl_m1_neutrino_time_integrator.h"
 #include <float.h>
 
 /*
@@ -109,5 +110,25 @@ ghl_error_codes_t ghl_m1_neutrino_charged_current_lepton_delta(
   }
 
   *dL_rad_cc = candidate;
+  return ghl_success;
+}
+
+/* Neumaier accumulation keeps cancellation-sensitive signed quadrature
+ * independent of rounded endpoint subtraction and accepted-step count. */
+ghl_error_codes_t
+ghl_m1_accumulate_lepton(double increment, double *lepton, double *tail) {
+  const double sum = *lepton + increment;
+  if(!isfinite(sum)) {
+    return ghl_error_m1_invalid_state;
+  }
+  const double correction = fabs(*lepton) >= fabs(increment)
+                                  ? (*lepton - sum) + increment
+                                  : (increment - sum) + *lepton;
+  const double next_tail = *tail + correction;
+  if(!isfinite(next_tail)) {
+    return ghl_error_m1_invalid_state;
+  }
+  *lepton = sum;
+  *tail = next_tail;
   return ghl_success;
 }

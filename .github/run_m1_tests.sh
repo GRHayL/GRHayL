@@ -148,7 +148,6 @@ run_m1_tests() {
   ./test/unit_test_m1_provider_snapshot_isolation
   ./test/unit_test_m1_rate_provider --generated-fixture
   ./test/unit_test_m1_rate_provider --alpha-regression
-  ./test/unit_test_m1_spectral_boundaries
   ./test/unit_test_m1_spectral_numerical
   local reference="$m1_fixture_source/transported_r2_reference.bin"
   if [[ ! -f "$reference" && -n "${NEUTRINO_FIXTURE_DIR:-}" ]]; then

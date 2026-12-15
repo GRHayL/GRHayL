@@ -1,13 +1,13 @@
 /* Coefficient-convention regression. Spectral quadrature is an independent
  * external check; here the established FD helper fixes its own approximation,
  * while the material-emission normalization is derived independently. */
-#include "ghl_m1.h"
-#include "ghl_radiation.h"
-#include "ghl_neutrino_rate_provider.h"
-#include "ghl_nrpyleakage.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h"
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_rate_backend.h"
-#include <assert.h>
+#include "ghl_m1.h"
+#include "ghl_neutrino_rate_provider.h"
+#include "ghl_nrpyleakage.h"
+#include "ghl_radiation.h"
+#include "m1_test_utils.h"
 #include <float.h>
 #include <stdio.h>
 
@@ -20,8 +20,7 @@ check_scaled(const double actual, const double expected, const double scale) {
   const double gamma32 = 32.0 * u / (1.0 - 32.0 * u);
   if(!isfinite(actual) || !isfinite(expected)
      || fabs(actual - expected) > gamma32 * scale) {
-    fprintf(stderr, "CC convention: %.17g != %.17g\n", actual, expected);
-    assert(0);
+    ghl_error("CC convention: %.17g != %.17g\n", actual, expected);
   }
 }
 
@@ -39,11 +38,11 @@ int main(void) {
   const double rho = rho_cgs / NRPyLeakage_units_geom_to_cgs_D;
   const double T = 4.0;
   double Bn, Bp, Ynp, Ypn, deta;
-  assert(
+  M1_TEST_CHECK(
         NRPyLeakage_compute_nucleon_blocking(
               rho_cgs, T, 0.5, 0.5, &Bn, &Bp, &Ynp, &Ypn, &deta)
         == ghl_success);
-  assert(deta == 0.0);
+  M1_TEST_CHECK(deta == 0.0);
   const double L0 = NRPyLeakage_units_geom_to_cgs_L;
   const double volume = L0 * L0 * L0;
   const double t0 = NRPyLeakage_units_geom_to_cgs_T;
@@ -61,7 +60,7 @@ int main(void) {
     ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count];
     double mismatch[ghl_m1_neutrino_species_count];
     bool valid[ghl_m1_neutrino_species_count];
-    assert(
+    M1_TEST_CHECK(
           ghl_m1_neutrino_rate_backend_assemble(
                 ghl_neutrino_rate_channel_charged_current, 4.0, rho, T, 0.5, 0.0, mu_e,
                 0.0, 0.0, 0.5, 0.5, rates, mismatch, valid)
@@ -69,8 +68,10 @@ int main(void) {
     for(int s = 0; s < 2; ++s) {
       const int sign = s == 0 ? 1 : -1;
       double F4, F5;
-      assert(NRPyLeakage_Fermi_Dirac_integrals(4, sign * mu_e / T, &F4) == ghl_success);
-      assert(NRPyLeakage_Fermi_Dirac_integrals(5, sign * mu_e / T, &F5) == ghl_success);
+      M1_TEST_CHECK(
+            NRPyLeakage_Fermi_Dirac_integrals(4, sign * mu_e / T, &F4) == ghl_success);
+      M1_TEST_CHECK(
+            NRPyLeakage_Fermi_Dirac_integrals(5, sign * mu_e / T, &F5) == ghl_success);
       const double population = s == 0 ? Ypn : Ynp;
       const double emission_N = population * prefactor * F4 * volume * t0;
       const double emission_E
@@ -81,10 +82,10 @@ int main(void) {
       check(rates[s].kappa_a_E, emission_E / rates[s].J_eq);
       check(rates[s].eta_N_cc, emission_N);
       check(rates[s].kappa_a_N_cc, rates[s].kappa_a_N);
-      assert(ghl_m1_validate_neutrino_rates(&rates[s], NULL) == ghl_success);
+      M1_TEST_CHECK(ghl_m1_validate_neutrino_rates(&rates[s], NULL) == ghl_success);
       /* The intercept above and independent amplitude-perturbation slopes. */
       ghl_m1_parameters m1;
-      assert(
+      M1_TEST_CHECK(
             ghl_m1_initialize(1e-10, 1e-30, 1e-8, 1e-6, 1e-12, 20, 1e-10, &m1)
             == ghl_success);
       ghl_m1_neutrino_parameters nu = { 0 };
@@ -106,7 +107,7 @@ int main(void) {
               = { .E = amplitude * rates[s].J_eq, .N = amplitude * rates[s].n_eq };
         ghl_m1_sources source;
         double number_source;
-        assert(
+        M1_TEST_CHECK(
               ghl_m1_compute_neutrino_interaction_sources(
                     &m1, &nu, &metric, &prims, &state, &rates[s], &source,
                     &number_source)
@@ -125,21 +126,21 @@ int main(void) {
       const double dt = 0x1p20 / rates[s].kappa_a_N;
       const double initial_N = 0.5 * rates[s].n_eq;
       double endpoint_N;
-      assert(
+      M1_TEST_CHECK(
             ghl_m1_update_neutrino_number_backward_euler(
                   &nu, &rates[s], dt, 1.0, initial_N, &endpoint_N)
             == ghl_success);
       const double expected_N
             = (initial_N + dt * emission_N) / (1.0 + dt * rates[s].kappa_a_N);
       check(endpoint_N, expected_N);
-      assert(endpoint_N >= initial_N && endpoint_N <= rates[s].n_eq);
+      M1_TEST_CHECK(endpoint_N >= initial_N && endpoint_N <= rates[s].n_eq);
     }
-    assert(rates[2].eta_N == 0.0 && rates[2].eta_E == 0.0);
+    M1_TEST_CHECK(rates[2].eta_N == 0.0 && rates[2].eta_E == 0.0);
     ghl_metric_quantities metric;
     ghl_initialize_metric(1, 0, 0, 0, 1, 0, 0, 1, 0, 1, &metric);
     ghl_primitive_quantities prims = { .rho = rho, .temperature = T, .Y_e = 0.5 };
     ghl_m1_parameters m1;
-    assert(
+    M1_TEST_CHECK(
           ghl_m1_initialize(1e-10, 1e-30, 1e-8, 1e-6, 1e-12, 20, 1e-10, &m1)
           == ghl_success);
     ghl_m1_neutrino_parameters nu[ghl_m1_neutrino_species_count] = { { 0 } };
@@ -150,16 +151,16 @@ int main(void) {
                                           .N = amplitude * rates[s].n_eq };
     }
     ghl_m1_neutrino_collision_rhs rhs[ghl_m1_neutrino_species_count];
-    assert(
+    M1_TEST_CHECK(
           ghl_m1_compute_neutrino_collision_rhs(
                 &m1, nu, &metric, &prims, state, rates, rhs)
           == ghl_success);
     for(int s = 0; s < ghl_m1_neutrino_species_count; ++s) {
-      assert(rhs[s].E_matter_rhs == -rhs[s].E_rad_rhs);
-      assert(rhs[s].L_matter_cc_rhs == -rhs[s].L_rad_cc_rhs);
-      assert(rhs[s].L_rad_cc_rhs == rates[s].lepton_weight * rhs[s].N_rad_rhs);
+      M1_TEST_CHECK(rhs[s].E_matter_rhs == -rhs[s].E_rad_rhs);
+      M1_TEST_CHECK(rhs[s].L_matter_cc_rhs == -rhs[s].L_rad_cc_rhs);
+      M1_TEST_CHECK(rhs[s].L_rad_cc_rhs == rates[s].lepton_weight * rhs[s].N_rad_rhs);
       for(int d = 0; d < 3; ++d) {
-        assert(rhs[s].S_matter_rhs[d] == -rhs[s].F_rad_rhs[d]);
+        M1_TEST_CHECK(rhs[s].S_matter_rhs[d] == -rhs[s].F_rad_rhs[d]);
       }
     }
   }

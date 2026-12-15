@@ -1,5 +1,5 @@
-#include "../ghl_m1_utils.h"
 #include "../ghl_m1_closure_private.h"
+#include "../ghl_m1_utils.h"
 #include "ghl_m1.h"
 #include "ghl_m1_neutrino_implicit.h"
 
@@ -92,7 +92,8 @@ bool ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure(
 
   double V[3], VD[3], W;
   /* The pressure derivatives already validated this Eulerian velocity. */
-  if(ghl_m1_compute_eulerian_velocity_validated(metric, prims, V, VD, &W) != ghl_success) {
+  if(ghl_m1_compute_eulerian_velocity_validated(metric, prims, V, VD, &W)
+     != ghl_success) {
     return false;
   }
   const double W2 = W * W;

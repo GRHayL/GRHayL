@@ -76,8 +76,12 @@ static double densitized_source(const geometry_sum *source) {
 }
 
 static void add_pressure_contraction(
-      geometry_sum *source, double factor, const double P[3][3],
-      const double tensor[3][3], const double *beam_flux, double E) {
+      geometry_sum *source,
+      double factor,
+      const double P[3][3],
+      const double tensor[3][3],
+      const double *beam_flux,
+      double E) {
   ghl_m1_compensated_pair contraction = { 0 };
   if(beam_flux != NULL) {
     /* Contract F^i F^j T_ij before division by E. A tensor orthogonal
@@ -207,8 +211,8 @@ ghl_error_codes_t ghl_m1_compute_geometry_sources(
     for(int j = 0; j < 3; j++) {
       add_source_product(&momentum, rad_state->F[j], d_i->betaU[j]);
     }
-    add_pressure_contraction(&momentum, 0.5 * alpha, closure->P, d_i->gammaDD,
-                             beam_flux, rad_state->E);
+    add_pressure_contraction(
+          &momentum, 0.5 * alpha, closure->P, d_i->gammaDD, beam_flux, rad_state->E);
     S[i] = densitized_source(&momentum);
     if(!isfinite(S[i])) {
       return ghl_error_m1_invalid_state;

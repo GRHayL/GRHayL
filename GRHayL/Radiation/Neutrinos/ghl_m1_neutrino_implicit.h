@@ -21,9 +21,9 @@
  */
 
 #include "ghl_m1.h"
-#include "ghl_scaled_positive.h"
-#include "ghl_pair_number_source.h"
 #include "ghl_m1_neutrino_inelastic.h"
+#include "ghl_pair_number_source.h"
+#include "ghl_scaled_positive.h"
 
 /* The helpers below use isfinite directly, so this header states that
  * dependency rather than relying on a transitive include. */
@@ -32,10 +32,14 @@
 /* An invalid species cannot match any supplied lepton weight. */
 static inline double ghl_m1_species_lepton_weight(ghl_m1_neutrino_species_t species) {
   switch(species) {
-    case ghl_m1_neutrino_nue: return 1.0;
-    case ghl_m1_neutrino_anue: return -1.0;
-    case ghl_m1_neutrino_nux: return 0.0;
-    default: return NAN;
+    case ghl_m1_neutrino_nue:
+      return 1.0;
+    case ghl_m1_neutrino_anue:
+      return -1.0;
+    case ghl_m1_neutrino_nux:
+      return 0.0;
+    default:
+      return NAN;
   }
 }
 
@@ -44,13 +48,29 @@ static inline double ghl_m1_species_lepton_weight(ghl_m1_neutrino_species_t spec
 ghl_error_codes_t ghl_m1_neutrino_spectral_opacities_validated(
       const ghl_m1_neutrino_parameters *restrict nu_params,
       const ghl_m1_neutrino_rates *restrict rates,
-      double J, double n_com, ghl_m1_neutrino_opacities *restrict opacities);
+      double J,
+      double n_com,
+      ghl_m1_neutrino_opacities *restrict opacities);
 
 static inline bool ghl_m1_uses_transported_opacity(
-      const ghl_m1_neutrino_parameters *nu, const ghl_m1_neutrino_rates *rates) {
+      const ghl_m1_neutrino_parameters *nu,
+      const ghl_m1_neutrino_rates *rates) {
   return nu->transported_spectrum
          && (rates->opacities_are_energy_squared || rates->kappa_s_energy_squared > 0.0);
 }
+
+ghl_error_codes_t ghl_m1_neutrino_sources_from_closure_validated(
+      const ghl_m1_parameters *restrict m1_params,
+      const ghl_m1_neutrino_parameters *restrict nu_params,
+      const ghl_metric_quantities *restrict metric,
+      const ghl_primitive_quantities *restrict prims,
+      const ghl_m1_neutrino_state *restrict state,
+      const ghl_m1_rad_state *restrict rad_state,
+      const ghl_m1_closure *restrict closure,
+      const ghl_m1_neutrino_rates *restrict rates,
+      ghl_m1_sources *restrict EF_sources,
+      double *restrict N_source,
+      ghl_m1_neutrino_inelastic_workspace *workspace);
 
 /* Identical public source operator with solve-owned exact NEPS reuse. */
 ghl_error_codes_t ghl_m1_neutrino_sources_with_workspace(
@@ -88,9 +108,9 @@ static inline double ghl_m1_pair_energy_source(
       const double J,
       const ghl_m1_pair_emission *pair) {
   if(pair->rates && !pair->rates->dilute_lte) {
-    return ghl_pair_moment_source(pair->rates->pair_inverse, pair->rates->eta_E_pair,
-                                  pair->forward, pair->partner, J, pair->partner_eq,
-                                  pair->rates->J_eq);
+    return ghl_pair_moment_source(
+          pair->rates->pair_inverse, pair->rates->eta_E_pair, pair->forward,
+          pair->partner, J, pair->partner_eq, pair->rates->J_eq);
   }
   const ghl_scaled_positive *emission = &pair->scaled;
   if(emission->mantissa == 0.0) {
@@ -129,6 +149,20 @@ typedef struct {
   double number_transport_velocity[3];
 } ghl_m1_neutrino_current;
 
+/* Both callers already have all three currents. Reuse material units and
+ * the electron degeneracy bracket only for a matching electron pair. */
+static inline ghl_error_codes_t ghl_m1_neutrino_electron_inelastic(
+      const ghl_m1_neutrino_rates rates[3],
+      const ghl_m1_neutrino_current current[3],
+      ghl_m1_neutrino_inelastic_coefficients pair[2]) {
+  if(!rates[0].inelastic_scattering && !rates[1].inelastic_scattering) {
+    return ghl_success;
+  }
+  return ghl_m1_neutrino_inelastic_coefficients_pair_validated(
+        rates, current[0].J, current[0].n_com, rates + 1, current[1].J, current[1].n_com,
+        pair);
+}
+
 /* Assemble the same source from moments and a current already evaluated for
  * this trial. The caller owns validation of the immutable rate packet. */
 ghl_error_codes_t ghl_m1_neutrino_project_interaction_sources_validated(
@@ -141,20 +175,29 @@ ghl_error_codes_t ghl_m1_neutrino_project_interaction_sources_validated(
       double W,
       ghl_m1_sources *EF_sources,
       double *N_source,
+      const ghl_m1_neutrino_inelastic_coefficients *prepared,
       ghl_m1_neutrino_inelastic_workspace *workspace);
 
 static inline bool ghl_m1_pair_number_active(const ghl_m1_neutrino_rates *rates) {
-  if(rates->log_annihilation.active || rates->inverse_number > 0.0) return true;
+  if(rates->log_annihilation.active || rates->inverse_number > 0.0) {
+    return true;
+  }
   for(int p = 0; p < ghl_m1_neutrino_pair_process_count; ++p) {
-    if(rates->eta_N_pair[p] != 0.0) return true;
+    if(rates->eta_N_pair[p] != 0.0) {
+      return true;
+    }
   }
   return false;
 }
 
 static inline bool ghl_m1_pair_energy_active(const ghl_m1_neutrino_rates *rates) {
-  if(rates->log_annihilation.active || rates->inverse_energy > 0.0) return true;
+  if(rates->log_annihilation.active || rates->inverse_energy > 0.0) {
+    return true;
+  }
   for(int p = 0; p < ghl_m1_neutrino_pair_process_count; ++p) {
-    if(rates->eta_E_pair[p] != 0.0) return true;
+    if(rates->eta_E_pair[p] != 0.0) {
+      return true;
+    }
   }
   return false;
 }
@@ -165,7 +208,8 @@ static inline bool ghl_m1_pair_inverse_agrees(const ghl_m1_neutrino_rates rates[
 
 /* Ordinary electron-flavor number rates must be entirely charged current.
  * Coupled pair terms are stored separately. */
-static inline bool ghl_m1_ordinary_number_rates_valid(const ghl_m1_neutrino_rates *rates) {
+static inline bool
+ghl_m1_ordinary_number_rates_valid(const ghl_m1_neutrino_rates *rates) {
   return rates->species == ghl_m1_neutrino_nux
          || (rates->eta_N == rates->eta_N_cc && rates->kappa_a_N == rates->kappa_a_N_cc);
 }
@@ -212,16 +256,18 @@ ghl_error_codes_t ghl_m1_neutrino_validate_collision_rates(
 
 /* Validated pairs share one number emissivity and carry two independent
  * forward energy emissivities. */
-static inline bool ghl_m1_pair_annihilation_active(const ghl_m1_neutrino_rates rates[2]) {
+static inline bool
+ghl_m1_pair_annihilation_active(const ghl_m1_neutrino_rates rates[2]) {
   const int ann = ghl_m1_neutrino_pair_process_pair;
-  return rates[0].log_annihilation.active || rates[0].eta_N_pair[ann] != 0.0 || rates[0].eta_E_pair[ann] != 0.0
-         || rates[1].eta_E_pair[ann] != 0.0;
+  return rates[0].log_annihilation.active || rates[0].eta_N_pair[ann] != 0.0
+         || rates[0].eta_E_pair[ann] != 0.0 || rates[1].eta_E_pair[ann] != 0.0;
 }
 
 ghl_error_codes_t ghl_m1_pair_forward_factors(
       const ghl_m1_neutrino_parameters nu_params[2],
       const ghl_m1_neutrino_current current[2],
-      const ghl_m1_neutrino_rates rates[2], double forward[3]);
+      const ghl_m1_neutrino_rates rates[2],
+      double forward[3]);
 
 /* Immutable inputs shared by all Newton residual and Jacobian evaluations in
  * one neutrino solve. The solve entry point validates this context before it
@@ -269,6 +315,18 @@ ghl_error_codes_t ghl_m1_neutrino_check_trial_admissibility(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_metric_quantities *restrict metric,
       const ghl_m1_rad_state *restrict rad_state);
+
+/* Keep the pressure tensor for the beam and counterflow formulas. */
+ghl_error_codes_t ghl_m1_neutrino_build_current_with_pressure(
+      const ghl_primitive_quantities *restrict prims,
+      const ghl_metric_quantities *restrict metric,
+      const ghl_m1_neutrino_parameters *restrict nu_params,
+      const ghl_m1_neutrino_state *restrict state,
+      const ghl_m1_comoving *restrict comoving,
+      const ghl_m1_closure *restrict closure,
+      const double V_con[3],
+      const double W,
+      ghl_m1_neutrino_current *restrict current);
 
 /* Build the number current from moments and velocity quantities that have
  * already been evaluated for the same radiation state. */
@@ -503,7 +561,10 @@ static inline bool ghl_m1_neutrino_absorption_number(
 
 /* Signed flux divided by 1 + dtau*opacity, including overflowing products. */
 void ghl_m1_neutrino_compute_be_damping(
-      double initial, double dtau, double opacity, double *restrict damped);
+      double initial,
+      double dtau,
+      double opacity,
+      double *restrict damped);
 
 /* Compare two nonnegative finite products without forming a range-limited
  * intermediate. This is shared by source-policy selection and endpoint-number
@@ -560,7 +621,9 @@ ghl_error_codes_t ghl_m1_neutrino_derive_current_with_velocity(
       const ghl_m1_closure *restrict closure_in,
       ghl_m1_neutrino_current *restrict current,
       ghl_m1_closure *restrict closure_out,
-      double VU[3], double VD[3], double *restrict W);
+      double VU[3],
+      double VD[3],
+      double *restrict W);
 
 ghl_error_codes_t ghl_m1_neutrino_physical_number_flux_from_current(
       const ghl_metric_quantities *restrict metric,
@@ -614,10 +677,7 @@ ghl_error_codes_t ghl_m1_neutrino_frozen_spectral_predictor(
       const ghl_m1_neutrino_state *restrict initial,
       ghl_m1_neutrino_state *restrict guess);
 
-/* Private production entry point for the branched source dispatcher. The
- * installed public solver remains the compatibility wrapper below in the
- * implementation and passes a negative threshold, preserving ordinary
- * backward-Euler number integration. */
+/* Private dispatcher entry. The caller validated the single-species rates. */
 ghl_error_codes_t ghl_m1_solve_neutrino_implicit_homogeneous_update_with_number_policy(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_m1_neutrino_parameters *restrict nu_params,
@@ -783,6 +843,12 @@ void ghl_m1_neutrino_populate_mean_energy_diagnostics(
       const ghl_m1_neutrino_rates *restrict rates,
       ghl_m1_neutrino_diagnostics *restrict neutrino_diagnostics);
 
+/* Retry the full interval with successively doubled substep counts.
+ * A host that owns retries gets only the initial attempt. */
+static inline int ghl_m1_neutrino_max_substeps(bool host_retries) {
+  return host_retries ? 1 : 16;
+}
+
 /* Private injectable boundary around the production retry schedule. */
 typedef ghl_error_codes_t (*ghl_m1_neutrino_step_callback)(
       const void *context,
@@ -810,27 +876,24 @@ ghl_error_codes_t ghl_m1_neutrino_run_step_schedules(
       const void *step_context,
       ghl_m1_neutrino_schedule_result *result);
 
-/* Collision entry validated the complete rate array. Project only the
- * ordinary terms here and apply pair emission and extinction separately. */
-ghl_error_codes_t ghl_m1_neutrino_prepare_species_sources(
+/* Prepare the closure and current before evaluating the coupled sources. */
+ghl_error_codes_t ghl_m1_neutrino_prepare_species_current(
       const ghl_m1_parameters *params,
       const ghl_m1_neutrino_parameters *nu,
       const ghl_metric_quantities *metric,
       const ghl_primitive_quantities *prims,
       const ghl_m1_neutrino_state *state,
-      const ghl_m1_neutrino_rates *rates,
       bool pair_current,
       const ghl_m1_collision_species_prepared *same_moments,
       ghl_m1_collision_geometry *geometry,
       ghl_m1_collision_species_prepared *species,
-      ghl_m1_neutrino_current *current,
-      ghl_m1_sources *EF,
-      double *N);
+      ghl_m1_neutrino_current *current);
 
 /* J Gamma_N divided by N gives the mean energy. Dividing by the
  * equilibrium mean energy instead gives the thermalized number. */
 static inline double ghl_m1_neutrino_mean_ratio(
-      const ghl_m1_neutrino_current *current, const double denominator) {
+      const ghl_m1_neutrino_current *current,
+      const double denominator) {
   const double product = current->J * current->Gamma_N;
   if(isnormal(product)) {
     return product / denominator;
@@ -838,13 +901,16 @@ static inline double ghl_m1_neutrino_mean_ratio(
   const double factors[2] = { current->J, current->Gamma_N };
   double result;
   return ghl_m1_neutrino_scaled_ratio_of_products(factors, 2, &denominator, 1, &result)
-               ? result : NAN;
+               ? result
+               : NAN;
 }
 
 double ghl_m1_neutrino_coordinate_number_flux(
       const ghl_metric_quantities *metric,
       const ghl_m1_neutrino_state *state,
-      int direction, double flux, const double velocity[3]);
+      int direction,
+      double flux,
+      const double velocity[3]);
 
 ghl_error_codes_t ghl_m1_pair_prepare_log_rates(
       const ghl_m1_neutrino_parameters nu[2],

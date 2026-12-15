@@ -13,7 +13,7 @@ force source-update failures on Linux.
 | --- | --- | --- |
 | M1 library tests and discrete transport comparisons | [M1 runner](../../../.github/run_m1_tests.sh) | Pinned `radiation/` or local `M1_FIXTURE_DIR` |
 | Shared material and leakage checks | [NRPyLeakage runner](../../../.github/run_nrpyleakage_tests.sh) | Separately pinned `Neutrinos/` or local `NEUTRINO_FIXTURE_DIR` |
-| Local M1 and leakage interaction comparisons | [Reference replay script](../../../Unit_Tests/run_neutrino_reference_replays.sh) | Local `Neutrinos/` with `SHA256SUMS` |
+| M1 and leakage interaction comparisons | [Reference replay script](../../../Unit_Tests/run_neutrino_reference_replays.sh) | Local `Neutrinos/` with `SHA256SUMS` |
 | Independent neutrino–electron scattering coefficients | [NEPS comparison script](../../../Unit_Tests/neps_reference/build_and_run.sh) | `NEPS_FIXTURE_DIR` or regenerated nuX points |
 
 ## Detail
@@ -61,11 +61,20 @@ successfully.
 Evidence (descriptive behavior): `unit_test_m1_rate_provider.c::alpha_regression_only`; corroboration: `unit_test_m1_charged_current_coefficients.c::main`.
 
 See [CI job routing](../../architecture/ci-workflows.md#job-routing-across-test-groups)
-for the GCC suite and the Clang selection.
+for the M1 matrix and the additional Clang selection.
 
 ### Neutrino interaction reference replays
 
-For the optional local comparisons, configure a fresh HDF5 build with
+The Ubuntu 24.04 GCC build with HDF5 runs the combined comparisons.
+CI starts with the [pinned Neutrinos revision](../../../.github/neutrino-replay-testdata-ref),
+adds three independent NEPS panels from the [Radiation revision](../../../.github/radiation-testdata-ref)
+and uses the [supplemental comparisons](../../../Unit_Tests/neutrino_reference/README.md)
+for NuLib scattering, capture shifts and recoil. The runner verifies the
+combined checksum manifest before reading the panels.
+
+Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::radiation-m1`.
+
+For local comparisons, configure a fresh HDF5 build with
 neutral-current recoil enabled. The combined script sets the Linux loader
 path to `build/lib`. These commands assume the default build directory
 and a local TestData directory.
@@ -158,8 +167,7 @@ Evidence (descriptive behavior): `run_m1_tests.sh::run_m1_fixture_test`.
 | [`unit_test_m1_provider_snapshot_isolation.c`](../../../Unit_Tests/unit_test_m1_provider_snapshot_isolation.c) | Provider configuration, adapter identity and invalid medium selections. |
 | [`unit_test_m1_interaction_boundaries.c`](../../../Unit_Tests/unit_test_m1_interaction_boundaries.c) | Pair, collision and opacity limits, including dilute plasmon loss in HDF5 builds. |
 | [`unit_test_m1_heavy_inelastic.c`](../../../Unit_Tests/unit_test_m1_heavy_inelastic.c) | Fixed-number thermalization, electron and heavy coefficients, Pauli boundary and domain omissions. |
-| [`unit_test_m1_spectral_opacity.c`](../../../Unit_Tests/unit_test_m1_spectral_opacity.c) | Selective energy-squared scaling. Compares against `transported_r2_reference.bin` in CI and when supplied locally. |
-| [`unit_test_m1_spectral_boundaries.c`](../../../Unit_Tests/unit_test_m1_spectral_boundaries.c) | Transported-opacity range checks and output preservation. |
+| [`unit_test_m1_spectral_opacity.c`](../../../Unit_Tests/unit_test_m1_spectral_opacity.c) | Selective energy-squared scaling, range limits and output preservation on error. Compares against `transported_r2_reference.bin` in CI and when supplied locally. |
 | [`unit_test_m1_spectral_numerical.c`](../../../Unit_Tests/unit_test_m1_spectral_numerical.c) | Fermi–Dirac inversion against independent quadrature, energy limits and failure handling. |
 | [`unit_test_m1_spectral_residual.c`](../../../Unit_Tests/unit_test_m1_spectral_residual.c) | Coupled residual, finite differences across the scattering boundary and unresolved probes. |
 | [`unit_test_m1_spectral_solve.c`](../../../Unit_Tests/unit_test_m1_spectral_solve.c) | Coupled E/F/N dispatch, predictor range and stiff failures. |

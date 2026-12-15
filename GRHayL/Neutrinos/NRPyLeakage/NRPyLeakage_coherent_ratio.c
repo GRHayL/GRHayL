@@ -1,5 +1,5 @@
-#include "NRPyLeakage_coherent_scattering.h"
 #include "NRPyLeakage_coherent_reference_ratio.h"
+#include "NRPyLeakage_coherent_scattering.h"
 
 double nrpyl_coherent_moment_ratio(
       const double eta,

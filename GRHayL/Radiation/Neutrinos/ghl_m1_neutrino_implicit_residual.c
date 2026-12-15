@@ -154,10 +154,11 @@ static ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual_core(
   }
 
   double residual_local[4];
-  residual_local[0] = U[0] - U_base[0] - ghl_m1_densitized_source(metric, dt, EF_sources.S_E);
+  residual_local[0]
+        = U[0] - U_base[0] - ghl_m1_densitized_source(metric, dt, EF_sources.S_E);
   for(int i = 0; i < 3; i++) {
-    residual_local[i + 1]
-          = U[i + 1] - U_base[i + 1] - ghl_m1_densitized_source(metric, dt, EF_sources.S[i]);
+    residual_local[i + 1] = U[i + 1] - U_base[i + 1]
+                            - ghl_m1_densitized_source(metric, dt, EF_sources.S[i]);
   }
 
   for(int i = 0; i < 4; i++) {

@@ -154,19 +154,18 @@ static void check_prepared_relaxation(void) {
     ghl_nrpyleakage_medium medium;
     double mu_e, X_p;
     bool fast;
-  } cases[] = {
-    { { 0 }, 4., .3, true },
-    { { .disable_reaction_shift = true }, 4., .3, false },
-    { { .disable_nucleon_blocking = true }, 4., .3, false },
-    { { .use_decay = true }, 4., .3, false },
-    { { 0 }, 110., .3, false },
-    { { 0 }, 4., 0., false }
-  };
+  } cases[] = { { { 0 }, 4., .3, true },
+                { { .disable_reaction_shift = true }, 4., .3, false },
+                { { .disable_nucleon_blocking = true }, 4., .3, false },
+                { { .use_decay = true }, 4., .3, false },
+                { { 0 }, 110., .3, false },
+                { { 0 }, 4., 0., false } };
   ghl_nrpyleakage_material_rates_v1 rates = { .heavy_thermal_emission = { 3., 5. } };
   ghl_nrpyleakage_pair_coefficients pair = { .eta_N = { 7. } };
-  REQUIRE(NRPyLeakage_compute_prepared_relaxation_rates_v1(
-                &capture, NULL, NULL, 1.e-6, .3, 1., &rates, &pair)
-          == ghl_error_nrpyleakage_medium_invalid);
+  REQUIRE(
+        NRPyLeakage_compute_prepared_relaxation_rates_v1(
+              &capture, NULL, NULL, 1.e-6, .3, 1., &rates, &pair)
+        == ghl_error_nrpyleakage_medium_invalid);
   REQUIRE(rates.heavy_thermal_emission.energy == 5. && pair.eta_N[0] == 7.);
   for(size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
     ghl_nrpyleakage_config config = capture;
@@ -190,8 +189,10 @@ static void check_prepared_relaxation(void) {
       const ghl_nrpyleakage_cc_rates_v1 *a = &rates.capture[s], *b = &full.capture[s];
       REQUIRE(close_relative(a->eta_unblocked.number, b->eta_unblocked.number, 1.e-13));
       REQUIRE(close_relative(a->eta_unblocked.energy, b->eta_unblocked.energy, 1.e-13));
-      REQUIRE(close_relative(a->kappa_relaxation.number, b->kappa_relaxation.number, 1.e-13));
-      REQUIRE(close_relative(a->kappa_relaxation.energy, b->kappa_relaxation.energy, 1.e-13));
+      REQUIRE(close_relative(
+            a->kappa_relaxation.number, b->kappa_relaxation.number, 1.e-13));
+      REQUIRE(close_relative(
+            a->kappa_relaxation.energy, b->kappa_relaxation.energy, 1.e-13));
       if(cases[i].fast) {
         REQUIRE(a->eta_blocked.number == 0. && a->eta_blocked.energy == 0.);
         REQUIRE(a->kappa_absorption.number == 0. && a->kappa_absorption.energy == 0.);
@@ -213,21 +214,42 @@ static void check_prepared_relaxation(void) {
 static void check_capture_slope_guards(void) {
   for(int i = 0; i < 10; ++i) {
     nrpyl_material_state state = { .Y_np = .5, .Y_pn = .5 };
-    ghl_nrpyleakage_material_rates_v1 rates = { .capture = { { .eta_unblocked = { 3., 4. } } } };
+    ghl_nrpyleakage_material_rates_v1 rates
+          = { .capture = { { .eta_unblocked = { 3., 4. } } } };
     ghl_nrpyleakage_moment_pair_v1 *lte = &rates.species[0].equilibrium;
     lte->number = lte->energy = 1.;
     double scale = 1.;
     switch(i) {
-      case 0: state.mu_e = 101.; break;
-      case 1: state.reaction_gap = -101.; break;
-      case 2: lte->number = 0.; break;
-      case 3: lte->energy = 0.; break;
-      case 4: state.Y_pn = 0.; break;
-      case 5: state.Y_np = 0.; break;
-      case 6: scale = 0x1p-499; break;
-      case 7: scale = 0x1p501; break;
-      case 8: lte->number = DBL_MAX; break;
-      case 9: lte->energy = DBL_MAX; break;
+      case 0:
+        state.mu_e = 101.;
+        break;
+      case 1:
+        state.reaction_gap = -101.;
+        break;
+      case 2:
+        lte->number = 0.;
+        break;
+      case 3:
+        lte->energy = 0.;
+        break;
+      case 4:
+        state.Y_pn = 0.;
+        break;
+      case 5:
+        state.Y_np = 0.;
+        break;
+      case 6:
+        scale = 0x1p-499;
+        break;
+      case 7:
+        scale = 0x1p501;
+        break;
+      case 8:
+        lte->number = DBL_MAX;
+        break;
+      case 9:
+        lte->energy = DBL_MAX;
+        break;
     }
     const ghl_nrpyleakage_cc_rates_v1 saved = rates.capture[0];
     REQUIRE(!nrpyl_material_capture_slopes(&state, 1., 0., 0, scale, 1., &rates));
@@ -252,8 +274,9 @@ static void check_prepared_lte_limits(void) {
   REQUIRE(fabs(logs.equilibrium[0].energy - (log_density + log(3.))) < 1.e-12);
   REQUIRE(logs.plasmon.number == -INFINITY && logs.plasmon.energy == -INFINITY);
   REQUIRE(rates.capture_relaxation_eligible);
-  REQUIRE(isfinite(rates.capture[0].kappa_relaxation.number)
-          && rates.capture[0].kappa_relaxation.number > 0.);
+  REQUIRE(
+        isfinite(rates.capture[0].kappa_relaxation.number)
+        && rates.capture[0].kappa_relaxation.number > 0.);
 
   /* The ordinary interface requires positive populations. A rejected call
    * must leave both previously computed outputs intact. */
@@ -582,7 +605,8 @@ static void check_decay_output_fallbacks(const ghl_eos_parameters *eos) {
   REQUIRE(kappa.nue[0] == 0. && kappa.nue[1] == 0.);
   REQUIRE(
         NRPyLeakage_compute_neutrino_luminosities_with_config(
-              &cfg, &medium, eos, 1., 1., 0., 0., 1., 0., 1., 1.e-5, .1, T, 1., &tau, &lum)
+              &cfg, &medium, eos, 1., 1., 0., 0., 1., 0., 1., 1.e-5, .1, T, 1., &tau,
+              &lum)
         == overflow);
   REQUIRE(lum.nue == 0. && lum.anue == 0. && lum.nux == 0.);
 

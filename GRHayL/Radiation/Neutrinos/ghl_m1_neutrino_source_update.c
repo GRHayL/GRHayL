@@ -171,9 +171,9 @@ static ghl_error_codes_t ghl_m1_neutrino_evaluate_closure_and_sources(
   }
   *closure_fallback = ghl_m1_neutrino_closure_fallback_status(closure);
 
-  return ghl_m1_compute_neutrino_interaction_sources_from_closure(
-        m1_params, nu_params, metric, prims, state, closure, rates, EF_sources,
-        N_source);
+  return ghl_m1_neutrino_sources_from_closure_validated(
+        m1_params, nu_params, metric, prims, state, &rad_state, closure, rates,
+        EF_sources, N_source, NULL);
 }
 
 static ghl_error_codes_t ghl_m1_neutrino_compute_endpoint_lepton_delta(
@@ -768,8 +768,8 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
 
   /* Frozen-coefficient shortcuts and number projection do not solve the
    * radiation-dependent equations. Opt-in spectra use the coupled solve. */
-  const bool trial_dependent
-        = ghl_m1_uses_transported_opacity(nu_params, rates) || rates->inelastic_scattering;
+  const bool trial_dependent = ghl_m1_uses_transported_opacity(nu_params, rates)
+                               || rates->inelastic_scattering;
   if(trial_dependent && selected.policy == ghl_m1_neutrino_source_branched_compatibility
      && selected.thermalized_number_threshold >= 0.0) {
     return ghl_m1_neutrino_publish_dispatch_failure(
@@ -789,8 +789,8 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
   if(selected.policy == ghl_m1_neutrino_source_grhayl_implicit) {
     ghl_m1_implicit_solve_diagnostics implicit_diagnostics;
     ghl_m1_initialize_implicit_solve_diagnostics(&implicit_diagnostics);
-    error = ghl_m1_solve_neutrino_implicit_homogeneous_update(
-          m1_params, nu_params, metric, prims_frozen, rates, dt, n_b_cons,
+    error = ghl_m1_solve_neutrino_implicit_homogeneous_update_with_number_policy(
+          m1_params, nu_params, metric, prims_frozen, rates, dt, n_b_cons, -1.0,
           state_transport, state_out, exchange, &implicit_diagnostics,
           &candidate_neutrino_diagnostics);
     diagnostics->implicit = implicit_diagnostics;

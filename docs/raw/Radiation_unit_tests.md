@@ -345,8 +345,10 @@ grammar and operation-specific contracts before comparison.
 ## CI
 
 The [Ubuntu GCC workflow](../../.github/workflows/github-actions-Ubuntu-gcc.yml)
-runs the [M1 action](../../.github/actions/run_m1/action.yml) with HDF5 enabled
-and disabled. The [runner](../../.github/run_m1_tests.sh) passes its arguments
+runs the [M1 action](../../.github/actions/run_m1/action.yml) in both HDF5 modes
+with GCC and Clang on Ubuntu and macOS and with Intel on Ubuntu. The Ubuntu
+24.04 GCC job with HDF5 also runs the interaction reference replays and
+checks 100% line and branch coverage before uploading the M1 report. The [runner](../../.github/run_m1_tests.sh) passes its arguments
 to `./configure -r`, builds with `make tests` and runs the M1 executables.
 It downloads the raw Radiation fixtures at the revision in
 `.github/radiation-testdata-ref`. Set `M1_FIXTURE_DIR` to replay a local
@@ -357,7 +359,7 @@ selects the M1 provider, interaction boundary, material rate and error handling
 tests in its Ubuntu 24.04 neutrino luminosity job. See the
 [M1 test guide](../../wiki/gems/radiation-m1/tests-and-fixtures.md#build-and-execution)
 for the build prerequisites and the distinction between these checks and
-the GCC suite.
+the full M1 suite.
 
 The provider tests distinguish test-local reference implementations from real
 production calls. Enabled builds exercise the real table-backed provider with
@@ -412,8 +414,8 @@ independently of the solver tolerances.
 mixed elastic targets, material recoil, exact LTE and empty anchors, and
 transactional errors on inconsistent or unrepresentable coefficients.
 Quadrature-tail reconstruction tests were retired with that removed treatment.
-The numerical and boundary tests cover the remaining E² model and public range
-contract; `configure` discovers these executables.
+The opacity test also checks overflow, underflow and invalid moments.
+`unit_test_m1_spectral_numerical` checks Fermi–Dirac inversion against independent quadrature.
 
 ## Optional heavy-flavor inelastic scattering
 

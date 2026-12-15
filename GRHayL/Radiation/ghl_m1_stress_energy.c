@@ -1,5 +1,5 @@
-#include "ghl_m1.h"
 #include "ghl_m1_stress_energy.h"
+#include "ghl_m1.h"
 #include "ghl_m1_utils.h"
 
 static ghl_error_codes_t ghl_m1_validate_stress_energy_inputs(
@@ -57,9 +57,8 @@ ghl_error_codes_t ghl_m1_compute_stress_energy(
   ghl_stress_energy Rmunu_local = { 0 };
   /* Squaring the inverse lapse can lose significance or round to zero
    * before multiplication by a large radiation energy. */
-  Rmunu_local.T4[0][0] = inv_alpha_sq < DBL_MIN
-                               ? (E / metric->lapse) / metric->lapse
-                               : E * inv_alpha_sq;
+  Rmunu_local.T4[0][0] = inv_alpha_sq < DBL_MIN ? (E / metric->lapse) / metric->lapse
+                                                : E * inv_alpha_sq;
 
   double coordinate_flux[3];
   for(int i = 0; i < 3; i++) {
@@ -182,8 +181,8 @@ ghl_error_codes_t ghl_m1_compute_stress_energy_covariant(
     }
     R00 = ghl_m1_scaled_product_ratio(projection, projection, 1.0, E, false);
     for(int i = 0; i < 3; ++i) {
-      const double R0i = ghl_m1_scaled_product_ratio(
-            -projection, rad_state->F[i], 1.0, E, false);
+      const double R0i
+            = ghl_m1_scaled_product_ratio(-projection, rad_state->F[i], 1.0, E, false);
       Rmunu_local.T4[0][i + 1] = Rmunu_local.T4[i + 1][0] = R0i;
     }
   }

@@ -5,6 +5,30 @@
 #include "ghl_unit_tests.h"
 #include <float.h>
 #include <math.h>
+#include <stdint.h>
+
+typedef struct {
+  uint64_t state;
+} m1_test_rng;
+
+/* SplitMix64-v1: state advance, finalizer, and high-bit conversion are part of
+ * the deterministic replay contract. Unsigned overflow is defined by C99 for
+ * uint64_t. */
+static inline uint64_t m1_test_rng_next_u64(m1_test_rng *restrict rng) {
+  uint64_t z = (rng->state += UINT64_C(0x9e3779b97f4a7c15));
+  z = (z ^ (z >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+  z = (z ^ (z >> 27)) * UINT64_C(0x94d049bb133111eb);
+  return z ^ (z >> 31);
+}
+
+static inline double m1_test_rng_unit(m1_test_rng *restrict rng) {
+  return (double)(m1_test_rng_next_u64(rng) >> 11) * 0x1.0p-53;
+}
+
+static inline double
+m1_test_rng_between(m1_test_rng *restrict rng, const double lower, const double upper) {
+  return lower + (upper - lower) * m1_test_rng_unit(rng);
+}
 
 #define M1_TEST_CHECK(condition)                                        \
   do {                                                                  \
@@ -13,27 +37,32 @@
     }                                                                   \
   } while(0)
 
-#define M1_TEST_RECORD_CHECK(failures, condition)                       \
-  do {                                                                  \
-    if(!(condition)) {                                                  \
+#define M1_TEST_RECORD_CHECK(failures, condition)                            \
+  do {                                                                       \
+    if(!(condition)) {                                                       \
       ghl_warn("%s:%d: check failed: %s\n", __FILE__, __LINE__, #condition); \
-      ++(failures);                                                     \
-    }                                                                   \
+      ++(failures);                                                          \
+    }                                                                        \
   } while(0)
 
-#define M1_TEST_REQUIRE(condition, message, case_index)                 \
-  do {                                                                  \
-    if(!(condition)) {                                                  \
+#define M1_TEST_REQUIRE(condition, message, case_index)                          \
+  do {                                                                           \
+    if(!(condition)) {                                                           \
       ghl_error("%s:%d case %d: %s\n", __FILE__, __LINE__, case_index, message); \
-    }                                                                   \
+    }                                                                            \
   } while(0)
 
 static inline void m1_test_require_error(
-      const char *file, const int line, const ghl_error_codes_t actual,
-      const ghl_error_codes_t expected, const char *operation, const int case_index) {
+      const char *file,
+      const int line,
+      const ghl_error_codes_t actual,
+      const ghl_error_codes_t expected,
+      const char *operation,
+      const int case_index) {
   if(actual != expected) {
-    ghl_error("%s:%d case %d: %s returned %d, expected %d\n",
-              file, line, case_index, operation, (int)actual, (int)expected);
+    ghl_error(
+          "%s:%d case %d: %s returned %d, expected %d\n", file, line, case_index,
+          operation, (int)actual, (int)expected);
   }
 }
 
@@ -41,19 +70,27 @@ static inline void m1_test_require_error(
   m1_test_require_error(__FILE__, __LINE__, actual, expected, operation, case_index)
 
 static inline void m1_test_require_close(
-      const char *file, const int line, const double actual, const double expected,
-      const double relative_tolerance, const double absolute_tolerance,
-      const char *quantity, const int case_index) {
+      const char *file,
+      const int line,
+      const double actual,
+      const double expected,
+      const double relative_tolerance,
+      const double absolute_tolerance,
+      const char *quantity,
+      const int case_index) {
   if(!(isfinite(actual) && isfinite(expected)
        && fabs(actual - expected)
-                <= absolute_tolerance + relative_tolerance * fmax(fabs(actual), fabs(expected)))) {
-    ghl_error("%s:%d case %d: %s mismatch (got %.17e, expected %.17e)\n",
-              file, line, case_index, quantity, actual, expected);
+                <= absolute_tolerance
+                         + relative_tolerance * fmax(fabs(actual), fabs(expected)))) {
+    ghl_error(
+          "%s:%d case %d: %s mismatch (got %.17e, expected %.17e)\n", file, line,
+          case_index, quantity, actual, expected);
   }
 }
 
 #define M1_TEST_REQUIRE_CLOSE(actual, expected, rtol, atol, quantity, case_index) \
-  m1_test_require_close(__FILE__, __LINE__, actual, expected, rtol, atol, quantity, case_index)
+  m1_test_require_close(                                                          \
+        __FILE__, __LINE__, actual, expected, rtol, atol, quantity, case_index)
 
 static inline void m1_setup_flat_metric(ghl_metric_quantities *restrict metric) {
 

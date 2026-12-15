@@ -577,11 +577,11 @@ int main(int argc, char **argv) {
       fail_case(error[0] != '\0' ? error : "generic Rusanov fixture replay failed", -1);
     }
     if(!m1_thcm1_rusanov_check_fixture_regression(
-             fixture_dir, M1_THCM1_RUSANOV_REGRESSION_PERTURBED_OUTPUT,
-             NULL, NULL, error, sizeof(error))
+             fixture_dir, M1_THCM1_RUSANOV_REGRESSION_PERTURBED_OUTPUT, NULL, NULL,
+             error, sizeof(error))
        || !m1_thcm1_rusanov_check_fixture_regression(
-             fixture_dir, M1_THCM1_RUSANOV_REGRESSION_SWAPPED_ENDPOINTS,
-             NULL, NULL, error, sizeof(error))) {
+             fixture_dir, M1_THCM1_RUSANOV_REGRESSION_SWAPPED_ENDPOINTS, NULL, NULL,
+             error, sizeof(error))) {
       fail_case(error, -1);
     }
     ghl_info("unit_test_rusanov_flux: stored generic Rusanov replay passed\n");

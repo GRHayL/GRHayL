@@ -74,7 +74,9 @@ static void check_prepared_recoil(void) {
       for(int m = 0; m < 2; ++m) {
         for(int t = 0; t < 2; ++t) {
           if(!isfinite(factors[s][m][t]) || factors[s][m][t] <= 0.) {
-            ghl_error("Invalid prepared recoil at T=%g eta=%g\n", points[i][0], points[i][1]);
+            ghl_error(
+                  "Invalid prepared recoil at T=%g eta=%g\n", points[i][0],
+                  points[i][1]);
           }
         }
       }
@@ -85,11 +87,14 @@ static void check_prepared_recoil(void) {
   for(size_t i = 0; i < sizeof outside / sizeof *outside; ++i) {
     if(nrpyl_nc_recoil_prepared(outside[i][0], outside[i][1], factors)
        != ghl_error_nrpyleakage_blocking) {
-      ghl_error("Accepted prepared recoil at T=%g eta=%g\n", outside[i][0], outside[i][1]);
+      ghl_error(
+            "Accepted prepared recoil at T=%g eta=%g\n", outside[i][0], outside[i][1]);
     }
   }
-  if(nrpyl_nc_recoil_factors_extended(.15, 41., 0., factors) != ghl_error_nrpyleakage_blocking
-     || nrpyl_nc_recoil_factors_extended(.15, 0., -41., factors) != ghl_error_nrpyleakage_blocking) {
+  if(nrpyl_nc_recoil_factors_extended(.15, 41., 0., factors)
+           != ghl_error_nrpyleakage_blocking
+     || nrpyl_nc_recoil_factors_extended(.15, 0., -41., factors)
+              != ghl_error_nrpyleakage_blocking) {
     ghl_error("Prepared recoil changed the ordinary leakage domain\n");
   }
 }
@@ -140,7 +145,8 @@ static void check_reference(const char *path, bool cold) {
   const unsigned int cases = cold ? 6 : 5;
   const double tolerance = 3.836e-5;
   FILE *fixture = fopen_with_check(path, "rb");
-  const unsigned int endpoints = neutrino_fixture_endpoints(fixture, cold ? "GHLNCC01" : "GHLNCR01", cases);
+  const unsigned int endpoints
+        = neutrino_fixture_endpoints(fixture, cold ? "GHLNCC01" : "GHLNCR01", cases);
   if(!endpoints) {
     ghl_error("Invalid NC recoil reference header in %s\n", path);
   }
@@ -159,13 +165,15 @@ static void check_reference(const char *path, bool cold) {
       baseline_nue = nue;
       baseline_anue = anue;
     }
-    else if(T == baseline_T && (!cold || (nue == baseline_nue && anue == baseline_anue))) {
+    else if(
+          T == baseline_T && (!cold || (nue == baseline_nue && anue == baseline_anue))) {
       ghl_error("Repeated recoil input in %s at row %u\n", path, row);
     }
     double f[3][2][2];
     if(cold) {
       ghl_abort_if_error(nrpyl_nc_recoil_factors_extended(T, nue, anue, f));
-    } else {
+    }
+    else {
       expect_recoil_status(T, nue, anue, f, ghl_success);
     }
     for(int s = 0; s < 3; ++s) {
@@ -231,9 +239,11 @@ int main(int argc, char **argv) {
   memcpy(before, f, sizeof f);
 
 #if NRPyLeakage_enable_nc_recoil_form_factors
-  check_stencil_bounds(NRPYL_NC_RECOIL_T_COUNT, NRPYL_NC_RECOIL_ETA_COUNT, nrpyl_nc_factor);
   check_stencil_bounds(
-        NRPYL_NC_RECOIL_COLD_T_COUNT, NRPYL_NC_RECOIL_COLD_ETA_COUNT, nrpyl_nc_factor_cold);
+        NRPYL_NC_RECOIL_T_COUNT, NRPYL_NC_RECOIL_ETA_COUNT, nrpyl_nc_factor);
+  check_stencil_bounds(
+        NRPYL_NC_RECOIL_COLD_T_COUNT, NRPYL_NC_RECOIL_COLD_ETA_COUNT,
+        nrpyl_nc_factor_cold);
   double f_repeat[3][2][2];
   /*
    * The StellarCollapse log-temperature coordinate and the decimal knot
@@ -307,7 +317,9 @@ int main(int argc, char **argv) {
 
   if(argc >= 2) {
     check_reference(argv[1], false);
-    if(argc == 3) check_reference(argv[2], true);
+    if(argc == 3) {
+      check_reference(argv[2], true);
+    }
   }
   /* Bounded direct interpolation: repeated identical calls are required to
      be bit-identical (no adaptive quadrature state at runtime). */
@@ -317,8 +329,9 @@ int main(int argc, char **argv) {
   expect_recoil_status(
         36.04236612423494, 36.851742264769186, 36.851742264769186, f, ghl_success);
   if(memcmp(f, f_repeat, sizeof f) != 0) {
-    ghl_error("Recomputing NC recoil factors for the same state changed their bit "
-              "patterns\n");
+    ghl_error(
+          "Recomputing NC recoil factors for the same state changed their bit "
+          "patterns\n");
   }
 
   memcpy(f, before, sizeof f);

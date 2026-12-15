@@ -42,8 +42,8 @@ ghl_error_codes_t ghl_m1_compute_physical_flux_validated(
     return direction_error;
   }
 
-  const double F_normal = ghl_m1_compensated_dot3(
-        metric_face->gammaUU[direction], rad_state->F);
+  const double F_normal
+        = ghl_m1_compensated_dot3(metric_face->gammaUU[direction], rad_state->F);
 
   const double candidate_E = ghl_m1_difference_of_products(
         metric_face->lapse, F_normal, metric_face->betaU[direction], rad_state->E);

@@ -101,9 +101,9 @@ ghl_error_codes_t ghl_m1_try_neutrino_explicit_thin_update_with_diagnostics(
 
   ghl_m1_sources EF_sources = { 0 };
   double ignored_N_source = 0.0;
-  error = ghl_m1_compute_neutrino_interaction_sources_from_closure(
-        m1_params, nu_params, metric, prims, state_in, &closure, rates, &EF_sources,
-        &ignored_N_source);
+  error = ghl_m1_neutrino_sources_from_closure_validated(
+        m1_params, nu_params, metric, prims, state_in, &rad_state, &closure, rates,
+        &EF_sources, &ignored_N_source, NULL);
   if(error != ghl_success) {
     return error;
   }
@@ -158,8 +158,11 @@ ghl_error_codes_t ghl_m1_try_neutrino_explicit_thin_update_with_diagnostics(
    * N-only operation for the successful thin branch. */
   const double pre_repair_EF[4]
         = { candidate.E, candidate.F[0], candidate.F[1], candidate.F[2] };
-  (void)ghl_m1_repair_neutrino_state(
+  error = ghl_m1_repair_neutrino_state(
         m1_params, nu_params, metric, &candidate, candidate_diagnostics_ptr);
+  if(error != ghl_success) {
+    return error;
+  }
 
   /* The repaired closure above stays valid exactly while E/F are unchanged;
    * a repair that nevertheless mutates E/F falls back to a fresh derive. */
@@ -403,9 +406,7 @@ static ghl_error_codes_t run_schedules(
     return ghl_error_m1_null_pointer;
   }
 
-  const int fallback_schedule[] = { 1, 2, 4, 8, 16 };
-  const int num_schedules
-        = host_retries ? 1 : (int)(sizeof(fallback_schedule) / sizeof(fallback_schedule[0]));
+  const int limit = ghl_m1_neutrino_max_substeps(host_retries);
   *result = (ghl_m1_neutrino_schedule_result){
     .U_final = { U_in[0], U_in[1], U_in[2], U_in[3] },
     .residual_max_norm = INFINITY,
@@ -416,8 +417,7 @@ static ghl_error_codes_t run_schedules(
   bool any_closure_fallback = false;
   bool any_backtracking = false;
 
-  for(int schedule_idx = 0; schedule_idx < num_schedules; schedule_idx++) {
-    const int num_substeps = fallback_schedule[schedule_idx];
+  for(int num_substeps = 1; num_substeps <= limit; num_substeps *= 2) {
     result->last_schedule_substeps = num_substeps;
     const double dt_sub = dt / (double)num_substeps;
 
@@ -477,7 +477,8 @@ static ghl_error_codes_t run_schedules(
   }
 
   result->solution_path_flags
-        = (host_retries ? 0u : ghl_m1_solution_path_substepping) | ghl_m1_solution_path_terminal_failure
+        = (host_retries ? 0u : ghl_m1_solution_path_substepping)
+          | ghl_m1_solution_path_terminal_failure
           | (any_backtracking ? ghl_m1_solution_path_line_search_backtracking : 0u)
           | (any_projection ? ghl_m1_solution_path_projection : 0u)
           | (any_closure_fallback ? ghl_m1_solution_path_closure_fallback : 0u);
@@ -617,6 +618,7 @@ static ghl_error_codes_t solve_neutrino_implicit_homogeneous_update(
       const double n_b_cons,
       const double thermalized_number_threshold,
       const bool use_analytic_jacobian,
+      const bool rates_validated,
       const ghl_m1_neutrino_state *restrict state_in,
       ghl_m1_neutrino_state *restrict state_out,
       ghl_m1_neutrino_exchange *restrict exchange,
@@ -637,9 +639,10 @@ static ghl_error_codes_t solve_neutrino_implicit_homogeneous_update(
       return ghl_m1_neutrino_publish_hard_failure(
             ghl_error_m1_invalid_state, neutrino_diagnostics);
     }
-    return ghl_m1_solve_neutrino_spectral_update(
-          m1_params, nu_params, metric, prims_frozen, rates, dt, n_b_cons, state_in,
-          state_out, exchange, solve_diagnostics, neutrino_diagnostics);
+    return ghl_m1_solve_neutrino_spectral_update_internal(
+          m1_params, nu_params, metric, prims_frozen, rates, rates_validated, dt,
+          n_b_cons, state_in, state_out, exchange, solve_diagnostics,
+          neutrino_diagnostics);
   }
 
   /* Once all output pointers are known, state, exchange, and the solve
@@ -691,9 +694,9 @@ static ghl_error_codes_t solve_neutrino_implicit_homogeneous_update(
     }
   }
 
-  /* Validate frozen rates. */
-  ghl_error_codes_t rates_error
-        = ghl_m1_neutrino_validate_single_species_rates(rates, NULL);
+  const ghl_error_codes_t rates_error
+        = rates_validated ? ghl_success
+                          : ghl_m1_neutrino_validate_single_species_rates(rates, NULL);
   if(rates_error != ghl_success) {
     return ghl_m1_neutrino_publish_hard_failure(rates_error, neutrino_diagnostics);
   }
@@ -728,8 +731,8 @@ static ghl_error_codes_t solve_neutrino_implicit_homogeneous_update(
 
   ghl_m1_neutrino_schedule_result schedule_result;
   const ghl_error_codes_t schedule_error = run_schedules(
-        m1_params->host_owns_source_retries, dt, U_in, ghl_m1_neutrino_newton_step_callback, &validated_context,
-        &schedule_result);
+        m1_params->host_owns_source_retries, dt, U_in,
+        ghl_m1_neutrino_newton_step_callback, &validated_context, &schedule_result);
   if(schedule_error != ghl_success) {
     return ghl_m1_neutrino_publish_hard_failure(schedule_error, neutrino_diagnostics);
   }
@@ -777,13 +780,14 @@ static ghl_error_codes_t solve_neutrino_implicit_homogeneous_update(
     const double physical_number_endpoint = N_out;
     candidate.N = N_out;
 
-    /* Current derivation strictly validated the unchanged E/F_i and floor
-     * configuration. The successful number update supplies finite N, so this
-     * repair cannot fail; retain its number-floor and diagnostic updates. */
+    /* A finite endpoint can still overflow an accumulated repair budget. */
     const double pre_repair_EF[4]
           = { candidate.E, candidate.F[0], candidate.F[1], candidate.F[2] };
-    (void)ghl_m1_repair_neutrino_state(
+    n_error = ghl_m1_repair_neutrino_state(
           m1_params, nu_params, metric, &candidate, &candidate_neutrino_diagnostics);
+    if(n_error != ghl_success) {
+      return ghl_m1_neutrino_publish_hard_failure(n_error, neutrino_diagnostics);
+    }
 
     /* Repair may have changed N. Endpoint diagnostics use the published
      * candidate, while charged-current exchange below uses the un-repaired
@@ -882,7 +886,7 @@ ghl_error_codes_t ghl_m1_solve_neutrino_implicit_homogeneous_update_with_number_
    * path still routes non-regular closure states to finite differences. */
   return solve_neutrino_implicit_homogeneous_update(
         m1_params, nu_params, metric, prims_frozen, rates, dt, n_b_cons,
-        thermalized_number_threshold, true, state_in, state_out, exchange,
+        thermalized_number_threshold, true, true, state_in, state_out, exchange,
         solve_diagnostics, neutrino_diagnostics);
 }
 
@@ -906,14 +910,15 @@ ghl_error_codes_t ghl_m1_neutrino_frozen_spectral_predictor(
   if(rates->inelastic_scattering
      && solve_neutrino_implicit_homogeneous_update(
               m1_params, &frozen, metric, prims, &frozen_rates, dt, 1.0, -1.0, true,
-              initial, guess, &ignored_exchange, &ignored_solve, &ignored_neutrino)
+              false, initial, guess, &ignored_exchange, &ignored_solve,
+              &ignored_neutrino)
               == ghl_success) {
     return ghl_success;
   }
   ignored_neutrino = (ghl_m1_neutrino_diagnostics){ 0 };
   return solve_neutrino_implicit_homogeneous_update(
-        m1_params, &frozen, metric, prims, &frozen_rates, dt, 1.0, -1.0, false, initial,
-        guess, &ignored_exchange, &ignored_solve, &ignored_neutrino);
+        m1_params, &frozen, metric, prims, &frozen_rates, dt, 1.0, -1.0, false, false,
+        initial, guess, &ignored_exchange, &ignored_solve, &ignored_neutrino);
 }
 
 ghl_error_codes_t ghl_m1_solve_neutrino_implicit_homogeneous_update(
@@ -929,9 +934,9 @@ ghl_error_codes_t ghl_m1_solve_neutrino_implicit_homogeneous_update(
       ghl_m1_neutrino_exchange *restrict exchange,
       ghl_m1_implicit_solve_diagnostics *restrict solve_diagnostics,
       ghl_m1_neutrino_diagnostics *restrict neutrino_diagnostics) {
-  return ghl_m1_solve_neutrino_implicit_homogeneous_update_with_number_policy(
-        m1_params, nu_params, metric, prims_frozen, rates, dt, n_b_cons, -1.0, state_in,
-        state_out, exchange, solve_diagnostics, neutrino_diagnostics);
+  return solve_neutrino_implicit_homogeneous_update(
+        m1_params, nu_params, metric, prims_frozen, rates, dt, n_b_cons, -1.0, true,
+        false, state_in, state_out, exchange, solve_diagnostics, neutrino_diagnostics);
 }
 
 ghl_error_codes_t ghl_m1_neutrino_run_step_schedules(

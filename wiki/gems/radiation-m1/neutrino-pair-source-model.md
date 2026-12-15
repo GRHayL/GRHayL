@@ -164,7 +164,7 @@ Evidence (scientific/interface requirement): `ghl_m1_neutrino_pair_source.c::ghl
 `ghl_m1_solve_neutrino_pair_source_update` advances the independent
 sources on temporary states before the pair reaction. Equal pair increments
 cancel in the electron-lepton sum. The independent charged-current exchange
-survives. A number-floor violation rejects the candidate. On a failed solve
+survives. An active pair reaction rejects a number-floor violation. With no pair terms, each leg keeps its independent floor repair. On a failed solve
 both species retain their source bases with zero exchange. A zero-duration
 pair step skips the forward vacancy and number-extent calculations.
 

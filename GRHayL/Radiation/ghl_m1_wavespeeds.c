@@ -18,7 +18,8 @@ ghl_error_codes_t ghl_m1_compute_raw_lightcone_speeds(
   const double lapse = metric_face->lapse;
   const double shift = metric_face->betaU[direction];
   const double scale = lapse * root;
-  if(!isfinite(scale) || lapse <= 0.0 || gamma <= 0.0 || (scale == 0.0 && shift == 0.0)) {
+  if(!isfinite(scale) || lapse <= 0.0 || gamma <= 0.0
+     || (scale == 0.0 && shift == 0.0)) {
     return ghl_error_m1_invalid_metric;
   }
   double minus = fma(-lapse, root, -shift);

@@ -1,11 +1,11 @@
 /* Transported grey r^2 closure regression. */
-#include "ghl_m1.h"
-#include "m1_test_utils.h"
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_spectral_solve.h"
+#include "ghl_m1.h"
 #include "ghl_nrpyleakage_nc_recoil.h"
+#include "m1_test_utils.h"
 #include "neutrino_fixture_io.h"
-#include <ghl_build_config.h>
 #include <float.h>
+#include <ghl_build_config.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -16,7 +16,8 @@ static bool close_to(const double actual, const long double expected) {
          && fabsl((long double)actual / expected - 1.0L) < 2.e-12L;
 }
 
-static void check_close_to(const char *quantity, const double actual, const long double expected) {
+static void
+check_close_to(const char *quantity, const double actual, const long double expected) {
   if(!close_to(actual, expected)) {
     ghl_warn("%s mismatch: expected %.17Le, got %.17e\n", quantity, expected, actual);
     ++failures;
@@ -26,8 +27,11 @@ static void check_close_to(const char *quantity, const double actual, const long
 #define CHECK_CLOSE_TO(actual, expected) check_close_to(#actual, actual, expected)
 
 static ghl_m1_neutrino_rates grey_rates(double ka_n, double ka_e, double k_s) {
-  ghl_m1_neutrino_rates r = { .species = ghl_m1_neutrino_nue, .lepton_weight = 1.0,
-                              .n_eq = 1.0, .J_eq = 1.0, .mean_energy = 1.0,
+  ghl_m1_neutrino_rates r = { .species = ghl_m1_neutrino_nue,
+                              .lepton_weight = 1.0,
+                              .n_eq = 1.0,
+                              .J_eq = 1.0,
+                              .mean_energy = 1.0,
                               .opacities_are_energy_squared = true };
   /* The provider validator enforces the stimulated-emission Kirchhoff
    * products; keep every emissivity consistent with the altered opacities
@@ -142,9 +146,8 @@ static void check_mean_energy_scaling(void) {
         == ghl_error_m1_invalid_state);
   CHECK(!memcmp(&out, &sentinel, sizeof out));
 #elif LDBL_MIN_EXP <= DBL_MIN_EXP - DBL_MANT_DIG - DBL_MAX_EXP - 2
-  ghl_abort_if_error(
-        ghl_m1_compute_neutrino_spectral_opacities(
-              &nu, &r, nextafter(0.0, 1.0), DBL_MAX, &out));
+  ghl_abort_if_error(ghl_m1_compute_neutrino_spectral_opacities(
+        &nu, &r, nextafter(0.0, 1.0), DBL_MAX, &out));
   CHECK(out.mean_energy_ratio == 0.0 && out.kappa_tr == 0.0);
 #endif
 
@@ -238,7 +241,8 @@ static void check_nc_material_mode(void) {
       ghl_m1_neutrino_opacities result;
       ghl_abort_if_error(
             ghl_m1_compute_neutrino_spectral_opacities(&nu, &rates, ratio, 1., &result));
-      const double factor = NRPyLeakage_enable_nc_recoil_form_factors ? 1.0 : ratio * ratio;
+      const double factor
+            = NRPyLeakage_enable_nc_recoil_form_factors ? 1.0 : ratio * ratio;
       CHECK_CLOSE_TO(result.kappa_s, rates.kappa_s * factor);
       CHECK_CLOSE_TO(result.scattering_factor, factor);
     }
@@ -250,17 +254,20 @@ static void check_mixed_opacity(void) {
   ghl_m1_neutrino_rates rates = nc_rates(0);
   ghl_m1_neutrino_opacities opacity;
   /* A caller supplying only a material total has specified no E^2 term. */
-  ghl_abort_if_error(ghl_m1_compute_neutrino_spectral_opacities(&nu, &rates, 2., 1., &opacity));
+  ghl_abort_if_error(
+        ghl_m1_compute_neutrino_spectral_opacities(&nu, &rates, 2., 1., &opacity));
   CHECK(opacity.kappa_s == rates.kappa_s && opacity.scattering_factor == 1.);
 
   /* Either constituent can round away in the LTE sum and dominate after dilation. */
   rates.kappa_s_energy_squared = 1.e-200;
   rates.kappa_s_fixed = 1.;
-  ghl_abort_if_error(ghl_m1_compute_neutrino_spectral_opacities(&nu, &rates, 1.e100, 1., &opacity));
+  ghl_abort_if_error(
+        ghl_m1_compute_neutrino_spectral_opacities(&nu, &rates, 1.e100, 1., &opacity));
   CHECK(close_to(opacity.kappa_s, 2.) && close_to(opacity.scattering_factor, 2.));
   rates.kappa_s_energy_squared = 1.;
   rates.kappa_s_fixed = 1.e-150;
-  ghl_abort_if_error(ghl_m1_compute_neutrino_spectral_opacities(&nu, &rates, 1.e-100, 1., &opacity));
+  ghl_abort_if_error(
+        ghl_m1_compute_neutrino_spectral_opacities(&nu, &rates, 1.e-100, 1., &opacity));
   CHECK_CLOSE_TO(opacity.kappa_s, 1.e-150L);
 
   const ghl_m1_neutrino_opacities before = opacity;
@@ -273,7 +280,8 @@ static void check_mixed_opacity(void) {
   }
   rates.kappa_s_fixed = 0.;
   rates.opacities_are_energy_squared = true;
-  CHECK(ghl_m1_validate_neutrino_rates(&rates, NULL) == ghl_error_m1_microphysics_failure);
+  CHECK(ghl_m1_validate_neutrino_rates(&rates, NULL)
+        == ghl_error_m1_microphysics_failure);
 }
 
 static void check_nc_implicit_step(void) {
@@ -303,7 +311,8 @@ static void check_nc_implicit_step(void) {
 
 static void check_transport_pair_selection(void) {
   ghl_m1_parameters p;
-  ghl_abort_if_error(ghl_m1_initialize(1.e-5, 1.e-15, 1., 1.e-6, 1.e-10, 100, 1.e-10, &p));
+  ghl_abort_if_error(
+        ghl_m1_initialize(1.e-5, 1.e-15, 1., 1.e-6, 1.e-10, 100, 1.e-10, &p));
   const ghl_m1_neutrino_parameters nu[3] = { 0 };
   ghl_metric_quantities metric;
   ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
@@ -323,6 +332,16 @@ static void check_transport_pair_selection(void) {
   memcpy(opacity, sentinel, sizeof opacity);
   CHECK(ghl_m1_compute_neutrino_transport_opacities_from_states(
               &p, nu, &metric, &rest, states, rates, opacity)
+        == ghl_error_m1_invalid_state);
+  CHECK(memcmp(opacity, sentinel, sizeof opacity) == 0);
+  /* Inelastic scattering needs both moments for a nonvacuum spectrum. */
+  rates[1].pair_inverse = ghl_pair_inverse_default;
+  rates[1].inelastic_scattering = true;
+  ghl_m1_neutrino_state depleted[3];
+  memcpy(depleted, states, sizeof depleted);
+  depleted[1].N = 0.;
+  CHECK(ghl_m1_compute_neutrino_transport_opacities_from_states(
+              &p, nu, &metric, &rest, depleted, rates, opacity)
         == ghl_error_m1_invalid_state);
   CHECK(memcmp(opacity, sentinel, sizeof opacity) == 0);
 }
@@ -356,7 +375,8 @@ static void check_r2_reference(const char *path) {
     }
     if(row % endpoints == 0) {
       baseline_J = J;
-    } else {
+    }
+    else {
       CHECK(J != baseline_J);
     }
     ghl_m1_neutrino_rates rates = nc_rates(species);
@@ -381,11 +401,85 @@ static void check_r2_reference(const char *path) {
   fclose(file);
 }
 
+static void opacity_failure_transaction(void) {
+  ghl_m1_neutrino_parameters nu = { .transported_spectrum = true };
+  ghl_m1_neutrino_rates r = { .species = ghl_m1_neutrino_nux,
+                              .kappa_s_energy_squared = 1,
+                              .n_eq = 1,
+                              .J_eq = 1,
+                              .mean_energy = 1,
+                              .kappa_s = 1,
+                              .kappa_tr = 1 };
+  ghl_m1_neutrino_opacities out = { .kappa_s = 17 }, before = out;
+  CHECK(ghl_m1_compute_neutrino_spectral_opacities(NULL, &r, 1, 1, &out)
+        == ghl_error_m1_null_pointer);
+  CHECK(ghl_m1_compute_neutrino_spectral_opacities(&nu, NULL, 1, 1, &out)
+        == ghl_error_m1_null_pointer);
+  CHECK(ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, NAN, 1, &out)
+        == ghl_error_m1_invalid_state);
+  CHECK(memcmp(&out, &before, sizeof(out)) == 0);
+}
+
+static void check_opacity_boundaries(void) {
+  const ghl_m1_neutrino_parameters nu = { .transported_spectrum = true };
+  ghl_m1_neutrino_rates r = { .species = ghl_m1_neutrino_nux,
+                              .opacities_are_energy_squared = true,
+                              .n_eq = 1,
+                              .J_eq = 3,
+                              .mean_energy = 3,
+                              .kappa_s = .4,
+                              .kappa_tr = .4 };
+  ghl_m1_neutrino_opacities out = { .kappa_a_N = -7 };
+  const ghl_m1_neutrino_opacities sentinel = out;
+  CHECK(ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, DBL_MAX, DBL_MIN, &out)
+        == ghl_error_m1_invalid_state);
+  CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0);
+  /* A tiny final opacity may round to zero; no physical floor is imposed. */
+  ghl_abort_if_error(
+        ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, DBL_MIN, DBL_MAX, &out));
+  CHECK(out.kappa_s == 0.0 && out.kappa_tr == 0.0);
+  /* Stored grey coefficients suffice; no spectral weights are required. */
+  ghl_abort_if_error(ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, 6, 1, &out));
+  CHECK(fabs(out.kappa_s / 1.6 - 1.0) < 2.e-12);
+  r.kappa_s = r.kappa_tr = DBL_MAX / 4;
+  out = sentinel;
+  CHECK(ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, 12, 1, &out)
+        == ghl_error_m1_invalid_state);
+  CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0);
+  CHECK(ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, 0, 1, &out)
+        == ghl_error_m1_invalid_state);
+  CHECK(ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, 1, 0, &out)
+        == ghl_error_m1_invalid_state);
+  CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0);
+  CHECK(ghl_m1_compute_neutrino_spectral_opacities(&nu, NULL, 1., 1., &out)
+        == ghl_error_m1_null_pointer);
+  const double invalid_moments[][2]
+        = { { -1., 1. }, { 1., -1. }, { NAN, 1. }, { 1., INFINITY } };
+  for(size_t i = 0; i < sizeof invalid_moments / sizeof invalid_moments[0]; ++i) {
+    CHECK(ghl_m1_compute_neutrino_spectral_opacities(
+                &nu, &r, invalid_moments[i][0], invalid_moments[i][1], &out)
+          == ghl_error_m1_invalid_state);
+  }
+  r.n_eq = r.J_eq = r.mean_energy = 1.;
+  r.eta_E = r.kappa_a_E = r.kappa_s = DBL_MAX * .1875;
+  r.kappa_tr = r.kappa_a_E + r.kappa_s;
+  /* Each scaled constituent fits, while their sum exceeds DBL_MAX. */
+  CHECK(ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, 2., 1., &out)
+        == ghl_error_m1_invalid_state);
+  r.eta_E = r.kappa_a_E = r.kappa_tr = DBL_MAX / 2.;
+  r.kappa_s = 0.;
+  CHECK(ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, 2., 1., &out)
+        == ghl_error_m1_invalid_state);
+  CHECK(!memcmp(&out, &sentinel, sizeof out));
+}
+
 int main(int argc, char **argv) {
   if(argc > 2) {
     fprintf(stderr, "Usage: %s [reference.bin]\n", argv[0]);
     return 2;
   }
+  opacity_failure_transaction();
+  check_opacity_boundaries();
   check_mean_energy_scaling();
   check_nc_material_mode();
   check_mixed_opacity();

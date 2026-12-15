@@ -71,14 +71,13 @@ ghl_error_codes_t ghl_m1_validate_neutrino_rates(
   }
 
   const double weight = ghl_m1_species_lepton_weight(rates->species);
-  if(rates->lepton_weight != weight
-     || !ghl_pair_inverse_valid(rates->pair_inverse)
+  if(rates->lepton_weight != weight || !ghl_pair_inverse_valid(rates->pair_inverse)
      || !ghl_pair_vacuum_valid(&rates->annihilation_vacuum)
      || (rates->dilute_lte && rates->pair_inverse != rates->dilute_pair_inverse)
      || !isfinite(rates->inverse_number) || rates->inverse_number < 0.0
      || !isfinite(rates->inverse_energy) || rates->inverse_energy < 0.0
-     || (rates->dilute_lte && (rates->species == ghl_m1_neutrino_nux
-                              || !rates->spectral.available))
+     || (rates->dilute_lte
+         && (rates->species == ghl_m1_neutrino_nux || !rates->spectral.available))
      || ((!rates->dilute_lte || rates->pair_inverse == ghl_pair_inverse_off)
          && (rates->inverse_number != 0.0 || rates->inverse_energy != 0.0))) {
     if(diagnostics != NULL) {
@@ -91,8 +90,8 @@ ghl_error_codes_t ghl_m1_validate_neutrino_rates(
   if(!isfinite(rates->eta_N) || !isfinite(rates->eta_E) || !isfinite(rates->kappa_a_N)
      || !isfinite(rates->kappa_a_E) || !isfinite(rates->kappa_s)
      || !isfinite(rates->kappa_tr) || !isfinite(rates->n_eq) || !isfinite(rates->J_eq)
-     || !isfinite(rates->mean_energy)
-     || !isfinite(rates->eta_N_cc) || !isfinite(rates->kappa_a_N_cc)) {
+     || !isfinite(rates->mean_energy) || !isfinite(rates->eta_N_cc)
+     || !isfinite(rates->kappa_a_N_cc)) {
     if(diagnostics != NULL) {
       diagnostics->provider_validation_failures++;
     }
@@ -114,7 +113,8 @@ ghl_error_codes_t ghl_m1_validate_neutrino_rates(
      || ((rates->kappa_s_energy_squared != 0.0 || rates->kappa_s_fixed != 0.0)
          && (rates->opacities_are_energy_squared || rates->kappa_s_energy_squared < 0.0
              || rates->kappa_s_fixed < 0.0
-             || rates->kappa_s != rates->kappa_s_energy_squared + rates->kappa_s_fixed))) {
+             || rates->kappa_s
+                      != rates->kappa_s_energy_squared + rates->kappa_s_fixed))) {
     if(diagnostics != NULL) {
       diagnostics->provider_validation_failures++;
     }
@@ -164,7 +164,8 @@ ghl_error_codes_t ghl_m1_validate_neutrino_rates(
     const double eta_E = rates->eta_E_pair[process];
     if(!isfinite(eta_N) || !isfinite(eta_E) || eta_N < 0.0 || eta_E < 0.0
        || ((eta_N != 0.0 || eta_E != 0.0)
-           && (rates->species == ghl_m1_neutrino_nux || (!rates->dilute_lte && (rates->n_eq <= 0.0 || rates->J_eq <= 0.0))))) {
+           && (rates->species == ghl_m1_neutrino_nux
+               || (!rates->dilute_lte && (rates->n_eq <= 0.0 || rates->J_eq <= 0.0))))) {
       if(diagnostics != NULL) {
         diagnostics->provider_validation_failures++;
       }
@@ -174,10 +175,11 @@ ghl_error_codes_t ghl_m1_validate_neutrino_rates(
 
   const ghl_m1_neutrino_log_annihilation *log_rates = &rates->log_annihilation;
   if(log_rates->active
-     && (rates->species == ghl_m1_neutrino_nux
-         || !isfinite(log_rates->log_number) || !isfinite(log_rates->log_energy)
-         || (log_rates->use_trial_vacancy && (!isfinite(log_rates->log_odds[0])
-                                              || !isfinite(log_rates->log_odds[1]))))) {
+     && (rates->species == ghl_m1_neutrino_nux || !isfinite(log_rates->log_number)
+         || !isfinite(log_rates->log_energy)
+         || (log_rates->use_trial_vacancy
+             && (!isfinite(log_rates->log_odds[0])
+                 || !isfinite(log_rates->log_odds[1]))))) {
     if(diagnostics != NULL) {
       diagnostics->provider_validation_failures++;
     }
@@ -225,7 +227,8 @@ ghl_error_codes_t ghl_m1_neutrino_validate_single_species_rates(
     return ghl_success;
   }
 
-  const bool needs_partner = ghl_m1_pair_number_active(rates) || ghl_m1_pair_energy_active(rates)
+  const bool needs_partner = ghl_m1_pair_number_active(rates)
+                             || ghl_m1_pair_energy_active(rates)
                              || !ghl_m1_ordinary_number_rates_valid(rates);
   if(needs_partner) {
     if(diagnostics != NULL) {

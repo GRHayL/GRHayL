@@ -250,13 +250,15 @@ static inline ghl_error_codes_t nrpyl_cc_decay_moments_with_logs(
                                        + (mode == nrpyl_cc_decay_blocked_emission
                                                 ? nrpyl_cc_log_vacancy(eta_nu - x)
                                                 : 0.);
-        const double log_pref = logs == NULL || nrpyl_isnormal(pref)
-                                ? log(pref)
-                                : log(nrpyl_decay_weights[i]) + log(2. * width * u)
-                                        + 2. * log(x) + log(NRPyLeakage_m_e_c2 + excess)
-                                        + 0.5 * (log(excess)
-                                                 + log(2. * NRPyLeakage_m_e_c2 + excess))
-                                        - 2. * log(T);
+        const double log_pref
+              = logs == NULL || nrpyl_isnormal(pref)
+                      ? log(pref)
+                      : log(nrpyl_decay_weights[i]) + log(2. * width * u) + 2. * log(x)
+                              + log(NRPyLeakage_m_e_c2 + excess)
+                              + 0.5
+                                      * (log(excess)
+                                         + log(2. * NRPyLeakage_m_e_c2 + excess))
+                              - 2. * log(T);
         const double value = log_pref + log_occ;
         log_N = nrpyl_cc_log_add(log_N, value);
         log_E = nrpyl_cc_log_add(log_E, value + log(x));
@@ -281,8 +283,14 @@ static inline ghl_error_codes_t nrpyl_cc_decay_moments_with_logs(
   return nrpyl_decay_publish_pair(N, E, log_N, log_E, number, energy, logs);
 }
 static inline ghl_error_codes_t nrpyl_cc_decay_moments(
-      double T, double mu_e, double eta_nu, int sign, double q,
-      nrpyl_cc_decay_mode mode, double *number, double *energy) {
+      double T,
+      double mu_e,
+      double eta_nu,
+      int sign,
+      double q,
+      nrpyl_cc_decay_mode mode,
+      double *number,
+      double *energy) {
   return nrpyl_cc_decay_moments_with_logs(
         T, mu_e, eta_nu, sign, q, mode, number, energy, NULL);
 }
@@ -430,7 +438,8 @@ static __attribute__((target("avx2"), noinline)) ghl_error_codes_t nrpyl_cc_deca
   /* f(z) differs from one by at most exp(-32) over the full window.
    * The dispatcher already bounds both FD arguments and the window size. */
   if(z0 + hi <= -32.0) {
-    return nrpyl_cc_decay_avx2_integrate(T, z0, eta, hi, panels, true, emission, inverse);
+    return nrpyl_cc_decay_avx2_integrate(
+          T, z0, eta, hi, panels, true, emission, inverse);
   }
   return nrpyl_cc_decay_avx2_integrate(T, z0, eta, hi, panels, false, emission, inverse);
 }

@@ -30,7 +30,7 @@ admissible and stay on the base inelastic-scattering branch, a one-sided
 difference when one qualifies, and a smaller perturbation when neither
 qualifies. Each accepted substep advances E/F and number together.
 
-Evidence (descriptive behavior): `ghl_m1_neutrino_spectral_solve.c::ghl_m1_spectral_compute_jacobian`; corroboration: `ghl_m1_neutrino_implicit_solve.c::ghl_m1_solve_neutrino_spectral_update`.
+Evidence (descriptive behavior): `ghl_m1_neutrino_spectral_solve.c::ghl_m1_spectral_compute_jacobian`; corroboration: `ghl_m1_neutrino_implicit_solve.c::solve_neutrino_implicit_homogeneous_update`.
 
 The timestep is coordinate time. Every local source calculation uses
 

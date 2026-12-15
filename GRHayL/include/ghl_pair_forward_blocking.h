@@ -39,7 +39,9 @@ static inline double ghl_pair_dilution(const double n, const double n_eq) {
  * to zero, and a positive dilution can still recover the vacuum gain.
  */
 static inline double ghl_pair_log_vacancy(
-      const double odds, const double dilution, const double occupation_bound) {
+      const double odds,
+      const double dilution,
+      const double occupation_bound) {
   double log_vacancy;
   if(dilution == 1.0) {
     return 0.0;
@@ -71,7 +73,9 @@ static inline double ghl_pair_log_vacancy(
 /* Retain each log vacancy for callers rescaling an already blocked
  * moment. Subtracting the summed LTE weight can lose a small gain. */
 static inline double ghl_pair_log_forward_weight(
-      const double odds[2], const double dilution[2], const double bound[2],
+      const double odds[2],
+      const double dilution[2],
+      const double bound[2],
       double factors[2]) {
   for(int s = 0; s < 2; ++s) {
     factors[s] = ghl_pair_log_vacancy(odds[s], dilution[s], bound[s]);

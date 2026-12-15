@@ -139,18 +139,15 @@ static bool direct_coordinates(
       return false;
     }
   }
-  if(near_thermal) {
-    /* Use the same equilibrium solve as the complete fallback, preserving the
-     * sign of J_eq-J. Only the transport temperature uses the direct map. */
-    if(ghl_m1_neutrino_fermi_dirac_equilibrium(n, eta_eq, j_eq) != ghl_m1_neutrino_fermi_dirac_success) {
-      return false;
-    }
-  }
-  else {
-    *eta_eq = eta;
-    *j_eq = exp(leq);
-  }
   *log_theta = ltheta;
+  if(near_thermal) {
+    /* Preserve the sign of J_eq-J with the same solve as the fallback.
+     * A failed solve invalidates the entire coordinate tuple. */
+    return ghl_m1_neutrino_fermi_dirac_equilibrium(n, eta_eq, j_eq)
+           == ghl_m1_neutrino_fermi_dirac_success;
+  }
+  *eta_eq = eta;
+  *j_eq = exp(leq);
   return true;
 }
 
@@ -199,19 +196,19 @@ static void bracket_in_range(
   if(guess >= size - 1) {
     guess = size - 2;
   }
-  /* x is at least axis[0], so the comparison can only move a positive guess. */
-  if(x < axis[guess]) {
-    --guess;
-  }
-  if(x >= axis[guess + 1] && guess < size - 2) {
-    ++guess;
-  }
-  if(x >= axis[guess] && (x < axis[guess + 1] || guess == size - 2)) {
-    *index = guess;
-    *weight = (x - axis[guess]) / (axis[guess + 1] - axis[guess]);
-    return;
-  }
+  /* A miss still bounds the remaining search, including on the
+   * nonuniform heavy-flavor tail. Keep the upper endpoint in the last cell. */
   int lo = 0, hi = size - 1;
+  if(x < axis[guess]) {
+    hi = guess;
+  }
+  else if(x >= axis[guess + 1] && guess < size - 2) {
+    lo = guess + 1;
+  }
+  else {
+    lo = guess;
+    hi = guess + 1;
+  }
   while(hi - lo > 1) {
     const int mid = lo + (hi - lo) / 2;
     if(x < axis[mid]) {
@@ -446,7 +443,8 @@ ghl_error_codes_t ghl_m1_neutrino_inelastic_equilibrium_moments(
     return ghl_error_m1_microphysics_failure;
   }
   double F2, F3;
-  if(ghl_m1_neutrino_fermi_dirac_integrals(eta, &F2, &F3) != ghl_m1_neutrino_fermi_dirac_success) {
+  if(ghl_m1_neutrino_fermi_dirac_integrals(eta, &F2, &F3)
+     != ghl_m1_neutrino_fermi_dirac_success) {
     return ghl_error_m1_microphysics_failure;
   }
   const long double T = temperature_MeV;
@@ -482,6 +480,58 @@ static ghl_error_codes_t outside_radiation_domain(
   *coefficients
         = (ghl_m1_neutrino_inelastic_coefficients){ .omitted_outside_radiation_domain
                                                     = true };
+  return ghl_success;
+}
+
+ghl_error_codes_t ghl_m1_neutrino_inelastic_narrow(
+      long double lambda,
+      long double drag,
+      long double equilibrium,
+      double J,
+      bool preserve_J,
+      ghl_m1_neutrino_inelastic_coefficients *result) {
+  /* The range comparisons also reject nonfinite results before narrowing. */
+  if(!(lambda > 0.0L && lambda <= DBL_MAX && drag > 0.0L && drag <= DBL_MAX
+       && equilibrium > 0.0L && equilibrium <= DBL_MAX)) {
+    return ghl_error_m1_microphysics_failure;
+  }
+  result->J_eq_number = preserve_J ? J : (double)equilibrium;
+  result->energy_relaxation = (double)lambda;
+  result->momentum_relaxation = (double)drag;
+  return ghl_success;
+}
+
+ghl_error_codes_t ghl_m1_neutrino_inelastic_source(
+      double J,
+      bool wide,
+      const double *calibrated_J,
+      ghl_m1_neutrino_inelastic_coefficients *result) {
+  if(!wide) {
+    if(!isfinite(result->energy_relaxation) || !isfinite(result->momentum_relaxation)
+       || !isfinite(result->J_eq_number) || result->energy_relaxation <= 0.0
+       || result->momentum_relaxation <= 0.0 || result->J_eq_number <= 0.0) {
+      return ghl_error_m1_microphysics_failure;
+    }
+  }
+  if(calibrated_J != NULL) {
+    result->J_eq_number = *calibrated_J;
+  }
+  result->momentum_bound_applied = false;
+  result->energy_source = result->energy_relaxation * (result->J_eq_number - J);
+  if(!isfinite(result->energy_source)) {
+    return ghl_error_m1_invalid_state;
+  }
+  /* Exact l=0 coefficients obey Q+Gamma_H J >= 0. Preserve this inequality
+   * after independent interpolation, so cooling cannot outrun flux damping
+   * and turn an admissible rest-frame beam into |F|>E. The diagnostic exposes
+   * any use of the bound; it is not a validation claim for angular dynamics. */
+  if(result->energy_source < 0.0) {
+    const double minimum_drag = -result->energy_source / J;
+    if(result->momentum_relaxation < minimum_drag) {
+      result->momentum_relaxation = minimum_drag;
+      result->momentum_bound_applied = true;
+    }
+  }
   return ghl_success;
 }
 
@@ -588,7 +638,9 @@ static ghl_error_codes_t evaluate_coefficients(
       j = J / energy_unit;
       if(isnormal(n) && isnormal(j)) {
         fast = direct_coordinates(n, j, electron, &eta_eq, &j_eq, &log_theta);
-        if(fast && !electron && fabs(j - j_eq) <= 1.e-10 * j_eq) fast = false;
+        if(fast && !electron && fabs(j - j_eq) <= 1.e-10 * j_eq) {
+          fast = false;
+        }
       }
     }
   }
@@ -634,7 +686,8 @@ static ghl_error_codes_t evaluate_coefficients(
       const ghl_m1_neutrino_fermi_dirac_status_t reconstruction
             = ghl_m1_neutrino_fermi_dirac_reconstruct(n, j, &theta, &eta_nu);
       /* The exact Pauli limit is a valid Fermi-Dirac state below the lookup range. */
-      if(reconstruction == ghl_m1_neutrino_fermi_dirac_success && theta == 0.0 && may_omit) {
+      if(reconstruction == ghl_m1_neutrino_fermi_dirac_success && theta == 0.0
+         && may_omit) {
         return outside_radiation_domain(true, coefficients);
       }
       /* Successful reconstruction gives a finite temperature, including zero. */
@@ -648,7 +701,7 @@ static ghl_error_codes_t evaluate_coefficients(
     }
   }
   else {
-    theta = log_theta == 0.0 ? 1.0 : exp(log_theta);
+    theta = exp(log_theta);
   }
   if(at_equilibrium_number && J == rates->J_eq) {
     log_theta = 0.0;
@@ -709,8 +762,8 @@ static ghl_error_codes_t evaluate_coefficients(
       /* The temperature was bounded above. Within the seam tolerance,
        * use the shared first plane of the warm and cold tables. */
       bracket_in_range(
-            ghl_neps_log_theta, GHL_NEPS_THETA_COUNT, fmax(log_theta, seam),
-            &index[2], &weight[2]);
+            ghl_neps_log_theta, GHL_NEPS_THETA_COUNT, fmax(log_theta, seam), &index[2],
+            &weight[2]);
       index[2] += GHL_NEPS_COLD_COUNT - 1;
     }
     interpolate_electron_pair(rates->species, index, weight, &L, &D);
@@ -737,45 +790,24 @@ static ghl_error_codes_t evaluate_coefficients(
     result.energy_relaxation = scale * L;
     result.momentum_relaxation = scale * D;
     result.J_eq_number = j_eq == j ? J : energy_unit * j_eq;
-    if(!isfinite(result.energy_relaxation) || !isfinite(result.momentum_relaxation)
-       || !isfinite(result.J_eq_number) || result.energy_relaxation <= 0.0
-       || result.momentum_relaxation <= 0.0 || result.J_eq_number <= 0.0) {
-      return ghl_error_m1_microphysics_failure;
-    }
   }
   else {
     const long double scale = GHL_NEPS_AK_S * (long double)T * T * T * T * T
                               * NRPyLeakage_units_geom_to_cgs_T;
     const long double lambda = scale * L, drag = scale * D;
     const long double equilibrium = exact_energy_unit * j_eq;
-    /* The range comparisons also reject nonfinite results before narrowing. */
-    if(!(lambda > 0.0L && lambda <= DBL_MAX && drag > 0.0L && drag <= DBL_MAX
-         && equilibrium > 0.0L && equilibrium <= DBL_MAX)) {
-      return ghl_error_m1_microphysics_failure;
+    const ghl_error_codes_t conversion = ghl_m1_neutrino_inelastic_narrow(
+          lambda, drag, equilibrium, J, electron && j_eq == j, &result);
+    if(conversion != ghl_success) {
+      return conversion;
     }
-    result.J_eq_number = electron && j_eq == j ? J : (double)equilibrium;
-    result.energy_relaxation = (double)lambda;
-    result.momentum_relaxation = (double)drag;
-  }
-  if(at_equilibrium_number) {
-    result.J_eq_number = rates->J_eq;
   }
   result.temperature_ratio = theta;
   result.eta_number_equilibrium = eta_eq;
-  result.energy_source = result.energy_relaxation * (result.J_eq_number - J);
-  if(!isfinite(result.energy_source)) {
-    return ghl_error_m1_invalid_state;
-  }
-  /* Exact l=0 coefficients obey Q+Gamma_H J >= 0. Preserve this inequality
-   * after independent interpolation, so cooling cannot outrun flux damping
-   * and turn an admissible rest-frame beam into |F|>E. The diagnostic exposes
-   * any use of the bound; it is not a validation claim for angular dynamics. */
-  if(result.energy_source < 0.0) {
-    const double minimum_drag = -result.energy_source / J;
-    if(result.momentum_relaxation < minimum_drag) {
-      result.momentum_relaxation = minimum_drag;
-      result.momentum_bound_applied = true;
-    }
+  const ghl_error_codes_t source = ghl_m1_neutrino_inelastic_source(
+        J, !fast, at_equilibrium_number ? &rates->J_eq : NULL, &result);
+  if(source != ghl_success) {
+    return source;
   }
   if(workspace != NULL) {
     const unsigned slot = workspace->next;

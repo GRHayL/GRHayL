@@ -51,19 +51,19 @@ typedef enum {
   /** Individual members of the charged-current and elastic-scattering families.
    * Clear the family bit to select only named members. Decay and coherent
    * targets also require the corresponding medium opt-in. */
-  ghl_neutrino_rate_channel_beta_nue          = 1 << 9,
-  ghl_neutrino_rate_channel_beta_anue         = 1 << 10,
-  ghl_neutrino_rate_channel_nucleon_decay     = 1 << 11,
-  ghl_neutrino_rate_channel_scatter_neutrons  = 1 << 12,
-  ghl_neutrino_rate_channel_scatter_protons   = 1 << 13,
-  ghl_neutrino_rate_channel_coherent_targets  = 1 << 14,
+  ghl_neutrino_rate_channel_beta_nue = 1 << 9,
+  ghl_neutrino_rate_channel_beta_anue = 1 << 10,
+  ghl_neutrino_rate_channel_nucleon_decay = 1 << 11,
+  ghl_neutrino_rate_channel_scatter_neutrons = 1 << 12,
+  ghl_neutrino_rate_channel_scatter_protons = 1 << 13,
+  ghl_neutrino_rate_channel_coherent_targets = 1 << 14,
   /** Flavor-specific alternatives to the corresponding pair family bits. */
-  ghl_neutrino_rate_channel_electron_pair     = 1 << 16,
-  ghl_neutrino_rate_channel_heavy_pair        = 1 << 17,
-  ghl_neutrino_rate_channel_electron_plasmon  = 1 << 18,
-  ghl_neutrino_rate_channel_heavy_plasmon     = 1 << 19,
+  ghl_neutrino_rate_channel_electron_pair = 1 << 16,
+  ghl_neutrino_rate_channel_heavy_pair = 1 << 17,
+  ghl_neutrino_rate_channel_electron_plasmon = 1 << 18,
+  ghl_neutrino_rate_channel_heavy_plasmon = 1 << 19,
   ghl_neutrino_rate_channel_electron_bremsstrahlung = 1 << 21,
-  ghl_neutrino_rate_channel_heavy_bremsstrahlung    = 1 << 22
+  ghl_neutrino_rate_channel_heavy_bremsstrahlung = 1 << 22
 } ghl_neutrino_rate_channel_t;
 
 typedef enum {
@@ -90,9 +90,9 @@ typedef enum {
  * bounds handling, and initializes @p medium from the provider's medium.
  * The adapter supplies composition by setting the corresponding presence
  * flags and preserves all interaction and correction switches. The provider
- * interpolates missing composition at the same coordinates. Coordinates use geometrized GRHayL
- * density units for @p rho, MeV for @p T, and dimensionless electron fraction
- * for @p Ye. The caller owns @p adapter_context and the EOS is read-only. */
+ * interpolates missing composition at the same coordinates. Coordinates use geometrized
+ * GRHayL density units for @p rho, MeV for @p T, and dimensionless electron fraction for
+ * @p Ye. The caller owns @p adapter_context and the EOS is read-only. */
 typedef ghl_error_codes_t (*ghl_nrpyleakage_medium_eos_adapter_fn)(
       const ghl_eos_parameters *eos,
       double rho,

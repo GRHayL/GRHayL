@@ -51,6 +51,8 @@ runs:
           else
             export CC="$(brew --prefix llvm)/bin/clang"
           fi
-          configure_args+=(--hdf5dir="$(brew --prefix hdf5)")
+          if [[ "$M1_HDF5" == enabled ]]; then
+            configure_args+=(--hdf5dir="$(brew --prefix hdf5)")
+          fi
         fi
         .github/run_m1_tests.sh "${configure_args[@]}"

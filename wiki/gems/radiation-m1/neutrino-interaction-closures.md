@@ -252,7 +252,7 @@ E/F and undensitized number and lepton units. The lepton comparison uses
 the increment over the current trial interval. The estimate measures
 local time error and requires suitably accurate nonlinear solves.
 
-Evidence (descriptive behavior): `ghl_m1_neutrino_time_integrator.c::source_error_ratio`; corroboration: `ghl_m1_time_integrator.h::ghl_m1_time_integrator_evolve_EF`.
+Evidence (descriptive behavior): `ghl_m1_neutrino_time_integrator.c::ghl_m1_source_error_ratio`; corroboration: `ghl_m1_time_integrator.h::ghl_m1_time_integrator_evolve_EF`.
 
 For a positive interval, `ghl_m1_time_integrator_evolve_source_ros2` uses
 two fixed ROS2-W half steps. Each freezes an approximate analytic Jacobian

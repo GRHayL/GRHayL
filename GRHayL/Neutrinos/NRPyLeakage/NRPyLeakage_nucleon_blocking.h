@@ -654,7 +654,11 @@ nrpyl_capture_shift(const ghl_nrpyleakage_medium *medium, double gap) {
 }
 
 static inline ghl_error_codes_t nrpyl_unblocked_capture_moments(
-      double T, double mu_e, int sign, double q, nrpyl_beta_moments *moments) {
+      double T,
+      double mu_e,
+      int sign,
+      double q,
+      nrpyl_beta_moments *moments) {
   const double shift = sign * q / T;
   const double a = fmax(0.0, -shift);
   const double b = fmax(0.0, shift);

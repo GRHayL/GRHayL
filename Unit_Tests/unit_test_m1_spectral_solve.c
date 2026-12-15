@@ -7,7 +7,7 @@
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_spectral_solve.h"
 #include "../GRHayL/Radiation/ghl_m1_utils.h"
 #include "ghl_m1.h"
-#include "m1_test_prng.h"
+#include "m1_test_utils.h"
 
 #include <fenv.h>
 #include <float.h>
@@ -17,13 +17,7 @@
 #include <string.h>
 
 static int failures;
-#define CHECK(condition)                                           \
-  do {                                                             \
-    if(!(condition)) {                                             \
-      fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #condition); \
-      ++failures;                                                  \
-    }                                                              \
-  } while(0)
+#define CHECK(condition) M1_TEST_RECORD_CHECK(failures, condition)
 
 static ghl_m1_parameters make_params(void) {
   ghl_m1_parameters p;
@@ -63,10 +57,11 @@ static void check_stiff_spectral_failure(void) {
   for(int mode = 0; mode < 7; ++mode) {
     ghl_primitive_quantities fluid = { .u0 = 1. };
     ghl_m1_neutrino_state initial = { .E = 2., .F = { .2, .2, .2 }, .N = 1. };
-    ghl_m1_neutrino_rates packet = {
-      .species = ghl_m1_neutrino_nux, .opacities_are_energy_squared = true,
-      .n_eq = 1., .J_eq = 1., .mean_energy = 1.
-    };
+    ghl_m1_neutrino_rates packet = { .species = ghl_m1_neutrino_nux,
+                                     .opacities_are_energy_squared = true,
+                                     .n_eq = 1.,
+                                     .J_eq = 1.,
+                                     .mean_energy = 1. };
     if(mode < 3) {
       fluid.vU[mode] = -.2;
       fluid.u0 = 1. / sqrt(1. - .2 * .2);
@@ -85,7 +80,7 @@ static void check_stiff_spectral_failure(void) {
       packet.opacities_are_energy_squared = false;
       packet.inelastic_scattering = true;
       packet.spectral = (ghl_m1_neutrino_spectral_data){ .available = true,
-                                                       .temperature_MeV = 3. };
+                                                         .temperature_MeV = 3. };
       ghl_abort_if_error(ghl_m1_neutrino_inelastic_equilibrium_moments(
             3., 0., 4., &packet.n_eq, &packet.J_eq));
       packet.mean_energy = packet.J_eq / packet.n_eq;
@@ -105,6 +100,16 @@ static void check_stiff_spectral_failure(void) {
     CHECK(exchange.dE_rad == 0. && exchange.dN_rad_total == 0.);
     CHECK(nu_diagnostics.source_terminal_fallbacks == 1
           && solve_diagnostics.fallback_substeps == 16);
+    ghl_m1_parameters host = m1;
+    host.host_owns_source_retries = true;
+    nu_diagnostics = (ghl_m1_neutrino_diagnostics){ 0 };
+    CHECK(ghl_m1_solve_neutrino_spectral_update(
+                &host, &nu, &metric, &fluid, &packet, DBL_MAX, 1., &initial, &output,
+                &exchange, &solve_diagnostics, &nu_diagnostics)
+          == ghl_error_m1_implicit_terminal_fallback);
+    CHECK(solve_diagnostics.fallback_substeps == 1
+          && nu_diagnostics.source_terminal_fallbacks == 1);
+    CHECK(memcmp(&output, &initial, sizeof output) == 0);
   }
 
   /* In a stretched coordinate, the covariant flux divided by E can
@@ -112,19 +117,21 @@ static void check_stiff_spectral_failure(void) {
    * full-step residual without qualifying for the elastic shortcut. */
   ghl_initialize_metric(1., 0., 0., 0., 16., 0., 0., 1., 0., 1., &metric);
   const ghl_m1_neutrino_state beam = { .E = 1., .F = { 3.5 }, .N = 1. };
-  const ghl_m1_neutrino_rates scattering = {
-    .species = ghl_m1_neutrino_nux, .opacities_are_energy_squared = true,
-    .n_eq = 1., .J_eq = 1., .mean_energy = 1.,
-    .kappa_s = DBL_MAX / 4., .kappa_tr = DBL_MAX / 4.
-  };
+  const ghl_m1_neutrino_rates scattering = { .species = ghl_m1_neutrino_nux,
+                                             .opacities_are_energy_squared = true,
+                                             .n_eq = 1.,
+                                             .J_eq = 1.,
+                                             .mean_energy = 1.,
+                                             .kappa_s = DBL_MAX / 4.,
+                                             .kappa_tr = DBL_MAX / 4. };
   const ghl_primitive_quantities rest = { .u0 = 1. };
   ghl_m1_neutrino_state endpoint;
   ghl_m1_neutrino_exchange exchange;
   ghl_m1_implicit_solve_diagnostics solve_diagnostics;
   ghl_m1_neutrino_diagnostics nu_diagnostics = { 0 };
   ghl_abort_if_error(ghl_m1_solve_neutrino_spectral_update(
-        &m1, &nu, &metric, &rest, &scattering, 2., 1., &beam, &endpoint,
-        &exchange, &solve_diagnostics, &nu_diagnostics));
+        &m1, &nu, &metric, &rest, &scattering, 2., 1., &beam, &endpoint, &exchange,
+        &solve_diagnostics, &nu_diagnostics));
   CHECK(solve_diagnostics.used_fallback_substepping);
   CHECK(endpoint.E == beam.E && endpoint.N == beam.N);
   CHECK(endpoint.F[0] >= 0. && endpoint.F[0] < DBL_MIN);
@@ -137,12 +144,15 @@ static void check_frozen_predictor_range(void) {
   ghl_metric_quantities metric;
   ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
   const ghl_primitive_quantities rest = { .u0 = 1. };
-  const ghl_m1_neutrino_rates rates = {
-    .species = ghl_m1_neutrino_nux, .opacities_are_energy_squared = true,
-    .J_eq = 1., .n_eq = 1., .mean_energy = 1.,
-    .eta_E = 100., .kappa_a_E = 100.,
-    .kappa_s = .6 * DBL_MAX, .kappa_tr = .6 * DBL_MAX
-  };
+  const ghl_m1_neutrino_rates rates = { .species = ghl_m1_neutrino_nux,
+                                        .opacities_are_energy_squared = true,
+                                        .J_eq = 1.,
+                                        .n_eq = 1.,
+                                        .mean_energy = 1.,
+                                        .eta_E = 100.,
+                                        .kappa_a_E = 100.,
+                                        .kappa_s = .6 * DBL_MAX,
+                                        .kappa_tr = .6 * DBL_MAX };
   const ghl_m1_neutrino_state initial = { .E = .5, .N = .5 };
   const double dt = .25;
   ghl_m1_neutrino_state guess;
@@ -161,11 +171,12 @@ static void check_frozen_predictor_range(void) {
   ghl_m1_implicit_solve_diagnostics solve_diagnostics;
   ghl_m1_neutrino_diagnostics diagnostics = { 0 };
   ghl_abort_if_error(ghl_m1_solve_neutrino_spectral_update(
-        &params, &nu, &metric, &rest, &rates, dt, 1., &initial, &endpoint,
-        &exchange, &solve_diagnostics, &diagnostics));
+        &params, &nu, &metric, &rest, &rates, dt, 1., &initial, &endpoint, &exchange,
+        &solve_diagnostics, &diagnostics));
   CHECK(endpoint.E > .5 && endpoint.E < .64 && endpoint.N == initial.N);
-  const double energy_balance = endpoint.E - initial.E
-                                - dt * 100. * (1. - 4. * endpoint.E * endpoint.E * endpoint.E);
+  const double energy_balance
+        = endpoint.E - initial.E
+          - dt * 100. * (1. - 4. * endpoint.E * endpoint.E * endpoint.E);
   CHECK(fabs(energy_balance) < 1.e-9);
   CHECK(exchange.dE_rad == endpoint.E - initial.E && exchange.dN_rad_total == 0.);
   CHECK(diagnostics.source_converged == 1);
@@ -245,7 +256,117 @@ static ghl_error_codes_t dispatch_spectral(
         state_in, state_out, exchange, solve_diag, neutrino_diag);
 }
 
+static void check_collision_limits(void) {
+  ghl_m1_parameters p = make_params();
+  ghl_abort_if_error(ghl_m1_set_state_admission(ghl_m1_state_admission_positive, &p));
+  const ghl_metric_quantities g = identity_metric();
+  ghl_primitive_quantities fluid = make_prims();
+  ghl_m1_neutrino_parameters nu[3] = { 0 };
+  ghl_m1_neutrino_rates rates[3] = { 0 };
+  ghl_m1_neutrino_state state[3] = { 0 }, out;
+  for(int s = 0; s < 3; ++s) {
+    rates[s].species = (ghl_m1_neutrino_species_t)s;
+    rates[s].lepton_weight = s == 0 ? 1. : s == 1 ? -1. : 0.;
+    rates[s].mean_energy = 1.;
+  }
+  ghl_m1_neutrino_collision_rhs rhs[3];
+  ghl_m1_neutrino_collision_rhs jac[ghl_m1_neutrino_radiation_unknown_count][3];
+  bool valid[ghl_m1_neutrino_radiation_unknown_count];
+  ghl_m1_neutrino_collision_prepared prepared;
+  ghl_abort_if_error(ghl_m1_compute_neutrino_collision_rhs_prepared(
+        &p, nu, &g, &fluid, state, rates, rhs, &prepared));
+  feclearexcept(FE_INVALID | FE_DIVBYZERO);
+  ghl_abort_if_error(ghl_m1_compute_neutrino_collision_radiation_jacobian_prepared(
+        &p, nu, &g, &fluid, state, rates, &prepared, jac, valid));
+  CHECK(!fetestexcept(FE_INVALID | FE_DIVBYZERO));
+  for(int i = 0; i < ghl_m1_neutrino_radiation_unknown_count; ++i) {
+    CHECK(!valid[i]);
+  }
+
+  ghl_m1_neutrino_exchange exchange;
+  ghl_m1_implicit_solve_diagnostics sd;
+  ghl_m1_neutrino_diagnostics nd = { 0 };
+  nu[0].transported_spectrum = true;
+  rates[0].kappa_s = rates[0].kappa_s_energy_squared = rates[0].kappa_tr = 1.;
+  CHECK(ghl_m1_solve_neutrino_implicit_homogeneous_update(
+              &p, nu, &g, &fluid, rates, 1., 1., state, &out, &exchange, &sd, &nd)
+        == ghl_success);
+  CHECK(out.E == 0. && out.N == 0. && exchange.dYe_matter == 0.);
+
+  nu[0].enforce_mean_energy_bounds = true;
+  nu[0].mean_energy_min = NAN;
+  CHECK(ghl_m1_solve_neutrino_implicit_homogeneous_update(
+              &p, nu, &g, &fluid, rates, 1., 1., state, &out, &exchange, &sd, &nd)
+        == ghl_error_m1_invalid_state);
+  CHECK(out.E == 0. && out.N == 0. && exchange.dE_rad == 0.);
+  nu[0].enforce_mean_energy_bounds = false;
+  nu[0].mean_energy_min = 0.;
+
+  /* A representable LTE number may have an energy below binary64. */
+  rates[0].n_eq = rates[0].mean_energy = DBL_MIN;
+  CHECK(ghl_m1_validate_neutrino_rates(rates, NULL) == ghl_success);
+  CHECK(ghl_m1_solve_neutrino_implicit_homogeneous_update(
+              &p, nu, &g, &fluid, rates, 1., 1., state, &out, &exchange, &sd, &nd)
+        == ghl_error_m1_invalid_state);
+  CHECK(out.E == 0. && out.N == 0. && exchange.dE_rad == 0.);
+  rates[0].mean_energy = 1.;
+
+  /* The scaled number 7/25 cannot round trip to exactly seven. */
+  rates[0].n_eq = rates[0].J_eq = 25.;
+  state[0] = (ghl_m1_neutrino_state){ .N = 7., .E = 7., .F = { 1., 0., 0. } };
+  ghl_abort_if_error(ghl_m1_solve_neutrino_implicit_homogeneous_update(
+        &p, nu, &g, &fluid, rates, 1., 1., state, &out, &exchange, &sd, &nd));
+  CHECK(out.F[0] < state[0].F[0] && out.N == state[0].N && out.E == state[0].E);
+  CHECK(exchange.dN_rad_total == 0. && exchange.dL_rad_cc == 0.
+        && exchange.dYe_matter == 0.);
+
+  /* A nonfinite accumulated repair budget must not publish either
+   * solution, even if Newton has already converged. */
+  for(int spectral = 0; spectral < 2; ++spectral) {
+    nu[0].transported_spectrum = spectral;
+    nd = (ghl_m1_neutrino_diagnostics){ .repair_dE = INFINITY };
+    CHECK(ghl_m1_solve_neutrino_implicit_homogeneous_update(
+                &p, nu, &g, &fluid, rates, 1., 1., state, &out, &exchange, &sd, &nd)
+          == ghl_error_m1_invalid_state);
+    CHECK(nd.source_failures == 1 && !nd.source_converged);
+    CHECK(out.F[0] == state[0].F[0] && exchange.dF_rad[0] == 0.);
+  }
+
+  /* Strict NEPS material lookup fails independently of substep length. */
+  ghl_m1_neutrino_rates *heavy = &rates[2];
+  heavy->inelastic_scattering = true;
+  heavy->spectral = (ghl_m1_neutrino_spectral_data){ .available = true,
+                                                     .temperature_MeV = 3.,
+                                                     .mu_e_MeV = 300. };
+  ghl_abort_if_error(ghl_m1_neutrino_inelastic_equilibrium_moments(
+        3., 0., 4., &heavy->n_eq, &heavy->J_eq));
+  heavy->mean_energy = heavy->J_eq / heavy->n_eq;
+  state[2] = (ghl_m1_neutrino_state){ .N = heavy->n_eq, .E = heavy->J_eq };
+  nd = (ghl_m1_neutrino_diagnostics){ 0 };
+  CHECK(ghl_m1_solve_neutrino_implicit_homogeneous_update(
+              &p, nu + 2, &g, &fluid, heavy, 1., 1., state + 2, &out, &exchange, &sd,
+              &nd)
+        == ghl_error_m1_microphysics_failure);
+  CHECK(nd.source_failures == 1 && !nd.source_terminal_fallbacks
+        && sd.fallback_substeps == 1);
+  CHECK(out.N == state[2].N && out.E == state[2].E && exchange.dE_rad == 0.);
+
+  /* An opposing beam has exact number velocity -1 even for a fast fluid. */
+  heavy->inelastic_scattering = false;
+  nu[0].transported_spectrum = false;
+  p.epsilon_c = 1.e-18;
+  fluid.vU[0] = .9988;
+  fluid.u0 = 1. / sqrt((1. - fluid.vU[0]) * (1. + fluid.vU[0]));
+  state[0] = (ghl_m1_neutrino_state){ .N = 1., .E = 1., .F = { -1., 0., 0. } };
+  state[1] = state[2] = state[0];
+  CHECK(ghl_m1_compute_neutrino_collision_rhs_prepared(
+              &p, nu, &g, &fluid, state, rates, rhs, &prepared)
+        == ghl_success);
+  CHECK(fabs(prepared.species[0].Gamma_N * fluid.u0 * (1. + fluid.vU[0]) - 1.) < 1.e-14);
+}
+
 int main(void) {
+  check_collision_limits();
   check_stiff_spectral_failure();
   check_frozen_predictor_range();
   const ghl_m1_parameters m1 = make_params();
@@ -549,9 +670,11 @@ int main(void) {
   {
     static const struct {
       double kappa_s, dt, number;
-    } elastic_cases[]
-          = { { 1e2, 1.0, 1.0 }, { 1e10, 1.0, 1.0 }, { 1e305, 1e2, 1.0 },
-              { 1e305, 1e6, 1.0 }, { 1e305, 1e6, 0.5 } };
+    } elastic_cases[] = { { 1e2, 1.0, 1.0 },
+                          { 1e10, 1.0, 1.0 },
+                          { 1e305, 1e2, 1.0 },
+                          { 1e305, 1e6, 1.0 },
+                          { 1e305, 1e6, 0.5 } };
     for(size_t i_case = 0; i_case < sizeof elastic_cases / sizeof elastic_cases[0];
         ++i_case) {
       const ghl_m1_neutrino_rates elastic
@@ -576,8 +699,8 @@ int main(void) {
        * Divide through by kappa_eff to keep the reference in binary64 range. */
       const double mean_ratio = elastic_in.E / (elastic_in.N * elastic.mean_energy);
       const double opacity = elastic.kappa_s * mean_ratio * mean_ratio;
-      const double expected = (elastic_in.F[0] / opacity)
-                              / (elastic_cases[i_case].dt + 1.0 / opacity);
+      const double expected
+            = (elastic_in.F[0] / opacity) / (elastic_cases[i_case].dt + 1.0 / opacity);
       CHECK(state_out.E == elastic_in.E && state_out.N == elastic_in.N);
       CHECK(expected > 0.0 && fabs(state_out.F[0] / expected - 1.0) <= 1e-9);
       CHECK(fabs(state_out.F[1] / expected + 1.0) <= 1e-9 && state_out.F[2] == 0.0);

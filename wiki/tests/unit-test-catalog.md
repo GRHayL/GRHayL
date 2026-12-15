@@ -76,9 +76,8 @@ Evidence (descriptive behavior): `configure::unit_test_`; corroboration: `test_c
 | `unit_test_m1_neutrino_source_update.c` | Thin, implicit and paired updates, exchange and rollback. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
 | `unit_test_m1_provider_snapshot_isolation.c` | Provider cache identity and medium checks. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
 | `unit_test_m1_rate_provider.c` | Synthetic rates, generated EOS, masks and cache. | Both, EOS needs HDF5, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
-| `unit_test_m1_spectral_boundaries.c` | Transported opacity limits and invalid states. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
 | `unit_test_m1_spectral_numerical.c` | Fermi–Dirac quadrature and inversion. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
-| `unit_test_m1_spectral_opacity.c` | Mean-energy response and elastic target split. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_spectral_opacity.c` | Mean-energy response, elastic target split, range limits and invalid states. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
 | `unit_test_m1_spectral_residual.c` | E/F/N residual and scattering Jacobian. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
 | `unit_test_m1_spectral_solve.c` | Coupled radiation-dependent implicit solve. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
 | `unit_test_m1_thcm1_blended_rusanov.c` | Constant and varying volume transport replays. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |

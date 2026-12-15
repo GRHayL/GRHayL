@@ -13,6 +13,24 @@ ghl_error_codes_t ghl_m1_neutrino_inelastic_equilibrium_moments(
       double multiplicity,
       double *n_code,
       double *J_code);
+/* Internal dimensional conversion. Validate wide products before
+ * narrowing, preserving J for a thermally matched electron spectrum. */
+ghl_error_codes_t ghl_m1_neutrino_inelastic_narrow(
+      long double lambda,
+      long double drag,
+      long double equilibrium,
+      double J,
+      bool preserve_J,
+      ghl_m1_neutrino_inelastic_coefficients *result);
+/* Finish a local coefficient packet for J > 0. Wide products have
+ * already passed the range checks above. Apply any calibrated equilibrium
+ * only after validation. Discard the packet on error. */
+ghl_error_codes_t ghl_m1_neutrino_inelastic_source(
+      double J,
+      bool wide,
+      const double *calibrated_J,
+      ghl_m1_neutrino_inelastic_coefficients *result);
+
 /* Private, caller-owned cache with bit-exact keys. Zero initialize before
  * first use. One implicit solve owns its workspace. Coefficients depend on
  * these keys and immutable tables. The checked entry validates the full

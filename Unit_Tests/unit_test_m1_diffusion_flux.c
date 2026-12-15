@@ -24,33 +24,39 @@ static void check_close(const double actual, const double expected, const char *
 }
 
 static void check_thin_limit_speed(const ghl_metric_quantities *metric) {
-  const ghl_m1_rad_state beam = { .E = 1.0, .F = {0.6, 0.8, 0.0} };
+  const ghl_m1_rad_state beam = { .E = 1.0, .F = { 0.6, 0.8, 0.0 } };
   double speed = -1.0;
   for(int missing = 0; missing < 3; ++missing) {
-    M1_TEST_CHECK(ghl_m1_compute_thin_limit_characteristic_speed(
-          missing == 0 ? NULL : metric, missing == 1 ? NULL : &beam, ghl_m1_dirn0,
-          missing == 2 ? NULL : &speed) == ghl_error_m1_null_pointer);
+    M1_TEST_CHECK(
+          ghl_m1_compute_thin_limit_characteristic_speed(
+                missing == 0 ? NULL : metric, missing == 1 ? NULL : &beam, ghl_m1_dirn0,
+                missing == 2 ? NULL : &speed)
+          == ghl_error_m1_null_pointer);
     M1_TEST_CHECK(speed == -1.0);
   }
-  M1_TEST_CHECK(ghl_m1_compute_thin_limit_characteristic_speed(
-        metric, &beam, (ghl_m1_direction_t)3, &speed) == ghl_error_m1_invalid_state);
+  M1_TEST_CHECK(
+        ghl_m1_compute_thin_limit_characteristic_speed(
+              metric, &beam, (ghl_m1_direction_t)3, &speed)
+        == ghl_error_m1_invalid_state);
   ghl_metric_quantities bad = *metric;
   bad.gammaUU[0][0] = 0.0;
-  M1_TEST_CHECK(ghl_m1_compute_thin_limit_characteristic_speed(
-        &bad, &beam, ghl_m1_dirn0, &speed) == ghl_error_m1_invalid_metric);
+  M1_TEST_CHECK(
+        ghl_m1_compute_thin_limit_characteristic_speed(&bad, &beam, ghl_m1_dirn0, &speed)
+        == ghl_error_m1_invalid_metric);
   M1_TEST_CHECK(speed == -1.0);
 
-  const double expected[] = {0.6, 0.8, 0.0};
+  const double expected[] = { 0.6, 0.8, 0.0 };
   for(int d = 0; d < 3; ++d) {
     ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
           metric, &beam, (ghl_m1_direction_t)d, &speed));
     check_close(speed, expected[d], "thin-limit beam projection");
   }
-  const ghl_m1_rad_state invalid_or_isotropic[] = {
-    { .E = NAN, .F = {1.0} }, { .E = 0.0 }, { .E = 1.0, .F = {NAN} },
-    { .E = 1.0 }, { .E = 1.0, .F = {DBL_MAX} }, { .E = 1.0, .F = {1.0} }
-  };
-  for(size_t i = 0; i < sizeof invalid_or_isotropic / sizeof invalid_or_isotropic[0]; ++i) {
+  const ghl_m1_rad_state invalid_or_isotropic[]
+        = { { .E = NAN, .F = { 1.0 } },     { .E = 0.0 },
+            { .E = 1.0, .F = { NAN } },     { .E = 1.0 },
+            { .E = 1.0, .F = { DBL_MAX } }, { .E = 1.0, .F = { 1.0 } } };
+  for(size_t i = 0; i < sizeof invalid_or_isotropic / sizeof invalid_or_isotropic[0];
+      ++i) {
     ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
           metric, &invalid_or_isotropic[i], ghl_m1_dirn0, &speed));
     M1_TEST_CHECK(speed == 1.0);
@@ -60,14 +66,14 @@ static void check_thin_limit_speed(const ghl_metric_quantities *metric) {
    * transverse metric components overflow flux raising or normalization. */
   bad = *metric;
   bad.gammaUU[1][1] = DBL_MAX;
-  const ghl_m1_rad_state large_transverse = { .E = 1.0, .F = {0.0, 2.0, 0.0} };
+  const ghl_m1_rad_state large_transverse = { .E = 1.0, .F = { 0.0, 2.0, 0.0 } };
   ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
         &bad, &large_transverse, ghl_m1_dirn0, &speed));
   M1_TEST_CHECK(speed == 1.0);
 
   bad.gammaUU[1][1] = DBL_MIN;
   bad.gammaUU[0][1] = bad.gammaUU[1][0] = DBL_MAX;
-  const ghl_m1_rad_state transverse = { .E = 1.0, .F = {0.0, 0.5, 0.0} };
+  const ghl_m1_rad_state transverse = { .E = 1.0, .F = { 0.0, 0.5, 0.0 } };
   ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
         &bad, &transverse, ghl_m1_dirn0, &speed));
   M1_TEST_CHECK(speed == 1.0);
@@ -80,6 +86,39 @@ static void check_thin_limit_speed(const ghl_metric_quantities *metric) {
   ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
         &bad, &transverse, ghl_m1_dirn0, &speed));
   M1_TEST_CHECK(speed == DBL_MAX);
+
+  /* Only the upper triangle enters the x projection here. A malformed
+   * asymmetric metric can overflow the projection or the lapse product. */
+  bad.gammaUU[1][0] = 0;
+  for(int i = 0; i < 2; ++i) {
+    bad.gammaUU[0][1] = i ? DBL_MAX : 2;
+    bad.gammaUU[1][1] = i ? 0.25 : 1;
+    ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
+          &bad, &transverse, ghl_m1_dirn0, &speed));
+    M1_TEST_CHECK(speed == DBL_MAX);
+  }
+
+  /* Restore a nearly transverse projection with the lapse. */
+  bad = *metric;
+  bad.gammaUU[0][0] = 0x1p-1040;
+  bad.lapse = 0x1p600;
+  ghl_m1_rad_state faint = { .E = 2, .F = { 1, 1 } };
+  ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
+        &bad, &faint, ghl_m1_dirn0, &speed));
+  M1_TEST_CHECK(speed == 0x1p-440);
+
+  /* If the original norm cannot be represented, retain the cone. */
+  bad.gammaUU[1][1] = 0.0625;
+  faint.F[0] = faint.F[1] = nextafter(0.0, 1.0);
+  ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
+        &bad, &faint, ghl_m1_dirn0, &speed));
+  M1_TEST_CHECK(speed == 0x1p80);
+  bad.gammaUU[1][1] = 4;
+  faint.F[0] = faint.F[1] = 0x1p1023;
+  faint.E = DBL_MAX;
+  ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
+        &bad, &faint, ghl_m1_dirn0, &speed));
+  M1_TEST_CHECK(speed == 0x1p80);
 }
 
 static double expected_diffusion_flux(
@@ -563,12 +602,13 @@ static void check_diffusion_transport_boundaries(
   if(ghl_m1_compute_diffusion_flux(
            params, metric, ghl_m1_dirn0, 0.4, 0.1, DBL_MAX, true, DBL_MAX, true, grad,
            moving_W, moving_velocity, 1.0, 0.2, 1.0, &corrected, &a_face)
-           != ghl_success) {
+     != ghl_success) {
     fail_test("finite Jthick average was rejected");
   }
-  check_close(corrected / DBL_MAX,
-              -expm1(-1.0) * (4.0 / 3.0) * moving_W * moving_W * moving_velocity[0],
-              "large Jthick advective flux");
+  check_close(
+        corrected / DBL_MAX,
+        -expm1(-1.0) * (4.0 / 3.0) * moving_W * moving_W * moving_velocity[0],
+        "large Jthick advective flux");
 
   ghl_m1_neutrino_rates rates = { 0 };
   rates.kappa_tr = 1.0;
@@ -728,14 +768,66 @@ static void check_shifted_diffusion(const ghl_m1_parameters *params) {
   ghl_metric_quantities metric;
   ghl_initialize_metric(15, 8, 0, 0, 1, 0, 0, 1, 0, 1, &metric);
   const double velocity[3] = { 0.5, 0.5, 0.5 };
+  /* With W=2 the advective flux is 8J/3. Exercise a subnormal
+   * advection, a subnormal lapse product and exact shift cancellation. */
+  const double rest[3] = { 0 };
+  const double grad[3] = { 1 };
+  double result;
+  metric.betaU[0] = 0;
+  M1_TEST_CHECK(
+        ghl_m1_compute_diffusion_flux(
+              params, &metric, ghl_m1_dirn0, 0, 1, 1, true, 1, true, rest, 1, rest, 1000,
+              1, 1, &result, NULL)
+        == ghl_success);
+  M1_TEST_CHECK(result == 0);
+  metric.lapse = 0x1p600;
+  M1_TEST_CHECK(
+        ghl_m1_compute_diffusion_flux(
+              params, &metric, ghl_m1_dirn0, 0, 1, 0x1.8p-1039, true, 0x1.8p-1039, true,
+              rest, 2, velocity, 1000, 0, 1, &result, NULL)
+        == ghl_success);
+  M1_TEST_CHECK(result == 0x1p-437);
+  metric.lapse = 0x1p-600;
+  metric.sqrt_detgamma = 0x1p500;
+  for(int i = 0; i < 2; ++i) {
+    const double D = i ? 0x1p-500 : 0x1p-1040;
+    M1_TEST_CHECK(
+          ghl_m1_compute_diffusion_flux(
+                params, &metric, ghl_m1_dirn0, 0, 1, 1, true, 1, true, grad, 1, rest,
+                1000, D, 1, &result, NULL)
+          == ghl_success);
+    M1_TEST_CHECK(result == -0x1p-100 * D);
+  }
+  metric.sqrt_detgamma = 1;
+  metric.lapse = 1;
+  metric.betaU[0] = -1;
+  M1_TEST_CHECK(
+        ghl_m1_compute_diffusion_flux(
+              params, &metric, ghl_m1_dirn0, 0, 1, 1, true, 1, true, grad, 1, rest, 1000,
+              1, 1, &result, NULL)
+        == ghl_success);
+  M1_TEST_CHECK(result == 0);
+  /* Overflow in alpha F_adv is offset by the small volume. */
+  metric.lapse = 0x1p1022;
+  metric.betaU[0] = 0;
+  metric.sqrt_detgamma = 0.125;
+  M1_TEST_CHECK(
+        ghl_m1_compute_diffusion_flux(
+              params, &metric, ghl_m1_dirn0, 0, 15, 3, true, 3, true, grad, 2, velocity,
+              1000, DBL_MIN / 8, 1, &result, NULL)
+        == ghl_success);
+  M1_TEST_CHECK(result == 0x1p1022);
+  ghl_initialize_metric(15, 8, 0, 0, 1, 0, 0, 1, 0, 1, &metric);
   /* W = 2, J = 3 gives F_adv = 8 and E = 15. The shift cancels
    * advection, leaving only -alpha W D (1 + Vx^2) grad_x J. */
   for(int sign = -1; sign <= 1; ++sign) {
     const double gradient[3] = { sign, 0, 0 };
     double flux;
-    M1_TEST_CHECK(ghl_m1_compute_diffusion_flux(
-          params, &metric, ghl_m1_dirn0, 0, 15, 3, true, 3, true, gradient, 2, velocity,
-          1e18, 1.0 / 3e18, 1, &flux, NULL) == ghl_success);
+    M1_TEST_CHECK(
+          ghl_m1_compute_diffusion_flux(
+                params, &metric, ghl_m1_dirn0, 0, 15, 3, true, 3, true, gradient, 2,
+                velocity, 1e18, 1.0 / 3e18, 1, &flux, NULL)
+          == ghl_success);
     M1_TEST_REQUIRE_CLOSE(flux, -sign * 1.25e-17, 1e-14, 0, "shifted diffusion", sign);
   }
 }

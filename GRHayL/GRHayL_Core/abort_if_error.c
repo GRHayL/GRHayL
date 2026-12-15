@@ -24,7 +24,8 @@ void ghl_abort_if_error(const ghl_error_codes_t error) {
     GHL_CASE_ERROR(ghl_error_m1_invalid_newton_max_iterations,
                    "M1 Newton maximum iteration count must be strictly positive.\n");
     GHL_CASE_ERROR(ghl_error_m1_invalid_newton_tolerance,
-                   "M1 Newton relative tolerance must be finite and strictly positive.\n");
+                   "M1 Newton relative tolerance must be finite "
+                   "and strictly positive.\n");
     GHL_CASE_ERROR(ghl_error_m1_invalid_metric,
                    "M1 operation received an invalid metric.\n");
     GHL_CASE_ERROR(ghl_error_m1_invalid_implicit_jacobian,
@@ -42,13 +43,15 @@ void ghl_abort_if_error(const ghl_error_codes_t error) {
     GHL_CASE_ERROR(ghl_error_m1_microphysics_failure,
                    "M1 neutrino microphysics rate evaluation failed.\n");
     GHL_CASE_ERROR(ghl_error_m1_invalid_newton_absolute_tolerance,
-                   "M1 Newton absolute tolerance must be finite and strictly positive.\n");
+                   "M1 Newton absolute tolerance must be finite "
+                   "and strictly positive.\n");
     GHL_CASE_ERROR(ghl_error_m1_invalid_closure_tolerance,
                    "M1 closure tolerance must be finite and strictly positive.\n");
     GHL_CASE_ERROR(ghl_error_m1_invalid_closure_max_iterations,
                    "M1 closure maximum iteration count must be strictly positive.\n");
     GHL_CASE_ERROR(ghl_error_m1_closure_residual_too_large,
-                   "M1 closure residual exceeded the configured acceptance tolerance.\n");
+                   "M1 closure residual exceeded the configured "
+                   "acceptance tolerance.\n");
     GHL_CASE_ERROR(ghl_error_m1_source_double_application,
                    "M1 source update was applied more than once to the same state.\n");
     GHL_CASE_ERROR(ghl_error_m1_dense_invalid_dimension,
@@ -65,7 +68,7 @@ void ghl_abort_if_error(const ghl_error_codes_t error) {
                    "M1 dense equilibration requires finite positive scales.\n");
     GHL_CASE_ERROR(ghl_error_m1_dense_nonfinite_scaled_entry,
                    "M1 dense equilibration produced a non-finite matrix or "
-          "right-hand-side entry.\n");
+                   "right-hand-side entry.\n");
     GHL_CASE_ERROR(ghl_error_m1_dense_scaling_underflow,
                    "M1 dense scaling would lose precision through underflow.\n");
 
@@ -163,12 +166,14 @@ void ghl_abort_if_error(const ghl_error_codes_t error) {
     GHL_CASE_ERROR(ghl_error_nn_c2p_invalid_number,
                    "Neural-network Con2Prim model contains non-finite or invalid numeric data.\n");
     GHL_CASE_ERROR(ghl_error_nrpyleakage_medium_unavailable,
-                   "Enabled neutrino interaction requires additional EOS composition data.\n");
+                   "Enabled neutrino interaction requires additional "
+                   "EOS composition data.\n");
     GHL_CASE_ERROR(ghl_error_nrpyleakage_medium_invalid,
-                   "NRPyLeakage received invalid EOS composition data or reaction inputs.\n");
+                   "NRPyLeakage received invalid EOS composition data "
+                   "or reaction inputs.\n");
     GHL_CASE_ERROR(ghl_error_nrpyleakage_pair_invalid,
-                   "Invalid NRPyLeakage pair coefficients, comoving populations, or base "
-                   "opacities.\n");
+                   "Invalid NRPyLeakage pair coefficients, comoving populations, or "
+                   "base opacities.\n");
     GHL_CASE_ERROR(
           ghl_error_nrpyleakage_blocking,
           "NRPyLeakage nucleon-blocking evaluator received invalid data or failed "
@@ -187,6 +192,7 @@ void ghl_abort_if_error(const ghl_error_codes_t error) {
           "EOS table dimensions, grid, or derived data are invalid.\n");
     GHL_CASE_ERROR(ghl_error_invalid_hlle_wavespeeds, "Invalid HLLE wave speeds.\n");
     GHL_CASE_ERROR(ghl_error_nrpyleakage_pair_number_range,
-                   "Converted NRPyLeakage pair number source is outside binary64 range.\n");
+                   "Converted NRPyLeakage pair number source is outside "
+                   "binary64 range.\n");
   }
 }

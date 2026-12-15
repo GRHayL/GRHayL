@@ -1,5 +1,5 @@
-#include "../ghl_m1_utils.h"
 #include "../ghl_m1_closure_private.h"
+#include "../ghl_m1_utils.h"
 #include "ghl_m1.h"
 #include "ghl_m1_neutrino_implicit.h"
 #include <float.h>
@@ -118,7 +118,7 @@ static ghl_error_codes_t compute_EF_sources_from_closure(
   const double Q = pair_emission != NULL
                          ? ghl_m1_pair_energy_source(rates, comoving.J, pair_emission)
                          : ghl_m1_neutrino_energy_source(
-                               rates->eta_E, rates->kappa_a_E, comoving.J);
+                                 rates->eta_E, rates->kappa_a_E, comoving.J);
   return ghl_m1_neutrino_project_EF_sources(&comoving, V_cov, W, rates, Q, EF_sources);
 }
 
@@ -132,6 +132,7 @@ ghl_error_codes_t ghl_m1_neutrino_project_interaction_sources_validated(
       const double W,
       ghl_m1_sources *EF_sources,
       double *N_source,
+      const ghl_m1_neutrino_inelastic_coefficients *prepared,
       ghl_m1_neutrino_inelastic_workspace *workspace) {
   /* The provider bundle remains matter-only. Re-evaluate the E^2 opacity
    * weights from this exact trial's J and number current, including in FD
@@ -154,14 +155,17 @@ ghl_error_codes_t ghl_m1_neutrino_project_interaction_sources_validated(
   double Q = ghl_m1_neutrino_energy_source(
         effective.eta_E, effective.kappa_a_E, comoving->J);
   if(rates->inelastic_scattering) {
-    ghl_m1_neutrino_inelastic_coefficients inelastic;
-    const ghl_error_codes_t error = ghl_m1_neutrino_inelastic_coefficients_validated(
-          rates, comoving->J, current->n_com, &inelastic, workspace);
-    if(error != ghl_success) {
-      return error;
+    ghl_m1_neutrino_inelastic_coefficients local;
+    if(prepared == NULL) {
+      const ghl_error_codes_t error = ghl_m1_neutrino_inelastic_coefficients_validated(
+            rates, comoving->J, current->n_com, &local, workspace);
+      if(error != ghl_success) {
+        return error;
+      }
+      prepared = &local;
     }
-    Q += inelastic.energy_source;
-    effective.kappa_tr += inelastic.momentum_relaxation;
+    Q += prepared->energy_source;
+    effective.kappa_tr += prepared->momentum_relaxation;
     if(!isfinite(Q) || !isfinite(effective.kappa_tr)) {
       return ghl_error_m1_invalid_state;
     }
@@ -184,7 +188,7 @@ ghl_error_codes_t ghl_m1_neutrino_project_interaction_sources_validated(
   return ghl_success;
 }
 
-static ghl_error_codes_t compute_interaction_sources_from_closure(
+ghl_error_codes_t ghl_m1_neutrino_sources_from_closure_validated(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_m1_neutrino_parameters *restrict nu_params,
       const ghl_metric_quantities *restrict metric,
@@ -206,14 +210,14 @@ static ghl_error_codes_t compute_interaction_sources_from_closure(
   }
 
   ghl_m1_neutrino_current current;
-  error = ghl_m1_neutrino_build_current_from_moments(
-        metric, nu_params, state, &comoving, V_con, W, &current);
+  error = ghl_m1_neutrino_build_current_with_pressure(
+        prims, metric, nu_params, state, &comoving, closure, V_con, W, &current);
   if(error != ghl_success) {
     return error;
   }
   return ghl_m1_neutrino_project_interaction_sources_validated(
         nu_params, state, rates, &comoving, &current, V_cov, W, EF_sources, N_source,
-        workspace);
+        NULL, workspace);
 }
 
 ghl_error_codes_t ghl_m1_neutrino_compute_EF_interaction_sources_diagnostics(
@@ -333,7 +337,7 @@ ghl_error_codes_t ghl_m1_compute_neutrino_interaction_sources(
     return error;
   }
 
-  return compute_interaction_sources_from_closure(
+  return ghl_m1_neutrino_sources_from_closure_validated(
         m1_params, nu_params, metric, prims, state, &rad_state, &computed_closure, rates,
         EF_sources, N_source, NULL);
 }
@@ -367,7 +371,7 @@ ghl_error_codes_t ghl_m1_neutrino_sources_with_workspace(
   }
 
   const ghl_m1_rad_state rad_state = ghl_m1_neutrino_project_rad_state(state);
-  return compute_interaction_sources_from_closure(
+  return ghl_m1_neutrino_sources_from_closure_validated(
         m1_params, nu_params, metric, prims, state, &rad_state, closure, rates,
         EF_sources, N_source, workspace);
 }
@@ -458,7 +462,8 @@ ghl_error_codes_t ghl_m1_compute_neutrino_explicit_rhs_sources(
   return ghl_success;
 }
 
-ghl_error_codes_t ghl_m1_update_neutrino_number_backward_euler(
+static ghl_error_codes_t update_number(
+      const bool rates_validated,
       const ghl_m1_neutrino_parameters *restrict nu_params,
       const ghl_m1_neutrino_rates *restrict rates,
       const double dt_alpha,
@@ -486,10 +491,12 @@ ghl_error_codes_t ghl_m1_update_neutrino_number_backward_euler(
   if(!isfinite(N_in)) {
     return ghl_error_m1_invalid_state;
   }
-  const ghl_error_codes_t rates_error
-        = ghl_m1_neutrino_validate_single_species_rates(rates, NULL);
-  if(rates_error != ghl_success) {
-    return rates_error;
+  if(!rates_validated) {
+    const ghl_error_codes_t error
+          = ghl_m1_neutrino_validate_single_species_rates(rates, NULL);
+    if(error != ghl_success) {
+      return error;
+    }
   }
 
   /* Endpoint-Gamma_N backward-Euler discretization of
@@ -520,6 +527,17 @@ ghl_error_codes_t ghl_m1_update_neutrino_number_backward_euler(
 
   *N_out = candidate_N_out;
   return ghl_success;
+}
+
+ghl_error_codes_t ghl_m1_update_neutrino_number_backward_euler(
+      const ghl_m1_neutrino_parameters *restrict nu_params,
+      const ghl_m1_neutrino_rates *restrict rates,
+      const double dt_alpha,
+      const double Gamma_N,
+      const double N_in,
+      double *restrict N_out) {
+
+  return update_number(false, nu_params, rates, dt_alpha, Gamma_N, N_in, N_out);
 }
 
 ghl_error_codes_t ghl_m1_neutrino_update_endpoint_number_with_policy(
@@ -585,24 +603,22 @@ ghl_error_codes_t ghl_m1_neutrino_update_endpoint_number_with_policy(
   if(number_projected != NULL) {
     *number_projected = false;
   }
-  return ghl_m1_update_neutrino_number_backward_euler(
-        nu_params, rates, dt_alpha, endpoint_current->Gamma_N, state_base->N, N_out);
+  return update_number(
+        true, nu_params, rates, dt_alpha, endpoint_current->Gamma_N, state_base->N,
+        N_out);
 }
 
-ghl_error_codes_t ghl_m1_neutrino_prepare_species_sources(
+ghl_error_codes_t ghl_m1_neutrino_prepare_species_current(
       const ghl_m1_parameters *params,
       const ghl_m1_neutrino_parameters *nu,
       const ghl_metric_quantities *metric,
       const ghl_primitive_quantities *prims,
       const ghl_m1_neutrino_state *state,
-      const ghl_m1_neutrino_rates *rates,
       bool pair_current,
       const ghl_m1_collision_species_prepared *same_moments,
       ghl_m1_collision_geometry *geometry,
       ghl_m1_collision_species_prepared *species,
-      ghl_m1_neutrino_current *current,
-      ghl_m1_sources *EF,
-      double *N) {
+      ghl_m1_neutrino_current *current) {
   const ghl_m1_rad_state rad = ghl_m1_neutrino_project_rad_state(state);
   ghl_error_codes_t error;
   if(!isfinite(nu->N_floor) || nu->N_floor < 0.0 || !isfinite(state->N)
@@ -610,8 +626,8 @@ ghl_error_codes_t ghl_m1_neutrino_prepare_species_sources(
     return ghl_error_m1_invalid_state;
   }
   if(pair_current) {
-    if(!isfinite(nu->J_floor) || nu->J_floor < 0.0
-       || !isfinite(nu->Gamma_N_floor) || nu->Gamma_N_floor < 0.0) {
+    if(!isfinite(nu->J_floor) || nu->J_floor < 0.0 || !isfinite(nu->Gamma_N_floor)
+       || nu->Gamma_N_floor < 0.0) {
       return ghl_error_m1_invalid_state;
     }
     error = ghl_m1_validate_realizability_state(params, metric, &rad, 0.0, NULL);
@@ -626,7 +642,8 @@ ghl_error_codes_t ghl_m1_neutrino_prepare_species_sources(
     *species = *same_moments;
   }
   else {
-    error = ghl_m1_closure_private_prepare(params, metric, prims, &rad, geometry, species);
+    error = ghl_m1_closure_private_prepare(
+          params, metric, prims, &rad, geometry, species);
     if(error != ghl_success) {
       return error;
     }
@@ -636,8 +653,9 @@ ghl_error_codes_t ghl_m1_neutrino_prepare_species_sources(
       return error;
     }
   }
-  error = ghl_m1_neutrino_build_current_from_moments(
-        metric, nu, state, &species->comoving, geometry->VU, geometry->W, current);
+  error = ghl_m1_neutrino_build_current_with_pressure(
+        prims, metric, nu, state, &species->comoving, &species->closure, geometry->VU,
+        geometry->W, current);
   if(error != ghl_success) {
     return error;
   }
@@ -645,7 +663,5 @@ ghl_error_codes_t ghl_m1_neutrino_prepare_species_sources(
   species->Gamma_N = current->Gamma_N;
   species->n_com = current->n_com;
   geometry->moments_valid = true;
-  return ghl_m1_neutrino_project_interaction_sources_validated(
-        nu, state, rates, &species->comoving, current, geometry->VD, geometry->W, EF, N,
-        NULL);
+  return ghl_success;
 }

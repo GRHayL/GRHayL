@@ -6,7 +6,6 @@
 
 #include "ghl_m1_transport.h"
 #include "m1_helpers/m1_thcm1_transport_fixture.h"
-#include "m1_test_prng.h"
 #include "m1_test_utils.h"
 
 /*
@@ -1645,6 +1644,26 @@ static void check_subnormal_speed_dissipation(ghl_m1_parameters *restrict params
   double flux_L[M1_THCM1_TRANSPORT_OUTPUT_COUNT] = { 0.0 };
   double flux_R[M1_THCM1_TRANSPORT_OUTPUT_COUNT] = { 0.0 };
   double output[M1_THCM1_TRANSPORT_OUTPUT_COUNT] = { 0.0 };
+  /* The optical width overflows but the suppressed jump is finite.
+   * A subnormal dissipation floor must still take precedence. */
+  ghl_m1_parameters controls = *params;
+  double suppression;
+  controls.mindiss = 0;
+  if(ghl_m1_compute_four_point_opacity_suppression(&controls, 2, 4, &suppression)
+           != ghl_success
+     || suppression != 0.125) {
+    fail_test("finite optical width mismatch");
+  }
+  stencil[2][0] = stencil[3][0] = 0x1p1000;
+  for(int i = 0; i < 2; ++i) {
+    controls.mindiss = i ? 0x1p-1023 : 0;
+    if(m1_thcm1_call_volume_weighted_transport(
+             &controls, stencil, flux_L, flux_R, 1, 1, 0x1p1023, 4, output, NULL)
+             != ghl_success
+       || output[0] != (i ? -0x1p-24 : -0x1p-26)) {
+      fail_test("incorrect dissipation for overflowing optical width");
+    }
+  }
   stencil[2][0] = stencil[3][0] = 1.0e308;
   const double speed = nextafter(0.0, 1.0);
   if(m1_thcm1_call_volume_weighted_transport(
@@ -1656,6 +1675,16 @@ static void check_subnormal_speed_dissipation(ghl_m1_parameters *restrict params
 }
 
 static void check_cone_interpolation_range(const ghl_m1_parameters *params) {
+  /* A subnormal energy can make the flux ratio unrepresentable. */
+  const double extreme[3] = { DBL_MAX };
+  double rejected = -1;
+  if(ghl_m1_transport_cone_blend_factor(
+           params, NULL, 0, nextafter(0, 1), extreme, 1, extreme, &rejected)
+           != ghl_error_m1_implicit_admissibility
+     || rejected != -1) {
+    fail_test("limiter accepted an overflowing anchor ratio");
+  }
+
   const double low_flux[3] = { -8.0e307, 0.0, 0.0 };
   const double high_flux[3] = { 1.1e308, 0.0, 0.0 };
   const double energy = 1.0e308;

@@ -25,17 +25,19 @@ double ghl_m1_neutrino_projected_flux(
   }
   const double denominator = gap.hi + gap.lo;
   double f, J, projected[3];
-  const bool aligned = W > 2.0 && denominator < 0.5 * energy
-                       && ghl_m1_scaled_covector_norm_ratio(
-                             metric->gammaUU, rad->F, rad->E, &f) == ghl_success
-                       && f > 0.5;
+  const bool aligned
+        = W > 2.0 && denominator < 0.5 * energy
+          && ghl_m1_scaled_covector_norm_ratio(metric->gammaUU, rad->F, rad->E, &f)
+                   == ghl_success
+          && f > 0.5;
   if(aligned) {
     for(int i = 0; i < 3; ++i) {
       F_con[i] = ghl_m1_compensated_dot3(metric->gammaUU[i], rad->F);
     }
   }
-  if(aligned && ghl_m1_eulerian_minerbo_projection(
-                     metric, prims, rad, closure, V_con, W, f, F_con, &J, projected)) {
+  if(aligned
+     && ghl_m1_eulerian_minerbo_projection(
+           metric, prims, rad, closure, V_con, W, f, F_con, &J, projected)) {
     for(int i = 0; i < 3; ++i) {
       F_con[i] = scalbn(projected[i], -exponent);
     }
@@ -47,9 +49,11 @@ double ghl_m1_neutrino_projected_flux(
         ghl_m1_add_product(&numerator, metric->gammaUU[i][j], flux[j]);
         const double pressure = scalbn(closure->P[i][j], -exponent);
         for(int k = 0; k < 3; ++k) {
-          ghl_m1_add_triple_product(&numerator, -pressure, metric->gammaDD[j][k], V_con[k]);
+          ghl_m1_add_triple_product(
+                &numerator, -pressure, metric->gammaDD[j][k], V_con[k]);
           if(remainder[k] != 0.0) {
-            ghl_m1_add_triple_product(&numerator, -pressure, metric->gammaDD[j][k], remainder[k]);
+            ghl_m1_add_triple_product(
+                  &numerator, -pressure, metric->gammaDD[j][k], remainder[k]);
           }
         }
       }
@@ -71,8 +75,7 @@ ghl_error_codes_t ghl_m1_neutrino_build_current_with_pressure(
       ghl_m1_neutrino_current *restrict current) {
 
   if((closure != NULL && prims == NULL) || metric == NULL || nu_params == NULL
-     || state == NULL || comoving == NULL
-     || V_con == NULL || current == NULL) {
+     || state == NULL || comoving == NULL || V_con == NULL || current == NULL) {
     return ghl_error_m1_null_pointer;
   }
   if(!isfinite(nu_params->N_floor) || nu_params->N_floor < 0.0
@@ -90,8 +93,8 @@ ghl_error_codes_t ghl_m1_neutrino_build_current_with_pressure(
      * velocity. Keep the source normalization defined without J division. */
     if(nu_params->J_floor == 0.0 && state->N == 0.0 && state->E == 0.0
        && state->F[0] == 0.0 && state->F[1] == 0.0 && state->F[2] == 0.0
-       && comoving->J == 0.0 && comoving->Hn == 0.0
-       && comoving->HU[0] == 0.0 && comoving->HU[1] == 0.0 && comoving->HU[2] == 0.0) {
+       && comoving->J == 0.0 && comoving->Hn == 0.0 && comoving->HU[0] == 0.0
+       && comoving->HU[1] == 0.0 && comoving->HU[2] == 0.0) {
       *current = (ghl_m1_neutrino_current){ .Gamma_N = W };
       return ghl_success;
     }
@@ -110,7 +113,8 @@ ghl_error_codes_t ghl_m1_neutrino_build_current_with_pressure(
   /* For a beam both the numerator and denominator of v_N contain
    * E - F.V. Cancel that factor analytically, including in counterflow. */
   const ghl_m1_rad_state rad = ghl_m1_neutrino_project_rad_state(state);
-  const bool beam = closure != NULL && ghl_m1_get_beam_flux(metric, &rad, closure, F_con);
+  const bool beam
+        = closure != NULL && ghl_m1_get_beam_flux(metric, &rad, closure, F_con);
   if(beam) {
     Gamma_N = 1.0 / (W * ghl_m1_beam_factor(metric, prims, &rad, V_con));
   }
@@ -215,7 +219,9 @@ ghl_error_codes_t ghl_m1_neutrino_derive_current_with_velocity(
       const ghl_m1_closure *restrict closure_in,
       ghl_m1_neutrino_current *restrict current,
       ghl_m1_closure *restrict closure_out,
-      double VU[3], double VD[3], double *restrict W) {
+      double VU[3],
+      double VD[3],
+      double *restrict W) {
 
   if(m1_params == NULL || nu_params == NULL || metric == NULL || prims == NULL
      || state == NULL || current == NULL) {
@@ -270,8 +276,8 @@ static ghl_error_codes_t derive_current(
       ghl_m1_neutrino_current *restrict current) {
   double VU[3], VD[3], W;
   return ghl_m1_neutrino_derive_current_with_velocity(
-        m1_params, nu_params, metric, prims, state, closure_in, current, NULL,
-        VU, VD, &W);
+        m1_params, nu_params, metric, prims, state, closure_in, current, NULL, VU, VD,
+        &W);
 }
 
 ghl_error_codes_t ghl_m1_compute_neutrino_comoving_number_density(
@@ -285,8 +291,8 @@ ghl_error_codes_t ghl_m1_compute_neutrino_comoving_number_density(
     return ghl_error_m1_null_pointer;
   }
   ghl_m1_neutrino_current current;
-  const ghl_error_codes_t error = derive_current(
-        m1_params, nu_params, metric, prims, state, NULL, &current);
+  const ghl_error_codes_t error
+        = derive_current(m1_params, nu_params, metric, prims, state, NULL, &current);
   if(error != ghl_success) {
     return error;
   }
@@ -315,8 +321,7 @@ ghl_error_codes_t ghl_m1_neutrino_derive_current_from_closure(
   if(closure == NULL || current == NULL) {
     return ghl_error_m1_null_pointer;
   }
-  return derive_current(
-        m1_params, nu_params, metric, prims, state, closure, current);
+  return derive_current(m1_params, nu_params, metric, prims, state, closure, current);
 }
 
 ghl_error_codes_t ghl_m1_compute_neutrino_comoving_number_density_from_closure(
@@ -343,10 +348,11 @@ ghl_error_codes_t ghl_m1_compute_neutrino_comoving_number_density_from_closure(
 double ghl_m1_neutrino_coordinate_number_flux(
       const ghl_metric_quantities *metric,
       const ghl_m1_neutrino_state *state,
-      const int direction, const double flux, const double velocity[3]) {
+      const int direction,
+      const double flux,
+      const double velocity[3]) {
   double candidate = ghl_m1_difference_of_products(
-        metric->lapse, flux, metric->betaU[direction],
-        state->N);
+        metric->lapse, flux, metric->betaU[direction], state->N);
   if(state->N != 0.0 && state->E > 0.0 && flux == state->N * velocity[direction]) {
     /* At Eulerian rest and for beams, v_N^d = F^d/E. Subtract the
      * shift before dividing to preserve a stationary current. */
