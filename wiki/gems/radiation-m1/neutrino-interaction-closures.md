@@ -204,11 +204,24 @@ only for the identical successful RHS inputs.
 
 Evidence (scientific/interface requirement): `ghl_m1.h::ghl_m1_compute_neutrino_collision_rhs_prepared`; corroboration: `ghl_m1.h::ghl_m1_compute_neutrino_collision_radiation_jacobian_prepared`.
 
-Each derivative column holds rates and geometry fixed and varies one
+For a numerical derivative with respect to a matter variable,
+`ghl_m1_neutrino_collision_matter_probe` accepts the base preparation and
+the perturbed primitives and rates. Keep the metric, radiation and
+parameters fixed. The probe uses a linear change in the comoving moments
+for small velocity changes on a regular closure branch. If it returns
+false, evaluate the full collision RHS at the perturbed state. Always
+use the full RHS for a residual or update.
+
+Evidence (scientific/interface requirement): `ghl_m1.h::ghl_m1_neutrino_collision_matter_probe`; corroboration: `ghl_m1_neutrino_collision_rhs.c::matter_moment_tangent`.
+
+Each radiation derivative column holds rates and geometry fixed and varies one
 radiation component, species first and then `(N,E,Fx,Fy,Fz)`. Check
-`column_valid` even on success. Active transported scaling, inelastic
-scattering or logarithmic annihilation leaves **all** analytic
-columns unavailable. An irregular closure or vacancy kink can invalidate
+`column_valid` even on success. Active transported scaling or inelastic
+scattering makes all analytic columns unavailable. Logarithmic annihilation
+permits analytic columns when both absolute log odds are below 40 and
+both flavors have normal, positive blocked number and energy emissivities.
+Outside this range the caller must use numerical derivatives. An irregular
+closure or a tie between the free and limited vacancy gains can invalidate
 individual columns. Numerically differentiate the complete RHS for each
 unavailable column, refreshing trial quantities after each perturbation.
 

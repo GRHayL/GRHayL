@@ -52,6 +52,16 @@ ghl_error_codes_t ghl_m1_compute_neutrino_spectral_opacities(
   if(error != ghl_success) {
     return error;
   }
+  return ghl_m1_neutrino_spectral_opacities_validated(
+        nu_params, rates, J, n_com, opacities);
+}
+
+ghl_error_codes_t ghl_m1_neutrino_spectral_opacities_validated(
+      const ghl_m1_neutrino_parameters *restrict nu_params,
+      const ghl_m1_neutrino_rates *restrict rates,
+      const double J,
+      const double n_com,
+      ghl_m1_neutrino_opacities *restrict opacities) {
   ghl_m1_neutrino_opacities result = { .kappa_a_N = rates->kappa_a_N,
                                        .kappa_a_E = rates->kappa_a_E,
                                        .kappa_s = rates->kappa_s,
@@ -166,8 +176,7 @@ static ghl_error_codes_t compute_neutrino_transport_opacities(
       return error;
     }
   }
-  if((rates[0].pair_inverse ^ rates[1].pair_inverse)
-     & (ghl_pair_inverse_disable_plasmon | ghl_pair_inverse_disable_bremsstrahlung)) {
+  if(!ghl_m1_pair_inverse_agrees(rates)) {
     return ghl_error_m1_invalid_state;
   }
   for(int s = 0; s < ghl_m1_neutrino_species_count; ++s) {

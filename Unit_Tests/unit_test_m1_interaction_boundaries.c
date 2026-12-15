@@ -607,23 +607,13 @@ static void check_spectral_rate_metadata(void) {
 
   /* Each metadata field is validated independently before any spectral use. */
   double *const finite_fields[]
-        = { &spectral->temperature_MeV,    &spectral->mu_e_MeV,
-            &spectral->reaction_shift_MeV, &spectral->eta,
-            &spectral->target_absorption,  &spectral->target_emission };
-  double *const nonnegative_fields[]
-        = { &spectral->target_absorption, &spectral->target_emission };
+        = { &spectral->temperature_MeV, &spectral->mu_e_MeV, &spectral->eta };
   for(size_t i = 0; i < sizeof finite_fields / sizeof finite_fields[0]; ++i) {
     const double saved = *finite_fields[i];
     *finite_fields[i] = NAN;
     CHECK(ghl_m1_validate_neutrino_rates(&rates, &diagnostics)
           == ghl_error_m1_microphysics_failure);
     *finite_fields[i] = saved;
-  }
-  for(size_t i = 0; i < sizeof nonnegative_fields / sizeof nonnegative_fields[0]; ++i) {
-    *nonnegative_fields[i] = -1.0;
-    CHECK(ghl_m1_validate_neutrino_rates(&rates, &diagnostics)
-          == ghl_error_m1_microphysics_failure);
-    *nonnegative_fields[i] = 0.0;
   }
   spectral->temperature_MeV = 0.0;
   CHECK(ghl_m1_validate_neutrino_rates(&rates, &diagnostics)
@@ -638,18 +628,9 @@ static void check_spectral_rate_metadata(void) {
   rates.species = ghl_m1_neutrino_nux;
   rates.lepton_weight = 0.0;
   spectral->sign = 0;
-  spectral->target_absorption = 1.0;
-  CHECK(ghl_m1_validate_neutrino_rates(&rates, NULL)
-        == ghl_error_m1_microphysics_failure);
-  spectral->target_absorption = 0.0;
-  spectral->target_emission = 1.0;
-  CHECK(ghl_m1_validate_neutrino_rates(&rates, NULL)
-        == ghl_error_m1_microphysics_failure);
-  spectral->target_emission = 0.0;
   ghl_abort_if_error(ghl_m1_validate_neutrino_rates(&rates, &diagnostics));
   CHECK(diagnostics.provider_validation_failures
-        == sizeof finite_fields / sizeof finite_fields[0]
-                 + sizeof nonnegative_fields / sizeof nonnegative_fields[0] + 2);
+        == sizeof finite_fields / sizeof finite_fields[0] + 2);
 }
 
 static void check_moment_interfaces(

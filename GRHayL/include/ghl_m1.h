@@ -1122,10 +1122,7 @@ typedef struct ghl_m1_neutrino_spectral_data {
   bool available;
   double temperature_MeV;
   double mu_e_MeV;
-  double reaction_shift_MeV;
   double eta;
-  double target_absorption;
-  double target_emission;
   int sign;
   /** True when the material charged-current rates include scalar decay. */
   bool use_decay;
@@ -1726,7 +1723,8 @@ ghl_error_codes_t ghl_m1_compute_neutrino_comoving_number_density_from_closure(
  * partner gives zero extinction for every channel.
  *
  * For dilute LTE, the precomputed inverse coefficient includes the selection.
- * A changed selection requires reassembly. Stale coefficients are rejected.
+ * A changed selection requires reassembly. Stale coefficients and positive
+ * extinction values that round to zero return ghl_error_m1_invalid_state.
  * Each disabled inverse process contributes zero. Electron-positron
  * annihilation contributes zero for every selection. Errors preserve the output. */
 ghl_error_codes_t ghl_m1_neutrino_pair_energy_extinction(
@@ -1843,6 +1841,20 @@ ghl_error_codes_t ghl_m1_compute_neutrino_collision_radiation_jacobian_prepared(
       ghl_m1_neutrino_collision_rhs derivatives[ghl_m1_neutrino_radiation_unknown_count]
                                                [ghl_m1_neutrino_species_count],
       bool column_valid[ghl_m1_neutrino_radiation_unknown_count]);
+
+/** @ingroup m1_sources
+ * Mixed Jacobian probe for a perturbation of a matter conservative.
+ * Supply the exact base preparation at unchanged metric, radiation states
+ * and parameters, and recovered primitives and rates at the perturbed point.
+ * Only for numerical differentiation. Never use for a residual or update.
+ * A false return requires a full collision evaluation at the probe.
+ */
+bool ghl_m1_neutrino_collision_matter_probe(
+      const ghl_m1_parameters *params, const ghl_m1_neutrino_parameters nu[3],
+      const ghl_metric_quantities *metric, const ghl_primitive_quantities *prims,
+      const ghl_m1_neutrino_state state[3], const ghl_m1_neutrino_rates rates[3],
+      const ghl_m1_neutrino_collision_prepared *base,
+      ghl_m1_neutrino_collision_rhs rhs[3]);
 
 /** @ingroup m1_sources
  *

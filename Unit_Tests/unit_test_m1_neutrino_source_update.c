@@ -4623,7 +4623,7 @@ static void test_implicit_kernel_boundaries(
   nonretryable_rates.kappa_s = 0.0;
   nonretryable_rates.kappa_tr = DBL_MAX;
   const ghl_m1_neutrino_state nonretryable_state
-        = { .N = 1.0, .E = 2.0, .F = { 0.5, 0.0, 0.0 } };
+        = { .N = 1.0, .E = 3.0, .F = { 0.5, 0.0, 0.0 } };
   ghl_m1_neutrino_diagnostics_initialize(&solver_nd);
   M1_TEST_REQUIRE_ERROR(
         ghl_m1_solve_neutrino_implicit_homogeneous_update(
@@ -6261,10 +6261,27 @@ static void test_source_validation_and_overflow(const ghl_m1_parameters *m1_para
   ghl_m1_neutrino_rates large_rates;
   make_rates(
         ghl_m1_neutrino_nux, DBL_MAX, DBL_MAX, 0.0, 1.0, 1.0, 0.0, 0.0, &large_rates);
+  /* The product overflows at J=1.5, but the net energy source is finite. */
+  const ghl_m1_neutrino_state finite = { .E = 1.5, .N = 1.0 };
+  const ghl_m1_rad_state finite_rad = { .E = 1.5 };
+  ghl_m1_sources net;
+  double net_number;
+  M1_TEST_REQUIRE_ERROR(
+        ghl_m1_compute_neutrino_interaction_sources(
+              m1_params, &params, &metric, &prims, &finite, &large_rates, &net, &net_number),
+        ghl_success, "finite net source with overflowing absorption", 4788);
+  M1_TEST_REQUIRE(net.S_E == -0.5 * DBL_MAX && net_number == 0.0,
+                  "incorrect finite net energy source", 4788);
+  M1_TEST_REQUIRE_ERROR(
+        ghl_m1_neutrino_compute_EF_interaction_sources_diagnostics(
+              m1_params, &metric, &prims, &finite_rad, &large_rates, NULL, &net),
+        ghl_success, "finite E/F source with overflowing absorption", 4789);
+  M1_TEST_REQUIRE(net.S_E == -0.5 * DBL_MAX, "incorrect finite E/F source", 4789);
+
   for(int i = 0; i < 2; ++i) {
     ghl_m1_neutrino_state large_state = state;
     if(i == 0) {
-      large_state.E = 2.0;
+      large_state.E = 3.0;
     }
     if(i == 1) {
       large_state.N = 2.0;

@@ -35,7 +35,13 @@ bash .github/run_m1_tests.sh --noomp --disable-hdf5
 The runner forwards the options, builds with `make tests`, sets the loader
 path to the configured library and runs the selected tests. It downloads the
 members listed in [fixture preparation](../../../.github/prepare_m1_fixtures.sh)
-at [the Radiation revision](../../../.github/radiation-testdata-ref).
+and `transported_r2_reference.bin` at
+[the Radiation revision](../../../.github/radiation-testdata-ref).
+The download path requires the transported opacity comparison.
+Local runs look for the reference in `M1_FIXTURE_DIR` and then in
+`NEUTRINO_FIXTURE_DIR` when supplied. Older local radiation sets can run
+without that comparison if neither location supplies a reference and
+`NEUTRINO_FIXTURE_DIR` is unset.
 Set `M1_FIXTURE_DIR="$PWD/../TestData/radiation"` on the command or pass the
 action's `fixture-dir` input to use a local directory. A complete raw set
 takes precedence. The helper can expand gzip members in a temporary
@@ -152,7 +158,7 @@ Evidence (descriptive behavior): `run_m1_tests.sh::run_m1_fixture_test`.
 | [`unit_test_m1_provider_snapshot_isolation.c`](../../../Unit_Tests/unit_test_m1_provider_snapshot_isolation.c) | Provider configuration, adapter identity and invalid medium selections. |
 | [`unit_test_m1_interaction_boundaries.c`](../../../Unit_Tests/unit_test_m1_interaction_boundaries.c) | Pair, collision and opacity limits, including dilute plasmon loss in HDF5 builds. |
 | [`unit_test_m1_heavy_inelastic.c`](../../../Unit_Tests/unit_test_m1_heavy_inelastic.c) | Fixed-number thermalization, electron and heavy coefficients, Pauli boundary and domain omissions. |
-| [`unit_test_m1_spectral_opacity.c`](../../../Unit_Tests/unit_test_m1_spectral_opacity.c) | Selective energy-squared scaling. Accepts `transported_r2_reference.bin` when supplied. |
+| [`unit_test_m1_spectral_opacity.c`](../../../Unit_Tests/unit_test_m1_spectral_opacity.c) | Selective energy-squared scaling. Compares against `transported_r2_reference.bin` in CI and when supplied locally. |
 | [`unit_test_m1_spectral_boundaries.c`](../../../Unit_Tests/unit_test_m1_spectral_boundaries.c) | Transported-opacity range checks and output preservation. |
 | [`unit_test_m1_spectral_numerical.c`](../../../Unit_Tests/unit_test_m1_spectral_numerical.c) | Fermi–Dirac inversion against independent quadrature, energy limits and failure handling. |
 | [`unit_test_m1_spectral_residual.c`](../../../Unit_Tests/unit_test_m1_spectral_residual.c) | Coupled residual, finite differences across the scattering boundary and unresolved probes. |

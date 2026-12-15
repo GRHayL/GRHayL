@@ -19,10 +19,13 @@ typedef struct {
 } ghl_pair_forward_leg;
 
 static ghl_pair_forward_leg forward_leg(double odds, double dilution, double bound) {
-  const double lower = odds - bound * (1.0 + odds);
-  const bool active = bound > 0.0 && odds > 0.0;
-  return (ghl_pair_forward_leg){ghl_pair_forward_vacancy(odds, dilution, bound),
-          active && lower > dilution * odds, active && lower == dilution * odds};
+  /* Compare the gains used by the RHS. Subtracting bound*(1+odds)
+   * from odds can erase the unit term near full occupation. */
+  const double gain = ghl_pair_forward_vacancy(odds, dilution, bound);
+  const double free_gain = ghl_pair_forward_vacancy(odds, dilution, 0.0);
+  const bool kink = bound > 0.0 && odds > 0.0
+                    && free_gain == (1.0 - bound) * (1.0 + odds);
+  return (ghl_pair_forward_leg){ gain, gain > free_gain, kink };
 }
 
 static bool prepare_forward_pair_derivatives(
@@ -39,21 +42,35 @@ static bool prepare_forward_pair_derivatives(
   }
 
   const ghl_nrpyleakage_pair_vacuum *vacuum = &rates[0].annihilation_vacuum;
+  double odds[2] = { vacuum->unblocking[0], vacuum->unblocking[1] };
+  if(rates[0].log_annihilation.active) {
+    /* In the ordinary range the log vacancy divided by its equilibrium
+     * value exponentiates to max(1+d*b, (1-bound)*(1+b)), b=exp(log_odds).
+     * Keep the numerical fallback for the logarithmic tails. */
+    const ghl_m1_neutrino_log_annihilation *log_rate = &rates[0].log_annihilation;
+    const int ann = ghl_m1_neutrino_pair_process_pair;
+    for(int s = 0; s < 2; ++s) {
+      if(!(fabs(log_rate->log_odds[s]) < 40.0)
+         || !isnormal(rates[s].eta_E_pair[ann]) || !isnormal(rates[s].eta_N_pair[ann]))
+        return false;
+      odds[s] = log_rate->use_trial_vacancy ? exp(log_rate->log_odds[s]) : 0.0;
+    }
+  }
   const double dilute[2] = {
     ghl_pair_dilution(current[0].n_com, rates[0].n_eq),
     ghl_pair_dilution(current[1].n_com, rates[1].n_eq)
   };
   const ghl_pair_forward_leg leg[2] = {
     forward_leg(
-          vacuum->unblocking[0], dilute[0], nu[0].pair_max_occupation),
-    forward_leg(vacuum->unblocking[1], dilute[1], nu[1].pair_max_occupation)
+          odds[0], dilute[0], nu[0].pair_max_occupation),
+    forward_leg(odds[1], dilute[1], nu[1].pair_max_occupation)
   };
   const double number = leg[0].gain * leg[1].gain;
   const double split = dilute[0] * dilute[1] * vacuum->energy_asymmetry;
   for(int s = 0; s < 2; ++s) {
     const int partner = 1 - s;
     const double dn_gain
-          = leg[s].limited ? 0.0 : -leg[partner].gain * vacuum->unblocking[s];
+          = leg[s].limited ? 0.0 : -leg[partner].gain * odds[s];
     const double dn_split = -dilute[partner] * vacuum->energy_asymmetry;
     pair->blocking_kink[s]
           = (current[s].n_com <= rates[s].n_eq && leg[s].kink)
@@ -183,7 +200,6 @@ static void compute_analytic_columns(
     }
   }
   forward_pair_derivatives forward_pair = { 0 };
-  if(rates[0].log_annihilation.active) return;
   if(annihilation_active
      && !prepare_forward_pair_derivatives(nu, rates, current, &forward_pair)) {
     return;
@@ -215,11 +231,11 @@ static void compute_analytic_columns(
       if(rates[s].dilute_lte) {
         /* The normalized sum is shared by all enabled inverse channels. */
         if(p == first_inverse) {
-          number_coeff[s][p] = rates[s].inverse_number * current[partner].n_com;
+          number_ok[s] = ghl_m1_pair_dilute_product(
+                rates[s].inverse_number, current[partner].n_com, &number_coeff[s][p]);
           energy_coeff[s][p] = rates[s].inverse_energy;
-          extinction[s] = rates[s].inverse_energy * current[partner].n_com;
-          number_ok[s] = isfinite(number_coeff[s][p]);
-          extinction_ok &= isfinite(extinction[s]);
+          extinction_ok &= ghl_m1_pair_dilute_product(
+                rates[s].inverse_energy, current[partner].n_com, &extinction[s]);
         }
         continue;
       }

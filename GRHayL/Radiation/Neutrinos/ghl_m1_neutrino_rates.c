@@ -25,19 +25,6 @@
  * The bundle is never modified.
  */
 
-static ghl_error_codes_t ghl_m1_neutrino_check_lepton_weight(
-      const ghl_m1_neutrino_species_t species,
-      const double lepton_weight) {
-
-  /* The public validator has already checked the species range. */
-  static const double weights[ghl_m1_neutrino_species_count]
-        = { [ghl_m1_neutrino_nue] = 1.0,
-            [ghl_m1_neutrino_anue] = -1.0,
-            [ghl_m1_neutrino_nux] = 0.0 };
-  return lepton_weight == weights[species] ? ghl_success
-                                           : ghl_error_m1_microphysics_failure;
-}
-
 static bool rate_close(const double x, const double y) {
   return fabs(x - y) <= 128.0 * DBL_EPSILON * fmax(fabs(x), fabs(y));
 }
@@ -83,9 +70,8 @@ ghl_error_codes_t ghl_m1_validate_neutrino_rates(
     return ghl_error_m1_null_pointer;
   }
 
-  /* Species range */
-  if((rates->species != ghl_m1_neutrino_nue && rates->species != ghl_m1_neutrino_anue
-      && rates->species != ghl_m1_neutrino_nux)
+  const double weight = ghl_m1_species_lepton_weight(rates->species);
+  if(rates->lepton_weight != weight
      || !ghl_pair_inverse_valid(rates->pair_inverse)
      || !ghl_pair_vacuum_valid(&rates->annihilation_vacuum)
      || (rates->dilute_lte && rates->pair_inverse != rates->dilute_pair_inverse)
@@ -105,7 +91,7 @@ ghl_error_codes_t ghl_m1_validate_neutrino_rates(
   if(!isfinite(rates->eta_N) || !isfinite(rates->eta_E) || !isfinite(rates->kappa_a_N)
      || !isfinite(rates->kappa_a_E) || !isfinite(rates->kappa_s)
      || !isfinite(rates->kappa_tr) || !isfinite(rates->n_eq) || !isfinite(rates->J_eq)
-     || !isfinite(rates->mean_energy) || !isfinite(rates->lepton_weight)
+     || !isfinite(rates->mean_energy)
      || !isfinite(rates->eta_N_cc) || !isfinite(rates->kappa_a_N_cc)) {
     if(diagnostics != NULL) {
       diagnostics->provider_validation_failures++;
@@ -164,15 +150,8 @@ ghl_error_codes_t ghl_m1_validate_neutrino_rates(
    * completion does not require a microscopic spectral kernel. */
   if(rates->spectral.available) {
     const ghl_m1_neutrino_spectral_data *const s = &rates->spectral;
-    const int sign = rates->species == ghl_m1_neutrino_nue
-                           ? 1
-                           : (rates->species == ghl_m1_neutrino_anue ? -1 : 0);
     if(!isfinite(s->temperature_MeV) || s->temperature_MeV <= 0.0
-       || !isfinite(s->mu_e_MeV) || !isfinite(s->reaction_shift_MeV) || !isfinite(s->eta)
-       || s->sign != sign || !isfinite(s->target_absorption)
-       || s->target_absorption < 0.0 || !isfinite(s->target_emission)
-       || s->target_emission < 0.0
-       || (sign == 0 && (s->target_absorption != 0.0 || s->target_emission != 0.0))) {
+       || !isfinite(s->mu_e_MeV) || !isfinite(s->eta) || s->sign != weight) {
       if(diagnostics != NULL) {
         ++diagnostics->provider_validation_failures;
       }
@@ -199,14 +178,6 @@ ghl_error_codes_t ghl_m1_validate_neutrino_rates(
          || !isfinite(log_rates->log_number) || !isfinite(log_rates->log_energy)
          || (log_rates->use_trial_vacancy && (!isfinite(log_rates->log_odds[0])
                                               || !isfinite(log_rates->log_odds[1]))))) {
-    if(diagnostics != NULL) {
-      diagnostics->provider_validation_failures++;
-    }
-    return ghl_error_m1_microphysics_failure;
-  }
-  /* Species / lepton-weight consistency */
-  if(ghl_m1_neutrino_check_lepton_weight(rates->species, rates->lepton_weight)
-     != ghl_success) {
     if(diagnostics != NULL) {
       diagnostics->provider_validation_failures++;
     }
@@ -254,12 +225,8 @@ ghl_error_codes_t ghl_m1_neutrino_validate_single_species_rates(
     return ghl_success;
   }
 
-  /* Neither separated pair coefficients nor legacy non-CC electron number
-   * rates can be evaluated from one species alone. The rate validator has
-   * established that charged-current rates are bounded by the total rates. */
   const bool needs_partner = ghl_m1_pair_number_active(rates) || ghl_m1_pair_energy_active(rates)
-                             || rates->eta_N > rates->eta_N_cc
-                             || rates->kappa_a_N > rates->kappa_a_N_cc;
+                             || !ghl_m1_ordinary_number_rates_valid(rates);
   if(needs_partner) {
     if(diagnostics != NULL) {
       diagnostics->provider_validation_failures++;

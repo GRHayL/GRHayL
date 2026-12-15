@@ -47,10 +47,10 @@ int main(void) {
       M1_TEST_REQUIRE_CLOSE(
             rates[s].kappa_s_fixed, r->scatter_fixed.energy * L, 1.e-13, 0.,
             "M1 fixed scattering", i);
+      M1_TEST_CHECK(rates[s].spectral.use_decay == (decay && s != ghl_m1_neutrino_nux));
       if(s == ghl_m1_neutrino_nux) {
         continue;
       }
-      M1_TEST_CHECK(rates[s].spectral.use_decay == decay);
       M1_TEST_CHECK(valid[s] == material.capture_selected[s]);
       const ghl_nrpyleakage_cc_rates_v1 *cc = &material.capture[s];
       const ghl_nrpyleakage_moment_pair_v1 opacity

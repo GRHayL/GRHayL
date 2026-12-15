@@ -177,8 +177,10 @@ neutrino Rusanov, blended transport and generic Rusanov executables, and
 fixtures are errors. No Einstein Toolkit build is required.
 The pinned TestData revision stores raw `.bin` files under `radiation/`.
 With `M1_FIXTURE_DIR` unset, the runner downloads each named M1 file into a
-temporary directory and passes it directly to the readers. Setting
-`M1_FIXTURE_DIR` selects a local directory. The preparation helper can also
+temporary directory, including `transported_r2_reference.bin` for the
+spectral opacity comparison. Setting `M1_FIXTURE_DIR` selects a local
+directory. If the local radiation set lacks the opacity reference, set
+`NEUTRINO_FIXTURE_DIR` to the directory containing that file. The preparation helper can also
 expand gzip files from earlier revisions into a temporary directory.
 The readers validate the M1 magic, operation, policy and record layout.
 
@@ -187,6 +189,7 @@ the GRHayL root:
 
 ```sh
 M1_FIXTURE_DIR="$(pwd)/../TestData/radiation" \
+NEUTRINO_FIXTURE_DIR="$(pwd)/../TestData/Neutrinos" \
   bash .github/run_m1_tests.sh --noomp
 ```
 

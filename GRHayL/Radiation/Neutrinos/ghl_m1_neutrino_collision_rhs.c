@@ -13,7 +13,8 @@ ghl_error_codes_t ghl_m1_neutrino_validate_collision_rates(
     if(error != ghl_success) {
       return error;
     }
-    if(rates[species].species != (ghl_m1_neutrino_species_t)species) {
+    if(rates[species].species != (ghl_m1_neutrino_species_t)species
+       || !ghl_m1_ordinary_number_rates_valid(&rates[species])) {
       return ghl_error_m1_microphysics_failure;
     }
   }
@@ -29,7 +30,8 @@ static ghl_error_codes_t ghl_m1_neutrino_collision_rhs_core(
       const ghl_m1_neutrino_state state[ghl_m1_neutrino_species_count],
       const ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count],
       ghl_m1_neutrino_collision_rhs rhs[ghl_m1_neutrino_species_count],
-      ghl_m1_neutrino_collision_prepared *prepared) {
+      ghl_m1_neutrino_collision_prepared *prepared,
+      const ghl_m1_collision_species_prepared *probe) {
   if(m1_params == NULL || nu_params == NULL || metric == NULL || prims == NULL
      || state == NULL || rates == NULL || rhs == NULL) {
     return ghl_error_m1_null_pointer;
@@ -44,60 +46,43 @@ static ghl_error_codes_t ghl_m1_neutrino_collision_rhs_core(
   const bool pair_energy_active
         = ghl_m1_pair_energy_active(&rates[0]) || ghl_m1_pair_energy_active(&rates[1]);
 
-  ghl_m1_collision_species_prepared pair_species[2];
-  ghl_m1_collision_geometry pair_geometry;
-  if(!prepared && (pair_number_active || pair_energy_active)) {
-    pair_geometry = (ghl_m1_collision_geometry){ 0 };
+  /* Share the same validated frame for all species even when the caller
+   * does not retain it for the Jacobian. Only the geometry needs clearing. */
+  ghl_m1_neutrino_collision_prepared local;
+  if(!prepared) {
+    local.geometry = (ghl_m1_collision_geometry){ 0 };
+    prepared = &local;
   }
   ghl_m1_neutrino_current current[ghl_m1_neutrino_species_count];
   ghl_m1_neutrino_collision_rhs candidate[ghl_m1_neutrino_species_count] = { { 0 } };
   for(int species = 0; species < ghl_m1_neutrino_species_count; ++species) {
-    /* Ordinary (charged-current plus scattering) sources use species-local
-     * rates with the coupled pair fields excluded; the shared pair number
-     * reaction and the pair energy absorption are added below for the electron
-     * flavors.  nux carries only its ordinary channels. */
-    ghl_m1_neutrino_rates ordinary_rates = rates[species];
-    if(species != ghl_m1_neutrino_nux) {
-      ghl_m1_pair_zero_fields(&ordinary_rates);
-    }
     const bool pair_current
           = (pair_number_active || pair_energy_active) && species != ghl_m1_neutrino_nux;
     ghl_m1_sources ordinary_EF = { 0 };
     double ordinary_N = 0.0;
-    ghl_error_codes_t error;
-    if(prepared || pair_current) {
-      /* Reuse only a successful preparation from this same trial. Compare
-       * each moment bitwise, including signed zeros. Rates, number floors
-       * and the stricter pair-current admission remain species-local. */
-      const ghl_m1_collision_species_prepared *same_moments = NULL;
-      if(species > 0 && !memcmp(&state[species].E, &state[species - 1].E, sizeof(double))
-         && !memcmp(state[species].F, state[species - 1].F, sizeof state[species].F)) {
-        same_moments = prepared ? &prepared->species[species - 1]
-                                : &pair_species[species - 1];
+    /* Compare every earlier species in this trial, including signed zeros.
+     * Number densities and weak rates always retain their own species. */
+    const ghl_m1_collision_species_prepared *same_moments = NULL;
+    for(int prior = 0; !probe && prior < species; ++prior) {
+      if(!memcmp(&state[species].E, &state[prior].E, sizeof(double))
+         && !memcmp(state[species].F, state[prior].F, sizeof state[species].F)) {
+        same_moments = &prepared->species[prior];
+        break;
       }
-      error = ghl_m1_neutrino_prepare_species_sources(
-            m1_params, &nu_params[species], metric, prims, &state[species],
-            &ordinary_rates, pair_current, same_moments,
-            prepared ? &prepared->geometry : &pair_geometry,
-            prepared ? &prepared->species[species] : &pair_species[species], &current[species],
-            &ordinary_EF, &ordinary_N);
     }
-    else {
-      error = ghl_m1_compute_neutrino_interaction_sources(
-            m1_params, &nu_params[species], metric, prims, &state[species],
-            &ordinary_rates, &ordinary_EF, &ordinary_N);
-    }
+    const ghl_error_codes_t error = ghl_m1_neutrino_prepare_species_sources(
+          m1_params, &nu_params[species], metric, prims, &state[species],
+          &rates[species], pair_current, probe ? probe + species : same_moments,
+          &prepared->geometry,
+          &prepared->species[species], &current[species], &ordinary_EF, &ordinary_N);
     if(error != ghl_success) {
       return error;
     }
 
     candidate[species].N_rad_rhs = ordinary_N;
     candidate[species].E_rad_rhs = ordinary_EF.S_E;
-    /* The single-species ordinary call rejects non-CC electron number
-     * coefficients. After clearing pair fields, ordinary_N is exactly the
-     * unsigned charged-current source for electron flavors. The validated
-     * nux lepton weight is zero. Reuse that finite result before adding pairs
-     * instead of repeating closure/current/absorption evaluation. */
+    /* The validated electron number source is purely charged current
+     * until the shared pair source is added below. */
     candidate[species].L_rad_cc_rhs = species == ghl_m1_neutrino_nux
                                             ? 0.0
                                             : rates[species].lepton_weight * ordinary_N;
@@ -170,9 +155,8 @@ static ghl_error_codes_t ghl_m1_neutrino_collision_rhs_core(
       }
       /* Reuse the exact moments computed in the ordinary source pass. */
       ghl_m1_sources pair_EF = { 0 };
-      const ghl_m1_comoving *moments = prepared ? &prepared->species[species].comoving
-                                                : &pair_species[species].comoving;
-      const ghl_m1_collision_geometry *geometry = prepared ? &prepared->geometry : &pair_geometry;
+      const ghl_m1_comoving *moments = &prepared->species[species].comoving;
+      const ghl_m1_collision_geometry *geometry = &prepared->geometry;
       const ghl_error_codes_t source_error = ghl_m1_neutrino_project_EF_sources(
             moments, geometry->VD, geometry->W, &effective_rates,
             ghl_m1_pair_energy_source(&effective_rates, moments->J, &emission), &pair_EF);
@@ -222,7 +206,7 @@ ghl_error_codes_t ghl_m1_compute_neutrino_collision_rhs(
       const ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count],
       ghl_m1_neutrino_collision_rhs rhs[ghl_m1_neutrino_species_count]) {
   return ghl_m1_neutrino_collision_rhs_core(
-        params, nu, metric, prims, state, rates, rhs, NULL);
+        params, nu, metric, prims, state, rates, rhs, NULL, NULL);
 }
 
 ghl_error_codes_t ghl_m1_compute_neutrino_collision_rhs_prepared(
@@ -239,9 +223,102 @@ ghl_error_codes_t ghl_m1_compute_neutrino_collision_rhs_prepared(
   }
   ghl_m1_neutrino_collision_prepared candidate = { 0 };
   const ghl_error_codes_t error = ghl_m1_neutrino_collision_rhs_core(
-        params, nu, metric, prims, state, rates, rhs, &candidate);
+        params, nu, metric, prims, state, rates, rhs, &candidate, NULL);
   if(error == ghl_success) {
     *prepared = candidate;
   }
   return error;
+}
+
+/* Directional derivative of the comoving moments at fixed Eulerian E,F.
+ * Write J = W^2(E - 2 V.F + V.P.V), H_i = W(F_i - P_ij V^j - J V_i).
+ * First differentiate at fixed thin weight w, then propagate dw through
+ * z J^2 - H^2 = 0, z = xi^2. Only the thick basis depends on velocity. */
+static bool matter_moment_tangent(
+      const ghl_metric_quantities *metric, const ghl_m1_collision_geometry *g,
+      const ghl_m1_neutrino_state *state, const ghl_m1_collision_species_prepared *s,
+      const double dv[3], const double dvd[3], ghl_m1_comoving *out) {
+  const double x = s->closure.xi;
+  const ghl_m1_comoving *m = &s->comoving;
+  if(s->closure.solve_status != ghl_m1_closure_solve_converged
+     || !s->closure.four_point_compatibility || !(x > 1.e-6 && x < 1.0 - 1.e-6)
+     || !(m->J > sqrt(DBL_MIN) && m->J < sqrt(DBL_MAX))) return false;
+  const double z = x*x, w = (3.0*s->closure.chi - 1.0)*0.5;
+  const double wz = (3.0 - 1.5*x + 6.0*z)/5.0;
+  const double W = g->W, q = 1.0/g->W2;
+  const double vdv = ghl_m1_compensated_dot3(g->VD, dv);
+  const double df = ghl_m1_compensated_dot3(state->F, dv);
+  const double E = state->E, fv = ghl_m1_compensated_dot3(state->F, g->VU);
+  const double p = ((2.0 - q)*E - 2.0*fv)/(2.0 + q);
+  const double dp = (2.0*(E + p)*vdv - 2.0*df)/(2.0 + q);
+  double dPV[3] = {0}, weightPV[3] = {0};
+  double dJ = 2.0*g->W2*(m->J*vdv - df);
+  for(int i = 0; i < 3; ++i) {
+    for(int j = 0; j < 3; ++j) {
+      const double diff = s->thinDD[i][j] - s->thickDD[i][j];
+      const double P = s->thickDD[i][j] + w*diff;
+      const double dP = (1.0 - w) * (
+            dp*(metric->gammaDD[i][j] - g->VD[i]*g->VD[j])
+            + (state->F[i] - (E+p)*g->VD[i])*dvd[j]
+            + (state->F[j] - (E+p)*g->VD[j])*dvd[i]);
+      dPV[i] += dP*g->VU[j] + P*dv[j];
+      weightPV[i] += diff*g->VU[j];
+      dJ += g->W2*g->VU[i]*(dP*g->VU[j] + 2.0*P*dv[j]);
+    }
+  }
+  const double jw = g->W2*ghl_m1_compensated_dot3(weightPV, g->VU);
+  double dh[3], hw[3];
+  for(int i = 0; i < 3; ++i) {
+    dh[i] = g->W2*vdv*m->HD[i] - W*(dPV[i] + dJ*g->VD[i] + m->J*dvd[i]);
+    hw[i] = -W*(weightPV[i] + jw*g->VD[i]);
+  }
+  const double dhn = -ghl_m1_compensated_dot3(dv, m->HD)
+                     - ghl_m1_compensated_dot3(g->VU, dh);
+  const double hwn = -ghl_m1_compensated_dot3(g->VU, hw);
+  const double partial = z*m->J*dJ - ghl_m1_compensated_dot3(m->HU, dh) + m->Hn*dhn;
+  const double weight = z*m->J*jw - ghl_m1_compensated_dot3(m->HU, hw) + m->Hn*hwn;
+  const double denominator = m->J*m->J + 2.0*wz*weight;
+  if(!(denominator > 0.1*m->J*m->J)) return false;
+  const double dw = -2.0*wz*partial/denominator;
+  out->J = m->J + (dJ + dw*jw);
+  out->Hn = m->Hn + (dhn + dw*hwn);
+  for(int i = 0; i < 3; ++i) {
+    out->HD[i] = m->HD[i] + (dh[i] + dw*hw[i]);
+  }
+  ghl_raise_lower_vector_3D(metric->gammaUU, out->HD, out->HU);
+  return isfinite(out->J) && out->J > 0 && isfinite(out->Hn)
+         && isfinite(out->HU[0]) && isfinite(out->HU[1]) && isfinite(out->HU[2]);
+}
+
+bool ghl_m1_neutrino_collision_matter_probe(
+      const ghl_m1_parameters *params, const ghl_m1_neutrino_parameters nu[3],
+      const ghl_metric_quantities *metric, const ghl_primitive_quantities *prims,
+      const ghl_m1_neutrino_state state[3], const ghl_m1_neutrino_rates rates[3],
+      const ghl_m1_neutrino_collision_prepared *base,
+      ghl_m1_neutrino_collision_rhs rhs[3]) {
+  if(!params || !nu || !metric || !prims || !state || !rates || !base || !rhs
+     || !base->geometry.valid || !base->geometry.moments_valid
+     || base->geometry.W > 1.25) return false;
+  ghl_m1_neutrino_collision_prepared trial = *base;
+  ghl_m1_collision_geometry *g = &trial.geometry;
+  if(ghl_m1_compute_eulerian_velocity_validated(metric, prims, g->VU, g->VD, &g->W)
+     != ghl_success) return false;
+  double dv[3], dvd[3];
+  for(int i = 0; i < 3; ++i) {
+    dv[i] = g->VU[i] - base->geometry.VU[i];
+    dvd[i] = g->VD[i] - base->geometry.VD[i];
+  }
+  /* Restrict the omitted quadratic terms to binary64 roundoff. */
+  const double norm = ghl_m1_compensated_dot3(dv, dvd);
+  if(!(norm >= 0.0 && norm <= DBL_EPSILON)) return false;
+  if(dv[0] != 0 || dv[1] != 0 || dv[2] != 0) {
+    for(int s = 0; s < 3; ++s) {
+      if(!matter_moment_tangent(metric, &base->geometry, state+s, base->species+s,
+                               dv, dvd, &trial.species[s].comoving)) return false;
+    }
+  }
+  ghl_m1_neutrino_collision_prepared result;
+  result.geometry = *g;
+  return ghl_m1_neutrino_collision_rhs_core(
+        params, nu, metric, prims, state, rates, rhs, &result, trial.species) == ghl_success;
 }

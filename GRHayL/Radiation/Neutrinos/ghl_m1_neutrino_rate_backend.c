@@ -92,18 +92,10 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
 #include "ghl_nrpyleakage_legacy_rates.h"
 #include "ghl_nrpyeos_tabulated.h"
 #include "ghl_nrpyleakage.h"
-#include "ghl_pair_number_source.h"
+#include "ghl_m1_neutrino_implicit.h"
 #include <float.h>
 #include <math.h>
 #include <string.h>
-
-static double species_lepton_weight(const ghl_m1_neutrino_species_t species) {
-  static const double weights[ghl_m1_neutrino_species_count]
-        = { [ghl_m1_neutrino_nue] = 1.0,
-            [ghl_m1_neutrino_anue] = -1.0,
-            [ghl_m1_neutrino_nux] = 0.0 };
-  return weights[species];
-}
 
 ghl_error_codes_t ghl_m1_neutrino_rate_backend_initialize(void) { return ghl_success; }
 
@@ -249,7 +241,7 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
     }
     *out = (ghl_m1_neutrino_rates){ 0 };
     out->species = (ghl_m1_neutrino_species_t)s;
-    out->lepton_weight = species_lepton_weight(out->species);
+    out->lepton_weight = ghl_m1_species_lepton_weight(out->species);
     const double raw_n_eq = multiplicity * rr->equilibrium.number * volume;
     const double raw_J_eq = multiplicity * rr->equilibrium.energy * energy_density_conversion;
     out->dilute_lte = dilute && s != ghl_m1_neutrino_nux;
@@ -324,8 +316,9 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
     out->eta_N_cc = out->kappa_a_N_cc * out->n_eq;
     out->spectral = (ghl_m1_neutrino_spectral_data){
       .available = true, .temperature_MeV = T, .mu_e_MeV = mu_e,
-      .eta = eta[s], .sign = s == 0 ? 1 : s == 1 ? -1 : 0,
-      .use_decay = medium && medium->use_decay && config.nucleon_decay,
+      .eta = eta[s], .sign = (int)out->lepton_weight,
+      .use_decay = s != ghl_m1_neutrino_nux && medium && medium->use_decay
+                   && config.nucleon_decay,
     };
     const int inelastic_channel[] = {
       [ghl_m1_neutrino_nue] = ghl_neutrino_rate_channel_nue_inelastic_scattering,
@@ -335,9 +328,6 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
     out->inelastic_scattering = (mask & inelastic_channel[s]) != 0;
     if(out->inelastic_scattering) {
       /* Calibrate the FD scattering coordinates to the provider's LTE moments. */
-      out->spectral.available = true;
-      out->spectral.temperature_MeV = T;
-      out->spectral.mu_e_MeV = mu_e;
       double fd_number, fd_energy;
       if(ghl_m1_neutrino_inelastic_equilibrium_moments(
                T, eta[s], multiplicity, &fd_number, &fd_energy)

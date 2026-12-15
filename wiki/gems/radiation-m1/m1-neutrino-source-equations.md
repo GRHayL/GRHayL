@@ -47,6 +47,12 @@ $$
 Q=\eta_E-\kappa_{a,E}J.
 $$
 
+If the absorption product overflows, `ghl_m1_neutrino_energy_source`
+evaluates the difference with a fused multiply-add so a finite net source
+survives. The E/F and number-coupled projections use the same calculation.
+
+Evidence (descriptive behavior): `ghl_m1_neutrino_implicit.h::ghl_m1_neutrino_energy_source`; corroboration: `ghl_m1_neutrino_sources.c::ghl_m1_neutrino_project_interaction_sources_validated`.
+
 The corresponding radiation four-force is
 
 $$

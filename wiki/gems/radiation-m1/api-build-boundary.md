@@ -47,7 +47,8 @@ directly when calling its functions. The radiation aggregate includes
 
 Evidence (scientific/interface requirement): `GRHayL/include/make.code.defn::install_headers`; corroboration: `ghl_radiation.h`.
 
-`ghl_m1_closure_private.h`, `ghl_m1_rusanov_private.h`, `ghl_m1_utils.h`,
+`ghl_m1_closure_private.h`, `ghl_m1_minerbo_root.h`,
+`ghl_m1_rusanov_private.h`, `ghl_m1_utils.h`,
 `ghl_m1_neutrino_implicit.h`,
 `ghl_m1_neutrino_rate_backend.h`, `ghl_m1_neutrino_spectral_solve.h`, and
 `ghl_neutrino_rate_provider_private.h` are private build inputs listed through

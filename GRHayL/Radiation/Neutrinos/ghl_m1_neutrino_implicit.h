@@ -29,6 +29,23 @@
  * dependency rather than relying on a transitive include. */
 #include <math.h>
 
+/* An invalid species cannot match any supplied lepton weight. */
+static inline double ghl_m1_species_lepton_weight(ghl_m1_neutrino_species_t species) {
+  switch(species) {
+    case ghl_m1_neutrino_nue: return 1.0;
+    case ghl_m1_neutrino_anue: return -1.0;
+    case ghl_m1_neutrino_nux: return 0.0;
+    default: return NAN;
+  }
+}
+
+/* The caller has validated the frozen material rates. Trial J and n_com
+ * still require the same range checks as the public opacity entry. */
+ghl_error_codes_t ghl_m1_neutrino_spectral_opacities_validated(
+      const ghl_m1_neutrino_parameters *restrict nu_params,
+      const ghl_m1_neutrino_rates *restrict rates,
+      double J, double n_com, ghl_m1_neutrino_opacities *restrict opacities);
+
 static inline bool ghl_m1_uses_transported_opacity(
       const ghl_m1_neutrino_parameters *nu, const ghl_m1_neutrino_rates *rates) {
   return nu->transported_spectrum
@@ -142,14 +159,24 @@ static inline bool ghl_m1_pair_energy_active(const ghl_m1_neutrino_rates *rates)
   return false;
 }
 
+static inline bool ghl_m1_pair_inverse_agrees(const ghl_m1_neutrino_rates rates[2]) {
+  return rates[0].pair_inverse == rates[1].pair_inverse;
+}
+
+/* Ordinary electron-flavor number rates must be entirely charged current.
+ * Coupled pair terms are stored separately. */
+static inline bool ghl_m1_ordinary_number_rates_valid(const ghl_m1_neutrino_rates *rates) {
+  return rates->species == ghl_m1_neutrino_nux
+         || (rates->eta_N == rates->eta_N_cc && rates->kappa_a_N == rates->kappa_a_N_cc);
+}
+
 /* Each electron-flavor pair process uses one number emissivity. */
 static inline bool ghl_m1_pair_number_rates_agree(const ghl_m1_neutrino_rates rates[2]) {
   if(rates[0].dilute_lte != rates[1].dilute_lte
      || rates[0].inverse_number != rates[1].inverse_number) {
     return false;
   }
-  if((rates[0].pair_inverse ^ rates[1].pair_inverse)
-     & (ghl_pair_inverse_disable_plasmon | ghl_pair_inverse_disable_bremsstrahlung)) {
+  if(!ghl_m1_pair_inverse_agrees(rates)) {
     return false;
   }
   const ghl_nrpyleakage_pair_vacuum *a = &rates[0].annihilation_vacuum;
@@ -783,6 +810,8 @@ ghl_error_codes_t ghl_m1_neutrino_run_step_schedules(
       const void *step_context,
       ghl_m1_neutrino_schedule_result *result);
 
+/* Collision entry validated the complete rate array. Project only the
+ * ordinary terms here and apply pair emission and extinction separately. */
 ghl_error_codes_t ghl_m1_neutrino_prepare_species_sources(
       const ghl_m1_parameters *params,
       const ghl_m1_neutrino_parameters *nu,

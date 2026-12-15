@@ -86,7 +86,7 @@ run_m1_tests() {
     local test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${radiation_testdata_ref}"
     m1_fixture_source=$(mktemp -d "${TMPDIR:-/tmp}/grhayl_m1_downloads.XXXXXXXX")
     created_directories+=("$m1_fixture_source")
-    for m1_fixture_member in "${m1_fixture_members[@]}"; do
+    for m1_fixture_member in "${m1_fixture_members[@]}" transported_r2_reference.bin; do
       # The parent EXIT trap owns the whole download directory, including any
       # partial curl output; no subshell-created path needs separate cleanup.
       (cd "$m1_fixture_source" && download_test_data "radiation/$m1_fixture_member")
@@ -150,8 +150,12 @@ run_m1_tests() {
   ./test/unit_test_m1_rate_provider --alpha-regression
   ./test/unit_test_m1_spectral_boundaries
   ./test/unit_test_m1_spectral_numerical
-  if [[ -f "$m1_fixture_source/transported_r2_reference.bin" ]]; then
-    ./test/unit_test_m1_spectral_opacity "$m1_fixture_source/transported_r2_reference.bin"
+  local reference="$m1_fixture_source/transported_r2_reference.bin"
+  if [[ ! -f "$reference" && -n "${NEUTRINO_FIXTURE_DIR:-}" ]]; then
+    reference="$NEUTRINO_FIXTURE_DIR/transported_r2_reference.bin"
+  fi
+  if [[ -z "${M1_FIXTURE_DIR:-}" || -f "$reference" || -n "${NEUTRINO_FIXTURE_DIR:-}" ]]; then
+    ./test/unit_test_m1_spectral_opacity "$reference"
   else
     ./test/unit_test_m1_spectral_opacity
   fi

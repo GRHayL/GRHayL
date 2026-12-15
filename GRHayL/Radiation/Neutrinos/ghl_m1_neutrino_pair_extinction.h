@@ -2,6 +2,19 @@
 #define GHL_M1_NEUTRINO_PAIR_EXTINCTION_H_
 #include "ghl_m1_neutrino_implicit.h"
 
+/* A dilute coefficient already includes the two equilibrium denominators.
+ * A positive product rounded to zero would suppress a reciprocal reaction. */
+static inline bool ghl_m1_pair_dilute_product(
+      double coefficient, double partner_number, double *product) {
+  const double value = coefficient * partner_number;
+  if(!isfinite(value) || coefficient < 0.0
+     || (value == 0.0 && coefficient != 0.0 && partner_number != 0.0)) {
+    return false;
+  }
+  *product = value;
+  return true;
+}
+
 /* A nonzero extinction that rounds to zero invalidates the M1 step.
  * The Jacobian uses the same criterion for each reciprocal channel. */
 static inline ghl_error_codes_t ghl_m1_pair_extinction_arithmetic(

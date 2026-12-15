@@ -184,6 +184,16 @@ intermediate square to overflow.
 
 ## Root and publication behavior
 
+For a prepared collision evaluation with the default root controls and
+`W <= 1.25`, the solver can first propose a root using the projected
+thin and thick pressure tensors. At rest it uses the flux factor.
+In moving matter it solves for the squared reduced flux with safeguarded
+Newton steps. The original tensor residual must accept the proposed root.
+If the proposal is unavailable or fails this check, the solver uses the
+bracketed search below.
+
+Evidence (descriptive behavior): `ghl_m1_closure.c::minerbo_regular_root`; corroboration: `ghl_m1_minerbo_root.h::ghl_m1_minerbo_propose`.
+
 The bracketed Brent search carries the covariant spatial pressure `P_ij`
 with each scalar residual. It raises both indices only for the selected
 candidate, including a selected endpoint. The trace correction is limited

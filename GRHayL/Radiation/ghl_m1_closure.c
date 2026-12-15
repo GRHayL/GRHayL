@@ -1,6 +1,7 @@
 #include "ghl_m1.h"
 #include "ghl_m1_closure_private.h"
 #include "ghl_m1_utils.h"
+#include "ghl_m1_minerbo_root.h"
 #include <float.h>
 #include <string.h>
 
@@ -11,12 +12,11 @@ typedef struct minerbo_workspace {
   double VU[3];
   double VD[3];
   double W;
-  double Pthin[3][3];
-  double Pthick[3][3];
   double gDD[4][4];
   double nD[4];
   double vD[4];
   double FD[4];
+  double FU[3];
   double PthinDD[4][4];
   double PthickDD[4][4];
   bool scaled_residual;
@@ -198,21 +198,6 @@ static ghl_error_codes_t build_minerbo_workspace(
     }
   }
 
-  for(int i = 0; i < 3; ++i) {
-    for(int j = 0; j < 3; ++j) {
-      ws->Pthin[i][j] = 0.0;
-      ws->Pthick[i][j] = 0.0;
-      for(int k = 0; k < 3; ++k) {
-        for(int l = 0; l < 3; ++l) {
-          ws->Pthin[i][j] += ghl_m1_tensor_term(
-                metric->gammaUU[i][k], metric->gammaUU[j][l], ws->PthinDD[k + 1][l + 1]);
-          ws->Pthick[i][j] += ghl_m1_tensor_term(
-                metric->gammaUU[i][k], metric->gammaUU[j][l],
-                ws->PthickDD[k + 1][l + 1]);
-        }
-      }
-    }
-  }
   return ghl_success;
 }
 
@@ -240,8 +225,17 @@ ghl_error_codes_t ghl_m1_compute_minerbo_decomposition(
   double thin_candidate[3][3], thick_candidate[3][3];
   for(int i = 0; i < 3; ++i) {
     for(int j = 0; j < 3; ++j) {
-      thin_candidate[i][j] = ws.Pthin[i][j];
-      thick_candidate[i][j] = ws.Pthick[i][j];
+      thin_candidate[i][j] = 0.0;
+      thick_candidate[i][j] = 0.0;
+      for(int k = 0; k < 3; ++k) {
+        for(int l = 0; l < 3; ++l) {
+          thin_candidate[i][j] += ghl_m1_tensor_term(
+                metric->gammaUU[i][k], metric->gammaUU[j][l], ws.PthinDD[k + 1][l + 1]);
+          thick_candidate[i][j] += ghl_m1_tensor_term(
+                metric->gammaUU[i][k], metric->gammaUU[j][l],
+                ws.PthickDD[k + 1][l + 1]);
+        }
+      }
     }
   }
   for(int i = 0; i < 3; ++i) {
@@ -425,24 +419,22 @@ static ghl_error_codes_t evaluate_minerbo(
       minerbo_workspace *restrict ws,
       const double xi,
       ghl_m1_closure_evaluation *restrict evaluation) {
-  /* Every caller supplies an endpoint or a Brent iterate inside [0,1]. */
+  /* Every caller supplies an endpoint or an iterate inside [0,1]. */
   const double chi = minerbo_chi(xi);
   /* minerbo_chi maps that closed interval into [1/3,1]. */
   const double dthin = 0.5 * (3.0 * chi - 1.0);
   const double dthick = 1.5 * (1.0 - chi);
 
   double PDD[4][4] = { { 0.0 } };
-  double rTDD[4][4] = { { 0.0 } };
   const double energy_scale = ws->rad_state->E;
   for(int mu = 0; mu < 4; ++mu) {
     for(int nu = 0; nu < 4; ++nu) {
       const double thin = ws->PthinDD[mu][nu], thick = ws->PthickDD[mu][nu];
       PDD[mu][nu] = ws->aligned_boost && dthin > 0.5 ? fma(dthick, thick - thin, thin)
                                                      : dthin * thin + dthick * thick;
-      rTDD[mu][nu] = energy_scale * ws->nD[mu] * ws->nD[nu] + ws->FD[mu] * ws->nD[nu]
+      const double stress = energy_scale * ws->nD[mu] * ws->nD[nu] + ws->FD[mu] * ws->nD[nu]
                      + ws->nD[mu] * ws->FD[nu] + PDD[mu][nu];
-      /* A nonfinite PDD component necessarily propagates to rTDD below. */
-      if(!isfinite(rTDD[mu][nu])) {
+      if(!isfinite(stress)) {
         return ghl_error_m1_invalid_state;
       }
     }
@@ -452,10 +444,8 @@ static ghl_error_codes_t evaluate_minerbo(
   double J = 0.0;
   double H2 = 0.0;
   double scale = 0.0;
-  double F_con[3] = { 0.0, 0.0, 0.0 };
-  for(int i = 0; i < 3; ++i) {
-    F_con[i] = ghl_m1_compensated_dot3(ws->metric->gammaUU[i], ws->rad_state->F);
-  }
+  double F_con[3];
+  memcpy(F_con, ws->FU, sizeof F_con);
   if(ws->FD[1] == 0.0 && ws->FD[2] == 0.0 && ws->FD[3] == 0.0 && ws->W * ws->W > 1.5) {
     /* At zero flux H is parallel to V. With q=1/W^2 the thick
      * longitudinal pressure is E(3q-2)/(2+q) and the thin dyad vanishes.
@@ -852,6 +842,72 @@ static ghl_error_codes_t publish_minerbo(
   return ghl_success;
 }
 
+/* Project the two pressure bases once. For B_i = (F_i - P_ij V^j)/E,
+ * J/E = W^2 (1 - F.V/E - B.V), H_i/E = W (B_i - J V_i/E).
+ * Both projections are affine in the thin weight. Contract H with
+ * gamma^ij - V^i V^j to retain accuracy near the diffusion limit. */
+static ghl_m1_minerbo_polynomial minerbo_polynomial(const minerbo_workspace *ws) {
+  const double E = ws->rad_state->E;
+  double B[3], dB[3], a = 1.0, b = 0.0;
+  for(int i = 0; i < 3; ++i) {
+    double thick = 0.0, thin = 0.0;
+    for(int j = 0; j < 3; ++j) {
+      thick += ws->PthickDD[i+1][j+1] * ws->VU[j];
+      thin += ws->PthinDD[i+1][j+1] * ws->VU[j];
+    }
+    B[i] = (ws->FD[i+1] - thick) / E;
+    dB[i] = (thick - thin) / E;
+    a -= (ws->FD[i+1] / E + B[i]) * ws->VU[i];
+    b -= dB[i] * ws->VU[i];
+  }
+  ghl_m1_minerbo_polynomial p = { a * SQR(ws->W), b * SQR(ws->W), 0, 0, 0 };
+  double H[3], dH[3];
+  for(int i = 0; i < 3; ++i) {
+    H[i] = ws->W * (B[i] - p.j * ws->VD[i]);
+    dH[i] = ws->W * (dB[i] - p.dj * ws->VD[i]);
+  }
+  for(int i = 0; i < 3; ++i) {
+    double u = 0.0, du = 0.0;
+    for(int j = 0; j < 3; ++j) {
+      const double g = ws->metric->gammaUU[i][j] - ws->VU[i] * ws->VU[j];
+      u += g * H[j];
+      du += g * dH[j];
+    }
+    p.h += H[i] * u;
+    p.dh += 2.0 * dH[i] * u;
+    p.hh += dH[i] * du;
+  }
+  return p;
+}
+
+static bool minerbo_regular_root(
+      const ghl_m1_parameters *params, minerbo_workspace *ws, double flux_factor,
+      ghl_m1_closure_root_result *root) {
+  if(ws->scaled_residual || ws->W > 1.25 || params->closure_root_max_iterations != 100
+     || params->closure_root_tolerance != 1.e-12
+     || params->closure_root_residual_tolerance != 1.e-10 || flux_factor >= 1.0 - 1.e-10)
+    return false;
+  double xi = flux_factor;
+  int iterations = 0;
+  if(ws->VU[0] != 0.0 || ws->VU[1] != 0.0 || ws->VU[2] != 0.0 || ws->W != 1.0) {
+    iterations = ghl_m1_minerbo_propose(minerbo_polynomial(ws), &xi);
+    if(!iterations) return false;
+  }
+  else if(xi < 1.e-5 && (ws->FD[1] != 0 || ws->FD[2] != 0 || ws->FD[3] != 0)) {
+    return false;
+  }
+  /* Check the original tensor equation independently before publication.
+   * A failed trial must not change the scale used at the Brent endpoints. */
+  const ghl_error_codes_t error = evaluate_minerbo(ws, xi, &root->evaluation);
+  ws->scaled_residual = false;
+  if(error != ghl_success || !(root->evaluation.normalized_residual
+      <= fmin(params->closure_root_residual_tolerance, 1.e-14 * xi))) return false;
+  root->xi = xi;
+  root->iterations = iterations;
+  root->status = ghl_m1_closure_solve_converged;
+  return true;
+}
+
 ghl_error_codes_t ghl_m1_closure_private_solve_root(
       const ghl_m1_parameters *const params,
       const ghl_m1_closure_evaluator evaluate,
@@ -1077,10 +1133,18 @@ static ghl_error_codes_t ghl_m1_compute_closure_minerbo_internal(
     }
     const bool initially_scaled = ws.aligned_boost || rad_state->E < sqrt(DBL_MIN)
                                   || rad_state->E > sqrt(DBL_MAX);
+    /* The raised Eulerian flux is independent of the trial pressure. */
+    for(int i = 0; i < 3; ++i) {
+      ws.FU[i] = ghl_m1_compensated_dot3(metric->gammaUU[i], rad_state->F);
+    }
     ws.scaled_residual = initially_scaled;
     ghl_m1_closure_root_result root;
-    error = ghl_m1_closure_private_solve_root(
-          m1_params, evaluate_workspace_minerbo, &ws, &root);
+    /* Preserve Brent rounding in the public stress-energy and transport
+     * tensors. The prepared collision operator checks its own residual. */
+    if(!geometry || !species || !minerbo_regular_root(m1_params, &ws, flux_factor, &root)) {
+      error = ghl_m1_closure_private_solve_root(
+            m1_params, evaluate_workspace_minerbo, &ws, &root);
+    }
     if(error != ghl_success && !initially_scaled && ws.scaled_residual) {
       /* Restart at both endpoints so Brent compares residuals in one scale. */
       error = ghl_m1_closure_private_solve_root(

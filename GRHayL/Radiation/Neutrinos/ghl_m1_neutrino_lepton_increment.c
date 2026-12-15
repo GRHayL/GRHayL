@@ -23,30 +23,6 @@
  *
  */
 
-static ghl_error_codes_t
-ghl_m1_neutrino_validate_lepton_weight(const ghl_m1_neutrino_rates *restrict rates) {
-
-  switch(rates->species) {
-    case ghl_m1_neutrino_nue:
-      if(rates->lepton_weight != 1.0) {
-        return ghl_error_m1_microphysics_failure;
-      }
-      return ghl_success;
-    case ghl_m1_neutrino_anue:
-      if(rates->lepton_weight != -1.0) {
-        return ghl_error_m1_microphysics_failure;
-      }
-      return ghl_success;
-    case ghl_m1_neutrino_nux:
-      if(rates->lepton_weight != 0.0) {
-        return ghl_error_m1_microphysics_failure;
-      }
-      return ghl_success;
-    default:
-      return ghl_error_m1_microphysics_failure;
-  }
-}
-
 ghl_error_codes_t ghl_m1_compute_neutrino_lepton_increment(
       const ghl_m1_neutrino_rates *restrict rates,
       const double dL_rad_cc,
@@ -65,9 +41,8 @@ ghl_error_codes_t ghl_m1_compute_neutrino_lepton_increment(
     return ghl_error_m1_invalid_state;
   }
 
-  ghl_error_codes_t error = ghl_m1_neutrino_validate_lepton_weight(rates);
-  if(error != ghl_success) {
-    return error;
+  if(rates->lepton_weight != ghl_m1_species_lepton_weight(rates->species)) {
+    return ghl_error_m1_microphysics_failure;
   }
 
   /* Heavy flavor carries no electron-lepton number.  The documented contract

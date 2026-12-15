@@ -297,12 +297,8 @@ ghl_error_codes_t ghl_m1_neutrino_pair_energy_extinction(
        || (rates->pair_inverse == ghl_pair_inverse_off && rates->inverse_energy != 0.0)) {
       return ghl_error_m1_invalid_state;
     }
-    const double extinction = rates->inverse_energy * partner_n_com;
-    if(!isfinite(extinction) || rates->inverse_energy < 0.0) {
-      return ghl_error_m1_invalid_state;
-    }
-    *kappa_a_E = extinction;
-    return ghl_success;
+    return ghl_m1_pair_dilute_product(rates->inverse_energy, partner_n_com, kappa_a_E)
+                 ? ghl_success : ghl_error_m1_invalid_state;
   }
   double kappa = 0.0;
   for(int p = ghl_m1_neutrino_pair_process_plasmon; p < ghl_m1_neutrino_pair_process_count; ++p) {

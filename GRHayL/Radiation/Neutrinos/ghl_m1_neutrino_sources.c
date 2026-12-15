@@ -117,7 +117,8 @@ static ghl_error_codes_t compute_EF_sources_from_closure(
   }
   const double Q = pair_emission != NULL
                          ? ghl_m1_pair_energy_source(rates, comoving.J, pair_emission)
-                         : rates->eta_E - rates->kappa_a_E * comoving.J;
+                         : ghl_m1_neutrino_energy_source(
+                               rates->eta_E, rates->kappa_a_E, comoving.J);
   return ghl_m1_neutrino_project_EF_sources(&comoving, V_cov, W, rates, Q, EF_sources);
 }
 
@@ -139,7 +140,7 @@ ghl_error_codes_t ghl_m1_neutrino_project_interaction_sources_validated(
   ghl_m1_neutrino_rates effective = *rates;
   if(ghl_m1_uses_transported_opacity(nu_params, rates)) {
     ghl_m1_neutrino_opacities opacity;
-    const ghl_error_codes_t error = ghl_m1_compute_neutrino_spectral_opacities(
+    const ghl_error_codes_t error = ghl_m1_neutrino_spectral_opacities_validated(
           nu_params, rates, comoving->J, current->n_com, &opacity);
     if(error != ghl_success) {
       return error;
@@ -150,7 +151,8 @@ ghl_error_codes_t ghl_m1_neutrino_project_interaction_sources_validated(
     effective.kappa_tr = opacity.kappa_tr;
   }
   ghl_m1_sources candidate_EF = { 0 };
-  double Q = effective.eta_E - effective.kappa_a_E * comoving->J;
+  double Q = ghl_m1_neutrino_energy_source(
+        effective.eta_E, effective.kappa_a_E, comoving->J);
   if(rates->inelastic_scattering) {
     ghl_m1_neutrino_inelastic_coefficients inelastic;
     const ghl_error_codes_t error = ghl_m1_neutrino_inelastic_coefficients_validated(
@@ -603,27 +605,18 @@ ghl_error_codes_t ghl_m1_neutrino_prepare_species_sources(
       double *N) {
   const ghl_m1_rad_state rad = ghl_m1_neutrino_project_rad_state(state);
   ghl_error_codes_t error;
-  /* The checked coupled boundary derives a pair current before admitting
-   * ordinary rates. Retain its strict cone at that boundary. */
+  if(!isfinite(nu->N_floor) || nu->N_floor < 0.0 || !isfinite(state->N)
+     || state->N < nu->N_floor) {
+    return ghl_error_m1_invalid_state;
+  }
   if(pair_current) {
-    if(!isfinite(nu->N_floor) || nu->N_floor < 0.0 || !isfinite(nu->J_floor)
-       || nu->J_floor < 0.0 || !isfinite(nu->Gamma_N_floor) || nu->Gamma_N_floor < 0.0
-       || !isfinite(state->N) || state->N < nu->N_floor) {
+    if(!isfinite(nu->J_floor) || nu->J_floor < 0.0
+       || !isfinite(nu->Gamma_N_floor) || nu->Gamma_N_floor < 0.0) {
       return ghl_error_m1_invalid_state;
     }
     error = ghl_m1_validate_realizability_state(params, metric, &rad, 0.0, NULL);
     if(error != ghl_success) {
       return error;
-    }
-  }
-  else {
-    error = ghl_m1_neutrino_validate_single_species_rates(rates, NULL);
-    if(error != ghl_success) {
-      return error;
-    }
-    if(!isfinite(nu->N_floor) || nu->N_floor < 0.0 || !isfinite(state->N)
-       || state->N < nu->N_floor) {
-      return ghl_error_m1_invalid_state;
     }
   }
 
@@ -649,12 +642,6 @@ ghl_error_codes_t ghl_m1_neutrino_prepare_species_sources(
     return error;
   }
 
-  if(pair_current) {
-    error = ghl_m1_neutrino_validate_single_species_rates(rates, NULL);
-    if(error != ghl_success) {
-      return error;
-    }
-  }
   species->Gamma_N = current->Gamma_N;
   species->n_com = current->n_com;
   geometry->moments_valid = true;

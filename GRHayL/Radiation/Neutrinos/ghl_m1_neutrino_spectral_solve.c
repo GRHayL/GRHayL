@@ -64,7 +64,7 @@ ghl_error_codes_t ghl_m1_spectral_compute_residual(
      && c->prims->vU[1] + c->metric->betaU[1] == 0.0
      && c->prims->vU[2] + c->metric->betaU[2] == 0.0) {
     ghl_m1_neutrino_opacities opacity;
-    error = ghl_m1_compute_neutrino_spectral_opacities(
+    error = ghl_m1_neutrino_spectral_opacities_validated(
           c->nu, c->rates, state.E, state.N, &opacity);
     if(error != ghl_success) {
       return error;
@@ -316,7 +316,7 @@ static ghl_error_codes_t ghl_m1_spectral_solve_step(
        && c->prims->vU[1] + c->metric->betaU[1] == 0.0
        && c->prims->vU[2] + c->metric->betaU[2] == 0.0) {
       ghl_m1_neutrino_opacities opacity;
-      if(ghl_m1_compute_neutrino_spectral_opacities(
+      if(ghl_m1_neutrino_spectral_opacities_validated(
                c->nu, c->rates, initial->E, initial->N, &opacity) == ghl_success
          && isinf(c->h * opacity.kappa_tr)) {
         *endpoint = *initial;

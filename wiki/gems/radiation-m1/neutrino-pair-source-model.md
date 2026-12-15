@@ -150,7 +150,10 @@ Evidence (descriptive behavior): `ghl_m1_neutrino_pair_source.c::ghl_m1_pair_mak
 
 Use the current stage partner density for `K_s` at a transport endpoint.
 `ghl_m1_neutrino_pair_energy_extinction` returns only this addition for
-ordinary or dilute grey rates.
+ordinary or dilute grey rates. A vacant partner gives zero extinction.
+If a positive extinction rounds to zero, the function returns
+`ghl_error_m1_invalid_state` and leaves its output unchanged. The collision
+Jacobian withholds columns that require unrepresentable reciprocal factors.
 The [full opacity calls](neutrino-interaction-closures.md#state-based-transport-and-collision-interfaces)
 already include the addition and the applicable scattering terms.
 

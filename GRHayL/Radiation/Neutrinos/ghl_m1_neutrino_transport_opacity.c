@@ -5,7 +5,7 @@
  * extinction. nux already includes its aggregate pair contribution in kappa_tr.
  */
 
-#include "ghl_m1.h"
+#include "ghl_m1_neutrino_implicit.h"
 
 #include <math.h>
 
@@ -16,8 +16,7 @@ ghl_error_codes_t ghl_m1_compute_neutrino_transport_opacities(
   if(rates == NULL || partner_n_com == NULL || opacity == NULL) {
     return ghl_error_m1_null_pointer;
   }
-  if((rates[0].pair_inverse ^ rates[1].pair_inverse)
-     & (ghl_pair_inverse_disable_plasmon | ghl_pair_inverse_disable_bremsstrahlung)) {
+  if(!ghl_m1_pair_inverse_agrees(rates)) {
     return ghl_error_m1_invalid_state;
   }
 
