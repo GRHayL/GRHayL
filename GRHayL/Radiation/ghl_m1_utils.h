@@ -1066,16 +1066,6 @@ static inline ghl_error_codes_t ghl_m1_validate_transport_velocity(
   return ghl_success;
 }
 
-/* Private production decomposition used by closure diagnostics and unit
- * oracles. Outputs are contravariant spatial tensors and are transactional. */
-ghl_error_codes_t ghl_m1_compute_minerbo_decomposition(
-      const ghl_m1_parameters *restrict m1_params,
-      const ghl_metric_quantities *restrict metric,
-      const ghl_primitive_quantities *restrict prims,
-      const ghl_m1_rad_state *restrict rad_state,
-      double Pthin[3][3],
-      double Pthick[3][3]);
-
 /* Same closure under a distinct symbol for in-tree callers that must not go
  * through the interposable public entry point. */
 ghl_error_codes_t ghl_m1_compute_closure_minerbo_validated(

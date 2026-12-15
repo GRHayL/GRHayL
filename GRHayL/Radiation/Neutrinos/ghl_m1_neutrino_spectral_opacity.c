@@ -70,18 +70,16 @@ ghl_error_codes_t ghl_m1_neutrino_spectral_opacities_validated(
                                        .absorption_number_factor = 1.0,
                                        .absorption_energy_factor = 1.0,
                                        .scattering_factor = 1.0 };
-  if(!ghl_m1_uses_transported_opacity(nu_params, rates)) {
-    *opacities = result;
-    return ghl_success;
+  if(nu_params->transported_spectrum) {
+    if(!isfinite(J) || J < 0.0 || !isfinite(n_com) || n_com < 0.0) {
+      return ghl_error_m1_invalid_state;
+    }
+    if((J == 0.0) != (n_com == 0.0)) {
+      return ghl_error_m1_invalid_state;
+    }
   }
-
-  if(!isfinite(J) || J < 0.0 || !isfinite(n_com) || n_com < 0.0) {
-    return ghl_error_m1_invalid_state;
-  }
-  if((J == 0.0) != (n_com == 0.0)) {
-    return ghl_error_m1_invalid_state;
-  }
-  if(n_com == 0.0 || (J == rates->J_eq && n_com == rates->n_eq)) {
+  if(!ghl_m1_uses_transported_opacity(nu_params, rates) || n_com == 0.0
+     || (J == rates->J_eq && n_com == rates->n_eq)) {
     *opacities = result;
     return ghl_success;
   }

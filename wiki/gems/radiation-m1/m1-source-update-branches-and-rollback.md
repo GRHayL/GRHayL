@@ -36,12 +36,11 @@ Evidence (descriptive behavior): `ghl_m1_neutrino_source_update.c::ghl_m1_solve_
 | scattering dominated | enabled only by a positive host threshold and selected when `dt_alpha*kappa_s` exceeds it; E/F uses the same rest/moving-fluid distinction and endpoint-number policy |
 | general implicit | the fallback branch when no compatibility shortcut is selected; it uses the policy-aware implicit E/F solve and the same endpoint-number policy |
 
-The thick and scattering shortcuts publish their stiff comoving predictor
-directly only at exact Eulerian rest, where that predictor solves the
-Eulerian source equations. On a moving cell the boost is a predictor, not a
-finite source update: pure scattering must preserve `E - V^i F_i`, so the
-dispatcher instead runs the policy-aware implicit E/F solve on the frozen
-transport predictor. On success, the selected thick or scattering branch label
+At exact Eulerian rest, the thick and scattering shortcuts use the damped
+comoving moments directly because `E = J` and `F_i = H_i`. This avoids
+cancellation of shift terms at small lapse. For moving fluid, pure scattering
+must preserve `E - V^i F_i`. The dispatcher runs the policy-aware implicit
+E/F solve on the frozen transport predictor. On success, the selected thick or scattering branch label
 is preserved, the implicit Newton diagnostics are retained, and the endpoint
 still follows the shared number policy. This check runs after the
 `ghl_m1_compute_eulerian_velocity` validation in

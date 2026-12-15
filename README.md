@@ -31,7 +31,7 @@ provides local material coefficients for a caller's transport scheme.
 [Interaction options and API examples](wiki/gems/neutrinos/api-and-data.md#interaction-selection) ·
 [TestData and reference tests](Unit_Tests/nrpyleakage_reference.md)
 
-### Building the M1 branch
+### Building M1 radiation transport
 
 Run `./configure -r` and `make` from the repository root. The M1 provider
 uses the NRPyLeakage material API in this tree. The build uses Python 3

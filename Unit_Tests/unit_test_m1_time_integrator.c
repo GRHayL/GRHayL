@@ -869,6 +869,55 @@ static long double ros2_amplification(long double z) {
   return (1 + (1 - 2 * c) * z) / ((1 - c * z) * (1 - c * z));
 }
 
+/* At fixed optical depth, kappa*N may underflow even though the stage
+ * increment and the charged-current exchange are both representable. */
+static void check_number_absorption_scaling(void) {
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+  const ghl_primitive_quantities rest = { .rho = 1., .u0 = 1. };
+  const ghl_m1_neutrino_parameters nu = { .Gamma_N_floor = 1e-12, .J_floor = 1e-14 };
+  const ghl_m1_neutrino_state initial = { .E = 1., .N = 0x1p-100 };
+  const double opacities[] = { 1., 0x1p-1000 };
+  /* Each accepted solution uses two half steps of optical depth 1/2. */
+  const double gamma = 1. - 1. / sqrt(2.);
+  const double sdirk = (.5 + gamma) / ((1. + .5 * gamma) * (1. + .5 * gamma));
+  const double factors[] = { 2. / 3., sdirk, (double)ros2_amplification(-.5L) };
+  for(size_t i = 0; i < sizeof opacities / sizeof opacities[0]; ++i) {
+    const ghl_m1_neutrino_rates packet = { .species = ghl_m1_neutrino_nue,
+                                           .lepton_weight = 1.,
+                                           .mean_energy = 1.,
+                                           .kappa_a_N = opacities[i],
+                                           .kappa_a_N_cc = opacities[i] };
+    const double dt = 1. / opacities[i];
+    ghl_m1_neutrino_state out;
+    ghl_m1_neutrino_exchange exchange;
+    ghl_m1_time_integrator_diagnostics d;
+    for(int method = 0; method < 3; ++method) {
+      if(method == 2) {
+        ghl_abort_if_error(ghl_m1_time_integrator_evolve_source_ros2(
+              &p, &nu, &metric, &rest, &packet, dt, 1., &initial, &out, &exchange, &d));
+      }
+      else {
+        ghl_m1_source_integrator_controls c = { { method, 1e-4, 0., 1., 1 }, 0., 0. };
+        CHECK(ghl_m1_time_integrator_evolve_source(
+                    &p, &nu, &metric, &rest, &packet, dt, 1., &initial, &out, &exchange,
+                    &c, &d)
+              == ghl_error_m1_implicit_solve_failure);
+        CHECK(d.rejected_steps == 1 && d.accepted_steps == 0);
+        c.time.relative_tolerance = .5;
+        ghl_abort_if_error(ghl_m1_time_integrator_evolve_source(
+              &p, &nu, &metric, &rest, &packet, dt, 1., &initial, &out, &exchange, &c,
+              &d));
+        CHECK(d.largest_accepted_error > 0.);
+      }
+      const double ratio = factors[method] * factors[method];
+      CHECK(fabs(out.N / initial.N - ratio) < 32. * DBL_EPSILON);
+      CHECK(fabs(exchange.dN_rad_total / initial.N - (ratio - 1.)) < 32. * DBL_EPSILON);
+      CHECK(fabs(exchange.dL_rad_cc / initial.N - (ratio - 1.)) < 32. * DBL_EPSILON);
+    }
+  }
+}
+
 static void ros2_fixed_source(void) {
   ghl_m1_neutrino_parameters nu = { 0 };
   ghl_initialize_metric(.8, 0, 0, 0, 4, 0, 0, 1, 0, 1, &g);
@@ -1777,6 +1826,7 @@ int main(void) {
   check_invalid_time_controls();
   check_missing_arguments();
   check_half_step_underflow();
+  check_number_absorption_scaling();
   check_error_scale_range();
   adaptive_and_failure();
   complete_rest_and_rollback();

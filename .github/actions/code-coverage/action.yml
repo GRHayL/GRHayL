@@ -4,6 +4,9 @@ inputs:
   compiler:
     description: compiler for test
     required: true
+  m1-tests:
+    description: Include M1 test objects that exercise inline library functions
+    default: 'false'
   nrpyleakage-tests:
     description: Include focused NRPyLeakage coverage and publish the raw report
     default: 'false'
@@ -52,6 +55,11 @@ runs:
         fi
         "$LLVM_PROFDATA" merge -sparse "${profiles[@]}" -o coverage.profdata
         objects=()
+        if [[ "${{ inputs.m1-tests }}" == 'true' ]]; then
+          for test in ./test/unit_test_m1_* ./test/unit_test_rusanov_flux; do
+            objects+=(-object "$test")
+          done
+        fi
         if [[ "${{ inputs.nrpyleakage-tests }}" == 'true' ]]; then
           for test in archived_kernels classifier_fallback interactions legacy_rates material_rates nc_recoil physics; do
             objects+=(-object "./test/unit_test_nrpyleakage_$test")
@@ -133,5 +141,6 @@ runs:
 
     - uses: codecov/codecov-action@v5
       with:
+        fail_ci_if_error: ${{ inputs.m1-tests == 'true' }}
         files: ${{ runner.os == 'Linux' && (inputs.compiler == 'gcc' && 'coverage.xml' || inputs.compiler == 'clang' && (inputs.nrpyleakage-configuration != '' && format('coverage.lcov,nrpyleakage-{0}-library.lcov', inputs.nrpyleakage-configuration) || 'coverage.lcov')) || '' }}
         disable_search: ${{ runner.os == 'Linux' && (inputs.compiler == 'gcc' || inputs.compiler == 'clang') }}

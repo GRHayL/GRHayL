@@ -1,6 +1,7 @@
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_implicit.h"
 #include "../GRHayL/Radiation/ghl_m1_utils.h"
 #include "ghl_m1.h"
+#include "m1_helpers/m1_neutrino_helpers.h"
 #include "m1_test_utils.h"
 
 #include <float.h>
@@ -1802,21 +1803,21 @@ static void test_neutrino_schedule_driver(void) {
   const double *volatile null_U = NULL;
   ghl_m1_neutrino_schedule_result *volatile null_result = NULL;
   M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_run_step_schedules(
-              dt, null_U, scripted_neutrino_step, NULL, &result),
+        ghl_m1_neutrino_run_schedules(
+              false, dt, null_U, scripted_neutrino_step, NULL, &result),
         ghl_error_m1_null_pointer, "null schedule input", 789);
   M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_run_step_schedules(dt, U_in, NULL, NULL, &result),
+        ghl_m1_neutrino_run_schedules(false, dt, U_in, NULL, NULL, &result),
         ghl_error_m1_null_pointer, "null schedule callback", 789);
   M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_run_step_schedules(
-              dt, U_in, scripted_neutrino_step, NULL, null_result),
+        ghl_m1_neutrino_run_schedules(
+              false, dt, U_in, scripted_neutrino_step, NULL, null_result),
         ghl_error_m1_null_pointer, "null schedule result", 789);
 
   scripted_neutrino_schedule primary = { 0 };
   M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_run_step_schedules(
-              dt, U_in, scripted_neutrino_step, &primary, &result),
+        ghl_m1_neutrino_run_schedules(
+              false, dt, U_in, scripted_neutrino_step, &primary, &result),
         ghl_success, "primary scripted neutrino schedule", 790);
   M1_TEST_REQUIRE(
         primary.calls == 1 && result.successful_substeps == 1
@@ -1846,8 +1847,8 @@ static void test_neutrino_schedule_driver(void) {
       .closure_fallback_call = 1,
     };
     M1_TEST_REQUIRE_ERROR(
-          ghl_m1_neutrino_run_step_schedules(
-                dt, U_in, scripted_neutrino_step, &script, &result),
+          ghl_m1_neutrino_run_schedules(
+                false, dt, U_in, scripted_neutrino_step, &script, &result),
           ghl_success, "retryable scripted neutrino schedule", 791 + (int)retry);
     M1_TEST_REQUIRE(
           script.calls == 3 && result.successful_substeps == 2
@@ -1879,8 +1880,8 @@ static void test_neutrino_schedule_driver(void) {
     .failure_errors = { ghl_error_m1_invalid_metric },
   };
   M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_run_step_schedules(
-              dt, U_in, scripted_neutrino_step, &hard_failure, &result),
+        ghl_m1_neutrino_run_schedules(
+              false, dt, U_in, scripted_neutrino_step, &hard_failure, &result),
         ghl_error_m1_invalid_metric, "nonretryable scripted neutrino schedule", 795);
   M1_TEST_REQUIRE(
         hard_failure.calls == 1 && result.successful_substeps == 0
@@ -1899,8 +1900,8 @@ static void test_neutrino_schedule_driver(void) {
     .closure_fallback_call = 4,
   };
   M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_run_step_schedules(
-              dt, U_in, scripted_neutrino_step, &terminal, &result),
+        ghl_m1_neutrino_run_schedules(
+              false, dt, U_in, scripted_neutrino_step, &terminal, &result),
         ghl_success, "exhausted scripted neutrino schedule", 796);
   const unsigned int terminal_flags
         = ghl_m1_solution_path_substepping | ghl_m1_solution_path_terminal_failure
@@ -1972,7 +1973,7 @@ static void test_number_current_boundaries(void) {
   for(int i = 0; i < 10; ++i) {
     *fields[i] = fields[i] == &moments.J ? -DBL_MIN : DBL_MIN;
     M1_TEST_REQUIRE_ERROR(
-          ghl_m1_neutrino_build_current_from_moments(
+          m1_test_neutrino_build_current_from_moments(
                 &metric, &nu, &state, &moments, rest, 1., &current),
           ghl_error_m1_invalid_state, "inconsistent vacuum moments", i);
     M1_TEST_REQUIRE(current.Gamma_N == 7., "invalid vacuum published current", i);

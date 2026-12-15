@@ -93,9 +93,10 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   const bool decay = medium != NULL && medium->use_decay;
   const bool enable_nue_cc = config->beta_nue || decay;
   const bool enable_anue_cc = config->beta_anue || decay;
+  const bool charged_current = enable_nue_cc || enable_anue_cc;
 
   nrpyl_material_state material;
-  const bool capture_logs = resolved && (enable_nue_cc || enable_anue_cc);
+  const bool capture_logs = resolved && charged_current;
   const bool scattering_logs
         = resolved && (config->scatter_neutrons || config->scatter_protons);
   ghl_error_codes_t error;
@@ -432,7 +433,6 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
                         tmp_69
                         * EnsureFinite(nrpyl_blocked_thermal_rate(
                               tmp_36 * tmp_47, tmp_35, tmp_35))));
-    const double R_free_nue = tmp_11 + tmp_38;
     if(coherent_prefactor_cgs > 0.0) {
       tmp_53 += coherent_opacity[0][0];
       tmp_81 += coherent_opacity[0][1];
@@ -440,19 +440,24 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
       tmp_86 += coherent_opacity[1][1];
       tmp_73 += coherent_opacity[2][1];
     }
-    const double R_free_anue = tmp_38 + tmp_58;
-    const double R_eff_nue = nrpyl_effective_emission_with_decay(
-          R_free_nue, tau->nue[0], tmp_53, tmp_43 * tmp_55, &decay_tail[0], 0);
-    const double R_eff_anue = nrpyl_effective_emission_with_decay(
-          R_free_anue, tau->anue[0], tmp_65, tmp_55 * tmp_60, &decay_tail[1], 0);
+    // Unequal escape rates for a neutrino pair alone cannot change matter Ye.
+    *R_source = 0.0;
+    if(charged_current) {
+      const double R_free_nue = tmp_11 + tmp_38;
+      const double R_free_anue = tmp_38 + tmp_58;
+      const double R_eff_nue = nrpyl_effective_emission_with_decay(
+            R_free_nue, tau->nue[0], tmp_53, tmp_43 * tmp_55, &decay_tail[0], 0);
+      const double R_eff_anue = nrpyl_effective_emission_with_decay(
+            R_free_anue, tau->anue[0], tmp_65, tmp_55 * tmp_60, &decay_tail[1], 0);
+      *R_source = NRPyLeakage_amu * NRPyLeakage_units_cgs_to_geom_R
+                  * (-R_eff_nue + R_eff_anue);
+    }
     const double Q_eff_nue = nrpyl_effective_emission_with_decay(
           tmp_76, tau->nue[1], tmp_81, tmp_74 * tmp_78, &decay_tail[0], 1);
     const double Q_eff_anue = nrpyl_effective_emission_with_decay(
           tmp_82, tau->anue[1], tmp_86, tmp_74 * tmp_83, &decay_tail[1], 1);
     const double Q_eff_nux = nrpyl_effective_emission_rate(
           Q_free_nux, tau->nux[1], tmp_73, tmp_70 * tmp_74);
-    *R_source = NRPyLeakage_amu * NRPyLeakage_units_cgs_to_geom_R
-                * (-R_eff_nue + R_eff_anue);
     *Q_source = nrpyl_matter_energy_source(Q_eff_nue, Q_eff_anue, Q_eff_nux);
     kappa->nue[0] = NRPyLeakage_units_geom_to_cgs_L * tmp_53
                     + decay_tail[0].geom_correction.number;

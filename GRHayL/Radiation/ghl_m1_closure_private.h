@@ -83,18 +83,6 @@ ghl_error_codes_t ghl_m1_closure_private_evaluate_invariant(
       double *normalized_residual,
       double *physical_xi);
 
-ghl_error_codes_t ghl_m1_closure_private_finish_evaluation(
-      const ghl_metric_quantities *metric,
-      const double PDD[4][4],
-      double energy_scale,
-      double W,
-      double J,
-      double H2,
-      double scale,
-      double xi,
-      double chi,
-      ghl_m1_closure_evaluation *evaluation);
-
 ghl_error_codes_t ghl_m1_closure_private_finalize_fallback(
       ghl_error_codes_t conversion_error,
       const ghl_m1_comoving *comoving,

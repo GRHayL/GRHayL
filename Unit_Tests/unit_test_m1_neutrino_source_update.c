@@ -814,7 +814,7 @@ static void test_public_source_api_boundaries(
   bool closure_fallback_observed = false;
   ghl_m1_sources diagnostic_sources = { 0 };
   M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_compute_EF_interaction_sources_diagnostics(
+        ghl_m1_neutrino_compute_EF_interaction_sources_validated(
               m1_params, &metric, &prims, &rad_state, &rates, &closure_fallback_observed,
               &diagnostic_sources),
         ghl_success, "diagnostic E/F interaction sources", 1200);
@@ -829,7 +829,7 @@ static void test_public_source_api_boundaries(
   closure_fallback_observed = false;
   ghl_m1_sources fallback_sources = { 0 };
   M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_compute_EF_interaction_sources_diagnostics(
+        ghl_m1_neutrino_compute_EF_interaction_sources_validated(
               m1_params, &metric, &moving_prims, &zero_flux_rad_state, &rates,
               &closure_fallback_observed, &fallback_sources),
         ghl_success, "diagnostic closure fallback sources", 1205);
@@ -4018,31 +4018,31 @@ static void test_direct_neutrino_validation_boundaries(
   double N_source = 0.0;
   bool fallback = false;
   M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_compute_EF_interaction_sources_diagnostics(
+        ghl_m1_neutrino_compute_EF_interaction_sources_validated(
               NULL, &metric, &prims, &rad_state, &rates, &fallback, &sources),
         ghl_error_m1_null_pointer, "null diagnostic source parameters", 4150);
   M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_compute_EF_interaction_sources_diagnostics(
+        ghl_m1_neutrino_compute_EF_interaction_sources_validated(
               m1_params, NULL, &prims, &rad_state, &rates, &fallback, &sources),
         ghl_error_m1_null_pointer, "null diagnostic source metric", 4151);
   M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_compute_EF_interaction_sources_diagnostics(
+        ghl_m1_neutrino_compute_EF_interaction_sources_validated(
               m1_params, &metric, NULL, &rad_state, &rates, &fallback, &sources),
         ghl_error_m1_null_pointer, "null diagnostic source primitives", 4152);
   M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_compute_EF_interaction_sources_diagnostics(
+        ghl_m1_neutrino_compute_EF_interaction_sources_validated(
               m1_params, &metric, &prims, NULL, &rates, &fallback, &sources),
         ghl_error_m1_null_pointer, "null diagnostic source radiation", 4153);
   M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_compute_EF_interaction_sources_diagnostics(
+        ghl_m1_neutrino_compute_EF_interaction_sources_validated(
               m1_params, &metric, &prims, &rad_state, NULL, &fallback, &sources),
         ghl_error_m1_null_pointer, "null diagnostic source rates", 4154);
   M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_compute_EF_interaction_sources_diagnostics(
+        ghl_m1_neutrino_compute_EF_interaction_sources_validated(
               m1_params, &metric, &prims, &rad_state, &rates, &fallback, NULL),
         ghl_error_m1_null_pointer, "null diagnostic source output", 4155);
   M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_compute_EF_interaction_sources_diagnostics(
+        ghl_m1_neutrino_compute_EF_interaction_sources_validated(
               m1_params, &metric, &prims, &rad_state, &rates, NULL, &sources),
         ghl_success, "diagnostic source without fallback flag", 4156);
 
@@ -6305,14 +6305,16 @@ static void test_source_validation_and_overflow(const ghl_m1_parameters *m1_para
       changed_prims.vU[0] = NAN;
     }
     ghl_m1_sources sources = { .S_E = 7.0 };
+    double number_source = 7.0;
     M1_TEST_REQUIRE_ERROR(
-          ghl_m1_neutrino_compute_EF_interaction_sources_diagnostics(
-                m1_params, &metric, &changed_prims, &rad, &changed_rates, NULL,
-                &sources),
+          ghl_m1_compute_neutrino_interaction_sources(
+                m1_params, &params, &metric, &changed_prims, &state, &changed_rates,
+                &sources, &number_source),
           i == 0 ? ghl_error_m1_microphysics_failure : ghl_error_m1_invalid_state,
           "EF source invalid rates or primitive", 4770 + i);
-    M1_TEST_REQUIRE_CLOSE(
-          sources.S_E, 7.0, 0.0, 0.0, "EF failure preservation", 4770 + i);
+    M1_TEST_REQUIRE(
+          sources.S_E == 7.0 && number_source == 7.0, "source failure preservation",
+          4770 + i);
   }
   for(int i = 0; i < 5; ++i) {
     ghl_m1_neutrino_state changed_state = state;
@@ -6355,7 +6357,7 @@ static void test_source_validation_and_overflow(const ghl_m1_parameters *m1_para
         net.S_E == -0.5 * DBL_MAX && net_number == 0.0,
         "incorrect finite net energy source", 4788);
   M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_compute_EF_interaction_sources_diagnostics(
+        ghl_m1_neutrino_compute_EF_interaction_sources_validated(
               m1_params, &metric, &prims, &finite_rad, &large_rates, NULL, &net),
         ghl_success, "finite E/F source with overflowing absorption", 4789);
   M1_TEST_REQUIRE(net.S_E == -0.5 * DBL_MAX, "incorrect finite E/F source", 4789);
@@ -7322,7 +7324,7 @@ static void test_partial_source_line_boundaries(const ghl_m1_parameters *m1_para
         ghl_error_m1_invalid_state, "large-energy comoving source moments", 4906);
   sources = sentinel;
   M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_compute_EF_interaction_sources_diagnostics(
+        ghl_m1_neutrino_compute_EF_interaction_sources_validated(
               m1_params, &metric, &prims, &large_rad, &rates, NULL, &sources),
         ghl_error_m1_invalid_state, "large-energy diagnostic source moments", 4906);
   M1_TEST_REQUIRE(
@@ -7694,24 +7696,131 @@ static void test_rhs_lapse_volume_range(const ghl_m1_parameters *m1_params) {
   M1_TEST_REQUIRE_CLOSE(endpoint.E, 1.5, 1e-10, 0.0, "implicit energy", 4908);
 }
 
-static void
-test_transverse_moving_stiff_branches(const ghl_m1_parameters *restrict m1_params) {
+static void test_stiff_newton_boundaries(const ghl_m1_parameters *params) {
+  ghl_metric_quantities metric;
+  m1_setup_flat_metric(&metric);
+  ghl_primitive_quantities prims;
+  make_primitives(&prims);
+  ghl_m1_neutrino_rates rates;
+  make_rates(ghl_m1_neutrino_nux, 0., 0., 1.e8, 1., 1., 0., 0., &rates);
+  const double base[4] = { 1., 0.1, 0., 0. };
+  double out[4];
+  bool fallback;
+  ghl_m1_newton_diagnostics diag;
+  /* At rest both the ordinary and separate pair-gain paths keep the
+   * original Eulerian equations, even at very large scattering depth. */
+  const ghl_m1_pair_emission pair = { 0 };
+  for(int i = 0; i < 2; ++i) {
+    M1_TEST_REQUIRE_ERROR(
+          ghl_m1_neutrino_attempt_EF_newton_step_with_predictor(
+                params, &metric, &prims, &rates, 1., base, NULL, i ? &pair : NULL, out,
+                &diag, &fallback),
+          ghl_success, "rest Newton damping", 5030 + i);
+    M1_TEST_REQUIRE_CLOSE(
+          out[1], 0.1 / (1. + rates.kappa_tr), 1.e-8, 1.e-18, "rest Newton flux",
+          5030 + i);
+  }
+  prims.vU[0] = 1.2;
+  M1_TEST_REQUIRE_ERROR(
+        ghl_m1_neutrino_attempt_EF_newton_step(
+              params, &metric, &prims, &rates, 1., base, out, &diag, &fallback),
+        ghl_error_u0_singular, "stiff velocity rejection", 5032);
+  prims.vU[0] = 0.4;
+  prims.u0 = 1. / sqrt(0.84);
+  M1_TEST_REQUIRE_ERROR(
+        ghl_m1_neutrino_attempt_EF_newton_step(
+              params, &metric, &prims, &rates, DBL_MAX, base, out, &diag, &fallback),
+        ghl_error_m1_invalid_state, "overflowed stiff source", 5033);
+  const double invalid[4] = { 1., 0., 2., 0. };
+  M1_TEST_REQUIRE_ERROR(
+        ghl_m1_neutrino_attempt_EF_newton_step(
+              params, &metric, &prims, &rates, 1., invalid, out, &diag, &fallback),
+        ghl_error_m1_implicit_admissibility, "stiff trial rejection", 5034);
+
+  /* This transverse state requires the covariance fallback. Its FD
+   * Jacobian must difference the physical residual with the same units. */
+  const double transverse[4] = { 1., 0., 0.8, 0. };
+  M1_TEST_REQUIRE_ERROR(
+        ghl_m1_neutrino_attempt_EF_newton_step(
+              params, &metric, &prims, &rates, 1., transverse, out, &diag, &fallback),
+        ghl_success, "stiff fallback Jacobian", 5035);
+  M1_TEST_REQUIRE(fallback, "missing covariance fallback", 5035);
+  M1_TEST_REQUIRE_CLOSE(
+        out[0] - 0.4 * out[1], 1., params->newton_tolerance,
+        params->newton_absolute_tolerance, "stiff FD conservation", 5035);
+  ghl_m1_parameters no_fd = *params;
+  no_fd.fd_epsilon_abs = no_fd.fd_epsilon_rel = 0.;
+  M1_TEST_REQUIRE_ERROR(
+        ghl_m1_neutrino_attempt_EF_newton_step(
+              &no_fd, &metric, &prims, &rates, 1., transverse, out, &diag, &fallback),
+        ghl_error_m1_invalid_state, "stiff FD failure", 5036);
+}
+
+static void test_shifted_rest_stiff_branches(const ghl_m1_parameters *params) {
+  ghl_m1_neutrino_parameters nu;
+  make_neutrino_parameters(&nu);
+  const ghl_m1_neutrino_source_options options = branched_options();
+  const ghl_m1_neutrino_state input = { .N = 1.0, .E = 1.0, .F = { 0.1 } };
+  /* Cancel the shift exactly and hold both proper optical depths fixed.
+   * No power of beta/alpha belongs in either Eulerian update at rest. */
+  for(int exponent = 0; exponent <= 8; ++exponent) {
+    const double alpha = pow(10.0, -exponent);
+    ghl_metric_quantities metric;
+    ghl_initialize_metric(alpha, 1., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
+    ghl_primitive_quantities prims;
+    make_primitives(&prims);
+    prims.vU[0] = -1.;
+    prims.u0 = 1. / alpha;
+    for(int thick = 0; thick < 2; ++thick) {
+      const int index = 5010 + 2 * exponent + thick;
+      ghl_m1_neutrino_rates rates;
+      make_rates(
+            ghl_m1_neutrino_nue, 0., 2. * thick / alpha, 100. / alpha, 1., 1., 0., 0.,
+            &rates);
+      ghl_m1_neutrino_state output;
+      ghl_m1_neutrino_exchange exchange;
+      ghl_m1_neutrino_source_diagnostics diagnostics;
+      ghl_m1_neutrino_diagnostics nd = { 0 };
+      M1_TEST_REQUIRE_ERROR(
+            ghl_m1_solve_neutrino_source_update(
+                  &options, params, &nu, &metric, &prims, &rates, &input, &input, 1., 3.,
+                  &output, &exchange, &diagnostics, &nd),
+            ghl_success, "shifted Eulerian rest", index);
+      M1_TEST_REQUIRE(
+            diagnostics.path
+                        == (thick ? ghl_m1_neutrino_source_path_thick_equilibrium
+                                  : ghl_m1_neutrino_source_path_scattering_dominated)
+                  && diagnostics.implicit.newton_iterations == 0 && output.E == input.E
+                  && output.N == input.N && exchange.dTau_matter == 0.,
+            "spurious rest energy or number transfer", index);
+      M1_TEST_REQUIRE_CLOSE(
+            output.F[0], 0.1 / (101. + 2. * thick), 8. * DBL_EPSILON, 0.,
+            "rest flux damping", index);
+      require_exchange_contract(&input, &output, &exchange, &metric, 3., index);
+    }
+  }
+}
+
+static void test_moving_stiff_branches(const ghl_m1_parameters *restrict m1_params) {
   ghl_metric_quantities metric;
   m1_setup_flat_metric(&metric);
   ghl_m1_neutrino_parameters nu_params;
   make_neutrino_parameters(&nu_params);
 
-  /* Rotate the reported v=0.5 scattering and weak-absorption cases onto y
-   * and z. These directions must also select the physical implicit update. */
-  for(int direction = 1; direction < 3; ++direction) {
+  /* Exercise the high-depth balance on x and retain the original
+   * transverse, moderate-depth cases on y and z. */
+  for(int direction = 0; direction < 3; ++direction) {
+    const double scattering = direction == 0 ? 1.e8 : 1.e6;
     ghl_primitive_quantities prims;
     make_primitives(&prims);
     prims.vU[direction] = 0.5;
-    for(int thick = 0; thick < 2; ++thick) {
-      const int case_index = 5000 + 2 * direction + thick;
+    prims.u0 = 1. / sqrt(0.75);
+    const double absorption[] = { 0., 0.001, scattering };
+    for(int thick = 0; thick < 3; ++thick) {
+      const int case_index = 5000 + 3 * direction + thick;
       ghl_m1_neutrino_rates rates;
       make_rates(
-            ghl_m1_neutrino_nux, 0.0, thick ? 0.001 : 0.0, 1.0e6, 1.0, 1.0, 0.0, 0.0,
+            ghl_m1_neutrino_nux, 0.0, absorption[thick], scattering, 1.0, 1.0, 0.0, 0.0,
             &rates);
       const ghl_m1_neutrino_state input = { .N = 1.0, .E = 1.0 };
       ghl_m1_neutrino_state transport = input;
@@ -7727,7 +7836,7 @@ test_transverse_moving_stiff_branches(const ghl_m1_parameters *restrict m1_param
             ghl_m1_solve_neutrino_source_update(
                   &options, m1_params, &nu_params, &metric, &prims, &rates, &input,
                   &transport, 1.0, 1.0, &output, &exchange, &diagnostics, &nd),
-            ghl_success, "transverse moving stiff source", case_index);
+            ghl_success, "moving stiff source", case_index);
       M1_TEST_REQUIRE(
             diagnostics.path
                         == (thick ? ghl_m1_neutrino_source_path_thick_equilibrium
@@ -7739,7 +7848,7 @@ test_transverse_moving_stiff_branches(const ghl_m1_parameters *restrict m1_param
                   && diagnostics.implicit.residual_scaled_norm <= 1.0
                   && nd.source_converged == 1 && nd.N_floor_repairs == 0
                   && nd.EF_repairs == 0,
-            "transverse stiff branch lost physical solve diagnostics", case_index);
+            "stiff branch lost physical solve diagnostics", case_index);
       require_state_finite_and_admissible(
             m1_params, &nu_params, &metric, &output, case_index);
       require_exchange_contract(
@@ -7757,17 +7866,30 @@ test_transverse_moving_stiff_branches(const ghl_m1_parameters *restrict m1_param
             ghl_m1_compute_neutrino_interaction_sources(
                   m1_params, &nu_params, &metric, &prims, &output, &rates, &sources,
                   &number_source),
-            ghl_success, "transverse endpoint interaction source", case_index);
+            ghl_success, "endpoint interaction source", case_index);
+      /* Evaluate the original, unconditioned momentum equation. Forming H
+       * from order-one terms costs O(eps) before multiplying by opacity. */
+      M1_TEST_REQUIRE_CLOSE(
+            output.F[direction] - transport.F[direction], sources.S[direction],
+            m1_params->newton_tolerance, 8. * DBL_EPSILON * rates.kappa_tr * output.E,
+            "moving stiff momentum balance", case_index);
+      const double physical_norm = fmax(
+            fabs(output.E - transport.E - sources.S_E),
+            fabs(output.F[direction] - transport.F[direction] - sources.S[direction]));
+      M1_TEST_REQUIRE_CLOSE(
+            diagnostics.implicit.residual_max_norm, physical_norm, 0.,
+            8. * DBL_EPSILON * output.E, "physical residual diagnostics", case_index);
       const double delta_contraction = output.E - 0.5 * output.F[direction]
                                        - (transport.E - 0.5 * transport.F[direction]);
       const double source_contraction = sources.S_E - 0.5 * sources.S[direction];
       /* With lapse=dt=1 and one successful step, the endpoint source must
-       * equal the full contracted increment. Use the initialized solver's
-       * mixed tolerances rather than introducing a new numerical threshold. */
+       * equal the full contracted increment. Only absorption amplifies
+       * roundoff in the contracted equation. */
       M1_TEST_REQUIRE_CLOSE(
             delta_contraction, source_contraction, m1_params->newton_tolerance,
-            m1_params->newton_absolute_tolerance, "transverse contracted BE equation",
-            case_index);
+            m1_params->newton_absolute_tolerance
+                  + 8. * DBL_EPSILON * rates.kappa_a_E * output.E,
+            "contracted BE equation", case_index);
       if(!thick) {
         M1_TEST_REQUIRE_CLOSE(
               delta_contraction, 0.0, m1_params->newton_tolerance,
@@ -7896,7 +8018,7 @@ static void test_accepted_exhausted_closure_sources(const ghl_m1_parameters *m1_
   bool observed = false;
   ghl_m1_sources sources;
   M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_compute_EF_interaction_sources_diagnostics(
+        ghl_m1_neutrino_compute_EF_interaction_sources_validated(
               &params, &metric, &prims, &rad, &rates, &observed, &sources),
         ghl_success, "exhausted closure source observation", 4922);
   M1_TEST_REQUIRE(
@@ -7924,7 +8046,9 @@ int main(void) {
   test_thin_endpoint_number_current(&m1_params);
   test_branched_large_coordinate_number_flux(&m1_params);
   test_stiff_moments_realizability_tolerance(&m1_params);
-  test_transverse_moving_stiff_branches(&m1_params);
+  test_stiff_newton_boundaries(&m1_params);
+  test_shifted_rest_stiff_branches(&m1_params);
+  test_moving_stiff_branches(&m1_params);
   test_source_validation_and_overflow(&m1_params);
   test_rhs_lapse_volume_range(&m1_params);
   test_implicit_context_validation(&m1_params);

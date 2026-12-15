@@ -2,24 +2,25 @@
 
 Test-only validation of the production inelastic
 neutrino–electron/positron (NEPS) coefficient API against a fresh, independent
-reference. The test executable reads binary fixtures from
-`TestData/Neutrinos`. Offline fixture generation uses `generate_reference.py`.
+reference. The [combined replay](../run_neutrino_reference_replays.sh)
+downloads the panels from the pinned TestData `radiation/` directory.
+Offline fixture generation uses `generate_reference.py`.
 
-## Authority and citations (immutable; no stored hashes per AGENTS.md)
+## Reference sources
 
-- Pinned unmodified vendor kernel: nuX `nuX_NuRates`
-  <https://github.com/jaykalinani/nuX/tree/80dbfa9a819a21bd217c6c1ab250346947e921d6/nuX_NuRates/src>
-  (`kernel_nes.hpp`; LGPL v3 license preserved in `vendor/LICENSE.nuX.md`).
+- The recorded nuX revision is `80dbfa9a819a21bd217c6c1ab250346947e921d6`.
+  The external `nuX_NuRates/src/kernel_nes.hpp` supplies the isotropic kernel.
+  [build_kernel.py](build_kernel.py) records the SHA-256 digests of the four
+  headers used to generate the fixtures.
 - Grey formalism: Chiesa et al. 2025 <https://arxiv.org/html/2412.04570v2>.
 - Production boundary under test: `ghl_m1.h`
   `ghl_m1_compute_neutrino_inelastic_coefficients`, plus the caller-owned
   workspace variant in `GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_inelastic.h`.
 - Unit constants transcribed from the public header
-  `GRHayL/include/ghl_nrpyleakage.h` (lines 108–120).
+  `GRHayL/include/ghl_nrpyleakage.h`.
 
 ## Layout
 
-- `vendor/` — byte-unmodified pinned nuX headers + license (`vendor/README.md`).
 - `neps_reference_kernel.cpp` — test-only extern "C" glue exposing vendor FD
   integrals, constants, and raw in/out kernels (both orientations).
 - `generate_reference.py` — independent triangular
@@ -82,12 +83,13 @@ make grhayl
 bash Unit_Tests/neps_reference/build_and_run.sh
 ```
 
-Set `NEPS_FLAVOR=nue` or `NEPS_FLAVOR=anue` to generate and replay the
+Set `NEPS_FLAVOR=nue` or `NEPS_FLAVOR=anue` to replay the
 corresponding electron-flavor panel. Each flavor uses the complete
 temperature-ratio range of its production lookup.
 
-By default, the script reads the sibling `TestData/Neutrinos` directory.
-Set `NEPS_FIXTURE_DIR` to use another fixture directory. Stored-fixture
+The standalone script checks the sibling `TestData/Neutrinos` directory
+first and then `TestData/radiation`. Set `NEPS_FIXTURE_DIR` to select a
+specific directory. Stored-fixture
 replay requires a C99 compiler and Python 3.
 
 The replay build honors `CC` and `CXX` from the environment, including
@@ -95,10 +97,6 @@ compiler commands with wrappers or arguments such as `ccache gcc`. An unset
 `CC` falls back to the compiler recorded by the GRHayL configure run in the
 generated Makefile where available; the defaults are `cc` and `c++`.
 
-Set `NEPS_REGENERATE=1` to integrate the pinned external kernel again and
-replay the resulting fixture from the build directory. Regeneration also
-requires a C++17 compiler, NumPy, and SciPy. The script writes the generator
-metrics into the combined results when it performs this integration.
 `NEPS_BUILD` selects the working directory and defaults to a new temporary
 directory. Results are written there as `reference-results-$NEPS_FLAVOR.json`
 unless `NEPS_RESULTS` is set. If you configured a custom build directory, set
@@ -109,6 +107,24 @@ header from the build directory.
 The electron-flavor fixtures test the material-degeneracy endpoint at 30.
 The heavy-lepton fixture tests the separately tabulated extension at 64.
 The heavy off-grid sample is retained on its original interval for comparison.
+
+## Optional fixture regeneration
+
+Stored-fixture replay and the GRHayL build run without nuX. To integrate the
+kernel again, supply an authorized external copy of `nuX_NuRates/src`, a C++17
+compiler, NumPy and SciPy. The directory must contain `bns_nurates.hpp`,
+`constants.hpp`, `functions.hpp` and `kernel_nes.hpp`. The adapter build checks
+all four digests before compiling. These checks identify the header contents.
+Consult the external distribution for its license and provenance.
+
+```bash
+export NUX_NURATES_SRC=/path/to/nuX_NuRates/src
+NEPS_REGENERATE=1 NEPS_FLAVOR=nux bash Unit_Tests/neps_reference/build_and_run.sh
+```
+
+The script generates and replays the selected fixture in `NEPS_BUILD` and
+includes the integration metrics in the results. Select `nue` or `anue` for
+the electron flavors.
 
 ## Binary fixture format
 
@@ -158,7 +174,8 @@ fixed-number energy target and Q. The replay uses the same separate
 native and extended bounds as the generator. To regenerate it, build GRHayL
 with HDF5 and set `NULIB` to a clean checkout of
 [NuLib](https://github.com/evanoconnor/NuLib/tree/c433e59aec523fe5e16b52bd82f044021164ae89).
-Run from the GRHayL root with GCC, G++, gfortran, NumPy and SciPy available.
+Set `NUX_NURATES_SRC` as above. Run from the GRHayL root with GCC, a C++17
+compiler, gfortran, NumPy and SciPy available.
 
 ```bash
 out=$(mktemp -d)

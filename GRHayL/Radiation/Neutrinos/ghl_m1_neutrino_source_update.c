@@ -263,15 +263,8 @@ static ghl_error_codes_t ghl_m1_neutrino_apply_ye_policy(
         rates, dL_rad_total, n_b_cons, &exchange->dYe_matter);
 }
 
-/*
- * This is the default local predictor for the thick/scattering shortcuts. It
- * first advances transport to Estar/Fstar,
- * transforms that state to the fluid frame, applies backward-Euler damping to
- * J and H, assumes chi=1/3, and boosts the tensor back to the Eulerian frame.
- * source_update then returns THICK/SCAT without replacing this predictor by a
- * second equilibrium or explicit source update. In this API state_transport is
- * that post-transport predictor.
- */
+/* Dispatch guarantees exact Eulerian rest. Retain the transport closure
+ * and moment checks, including their fallback and realizability contracts. */
 static ghl_error_codes_t ghl_m1_neutrino_build_stiff_predictor(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_m1_neutrino_parameters *restrict nu_params,
@@ -306,90 +299,17 @@ static ghl_error_codes_t ghl_m1_neutrino_build_stiff_predictor(
     return moments_error;
   }
 
-  const double dtau = dt_alpha / W;
-  /* dt_alpha is finite/nonnegative and the validated W is finite and >= 1. */
-
-  double J_new = 0.0;
+  /* At rest J = E and H_i = F_i. Reconstructing a spacetime tensor and
+   * raising its indices would subtract large shift/lapse terms to recover
+   * these same moments, losing even the conserved energy in pure scattering. */
+  ghl_m1_neutrino_state candidate = *state_transport;
   if(!ghl_m1_neutrino_compute_be_ratio(
-           comoving.J, rates->eta_E, dtau, rates->kappa_a_E, &J_new)) {
+           comoving.J, rates->eta_E, dt_alpha, rates->kappa_a_E, &candidate.E)) {
     return ghl_error_m1_invalid_state;
   }
-
-  double HD_new[3], HU_new[3];
   for(int i = 0; i < 3; ++i) {
     ghl_m1_neutrino_compute_be_damping(
-          comoving.HD[i], dtau, rates->kappa_tr, &HD_new[i]);
-  }
-  ghl_raise_lower_vector_3D(metric->gammaUU, HD_new, HU_new);
-  double Hn_new = 0.0;
-  for(int i = 0; i < 3; ++i) {
-    Hn_new -= V_cov[i] * HU_new[i];
-  }
-  if(!isfinite(Hn_new)) {
-    return ghl_error_m1_invalid_state;
-  }
-
-  /* Form the same ADM 4-metric used by GRHayL's stress-energy kernels. */
-  ghl_ADM_aux_quantities metric_aux;
-  ghl_compute_ADM_auxiliaries(metric, &metric_aux);
-
-  const double alpha = metric->lapse;
-  const double inv_alpha = 1.0 / alpha;
-  double uU[4] = { W * inv_alpha, 0.0, 0.0, 0.0 };
-  for(int i = 0; i < 3; ++i) {
-    uU[i + 1] = W * (V_con[i] - metric->betaU[i] * inv_alpha);
-  }
-
-  double uD[4];
-  ghl_raise_lower_vector_4D(metric_aux.g4DD, uU, uD);
-  const double hU[4] = { 0.0, HU_new[0], HU_new[1], HU_new[2] };
-  double hD[4];
-  ghl_raise_lower_vector_4D(metric_aux.g4DD, hU, hD);
-  const double nD[4] = { -alpha, 0.0, 0.0, 0.0 };
-  double H_D[4];
-  for(int mu = 0; mu < 4; ++mu) {
-    H_D[mu] = hD[mu] - Hn_new * nD[mu];
-  }
-
-  /* The boosted predictor's closure is fixed to chi=1/3. */
-  double R_DD[4][4] = { { 0.0 } };
-  for(int mu = 0; mu < 4; ++mu) {
-    for(int nu = 0; nu < 4; ++nu) {
-      const double K_DD = (J_new / 3.0) * (metric_aux.g4DD[mu][nu] + uD[mu] * uD[nu]);
-      R_DD[mu][nu]
-            = J_new * uD[mu] * uD[nu] + H_D[mu] * uD[nu] + H_D[nu] * uD[mu] + K_DD;
-      if(!isfinite(R_DD[mu][nu])) {
-        return ghl_error_m1_invalid_state;
-      }
-    }
-  }
-
-  double R_UU[4][4] = { { 0.0 } };
-  for(int mu = 0; mu < 4; ++mu) {
-    for(int nu = 0; nu < 4; ++nu) {
-      for(int a = 0; a < 4; ++a) {
-        for(int b = 0; b < 4; ++b) {
-          R_UU[mu][nu] += metric_aux.g4UU[mu][a] * metric_aux.g4UU[nu][b] * R_DD[a][b];
-        }
-      }
-      if(!isfinite(R_UU[mu][nu])) {
-        return ghl_error_m1_invalid_state;
-      }
-    }
-  }
-
-  double betaD[3];
-  ghl_raise_lower_vector_3D(metric->gammaDD, metric->betaU, betaD);
-  ghl_m1_neutrino_state candidate = *state_transport;
-  candidate.E = alpha * alpha * R_UU[0][0];
-  for(int i = 0; i < 3; ++i) {
-    candidate.F[i] = alpha
-                     * (betaD[i] * R_UU[0][0] + metric->gammaDD[i][0] * R_UU[0][1]
-                        + metric->gammaDD[i][1] * R_UU[0][2]
-                        + metric->gammaDD[i][2] * R_UU[0][3]);
-  }
-  if(!ghl_m1_neutrino_state_is_finite(&candidate)) {
-    return ghl_error_m1_invalid_state;
+          comoving.HD[i], dt_alpha, rates->kappa_tr, &candidate.F[i]);
   }
 
   *state = candidate;
@@ -499,8 +419,8 @@ static ghl_error_codes_t ghl_m1_neutrino_try_thick_branch(
       ghl_m1_neutrino_exchange *restrict exchange,
       bool *restrict closure_fallback_used) {
 
-  /* The default source method uses the same local boost predictor for
-   * both its THICK and SCAT status returns. */
+  /* At Eulerian rest the thick and scattering branches share
+   * the same backward-Euler update for energy and flux. */
   ghl_m1_neutrino_state candidate;
   ghl_error_codes_t error = ghl_m1_neutrino_build_stiff_predictor(
         m1_params, nu_params, metric, prims, rates, state_transport, dt,
@@ -527,8 +447,8 @@ static ghl_error_codes_t ghl_m1_neutrino_try_thick_branch(
   error = ghl_m1_neutrino_derive_current_from_closure(
         m1_params, nu_params, metric, prims, &candidate, &endpoint_closure,
         &endpoint_current);
-  /* Retain validation of the endpoint current after repair and closure.
-   * The source-update test injects failure at this current read (call 1). */
+  /* The number update needs the current derived from the new E and F.
+   * A failed current evaluation must leave the input state unchanged. */
 
   if(error != ghl_success) {
     return error;
@@ -557,9 +477,9 @@ static ghl_error_codes_t ghl_m1_neutrino_try_thick_branch(
         m1_params, nu_params, metric, prims, rates, dt, state_transport->N,
         number_projected, &candidate, physical_number_endpoint, number_endpoint_gamma,
         &lepton_fallback, &dL_rad_cc);
-  /* Retain charged-current increment validation after the number policy.
-   * The source-update test exercises propagation of a failed current read
-   * inside the endpoint lepton calculation (call 2). */
+  /* The number policy can project the endpoint onto equilibrium.
+   * Validate the physical charged-current increment separately before
+   * using it to update the matter electron fraction. */
   if(error != ghl_success) {
     return error;
   }
@@ -880,8 +800,8 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
     double V_con[3], W;
     error = ghl_m1_compute_eulerian_velocity_validated(
           metric, prims_frozen, V_con, NULL, &W);
-    /* Validate velocity before constructing the stiff predictor. The
-     * source-update norm injection exercises the u0_singular failure. */
+    /* Validate velocity before choosing between the rest-frame update
+     * and the implicit moving-fluid solve. */
     if(error != ghl_success) {
       return ghl_m1_neutrino_publish_dispatch_failure(
             error, state_transport, state_out, exchange, diagnostics,

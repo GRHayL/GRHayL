@@ -226,6 +226,8 @@ typedef struct {
   double U_base[4];
   bool *closure_fallback_observed;
   ghl_m1_closure *trial_closure;
+  double *physical_residual;
+  double balance[4], gain, momentum_scale;
 } ghl_m1_neutrino_newton_context;
 
 static ghl_error_codes_t ghl_m1_neutrino_newton_residual(
@@ -269,6 +271,54 @@ static ghl_error_codes_t ghl_m1_neutrino_newton_jacobian(
   return ghl_m1_neutrino_compute_implicit_jacobian_validated(
         &solve_context->validated, solve_context->dt_sub, solve_context->U_base, U,
         residual, jacobian);
+}
+
+/* At high scattering depth, roundoff in H_i is multiplied by h*kappa_tr
+ * in the momentum residual. Scale those equations, but keep the independent
+ * energy balance resolved. For h = alpha*dt, C = E - V.F, Q = eta - a*J,
+ * a = kappa_a_E and b = a/kappa_tr, backward Euler gives
+ *
+ *   delta C = h Q/W,   delta F_i = h (W Q V_i - kappa_tr H_i).
+ *
+ * Eliminating V.H = W(C-J) gives the exact affine equation
+ *   (1-b+b/W^2) delta E - (1-b) V.delta F = h (eta-a*C)/W.
+ * Its derivative needs no differences of stiff Jacobian rows. The public
+ * residual remains in Eulerian units, as does the input to the FD Jacobian. */
+static ghl_error_codes_t
+stiff_residual(const void *context, const double U[4], double residual[4]) {
+  const ghl_m1_neutrino_newton_context *solve = context;
+  const ghl_error_codes_t error
+        = ghl_m1_neutrino_newton_residual(context, U, solve->physical_residual);
+  if(error != ghl_success) {
+    return error;
+  }
+  residual[0] = solve->balance[0] * (U[0] - solve->U_base[0]) - solve->gain;
+  for(int i = 1; i < 4; ++i) {
+    residual[0] = fma(solve->balance[i], U[i] - solve->U_base[i], residual[0]);
+    residual[i] = solve->physical_residual[i] * solve->momentum_scale;
+  }
+  return ghl_success;
+}
+
+static ghl_error_codes_t stiff_jacobian(
+      const void *context,
+      const double U[4],
+      const double residual[4],
+      double jacobian[4][4]) {
+  (void)residual;
+  const ghl_m1_neutrino_newton_context *solve = context;
+  const ghl_error_codes_t error = ghl_m1_neutrino_newton_jacobian(
+        context, U, solve->physical_residual, jacobian);
+  if(error != ghl_success) {
+    return error;
+  }
+  for(int j = 0; j < 4; ++j) {
+    jacobian[0][j] = solve->balance[j];
+    for(int i = 1; i < 4; ++i) {
+      jacobian[i][j] *= solve->momentum_scale;
+    }
+  }
+  return ghl_success;
 }
 
 ghl_error_codes_t ghl_m1_neutrino_build_EF_initial_guess(
@@ -347,13 +397,55 @@ static ghl_error_codes_t ghl_m1_neutrino_attempt_newton_step_with_initial_guess(
             .U_base = { U_in[0], U_in[1], U_in[2], U_in[3] },
             .closure_fallback_observed = &solve_closure_fallback_observed,
             .trial_closure = &trial_closure };
-  const ghl_m1_newton_callbacks callbacks
-        = { .residual = ghl_m1_neutrino_newton_residual,
-            .jacobian = ghl_m1_neutrino_newton_jacobian };
+  ghl_m1_newton_callbacks callbacks = { .residual = ghl_m1_neutrino_newton_residual,
+                                        .jacobian = ghl_m1_neutrino_newton_jacobian };
+  const ghl_metric_quantities *metric = validated_context->metric;
+  const ghl_m1_neutrino_rates *rates = validated_context->rates;
+  const double h = metric->lapse * dt_sub;
+  const double depth = h * rates->kappa_tr;
+  double physical_residual[4], V[3], W;
+  /* Limit amplification of moment roundoff to the requested relative
+   * tolerance, allowing 32 eps for the contractions forming J and H.
+   * Leave ordinary depths, exact rest and nonlinear pair gains unchanged. */
+  const double tolerance = validated_context->m1_params->newton_tolerance;
+  const double limit = fmax(1.0, tolerance / (32.0 * DBL_EPSILON));
+  if(depth > limit && isfinite(depth) && !validated_context->pair_emission
+     && ghl_m1_compute_eulerian_velocity_validated(
+              metric, validated_context->prims_frozen, V, NULL, &W)
+              == ghl_success
+     && W > 1.0) {
+    /* Only absorption stiffens the balance row. Scaling it with the
+     * scattering depth would discard the conserved mode as kappa_s grows. */
+    const double b = rates->kappa_a_E / rates->kappa_tr;
+    const double absorption = h * rates->kappa_a_E / W;
+    const double scale = limit / fmax(limit, absorption);
+    const double common = scale * (1.0 - b) + scale * absorption;
+    const double C_base = U_in[0] - ghl_m1_compensated_dot3(V, U_in + 1);
+    solve_context.balance[0] = common + scale * b / (W * W);
+    for(int i = 0; i < 3; ++i) {
+      solve_context.balance[i + 1] = -common * V[i];
+    }
+    solve_context.gain
+          = ghl_m1_densitized_source(metric, dt_sub, scale * rates->eta_E / W)
+            - (scale * absorption) * C_base;
+    solve_context.momentum_scale = limit / depth;
+    solve_context.physical_residual = physical_residual;
+    callbacks.residual = stiff_residual;
+    callbacks.jacobian = stiff_jacobian;
+  }
   const ghl_error_codes_t error = ghl_m1_newton_solve_4d_with_initial_guess(
         validated_context->m1_params, validated_context->metric, &callbacks,
         &solve_context, U_in, U_initial, U_out, diagnostics);
 
+  /* The merit describes the equations Newton solved. Retain the raw
+   * Eulerian residual norm of the accepted trial for host diagnostics. */
+  if(error == ghl_success && solve_context.physical_residual != NULL) {
+    diagnostics->residual_max_norm = 0.0;
+    for(int i = 0; i < 4; ++i) {
+      diagnostics->residual_max_norm
+            = fmax(diagnostics->residual_max_norm, fabs(physical_residual[i]));
+    }
+  }
   *closure_fallback_observed = solve_closure_fallback_observed;
   return error;
 }
@@ -395,7 +487,7 @@ static ghl_error_codes_t ghl_m1_neutrino_newton_step_callback(
         context, dt_sub, U_in, U_out, diagnostics, closure_fallback_observed);
 }
 
-static ghl_error_codes_t run_schedules(
+ghl_error_codes_t ghl_m1_neutrino_run_schedules(
       bool host_retries,
       const double dt,
       const double U_in[4],
@@ -730,7 +822,7 @@ static ghl_error_codes_t solve_neutrino_implicit_homogeneous_update(
   }
 
   ghl_m1_neutrino_schedule_result schedule_result;
-  const ghl_error_codes_t schedule_error = run_schedules(
+  const ghl_error_codes_t schedule_error = ghl_m1_neutrino_run_schedules(
         m1_params->host_owns_source_retries, dt, U_in,
         ghl_m1_neutrino_newton_step_callback, &validated_context, &schedule_result);
   if(schedule_error != ghl_success) {
@@ -937,13 +1029,4 @@ ghl_error_codes_t ghl_m1_solve_neutrino_implicit_homogeneous_update(
   return solve_neutrino_implicit_homogeneous_update(
         m1_params, nu_params, metric, prims_frozen, rates, dt, n_b_cons, -1.0, true,
         false, state_in, state_out, exchange, solve_diagnostics, neutrino_diagnostics);
-}
-
-ghl_error_codes_t ghl_m1_neutrino_run_step_schedules(
-      const double dt,
-      const double U_in[4],
-      const ghl_m1_neutrino_step_callback step_callback,
-      const void *step_context,
-      ghl_m1_neutrino_schedule_result *result) {
-  return run_schedules(false, dt, U_in, step_callback, step_context, result);
 }

@@ -1,7 +1,8 @@
 # Standalone NRPyLeakage references
 
-The TestData repository stores the independent binary files, SHA-256
-manifest, case maps, provenance, and license in `Neutrinos/`.
+The TestData repository stores the binary fixtures in `Neutrinos/` and
+the license at the repository root. GRHayL keeps the
+[SHA-256 manifest](neutrino_reference/SHA256SUMS) with the replay tests.
 Each binary stores an eight-byte identifier and a little-endian 64-bit
 case count. V1 stores one endpoint per case. V2 and V3 store adjacent
 baseline and perturbed endpoints. The V3 NuLib and WeakRates panels retain
@@ -9,13 +10,13 @@ the first occurrence of each distinct complete pair.
 
 The focused runner uses the full commit SHA in
 [neutrino-replay-testdata-ref](../.github/neutrino-replay-testdata-ref).
-The runner downloads the required reference files and the SHA-256 manifest from
-`Neutrinos/` at that revision. The readers also accept v1 and v2 reference files
+The runner downloads the required binary files from `Neutrinos/` at that
+revision and checks their digests before running the tests. The readers also accept v1 and v2 reference files
 for local historical replays. The separate SLy4 EOS table and legacy reference files
 use the existing CI downloads.
 
-[Canonical reference data provenance](https://github.com/GRHayL/TestData/blob/176ef77dc907722e484db3dc58469443ca6ff146/Neutrinos/PROVENANCE.md) ·
-[TestData license](https://github.com/GRHayL/TestData/blob/main/LICENSE)
+[Reference data provenance at the pinned revision](https://github.com/GRHayL/TestData/blob/176ef77dc907722e484db3dc58469443ca6ff146/Neutrinos/PROVENANCE.md) ·
+[TestData license](https://github.com/GRHayL/TestData/blob/176ef77dc907722e484db3dc58469443ca6ff146/LICENSE)
 
 | File stem | Source and quantity compared |
 | --- | --- |
@@ -31,8 +32,7 @@ use the existing CI downloads.
 | `nucleon_decay_leakage_unperturbed`, `nucleon_decay_leakage_perturbed` | Independent high-precision public-API checks of both electron flavors, including the threshold, transparent emission, diffusion, and subnormal rates. |
 
 Set `NEUTRINO_FIXTURE_DIR` to use the `Neutrinos/` directory of a local
-TestData checkout. The runner checks every required file against that
-directory's `SHA256SUMS`. The directory also contains `PROVENANCE.md`.
+TestData checkout. Local replays use the same checksums as downloads.
 Both hosted and local replays require the decay moment file and, with HDF5 enabled,
 both public leakage files. The runner compares both endpoints with independent
 values and applies the inherited luminosity perturbation check and

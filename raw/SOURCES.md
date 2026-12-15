@@ -11,7 +11,7 @@ The matching `Glob pattern` cell in [Source Map](../wiki/source-map.md#aggregate
 | `grhayl-core-and-headers` | Top-level library manifest, `GRHayL_Core` shared routines, and public headers. | living | ingested |
 | `grhayl-atmosphere-con2prim-eos` | Atmosphere, Con2Prim (including C++ Cerda-Duran and NN guess), hybrid/tabulated EOS sources, and the offline StellarCollapse table cleaner. | living | ingested |
 | `grhayl-flux-induction-reconstruction` | Flux/source, vector-potential induction, and PLM/PPM/WENO-z reconstruction sources. | living | ingested |
-| `grhayl-neutrinos-and-compose` | NRPyLeakage radiation sources and offline CompOSE EOS conversion scripts. | living | ingested |
+| `grhayl-neutrinos-and-compose` | NRPyLeakage radiation sources, offline recoil factors from `tools/generate_nc_recoil_table.py` and CompOSE EOS conversion scripts. | living | ingested |
 | `grhayl-radiation-m1` | Grey M1 transport, neutrino sources, tabulated material adapter and offline inelastic scattering tables. | living | ingested |
 | `grhaylib-cactus-implementation` | Direct-compile Cactus/Einstein Toolkit thorn CCL files, symlink layout, and initialization sources. | living | ingested |
 | `unit-tests-and-sample-tables` | C unit-test drivers, `data_gen/` reference generators, Python CompOSE tests, and sample HDF5 tables. | living | ingested |
@@ -94,16 +94,15 @@ Add an exact local path here only when no Source Map `Glob pattern` covers it.
 | `https://zenodo.org/records/14811397` | background | Zenodo record 14811397 (EOS/CompOSE table archive). | frozen | partial | External EOS dataset provenance cited by StellarCollapse adapter. |
 | `https://arxiv.org/abs/2412.04570` | background | Dense-matter neutrino rates preprint. | frozen | partial | Neutrinos physics and reference comparisons. |
 | `https://arxiv.org/abs/astro-ph/0109209` | background | Horowitz weak magnetism and recoil preprint. | frozen | partial | Neutrinos physics and reference comparisons. |
-| `https://arxiv.org/abs/astro-ph/0404432` | background | Neutrino pair rates in dense matter preprint. | frozen | partial | Neutrinos physics and reference comparisons. |
+| `https://arxiv.org/abs/astro-ph/0404432` | background | Neutrino Opacities in Nuclear Matter. | frozen | partial | Neutrinos physics and reference comparisons. |
 | `https://doi.org/10.1007/s41115-023-00016-y` | background | Compact-object neutrino transport review. | frozen | partial | Neutrinos physics and reference comparisons. |
-| `https://doi.org/10.1093/mnras/stab2861` | background | Neutrino microphysics in neutron star merger remnants. | frozen | partial | Neutrinos physics and reference comparisons. |
+| `https://doi.org/10.1093/mnras/stab2861` | background | Neutrino absorption and other physics dependencies in neutrino-cooled black hole accretion discs. | frozen | partial | Neutrinos physics and reference comparisons. |
 | `https://doi.org/10.1093/mnras/stad1336` | background | Neutrino transport and interaction reference. | frozen | partial | Neutrinos physics and reference comparisons. |
 | `https://doi.org/10.1103/PhysRevC.68.025803` | background | Interaction rates in nuclear matter. | frozen | partial | Neutrinos physics and reference comparisons. |
 | `https://doi.org/10.1103/PhysRevD.65.043001` | background | Horowitz weak magnetism and recoil. | frozen | partial | Neutrinos physics and reference comparisons. |
 | `https://doi.org/10.1140/epja/s10050-022-00743-5` | background | Weak interaction and transport discussion. | frozen | partial | Neutrinos physics and reference comparisons. |
 | `https://github.com/evanoconnor/NuLib/blob/master/src/weak_magnetism_correction.F90` | background | NuLib weak magnetism correction. | living | partial | Neutrinos physics and reference comparisons. |
 | `https://github.com/evanoconnor/NuLib/blob/master/src/scattering.F90` | background | NuLib scattering kernel. | living | partial | Alpha-particle scattering reference. |
-| `https://github.com/jaykalinani/nuX/tree/odesolvers/nuX_NuRates/src` | background | nuX_NuRates kernels. | living | partial | M1 spectral kernel comparisons. |
 
 ## Exclusions
 

@@ -8,10 +8,12 @@ import sys
 import numpy as np
 from scipy.special import zeta
 
-here = pathlib.Path(__file__).resolve().parent
+from build_kernel import build_kernel
+
 build = pathlib.Path(sys.argv[1]).resolve()
 build.mkdir(exist_ok=True, parents=True)
 src = pathlib.Path(sys.argv[2]).resolve() / "src"
+build_kernel(build / "neps_reference_kernel.so")
 
 
 def extract(file, name):
@@ -104,10 +106,6 @@ compile_so(
         "-lm",
     ],
     "probe.so",
-)
-compile_so(
-    ["g++", "-std=c++17", str(here / "neps_reference_kernel.cpp")],
-    "neps_reference_kernel.so",
 )
 # Reuse only FD constants and the independent integration weights.
 import generate_reference as reference

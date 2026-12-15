@@ -33,10 +33,9 @@ if [[ $2 == enabled ]]; then
   required+=(nc_recoil_independent.bin)
 fi
 
+manifest=Unit_Tests/neutrino_reference/SHA256SUMS
 fixtures=${NEUTRINO_FIXTURE_DIR:-}
-if [[ -n $fixtures ]]; then
-  manifest="$fixtures/SHA256SUMS"
-else
+if [[ -z $fixtures ]]; then
   ref=$(<.github/neutrino-replay-testdata-ref)
   if [[ ! $ref =~ ^[0-9a-f]{40}$ ]]; then
     echo "Expected a full TestData commit SHA in .github/neutrino-replay-testdata-ref" >&2
@@ -45,15 +44,6 @@ else
   fixtures=$(mktemp -d)
   trap 'rm -rf -- "$fixtures"' EXIT
   url="https://raw.githubusercontent.com/GRHayL/TestData/$ref/Neutrinos"
-  manifest="$fixtures/SHA256SUMS"
-  curl -fL --retry 5 -o "$manifest" "$url/SHA256SUMS"
-fi
-
-if [[ ! -r $manifest ]]; then
-  echo "Missing NRPyLeakage reference data manifest: $manifest" >&2
-  exit 1
-fi
-if [[ -z ${NEUTRINO_FIXTURE_DIR:-} ]]; then
   for name in "${required[@]}"; do
     curl -fL --retry 5 -o "$fixtures/$name" "$url/$name"
   done

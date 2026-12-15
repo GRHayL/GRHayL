@@ -20,19 +20,25 @@ tables. Regeneration uses Python 3, NumPy, SciPy, and a C++17 compiler for the
 heavy-flavor kernel adapter. Run the commands from the repository root. Write
 outputs to a separate directory so comparisons can precede installation.
 
+### Heavy flavors
+
+Supply an external copy of `nuX_NuRates/src` as described in the
+[reference instructions](../../Unit_Tests/neps_reference/README.md#optional-fixture-regeneration).
+The adapter builder checks the four source header digests. The table generator
+prints the resolved path and SHA-256 of the actual shared library passed to
+`--kernel`. Its digest depends on the compiler and build options. Save the
+digest with the run log when comparing builds.
+
 ```sh
 out=$(mktemp -d)
-g++ -O3 -std=c++17 -shared -fPIC \
-  Unit_Tests/neps_reference/neps_reference_kernel.cpp \
-  -o "$out/neps_reference_kernel.so"
+export NUX_NURATES_SRC=/path/to/nuX_NuRates/src
+CXX=g++ python3 Unit_Tests/neps_reference/build_kernel.py "$out/neps_reference_kernel.so"
 OPENBLAS_NUM_THREADS=1 python3 tools/neps/generate_table.py \
   --kernel "$out/neps_reference_kernel.so" \
   --output "$out/heavy.f32.xz"
-OPENBLAS_NUM_THREADS=1 python3 tools/neps/generate_neps_projected_table.py \
-  --output-dir "$out"
 ```
 
-The heavy-flavor generator uses the vendored nuX kernel, with a 48-point
+The heavy-flavor generator uses the external nuX kernel, with a 48-point
 Gauss–Legendre rule on each integration panel. It averages the heavy neutrino and
 antineutrino kernels before taking the logarithm and rounding the two log rates
 to float32. To reduce interpolation error between nodes, it applies the
@@ -58,7 +64,22 @@ integrates and projects the tail on the same number and log-temperature
 grids and stores the resulting log rates after the
 common-grid block in electron, number, and temperature order.
 
-The projected generator uses [the archived projection input](electron_projection_input.npz).
+### Electron flavors
+
+The projected generator requires an external `electron_projection_input.npz`
+archive. Its SHA-256 is `bb614c5661deb7e099bbbb808c3826654e5aa8f9aceee1bac3bd93d966a728e0`.
+Set `input` to the location of the archive before running the projection.
+
+```sh
+out=$(mktemp -d)
+input=/path/to/electron_projection_input.npz
+printf '%s  %s\n' bb614c5661deb7e099bbbb808c3826654e5aa8f9aceee1bac3bd93d966a728e0 "$input" | sha256sum -c - &&
+OPENBLAS_NUM_THREADS=1 python3 tools/neps/generate_neps_projected_table.py \
+  --input "$input" --output-dir "$out"
+```
+
+Compare `$out/electron.u16.xz` with `tools/neps/v1/electron.u16.xz`.
+
 The archive contains the three axes and the combined cold/warm float32 log-rate
 grid. The rate dimensions are species (`nue`, `anue`), electron degeneracy,
 equilibrium neutrino degeneracy, log temperature ratio, and coefficient (energy

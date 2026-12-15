@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "../GRHayL/Radiation/ghl_m1_utils.h"
+#include "m1_helpers/m1_pressure_helpers.h"
 #include "m1_helpers/m1_thcm1_fixture_utils.h"
 #include "m1_test_utils.h"
 
@@ -210,7 +211,7 @@ static void check_diffusion_transport_boundaries(
 
   double thin[3][3], thick[3][3];
   for(int argument = 0; argument < 6; ++argument) {
-    if(ghl_m1_compute_minerbo_decomposition(
+    if(m1_test_compute_minerbo_decomposition(
              argument == 0 ? NULL : params, argument == 1 ? NULL : metric,
              argument == 2 ? NULL : prims, argument == 3 ? NULL : state,
              argument == 4 ? NULL : thin, argument == 5 ? NULL : thick)
@@ -220,14 +221,14 @@ static void check_diffusion_transport_boundaries(
   }
   ghl_m1_rad_state bad_decomposition_state = *state;
   bad_decomposition_state.E = -1.0;
-  if(ghl_m1_compute_minerbo_decomposition(
+  if(m1_test_compute_minerbo_decomposition(
            params, metric, prims, &bad_decomposition_state, thin, thick)
      != ghl_error_m1_invalid_state) {
     fail_test("Minerbo decomposition invalid state accepted");
   }
   ghl_primitive_quantities bad_decomposition_prims = *prims;
   bad_decomposition_prims.vU[0] = NAN;
-  if(ghl_m1_compute_minerbo_decomposition(
+  if(m1_test_compute_minerbo_decomposition(
            params, metric, &bad_decomposition_prims, state, thin, thick)
      != ghl_error_m1_invalid_state) {
     fail_test("Minerbo decomposition invalid velocity accepted");

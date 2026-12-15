@@ -12,6 +12,10 @@ on:
 
 jobs:
   radiation-m1:
+    needs: changed-paths
+    if: needs.changed-paths.outputs.run-other-compilers == 'true'
+    env:
+      LLVM_PROFILE_FILE: ${{ github.workspace }}/coverage-profiles/%m.profraw
     strategy:
       fail-fast: false
       matrix:
@@ -31,39 +35,20 @@ jobs:
         with:
           compiler: ${{ matrix.compiler }}
           hdf5: ${{ matrix.hdf5 }}
+          clang-coverage: ${{ matrix.os == 'ubuntu-24.04' && matrix.compiler == 'clang' }}
 
-      - name: Select reference and coverage build
-        id: replay
-        if: matrix.os == 'ubuntu-24.04' && matrix.compiler == 'gcc' && matrix.hdf5 == 'enabled'
-        run: |
-          ref=$(cat .github/neutrino-replay-testdata-ref)
-          [[ $ref =~ ^[0-9a-f]{40}$ ]]
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
-        if: steps.replay.outputs.ref
-        with:
-          repository: GRHayL/TestData
-          ref: ${{ steps.replay.outputs.ref }}
-          sparse-checkout: Neutrinos
-          path: replay-data
-          persist-credentials: false
       - name: Replay cross-code and independent interaction references
-        if: steps.replay.outputs.ref
-        env:
-          NEUTRINO_FIXTURE_DIR: ${{ github.workspace }}/replay-data/Neutrinos
-        run: |
-          ref=$(cat .github/radiation-testdata-ref)
-          [[ $ref =~ ^[0-9a-f]{40}$ ]]
-          for name in neps_{nue,anue,nux}_independent.bin; do
-            curl -fL --retry 5 -o "$NEUTRINO_FIXTURE_DIR/$name" \
-              "https://raw.githubusercontent.com/GRHayL/TestData/$ref/radiation/$name"
-          done
-          cp Unit_Tests/neutrino_reference/*.bin "$NEUTRINO_FIXTURE_DIR/"
-          cat Unit_Tests/neutrino_reference/SHA256SUMS >> "$NEUTRINO_FIXTURE_DIR/SHA256SUMS"
-          bash Unit_Tests/run_neutrino_reference_replays.sh
+        if: matrix.os == 'ubuntu-24.04' && matrix.compiler != 'intel' && matrix.hdf5 == 'enabled'
+        run: bash Unit_Tests/run_neutrino_reference_replays.sh
+      - name: Generate Clang M1 coverage report
+        if: matrix.os == 'ubuntu-24.04' && matrix.compiler == 'clang'
+        uses: ./.github/actions/code-coverage
+        with:
+          compiler: clang
+          m1-tests: 'true'
       - name: Measure M1 coverage
         id: coverage
-        if: steps.replay.outputs.ref
+        if: matrix.os == 'ubuntu-24.04' && matrix.compiler == 'gcc' && matrix.hdf5 == 'enabled'
         run: |
           python3 -m pip install gcovr==8.9
           status=0
@@ -650,6 +635,7 @@ jobs:
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     needs:
       - changed-paths
+      - radiation-m1
       - macos-gcc
       - ubuntu-clang
       - ubuntu-intel

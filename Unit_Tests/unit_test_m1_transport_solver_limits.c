@@ -321,6 +321,99 @@ static void check_scaled_solves(void) {
   CHECK(x[0] == DBL_MIN && x[1] == 1.);
 }
 
+static void check_dense_extreme_products(void) {
+  const double units[3] = { 1., 1., 1. };
+  size_t pivots[3];
+  double a[9], rhs[3], x[3];
+  /* The first Schur complement contains -2^-1201. Dropping it
+   * would give x[2] = 0 instead of 2^-201 after the pivot swap. */
+  const double t = 0x1p-600;
+  const double matrix[9] = { 2., t, 0., t, 0., 1., 0., 1., 0. };
+  const double load[3] = { 0., 0., 0x1p1000 };
+  memcpy(a, matrix, sizeof a);
+  memcpy(rhs, load, sizeof rhs);
+  CHECK(ghl_m1_dense_linear_solve_checked(3, a, rhs, x)
+        == ghl_error_m1_dense_scaling_underflow);
+  memcpy(a, matrix, sizeof a);
+  memcpy(rhs, load, sizeof rhs);
+  CHECK(ghl_m1_dense_linear_solve_equilibrated_checked(3, a, rhs, x, units)
+        == ghl_error_m1_dense_scaling_underflow);
+  memcpy(a, matrix, sizeof a);
+  CHECK(ghl_m1_dense_lu_factor_checked(3, a, pivots)
+        == ghl_error_m1_dense_scaling_underflow);
+
+  /* A deferred multiplier can produce an exact subnormal coupling or
+   * one halfway between adjacent subnormals. Only the first fits. */
+  for(int k = 0; k < 2; ++k) {
+    double small[9] = { 1., 1. + .5 * k, 0., 0x1p-1074, 0., 1., 0., 1., 0. };
+    const ghl_error_codes_t status = ghl_m1_dense_lu_factor_checked(3, small, pivots);
+    if(k == 0) {
+      ghl_abort_if_error(status);
+      memcpy(rhs, load, sizeof rhs);
+      ghl_abort_if_error(ghl_m1_dense_lu_solve_checked(3, small, pivots, rhs));
+      CHECK(rhs[2] == 0x1p-74);
+    }
+    else {
+      CHECK(status == ghl_error_m1_dense_scaling_underflow);
+    }
+  }
+
+  /* The product 2 * 2^1023 overflows before cancellation with b[0].
+   * Larger coefficients require more than one binary shift. */
+  for(int k = 0; k < 2; ++k) {
+    const double coefficient = k ? 8. : 2.;
+    const double upper[4] = { coefficient, coefficient, 0., 1. };
+    const double large[2] = { 0x1p1023, 0x1p1023 };
+    const double expected = large[0] / coefficient - large[1];
+    memcpy(a, upper, sizeof upper);
+    memcpy(rhs, large, sizeof large);
+    ghl_abort_if_error(ghl_m1_dense_linear_solve_checked(2, a, rhs, x));
+    CHECK(x[0] == expected && x[1] == large[1]);
+    memcpy(a, upper, sizeof upper);
+    memcpy(rhs, large, sizeof large);
+    ghl_abort_if_error(
+          ghl_m1_dense_linear_solve_equilibrated_checked(2, a, rhs, x, units));
+    CHECK(x[0] == expected && x[1] == large[1]);
+    memcpy(a, upper, sizeof upper);
+    memcpy(rhs, large, sizeof large);
+    ghl_abort_if_error(ghl_m1_dense_lu_factor_checked(2, a, pivots));
+    ghl_abort_if_error(ghl_m1_dense_lu_solve_checked(2, a, pivots, rhs));
+    CHECK(rhs[0] == expected && rhs[1] == large[1]);
+  }
+  /* Subtracting the smaller operand from DBL_MAX rounds the available
+   * range upward at this tie. Division by two restores a normal result. */
+  double tie[4] = { 2., -0x1.8p971, 0., 1. };
+  double near_max[2] = { 0x1.ffffffffffffep1023, 1. };
+  ghl_abort_if_error(ghl_m1_dense_linear_solve_checked(2, tie, near_max, x));
+  CHECK(x[0] == 0x1p1023 && x[1] == 1.);
+
+  /* A zero diagonal can acquire a normal pivot during elimination. */
+  double normal[4] = { 1., 1., 1., 0. };
+  ghl_abort_if_error(ghl_m1_dense_lu_factor_checked(2, normal, pivots));
+  CHECK(normal[3] == -1.);
+
+  /* Scaling the first row down must preserve the much smaller product
+   * in the next row. Only the power-of-two multiplier survives exactly. */
+  for(int k = 0; k < 2; ++k) {
+    double mixed[9] = { DBL_MAX, 0., DBL_MAX, 0., 1., 0x1p-1074, 0., 0., 1. };
+    double b[3] = { 0., 0., k ? 1.5 : 2. };
+    const ghl_error_codes_t status = ghl_m1_dense_linear_solve_checked(3, mixed, b, x);
+    if(k == 0) {
+      ghl_abort_if_error(status);
+      CHECK(x[0] == -2. && x[1] == -0x1p-1073 && x[2] == 2.);
+    }
+    else {
+      CHECK(status == ghl_error_m1_dense_scaling_underflow);
+    }
+  }
+
+  /* A damaged upper factor cannot be fixed by halving. */
+  normal[1] = INFINITY;
+  double finite_rhs[2] = { 0., 1. };
+  CHECK(ghl_m1_dense_lu_solve_checked(2, normal, pivots, finite_rhs)
+        == ghl_error_m1_dense_nonfinite_solution);
+}
+
 static void check_dense_range_errors(void) {
   double x[3];
   const double t = 0x1p-600;
@@ -530,6 +623,7 @@ int main(void) {
   check_face_limits();
   check_dense_input_limits();
   check_dense_range_errors();
+  check_dense_extreme_products();
   check_dense_solves();
   check_scaled_solves();
   return 0;

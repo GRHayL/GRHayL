@@ -143,7 +143,7 @@ for how Cactus compiles these sources.
 - [GRHayL modules](../../../GRHayL/make.code.defn)
 - [Shared M1 sources](../../../GRHayL/Radiation/make.code.defn)
 - [Neutrino M1 sources](../../../GRHayL/Radiation/Neutrinos/make.code.defn)
-- [Branch build instructions](../../../README.md#building-the-m1-branch)
+- [Branch build instructions](../../../README.md#building-m1-radiation-transport)
 - [Archived comparison driver](../../../Unit_Tests/unit_test_m1_archived_interactions.c)
 - [Standalone build](../../../configure) and [private table expansion](../../../tools/neps/emit_tables.py)
 - [M1 states](../../../GRHayL/include/ghl_m1.h)

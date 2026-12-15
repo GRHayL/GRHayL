@@ -20,11 +20,9 @@ if [[ -z ${CC:-} ]]; then
     fi
     CC="${CC:-cc}"
 fi
-CXX="${CXX:-c++}"
 # Compiler commands may contain wrappers or flags (for example "ccache
 # gcc"); split on whitespace exactly as the generated Makefile does.
 read -ra cc_cmd <<< "$CC"
-read -ra cxx_cmd <<< "$CXX"
 
 case "$FLAVOR" in
     nue) species=0 ;;
@@ -39,8 +37,7 @@ fi
 fixture="neps_${FLAVOR}_independent.bin"
 generator_metrics=""
 if [[ ${NEPS_REGENERATE:-0} == 1 ]]; then
-    "${cxx_cmd[@]}" -O3 -std=c++17 -shared -fPIC "$HERE/neps_reference_kernel.cpp" \
-        -o "$BUILD/neps_reference_kernel.so"
+    python3 "$HERE/build_kernel.py" "$BUILD/neps_reference_kernel.so"
     OPENBLAS_NUM_THREADS=1 python3 "$HERE/generate_reference.py" "$BUILD"
     fixture_dir="$BUILD"
     generator_metrics="$BUILD/generator_metrics.json"
@@ -49,7 +46,7 @@ fi
 if [[ -n ${NEPS_GHL_DSO:-} ]]; then
     link=("$NEPS_GHL_DSO")
 else
-    link=(-L"$ghl_lib" -Wl,-rpath,"$ghl_lib" -lghl)
+    link=(-L"$ghl_lib" "-Wl,-rpath,$ghl_lib" -lghl)
 fi
 "${cc_cmd[@]}" -O2 -std=c99 -Wall -Wextra -DNEPS_REFERENCE_SPECIES="$species" \
     -I"$ghl_lib/../include/ghl" \
@@ -74,14 +71,14 @@ if cc:
         cc_version = ""
 out = {
   "purpose": "Independent NEPS reference replay: production map data "
-             "vs pinned vendor kernel with independent triangular integration.",
+             "vs the reference nuX kernel with independent triangular integration.",
   "flavor": flavor,
   "policy": {
     "accuracy": "relative relaxation and drag errors and normalized energy-source error must each be at most 0.005",
     "structural": "signs, number conservation, realizability-after-safeguard, domain failure, disabled fallback are contract booleans",
     "no_hashes_or_source_manifests": True,
     "immutable_citations": [
-      "https://github.com/jaykalinani/nuX/tree/80dbfa9a819a21bd217c6c1ab250346947e921d6/nuX_NuRates/src",
+      "nuX_NuRates/src, recorded revision 80dbfa9a819a21bd217c6c1ab250346947e921d6",
       "https://arxiv.org/html/2412.04570v2"
     ]
   },

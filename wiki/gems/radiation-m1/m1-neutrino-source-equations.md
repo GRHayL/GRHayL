@@ -222,17 +222,12 @@ H_i^*=\frac{H_i}{1+\Delta\tau\kappa_{\rm tr}},
 \Delta\tau=\frac{\Delta t_\alpha}{W},
 $$
 
-then use the \(\chi=1/3\) isotropic boost predictor before the same endpoint
-number/current/exchange checks. These are internal source branches, not
-alternative transport or closure methods. The comoving damping solves the
-Eulerian source equations only at exact Eulerian rest; on a moving cell the
-boosted state is a predictor, not a finite source update, and in particular
-pure scattering must preserve \(E-V^iF_i\). For a selected thick or
-scattering branch with nonzero Eulerian fluid velocity, the dispatcher
-therefore routes the frozen transport predictor through the implicit
-residual/Newton solve above before publishing. On success it retains the
-Newton diagnostics and the selected stiff branch label; only the
-exact-rest case publishes the stiff predictor without an implicit solve.
+and set \(E^*=J^*\) and \(F_i^*=H_i^*\) directly before checking the
+endpoint number, current and exchange. This identity at rest avoids
+cancellation of shift terms when the lapse is small. For nonzero Eulerian
+fluid velocity, the dispatcher solves the implicit residual above. Pure
+scattering must preserve \(E-V^iF_i\). A successful moving-fluid solve
+retains both the Newton diagnostics and the selected stiff branch label.
 The dispatch and transaction rules
 are in [ghl_m1_neutrino_source_update.c](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_source_update.c),
 whose `use_implicit` check follows its `ghl_m1_compute_eulerian_velocity`

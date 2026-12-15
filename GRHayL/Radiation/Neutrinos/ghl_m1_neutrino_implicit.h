@@ -328,17 +328,6 @@ ghl_error_codes_t ghl_m1_neutrino_build_current_with_pressure(
       const double W,
       ghl_m1_neutrino_current *restrict current);
 
-/* Build the number current from moments and velocity quantities that have
- * already been evaluated for the same radiation state. */
-ghl_error_codes_t ghl_m1_neutrino_build_current_from_moments(
-      const ghl_metric_quantities *restrict metric,
-      const ghl_m1_neutrino_parameters *restrict nu_params,
-      const ghl_m1_neutrino_state *restrict state,
-      const ghl_m1_comoving *restrict comoving,
-      const double V_con[3],
-      const double W,
-      ghl_m1_neutrino_current *restrict current);
-
 /* Radiation-private transactional exchange assembly. */
 ghl_error_codes_t ghl_m1_neutrino_assemble_exchange(
       const ghl_m1_neutrino_state *restrict state_in,
@@ -632,17 +621,6 @@ ghl_error_codes_t ghl_m1_neutrino_physical_number_flux_from_current(
       const ghl_m1_direction_t direction,
       double *restrict physical_number_flux);
 
-/* Solver-observability variant. This private entry point only reports whether
- * the selected closure used a finite nonordinary fallback candidate. */
-ghl_error_codes_t ghl_m1_neutrino_compute_EF_interaction_sources_diagnostics(
-      const ghl_m1_parameters *restrict m1_params,
-      const ghl_metric_quantities *restrict metric,
-      const ghl_primitive_quantities *restrict prims,
-      const ghl_m1_rad_state *restrict rad_state,
-      const ghl_m1_neutrino_rates *restrict rates,
-      bool *restrict closure_fallback_observed,
-      ghl_m1_sources *restrict EF_sources);
-
 /* Internal solve path. The metric and immutable M1 configuration are checked
  * once by the solve entry point; this variant retains trial-state and closure
  * output checks without repeating that boundary validation. */
@@ -869,7 +847,8 @@ typedef struct {
   unsigned int solution_path_flags;
 } ghl_m1_neutrino_schedule_result;
 
-ghl_error_codes_t ghl_m1_neutrino_run_step_schedules(
+ghl_error_codes_t ghl_m1_neutrino_run_schedules(
+      bool host_retries,
       double dt,
       const double U_in[4],
       ghl_m1_neutrino_step_callback step_callback,

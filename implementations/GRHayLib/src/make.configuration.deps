@@ -1,0 +1,13 @@
+# Resolve the thorn symlink before locating the NEPS coefficient files.
+GRHAYLIB_NEPS_DIR := $(realpath $(dir $(lastword $(MAKEFILE_LIST)))/../../../tools/neps)
+GRHAYLIB_NEPS_TABLE := $(SCRATCH_BUILD)/build/GRHayLib/include/ghl_m1_neutrino_inelastic_table.h
+
+# Update the header before the recursive thorn build checks its C dependencies.
+$(CCTK_LIBDIR)/$(LIBNAME_PREFIX)$(CCTK_LIBNAME_PREFIX)GRHayLib$(LIBNAME_SUFFIX): $(GRHAYLIB_NEPS_TABLE)
+
+$(GRHAYLIB_NEPS_TABLE): $(GRHAYLIB_NEPS_DIR)/emit_tables.py \
+                        $(GRHAYLIB_NEPS_DIR)/v1/grid.json \
+                        $(GRHAYLIB_NEPS_DIR)/v1/heavy.f32.xz \
+                        $(GRHAYLIB_NEPS_DIR)/v1/maps.f64.xz \
+                        $(GRHAYLIB_NEPS_DIR)/v1/electron.u16.xz
+	python3 "$<" "$@"

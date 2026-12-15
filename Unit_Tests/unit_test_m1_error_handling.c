@@ -11,6 +11,8 @@
 #include "ghl_m1.h"
 #include "ghl_m1_stress_energy.h"
 #include "ghl_m1_transport.h"
+#include "m1_helpers/m1_neutrino_helpers.h"
+#include "m1_helpers/m1_pressure_helpers.h"
 #include "m1_helpers/m1_thcm1_fixture_utils.h"
 #include "m1_helpers/m1_thcm1_transport_fixture.h"
 #include "m1_test_utils.h"
@@ -2186,7 +2188,7 @@ static void check_neutrino_repair_boundaries(void) {
   ghl_m1_comoving comoving = { .J = 1, .Hn = 0.5 };
   state.N = DBL_MAX;
   require_error_code(
-        ghl_m1_neutrino_build_current_from_moments(
+        m1_test_neutrino_build_current_from_moments(
               &metric, &nu, &state, &comoving, V, 1, &current),
         ghl_error_m1_invalid_state, "overflowing comoving number accepted");
   state.N = NAN;
@@ -2989,7 +2991,7 @@ static void check_closure_decomposition_basis(void) {
   const double direction[3] = { 0.6, 0.8, 0.0 };
   double thin[3][3], thick[3][3];
   require_error_code(
-        ghl_m1_compute_minerbo_decomposition(
+        m1_test_compute_minerbo_decomposition(
               &params, &metric, &rest, &beam, thin, thick),
         ghl_success, "flat-space pressure decomposition");
   for(int i = 0; i < 3; ++i) {

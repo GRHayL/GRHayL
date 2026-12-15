@@ -390,6 +390,31 @@ static void check_blocking_and_capture_controls(void) {
   test_muhat = 5.;
 }
 
+static void check_neutral_current_composition(void) {
+  const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
+  const ghl_nrpyleakage_config config
+        = { .pair_nue_anue = true, .scatter_neutrons = true, .scatter_protons = true };
+  const double saved_h = test_muhat, saved_e = test_mue, saved_p = test_xp;
+  test_muhat = 10.;
+  test_mue = 30.;
+  test_xp = .3;
+  for(int i = 0; i <= 2; ++i) {
+    const ghl_neutrino_optical_depths tau = { { i, i }, { i, i }, { i, i } };
+    ghl_neutrino_opacities k;
+    double R, Q;
+    require(
+          NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_config(
+                &config, NULL, &eos, 1.e-5, .3, 10., &tau, &k, &R, &Q)
+                == ghl_success,
+          "neutral-current leakage failed");
+    require(R == 0., "pair emission changed matter electron fraction");
+    require(Q < 0. && k.nue[0] > 0. && k.anue[0] > 0., "missing cooling or scattering");
+  }
+  test_muhat = saved_h;
+  test_mue = saved_e;
+  test_xp = saved_p;
+}
+
 static void check_selections(void) {
   const ghl_nrpyleakage_config all = NRPyLeakage_default_config(), none = { 0 };
   const ghl_nrpyleakage_config electron = { .brems_nue_anue = true };
@@ -2913,6 +2938,7 @@ int main(int argc, char **argv) {
   }
 #else
   ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = chemistry;
+  check_neutral_current_composition();
   check_leakage_input_domains();
 #if defined(__linux__)
   check_material_fd_failures();

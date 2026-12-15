@@ -1,8 +1,8 @@
-/* Independent reference replay against the PRODUCTION heavy NEPS coefficient
+/* Independent reference replay against the NEPS coefficient
  * API (ghl_m1_compute_neutrino_inelastic_coefficients and the caller-owned
- * workspace variant), linked from the landed land-validation libghl.
+ * workspace variant), linked against libghl.
  *
- * generate_reference.py builds the binary fixture from the pinned vendor
+ * generate_reference.py builds the binary fixture from the external nuX
  * kernel and independent triangular quadrature. Code-unit normalization uses only
  * public NRPyLeakage unit constants. No production table data, production FD
  * code, or archived metrics are used on the reference side.
@@ -12,13 +12,13 @@
  * domain and transaction behavior, vacuum, disabled scattering, the momentum
  * safeguard, and equality of cached and uncached coefficients.
  *
- * The map-only adapter block at the end is labeled evidence isolating raw
- * table-interpolation error from the complete production path.
+ * The map-only adapter isolates table interpolation errors from errors
+ * in the complete coefficient evaluation.
  */
 #include "ghl.h"
 #include "ghl_m1.h"
 #include "ghl_m1_neutrino_inelastic.h"
-#include "ghl_m1_neutrino_inelastic_table.h" /* map-only evidence block only */
+#include "ghl_m1_neutrino_inelastic_table.h" /* Raw interpolation check. */
 #include "neutrino_fixture_io.h"
 #include <float.h>
 #include <math.h>

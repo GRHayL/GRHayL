@@ -418,6 +418,20 @@ static void opacity_failure_transaction(void) {
   CHECK(ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, NAN, 1, &out)
         == ghl_error_m1_invalid_state);
   CHECK(memcmp(&out, &before, sizeof(out)) == 0);
+
+  /* A fixed opacity still requires a physical transported spectrum. */
+  const double invalid[][2]
+        = { { 1, 0 }, { 0, 1 }, { -1, 1 }, { 1, -1 }, { NAN, 1 }, { 1, INFINITY } };
+  for(int fixed = 0; fixed <= 1; ++fixed) {
+    r.kappa_s_fixed = fixed;
+    r.kappa_s_energy_squared = 1 - fixed;
+    for(size_t i = 0; i < sizeof invalid / sizeof *invalid; ++i) {
+      CHECK(ghl_m1_compute_neutrino_spectral_opacities(
+                  &nu, &r, invalid[i][0], invalid[i][1], &out)
+            == ghl_error_m1_invalid_state);
+      CHECK(memcmp(&out, &before, sizeof out) == 0);
+    }
+  }
 }
 
 static void check_opacity_boundaries(void) {

@@ -1,27 +1,15 @@
 #!/usr/bin/env python3
-"""Fresh independent NEPS heavy-flavor reference cases for Unit_Tests/neps_reference.
+"""Generate independent NEPS reference cases for each neutrino species.
 
-Pinned unmodified vendor kernel (vendor/kernel_nes.hpp, immutable nuX tree, see
-vendor/README.md) integrated by an independent triangular (u,v) Gauss
-quadrature. No production code or production coefficient is used here, and no
-archived holdout JSON is relabeled: every number in the emitted binary fixture and
-metrics is computed in this run.
+Integrate the external nuX kernel with triangular Gauss quadrature in (u,v).
+Compare orders 72 and 96 to estimate quadrature error. The fixture stores
+comoving N and J, relaxation and drag rates, fixed-number equilibrium energy
+and energy source in code units. The conversion uses the nuX constants A
+and K and the public unit constants in GRHayL/include/ghl_nrpyleakage.h.
 
-Per state the fixture stores independently constructed CODE-UNIT quantities:
-comoving N and J plus the expected lambda, drag, J_eq_number and energy source,
-derived only from the vendor constants A, K and the public unit constants in
-GRHayL/include/ghl_nrpyleakage.h (lines 108-120 in the pinned copy). The C
-replay compares the PRODUCTION coefficient API against these values; production
-table/production FD code is not used anywhere in generation.
-
-For the heavy group, the reference rate is the mean of one heavy neutrino (slot 2)
-and one heavy antineutrino (slot 3); aggregate multiplicity g=4 applied to the
-equilibrium/number normalization, exactly once (equal spectra). Electron
-flavors use their individual NuRates species and multiplicity one.
-
-Main quadrature order 96 with companion order 72; the fresh 72->96 relative
-differences are measured and reported here. Numerical results are reported,
-never gated on an invented accuracy threshold.
+For equal heavy spectra, average the rates in slots 2 and 3 and apply the
+multiplicity of four once in the number normalization. Electron flavors
+use their individual NuRates slots and unit multiplicity.
 """
 import ctypes, json, os, pathlib, struct, sys
 import numpy as np
@@ -131,7 +119,7 @@ class Triangular:
         return float(max(total[2], total[3]) if flavor == "nux" else total[species])
 
 if __name__ == "__main__":
-    # --- state construction (fresh seed; no archived holdout reused) ---
+    # Draw the off-grid states from a reproducible sample.
     rng = np.random.default_rng(20261118)
     states = []  # (klass, eta_e, eta_eq, theta, T_MeV, expected_fail)
     n_off = 384

@@ -1127,7 +1127,7 @@ static void boundaries(void) {
   const ghl_m1_rad_state rad = ghl_m1_neutrino_project_rad_state(&s);
   ghl_m1_sources ef = { .S_E = -13., .S = { 1., 2., 3. } };
   const ghl_m1_sources ef_before = ef;
-  CHECK(ghl_m1_neutrino_compute_EF_interaction_sources_diagnostics(
+  CHECK(ghl_m1_neutrino_compute_EF_interaction_sources_validated(
               &params, &metric, &prims, &rad, &r, NULL, &ef)
         == ghl_error_m1_microphysics_failure);
   CHECK(memcmp(&ef, &ef_before, sizeof ef) == 0);

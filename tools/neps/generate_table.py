@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Integrate the pinned nuX NEPS kernel and emit the compressed heavy-flavor rates."""
+"""Integrate the supplied nuX NEPS kernel and emit the compressed heavy-flavor rates."""
 
 import argparse
+import hashlib
 import json
 import ctypes
 from pathlib import Path
@@ -17,7 +18,6 @@ else:
     from generate_neps_projected_table import projection_operator, write_rates
 
 ptr = ctypes.POINTER(ctypes.c_double)
-PIN = "80dbfa9a819a21bd217c6c1ab250346947e921d6"
 
 # Heavy-only mu_e/T tail above the common grid. The first coordinate shares
 # the last plane of the common grid; only the higher coordinates add planes.
@@ -28,7 +28,10 @@ HEAVY_ETA_E_TAIL = np.array(
 
 
 def open_kernel(path):
-    library = ctypes.CDLL(str(path.resolve()))
+    path = path.resolve(strict=True)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    library = ctypes.CDLL(str(path))
+    print(f"Kernel DSO {path} SHA-256 {digest}", flush=True)
     library.neps_ref_fdi.argtypes = [ctypes.c_int, ctypes.c_double]
     library.neps_ref_fdi.restype = ctypes.c_double
     library.neps_ref_A.restype = ctypes.c_double
@@ -173,7 +176,7 @@ def generate_table(library, output):
         [grid["A_NM"], grid["K_NM"], grid["AK_S"]],
         [a, kernel_scale, a * kernel_scale], rtol=1e-14, atol=0.0,
     )
-    print(f"Integrating nuX kernel for grid v1 (reference revision {PIN})")
+    print("Integrating nuX kernel for grid v1")
     planes = np.concatenate((electron, HEAVY_ETA_E_TAIL[1:]))
     values = np.empty((len(planes), len(number), len(log_theta), 2))
     for i, eta_e in enumerate(planes):

@@ -56,7 +56,9 @@ reads compiled tables for neutrino scattering on electrons and positrons
 (NEPS). The standalone Makefile and the [Cactus configuration script](../../implementations/GRHayLib/configure.sh)
 use [Python 3](../../tools/neps/emit_tables.py) to expand the compressed
 coefficients into a private header. Only the inelastic kernel depends on
-this header in the standalone library. No table file is read at runtime.
+this header in the standalone library. The [Cactus dependencies](../../implementations/GRHayLib/src/make.configuration.deps)
+regenerate the scratch header when the emitter or its coefficient inputs change.
+No table file is read at runtime.
 
 Evidence (descriptive behavior): `configure::NEPS_TABLE` and `tools/neps/emit_tables.py::write_tables`.
 
@@ -65,7 +67,7 @@ output directory. The two generators share a projection operator that blends
 nodal values with a 75% contribution from the least-squares fit to a
 piecewise linear basis.
 
-For the heavy group, `generate_table.py` integrates the vendored nuX kernel
+For the heavy group, `generate_table.py` integrates the external nuX kernel
 via a C++ adapter, averaging heavy neutrino and antineutrino rates before
 taking their logarithms. It projects the log rates on the existing
 fixed-number degeneracy and log-temperature-ratio axes. The grid in
@@ -81,7 +83,7 @@ lookup.
 Evidence (generated evidence): `tools/neps/generate_table.py::project_heavy_log_rates`; corroboration: `generate_neps_projected_table.py::projection_operator`.
 
 For the electron flavors, `generate_neps_projected_table.py` reads
-`electron_projection_input.npz` and refines the electron degeneracy,
+the external `electron_projection_input.npz` supplied through `--input` and refines the electron degeneracy,
 fixed-number degeneracy and log-temperature-ratio axes by factors of
 four, two and two. It stores energy and momentum log rates as little-endian
 16-bit codes in units of 1/4096. The build emits one C string per temperature row.

@@ -67,7 +67,7 @@ The absorbed number and energy from νₑ + ν̄ₑ → e⁻ + e⁺ depend on sp
 
 [Pair source model](neutrino-pair-source-model.md)
 · [Leakage pair coefficients](../../../docs/raw/NRPyLeakage_pair_rates.md)
-· [nuX_NuRates kernels](https://github.com/jaykalinani/nuX/tree/odesolvers/nuX_NuRates/src)
+· [nuX_NuRates reference inputs](../../../Unit_Tests/neps_reference/README.md)
 
 ### Inelastic neutrino–electron and positron scattering
 

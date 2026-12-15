@@ -56,11 +56,11 @@ The supplemental LS220, cold recoil, and grey pair panels require their own read
 
 ### TestData Reference Files And Replay
 
-TestData stores the canonical reference data files and their provenance and SHA-256 manifest under `Neutrinos/`. The panels include independent quadrature and provider comparisons, approximate pair-model comparisons, and an exact historical default regression. The reference data file inventory identifies the provider and conventions for each panel. V1 readers support historical single-endpoint records where applicable. V2 pairs baseline and perturbed endpoints. V3 NuLib and WeakRates panels retain one copy of each distinct complete pair. [Reference files, formats, and build commands](../../../Unit_Tests/nrpyleakage_reference.md)
+TestData stores the binary fixtures under `Neutrinos/`. GRHayL keeps the [SHA-256 manifest](../../../Unit_Tests/neutrino_reference/SHA256SUMS) with its test code. The panels include independent quadrature and provider comparisons, approximate pair-model comparisons, and an exact historical default regression. The reference data file inventory identifies the provider and conventions for each panel. V1 readers support historical single-endpoint records where applicable. V2 pairs baseline and perturbed endpoints. V3 NuLib and WeakRates panels retain one copy of each distinct complete pair. [Reference files, formats, and build commands](../../../Unit_Tests/nrpyleakage_reference.md)
 
 Evidence (descriptive behavior): `nrpyleakage_reference.md`.
 
-The focused runner takes the configured HDF5 and recoil modes in that order. It verifies required checksums before replay. Set `NEUTRINO_FIXTURE_DIR` to a local canonical reference data file directory with its manifest. The download path retrieves the manifest and required reference data files from `Neutrinos/` at the [pinned TestData revision](../../../.github/neutrino-replay-testdata-ref). The SLy4 replays use separate legacy reference data files.
+The focused runner takes the configured HDF5 and recoil modes in that order. It verifies required checksums before replay. Set `NEUTRINO_FIXTURE_DIR` to a local directory of binary fixtures. Otherwise the runner downloads the required files from `Neutrinos/` at the [pinned TestData revision](../../../.github/neutrino-replay-testdata-ref). The SLy4 replays use separate legacy reference data files.
 
 Evidence (scientific/interface requirement): `.github/run_nrpyleakage_tests.sh::NEUTRINO_FIXTURE_DIR`.
 

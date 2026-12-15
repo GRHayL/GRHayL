@@ -58,9 +58,11 @@ Evidence (descriptive behavior): `NRPyLeakage_rate_helpers.h::nrpyl_effective_em
 
 ### Matter-Source Signs And Valencia Projections
 
-Before baryon-mass and geometric-unit scaling, the fluid-frame source convention is:
+When either electron-flavor capture channel or nucleon decay is enabled, the fluid-frame sources before baryon-mass and geometric-unit scaling are
 
 $$R_{\rm source} = R_{\bar\nu_e}^{\rm eff} - R_{\nu_e}^{\rm eff}, \qquad Q_{\rm source} = -\left(Q_{\nu_e}^{\rm eff} + Q_{\bar\nu_e}^{\rm eff} + 4Q_{\nu_x}^{\rm eff}\right).$$
+
+With all charged-current reactions disabled, `R_source` is zero at every optical depth. Pair emission conserves electron lepton number even when neutrinos and antineutrinos escape at different rates. The same energy equation still applies.
 
 Positive `R_source` raises matter $Y_e$; positive cooling yields negative `Q_source`, reducing internal energy. The C implementation multiplies `R_source` by the atomic mass unit and cgs-to-geometric conversion and converts `Q_source` to geometric units. Under $\rho_b = m_u n_b$, `R_source` sources $\rho_b Y_e$ directly (an EOS using a different baryon-mass reference requires consistent adaptation). In the homogeneous optically thin test, $dY_e/dt = R_{\rm source}/\rho$ and $d\epsilon/dt = Q_{\rm source}/\rho$.
 

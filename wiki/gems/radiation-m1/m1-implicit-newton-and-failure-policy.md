@@ -68,6 +68,25 @@ The fixed-coefficient residual depends on E/F alone. After convergence,
 the solver constructs the endpoint current and advances number by backward
 Euler using that current.
 
+At high transport optical depth in moving fluid, roundoff in the comoving
+flux can dominate the momentum residual. For fixed rates without a nonlinear
+pair gain, the solver rescales the momentum equations and replaces the
+energy row by a linear combination of the Eulerian equations. Write
+\(C=E-V^iF_i\), \(b=\kappa_{a,E}/\kappa_{\rm tr}\), and let \(\Delta\)
+denote the change from the base state. The replacement row is
+
+$$
+(1-b+b/W^2)\Delta E -(1-b)V^i\Delta F_i =
+\Delta t_\alpha(\eta_E-\kappa_{a,E}C)/W.
+$$
+
+For pure scattering this gives \(\Delta C=0\). The Jacobian uses the
+derivative of this row and the same momentum scaling. The Newton merit
+uses the transformed equations. The reported maximum absolute residual
+uses the original Eulerian equations.
+
+Evidence (descriptive behavior): `ghl_m1_neutrino_implicit_solve.c::stiff_residual` and `ghl_m1_neutrino_implicit_solve.c::stiff_jacobian`.
+
 ## Analytic Jacobian
 
 On the frozen-coefficient homogeneous path, Newton first differentiates the

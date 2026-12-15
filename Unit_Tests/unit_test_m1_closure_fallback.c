@@ -3,6 +3,7 @@
 #include "../GRHayL/Radiation/ghl_m1_minerbo_root.h"
 #include "../GRHayL/Radiation/ghl_m1_utils.h"
 #include "ghl_m1.h"
+#include "m1_helpers/m1_pressure_helpers.h"
 #include "m1_test_utils.h"
 
 #include <float.h>
@@ -347,7 +348,7 @@ static void check_private_comoving_invariant(void) {
   m1_setup_flat_metric(&metric);
   const double Pdd[4][4] = { { 0.0 }, { 0.0, 2.0, 0.0, 0.0 }, { 0.0 }, { 0.0 } };
   ghl_m1_closure_evaluation evaluation = { 0 };
-  if(ghl_m1_closure_private_finish_evaluation(
+  if(m1_test_closure_finish_evaluation(
            &metric, Pdd, 2.0, 1.0, 2.0, 1.0, 4.0, 0.5, 0.5, &evaluation)
            != ghl_success
      || evaluation.P[0][0] != 2.0 || evaluation.P[1][1] != 0.0
@@ -362,7 +363,7 @@ static void check_private_comoving_invariant(void) {
     .normalized_residual = 28.0,
     .physical_xi = 29.0
   };
-  if(ghl_m1_closure_private_finish_evaluation(
+  if(m1_test_closure_finish_evaluation(
            &metric, Pdd, 2.0, 1.0, 2.0, 1.0, 0.0, 0.5, 0.5, &evaluation)
            != ghl_error_m1_invalid_state
      || evaluation.P[0][0] != 17.0 || evaluation.P[1][1] != 21.0

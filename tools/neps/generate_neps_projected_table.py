@@ -8,7 +8,6 @@ from pathlib import Path
 import numpy as np
 from scipy.linalg import solve
 
-SOURCE = Path(__file__).resolve().parent
 SUBDIVISIONS = (4, 2, 2)
 PROJECTION_FRACTION = 0.75
 LOG_SCALE = 4096
@@ -106,9 +105,7 @@ def write_rates(path, rates):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--input", type=Path, default=SOURCE / "electron_projection_input.npz"
-    )
+    parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)

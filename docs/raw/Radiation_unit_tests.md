@@ -347,8 +347,10 @@ grammar and operation-specific contracts before comparison.
 The [Ubuntu GCC workflow](../../.github/workflows/github-actions-Ubuntu-gcc.yml)
 runs the [M1 action](../../.github/actions/run_m1/action.yml) in both HDF5 modes
 with GCC and Clang on Ubuntu and macOS and with Intel on Ubuntu. The Ubuntu
-24.04 GCC job with HDF5 also runs the interaction reference replays and
-checks 100% line and branch coverage before uploading the M1 report. The [runner](../../.github/run_m1_tests.sh) passes its arguments
+24.04 GCC and Clang jobs with HDF5 also run the interaction reference replays.
+GCC checks 100% line and branch coverage before uploading the M1 report.
+Clang exports coverage for the library and test executables in both HDF5
+modes. Codecov finalization waits for the M1 matrix. The [runner](../../.github/run_m1_tests.sh) passes its arguments
 to `./configure -r`, builds with `make tests` and runs the M1 executables.
 It downloads the raw Radiation fixtures at the revision in
 `.github/radiation-testdata-ref`. Set `M1_FIXTURE_DIR` to replay a local

@@ -13,7 +13,7 @@ force source-update failures on Linux.
 | --- | --- | --- |
 | M1 library tests and discrete transport comparisons | [M1 runner](../../../.github/run_m1_tests.sh) | Pinned `radiation/` or local `M1_FIXTURE_DIR` |
 | Shared material and leakage checks | [NRPyLeakage runner](../../../.github/run_nrpyleakage_tests.sh) | Separately pinned `Neutrinos/` or local `NEUTRINO_FIXTURE_DIR` |
-| M1 and leakage interaction comparisons | [Reference replay script](../../../Unit_Tests/run_neutrino_reference_replays.sh) | Local `Neutrinos/` with `SHA256SUMS` |
+| M1 and leakage interaction comparisons | [Reference replay script](../../../Unit_Tests/run_neutrino_reference_replays.sh) | Pinned `Neutrinos/` and `radiation/` panels or local overrides |
 | Independent neutrino–electron scattering coefficients | [NEPS comparison script](../../../Unit_Tests/neps_reference/build_and_run.sh) | `NEPS_FIXTURE_DIR` or regenerated nuX points |
 
 ## Detail
@@ -65,33 +65,27 @@ for the M1 matrix and the additional Clang selection.
 
 ### Neutrino interaction reference replays
 
-The Ubuntu 24.04 GCC build with HDF5 runs the combined comparisons.
-CI starts with the [pinned Neutrinos revision](../../../.github/neutrino-replay-testdata-ref),
-adds three independent NEPS panels from the [Radiation revision](../../../.github/radiation-testdata-ref)
-and uses the [supplemental comparisons](../../../Unit_Tests/neutrino_reference/README.md)
-for NuLib scattering, capture shifts and recoil. The runner verifies the
-combined checksum manifest before reading the panels.
+The Ubuntu 24.04 GCC and Clang builds with HDF5 run the same script as
+local builds. It downloads the [pinned Neutrinos data](../../../.github/neutrino-replay-testdata-ref)
+and the independent NEPS panels from the [Radiation revision](../../../.github/radiation-testdata-ref).
+It stages the [NuLib and NuRates comparisons](../../../Unit_Tests/neutrino_reference/README.md)
+in a temporary directory and verifies the panels against the [SHA-256 manifest](../../../Unit_Tests/neutrino_reference/SHA256SUMS).
 
 Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::radiation-m1`.
 
-For local comparisons, configure a fresh HDF5 build with
-neutral-current recoil enabled. The combined script sets the Linux loader
-path to `build/lib`. These commands assume the default build directory
-and a local TestData directory.
+For local runs, configure with HDF5 and neutral-current recoil enabled.
+The script sets the Linux loader path to `build/lib` and builds the tests.
 
 ```sh
 ./configure --noomp --enable-nc-grey-recoil-form-factors
 bash Unit_Tests/run_neutrino_reference_replays.sh
 ```
 
-The script defaults to `../TestData/Neutrinos`. Override
-`NEUTRINO_FIXTURE_DIR` to name another directory. It checks SHA-256 entries
-for the required comparison files, builds the relevant executables and
-runs the shared leakage checks, archived interaction comparisons,
-transported opacity, capture, coupled collision and inelastic checks.
-The script invokes the leakage runner in this tree
-with the same local data directory. The leakage runner uses its own
-TestData revision for standalone downloads.
+For offline runs set `NEUTRINO_FIXTURE_DIR` to the pinned `Neutrinos/`
+directory and `M1_FIXTURE_DIR` to the pinned `radiation/` directory.
+The script also accepts the independent NEPS files in `NEUTRINO_FIXTURE_DIR`.
+It leaves both directories unchanged. The leakage runner verifies its own
+inputs before running the shared interaction checks.
 
 Both builds compile the [archived M1 driver](../../../Unit_Tests/unit_test_m1_archived_interactions.c).
 Without HDF5 it returns success without reading data. With HDF5 it takes
@@ -114,8 +108,9 @@ NEPS_FLAVOR=nue NEPS_FIXTURE_DIR="$PWD/../TestData/Neutrinos" \
 
 Standalone defaults are `nux` and the sibling `Neutrinos` directory,
 with a historical `radiation` fallback only when no directory is supplied
-and the requested member is missing. `NEPS_REGENERATE=1` builds the C++ nuX
-kernel and regenerates independent points. [Production table generation](../../architecture/generated-boundaries.md#neutrino-scattering-tables)
+and the requested member is missing. To regenerate independent points, set
+`NUX_NURATES_SRC` to the external kernel source directory and run with
+`NEPS_REGENERATE=1`. [Production table generation](../../architecture/generated-boundaries.md#neutrino-scattering-tables)
 is a separate procedure. This comparison runs outside `make tests`.
 
 Evidence (descriptive behavior): `Unit_Tests/neps_reference/build_and_run.sh::NEPS_REGENERATE`; corroboration: `Unit_Tests/neps_reference/build_and_run.sh::NEPS_FIXTURE_DIR`.
@@ -128,13 +123,6 @@ header search unchanged. `NEPS_BUILD` selects the working directory and
 `NEPS_BUILD` as the parent directory for per-flavor results.
 
 Evidence (descriptive behavior): `Unit_Tests/neps_reference/build_and_run.sh::NEPS_GHL_DSO`; corroboration: `Unit_Tests/neps_reference/build_and_run.sh::NEPS_RESULTS`.
-
-### LS220 inputs
-
-`Neutrinos/m1_ls220_states.csv` supplies density in g/cm³, temperature
-in MeV and electron fraction for material and heavy-flavor comparisons.
-It contains input states only. The ordinary runner does not require this CSV. The sibling TestData `Neutrinos/PROVENANCE.md` describes the
-radiation states to construct from the LS220 grid.
 
 ### THC_M1 reference data
 

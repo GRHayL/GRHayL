@@ -233,6 +233,40 @@ static void source_number_add(source_state *s, double increment) {
   s->N_tail = tail - (s->N - sum.hi);
 }
 
+/* Keep a common power of two outside eta_N - kappa_a_N * n until the
+ * timestep is applied. A tiny opacity times n can round to zero even at
+ * unit optical depth. Only scale rates up, preserving the large-rate
+ * overflow checks and the compensated N/Gamma correction near equilibrium. */
+typedef struct {
+  double value;
+  int exponent;
+} number_source;
+
+static number_source source_number_imbalance(
+      const ghl_m1_neutrino_rates *rates,
+      const source_state *s,
+      double Gamma_N) {
+  int exponent;
+  frexp(fmax(rates->eta_N, rates->kappa_a_N), &exponent);
+  if(exponent > 0) {
+    exponent = 0;
+  }
+  const double kappa = scalbn(rates->kappa_a_N, -exponent);
+  const double eta = scalbn(rates->eta_N, -exponent);
+  const double n = s->N / Gamma_N;
+  const double tail = (fma(-n, Gamma_N, s->N) + s->N_tail) / Gamma_N;
+  return (number_source){ fma(-kappa, tail, fma(-kappa, n, eta)), exponent };
+}
+
+static double source_number_product(number_source source, double factor) {
+  if(source.exponent == 0) {
+    return source.value * factor;
+  }
+  int es, ef;
+  const double product = frexp(source.value, &es) * frexp(factor, &ef);
+  return scalbn(product, es + ef + source.exponent);
+}
+
 static ghl_m1_neutrino_state
 source_undensitize(const time_context *c, const source_state *s) {
   const double volume = c->metric->sqrt_detgamma;
@@ -314,17 +348,13 @@ static ghl_error_codes_t source_stage(
                  : ghl_error_m1_implicit_admissibility;
   }
   const double h_alpha = c->metric->lapse * h;
-  const double opacity = c->rates->kappa_a_N / current.Gamma_N;
-  const double denominator = 1.0 + h_alpha * opacity;
-  /* Form the small BE increment without subtracting two rounded endpoints.
-   * Correct the rounded N/Gamma quotient before cancellation in eta-ka*n.
-   * The increment also supplies h*f_N(stage) for SDIRK and physical exchange. */
-  const double n = base->N / current.Gamma_N;
-  const double n_tail
-        = (fma(-n, current.Gamma_N, base->N) + base->N_tail) / current.Gamma_N;
-  const double source = fma(-c->rates->kappa_a_N, n, c->rates->eta_N);
-  const double corrected_source = fma(-c->rates->kappa_a_N, n_tail, source);
-  *number_delta = (h_alpha / denominator) * corrected_source;
+  const double denominator
+        = 1.0
+          + ghl_m1_scaled_product_ratio(
+                h_alpha, c->rates->kappa_a_N, 1., current.Gamma_N, false);
+  /* The increment also supplies h*f_N(stage) for SDIRK and physical exchange. */
+  const number_source source = source_number_imbalance(c->rates, base, current.Gamma_N);
+  *number_delta = source_number_product(source, h_alpha / denominator);
   source_number_add(out, *number_delta);
   /* Under strong damping the small retained endpoint must not be obtained
    * by subtracting an almost equal decrement from base.N. Reuse the shared
@@ -533,7 +563,8 @@ static ghl_error_codes_t ros2_jacobian(
 typedef struct {
   ghl_m1_closure closure;
   double V[3], VD[3], W;
-  double rhs[4], number_rhs, Gamma_N;
+  double rhs[4], Gamma_N;
+  number_source number_rhs;
 } ros2_evaluation;
 
 /* Evaluate physical stages once: the checked first endpoint is reused as
@@ -590,16 +621,15 @@ static ghl_error_codes_t ros2_evaluate(
   for(int i = 0; i < 3; ++i) {
     e->rhs[i + 1] = scale * sources.S[i];
   }
-  const double n = s->N / current.Gamma_N;
-  const double tail = (fma(-n, current.Gamma_N, s->N) + s->N_tail) / current.Gamma_N;
-  const double imbalance = fma(-c->rates->kappa_a_N, n, c->rates->eta_N);
-  e->number_rhs = alpha * fma(-c->rates->kappa_a_N, tail, imbalance);
+  e->number_rhs = source_number_imbalance(c->rates, s, current.Gamma_N);
   for(int i = 0; i < 4; ++i) {
     if(!isfinite(e->rhs[i])) {
       return ghl_error_m1_invalid_state;
     }
   }
-  return isfinite(e->number_rhs) ? ghl_success : ghl_error_m1_invalid_state;
+  return isfinite(source_number_product(e->number_rhs, alpha))
+               ? ghl_success
+               : ghl_error_m1_invalid_state;
 }
 
 static ghl_error_codes_t ros2_step(
@@ -641,7 +671,8 @@ static ghl_error_codes_t ros2_step(
      || ghl_m1_dense_lu_solve_checked(4, matrix[0], pivots, k1) != ghl_success) {
     return ghl_error_m1_implicit_solve_failure;
   }
-  const double k1N = h * initial->number_rhs / denominator;
+  const double h_alpha = h * c->metric->lapse;
+  const double k1N = source_number_product(initial->number_rhs, h_alpha) / denominator;
   source_state stage_state = *in;
   for(int i = 0; i < 4; ++i) {
     stage_state.U[i] += k1[i];
@@ -658,7 +689,8 @@ static ghl_error_codes_t ros2_step(
   if(ghl_m1_dense_lu_solve_checked(4, matrix[0], pivots, k2) != ghl_success) {
     return ghl_error_m1_implicit_solve_failure;
   }
-  const double k2N = (h * stage_eval.number_rhs - 2.0 * k1N) / denominator;
+  const double k2N = (source_number_product(stage_eval.number_rhs, h_alpha) - 2.0 * k1N)
+                     / denominator;
   *out = *in;
   for(int i = 0; i < 4; ++i) {
     out->U[i] += 1.5 * k1[i] + 0.5 * k2[i];

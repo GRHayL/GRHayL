@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_implicit.h"
+#include "m1_helpers/m1_neutrino_helpers.h"
 #include "m1_helpers/m1_thcm1_rusanov_fixture.h"
 #include "m1_neutrino_seeded_test_utils.h"
 
@@ -146,22 +147,22 @@ static void check_neutrino_number_transport_boundaries(
     fail_case("NULL number-current state changed output", 300);
   }
 
-  if(ghl_m1_neutrino_build_current_from_moments(
+  if(m1_test_neutrino_build_current_from_moments(
            NULL, nu_params, &state, &comoving, V_con, 1.0, &current)
            != ghl_error_m1_null_pointer
-     || ghl_m1_neutrino_build_current_from_moments(
+     || m1_test_neutrino_build_current_from_moments(
               metric, NULL, &state, &comoving, V_con, 1.0, &current)
               != ghl_error_m1_null_pointer
-     || ghl_m1_neutrino_build_current_from_moments(
+     || m1_test_neutrino_build_current_from_moments(
               metric, nu_params, NULL, &comoving, V_con, 1.0, &current)
               != ghl_error_m1_null_pointer
-     || ghl_m1_neutrino_build_current_from_moments(
+     || m1_test_neutrino_build_current_from_moments(
               metric, nu_params, &state, NULL, V_con, 1.0, &current)
               != ghl_error_m1_null_pointer
-     || ghl_m1_neutrino_build_current_from_moments(
+     || m1_test_neutrino_build_current_from_moments(
               metric, nu_params, &state, &comoving, NULL, 1.0, &current)
               != ghl_error_m1_null_pointer
-     || ghl_m1_neutrino_build_current_from_moments(
+     || m1_test_neutrino_build_current_from_moments(
               metric, nu_params, &state, &comoving, V_con, 1.0, NULL)
               != ghl_error_m1_null_pointer) {
     fail_case("number-current moment NULL boundary failed", 300);
@@ -169,92 +170,92 @@ static void check_neutrino_number_transport_boundaries(
 
   ghl_m1_neutrino_parameters bad_nu = *nu_params;
   bad_nu.N_floor = NAN;
-  if(ghl_m1_neutrino_build_current_from_moments(
+  if(m1_test_neutrino_build_current_from_moments(
            metric, &bad_nu, &state, &comoving, V_con, 1.0, &current)
      != ghl_error_m1_invalid_state) {
     fail_case("nonfinite N floor was accepted", 301);
   }
   bad_nu.N_floor = -1.0;
-  if(ghl_m1_neutrino_build_current_from_moments(
+  if(m1_test_neutrino_build_current_from_moments(
            metric, &bad_nu, &state, &comoving, V_con, 1.0, &current)
      != ghl_error_m1_invalid_state) {
     fail_case("negative N floor was accepted", 302);
   }
   bad_nu = *nu_params;
   bad_nu.J_floor = NAN;
-  if(ghl_m1_neutrino_build_current_from_moments(
+  if(m1_test_neutrino_build_current_from_moments(
            metric, &bad_nu, &state, &comoving, V_con, 1.0, &current)
      != ghl_error_m1_invalid_state) {
     fail_case("nonfinite J floor was accepted", 303);
   }
   bad_nu.J_floor = -1.0;
-  if(ghl_m1_neutrino_build_current_from_moments(
+  if(m1_test_neutrino_build_current_from_moments(
            metric, &bad_nu, &state, &comoving, V_con, 1.0, &current)
      != ghl_error_m1_invalid_state) {
     fail_case("negative J floor was accepted", 304);
   }
   bad_nu = *nu_params;
   bad_nu.Gamma_N_floor = NAN;
-  if(ghl_m1_neutrino_build_current_from_moments(
+  if(m1_test_neutrino_build_current_from_moments(
            metric, &bad_nu, &state, &comoving, V_con, 1.0, &current)
      != ghl_error_m1_invalid_state) {
     fail_case("nonfinite Gamma floor was accepted", 305);
   }
   bad_nu.Gamma_N_floor = -1.0;
-  if(ghl_m1_neutrino_build_current_from_moments(
+  if(m1_test_neutrino_build_current_from_moments(
            metric, &bad_nu, &state, &comoving, V_con, 1.0, &current)
      != ghl_error_m1_invalid_state) {
     fail_case("negative Gamma floor was accepted", 306);
   }
   ghl_m1_neutrino_state bad_state = state;
   bad_state.N = NAN;
-  if(ghl_m1_neutrino_build_current_from_moments(
+  if(m1_test_neutrino_build_current_from_moments(
            metric, nu_params, &bad_state, &comoving, V_con, 1.0, &current)
      != ghl_error_m1_invalid_state) {
     fail_case("nonfinite neutrino number was accepted", 307);
   }
   bad_nu = *nu_params;
   bad_nu.N_floor = 2.0;
-  if(ghl_m1_neutrino_build_current_from_moments(
+  if(m1_test_neutrino_build_current_from_moments(
            metric, &bad_nu, &state, &comoving, V_con, 1.0, &current)
      != ghl_error_m1_invalid_state) {
     fail_case("number below the configured floor was accepted", 308);
   }
 
   ghl_m1_comoving bad_comoving = comoving;
-  if(ghl_m1_neutrino_build_current_from_moments(
+  if(m1_test_neutrino_build_current_from_moments(
            metric, nu_params, &state, &bad_comoving, V_con, NAN, &current)
      != ghl_error_m1_invalid_state) {
     fail_case("nonfinite Lorentz factor was accepted", 309);
   }
-  if(ghl_m1_neutrino_build_current_from_moments(
+  if(m1_test_neutrino_build_current_from_moments(
            metric, nu_params, &state, &bad_comoving, V_con, 0.5, &current)
      != ghl_error_m1_invalid_state) {
     fail_case("subunit Lorentz factor was accepted", 310);
   }
   bad_comoving = comoving;
   bad_comoving.J = NAN;
-  if(ghl_m1_neutrino_build_current_from_moments(
+  if(m1_test_neutrino_build_current_from_moments(
            metric, nu_params, &state, &bad_comoving, V_con, 1.0, &current)
      != ghl_error_m1_invalid_state) {
     fail_case("nonfinite comoving energy was accepted", 311);
   }
   bad_comoving.J = 0.0;
-  if(ghl_m1_neutrino_build_current_from_moments(
+  if(m1_test_neutrino_build_current_from_moments(
            metric, nu_params, &state, &bad_comoving, V_con, 1.0, &current)
      != ghl_error_m1_invalid_state) {
     fail_case("nonpositive comoving energy was accepted", 312);
   }
   bad_comoving = comoving;
   bad_comoving.Hn = NAN;
-  if(ghl_m1_neutrino_build_current_from_moments(
+  if(m1_test_neutrino_build_current_from_moments(
            metric, nu_params, &state, &bad_comoving, V_con, 1.0, &current)
      != ghl_error_m1_invalid_state) {
     fail_case("nonfinite comoving number flux was accepted", 313);
   }
   bad_comoving = comoving;
   bad_comoving.HU[0] = NAN;
-  if(ghl_m1_neutrino_build_current_from_moments(
+  if(m1_test_neutrino_build_current_from_moments(
            metric, nu_params, &state, &bad_comoving, V_con, 1.0, &current)
      != ghl_error_m1_invalid_state) {
     fail_case("nonfinite comoving spatial flux was accepted", 314);
@@ -263,14 +264,14 @@ static void check_neutrino_number_transport_boundaries(
   bad_comoving = comoving;
   bad_comoving.J = DBL_MIN;
   bad_comoving.Hn = DBL_MAX;
-  if(ghl_m1_neutrino_build_current_from_moments(
+  if(m1_test_neutrino_build_current_from_moments(
            metric, nu_params, &state, &bad_comoving, V_con, 1.0, &current)
      != ghl_error_m1_invalid_state) {
     fail_case("nonfinite Gamma_N was accepted", 315);
   }
   bad_comoving = comoving;
   bad_comoving.Hn = 1.0;
-  if(ghl_m1_neutrino_build_current_from_moments(
+  if(m1_test_neutrino_build_current_from_moments(
            metric, nu_params, &state, &bad_comoving, V_con, 1.0, &current)
      != ghl_error_m1_invalid_state) {
     fail_case("nonpositive Gamma_N with N>0 was accepted", 316);
@@ -279,7 +280,7 @@ static void check_neutrino_number_transport_boundaries(
   bad_state.N = 0.0;
   ghl_m1_neutrino_parameters zero_nu = *nu_params;
   zero_nu.N_floor = 0.0;
-  const ghl_error_codes_t zero_gamma_error = ghl_m1_neutrino_build_current_from_moments(
+  const ghl_error_codes_t zero_gamma_error = m1_test_neutrino_build_current_from_moments(
         metric, &zero_nu, &bad_state, &bad_comoving, V_con, 1.0, &current);
   if(zero_gamma_error != ghl_success) {
     fail_case("zero-N singular Gamma_N returned an error", 317);
@@ -294,7 +295,7 @@ static void check_neutrino_number_transport_boundaries(
 
   bad_comoving = comoving;
   double huge_V[3] = { DBL_MAX, 0.0, 0.0 };
-  if(ghl_m1_neutrino_build_current_from_moments(
+  if(m1_test_neutrino_build_current_from_moments(
            metric, nu_params, &state, &bad_comoving, huge_V, DBL_MAX, &current)
      != ghl_error_m1_invalid_state) {
     fail_case("nonfinite number transport velocity was accepted", 318);
@@ -304,12 +305,12 @@ static void check_neutrino_number_transport_boundaries(
   bad_comoving.Hn = 1.0;
   bad_state.N = DBL_MAX;
   double large_V[3] = { 1.0, 0.0, 0.0 };
-  if(ghl_m1_neutrino_build_current_from_moments(
+  if(m1_test_neutrino_build_current_from_moments(
            metric, nu_params, &bad_state, &bad_comoving, large_V, 3.0, &current)
      != ghl_error_m1_invalid_state) {
     fail_case("nonfinite number flux was accepted", 319);
   }
-  if(ghl_m1_neutrino_build_current_from_moments(
+  if(m1_test_neutrino_build_current_from_moments(
            metric, nu_params, &state, &bad_comoving, large_V, 3.0, &current)
      != ghl_error_m1_invalid_state) {
     fail_case("superluminal number transport velocity was accepted", 320);

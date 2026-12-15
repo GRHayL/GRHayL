@@ -119,7 +119,8 @@ the supplied neutrino number at the matter temperature.
 ## Reference and physical limitations
 
 The offline numerical coefficients derive from the relativistic-electron
-zeroth angular kernel in [nuX_NuRates](https://github.com/jaykalinani/nuX/tree/80dbfa9a819a21bd217c6c1ab250346947e921d6/nuX_NuRates/src).
+zeroth angular kernel in nuX_NuRates. The reference build instructions in
+`Unit_Tests/neps_reference/README.md` identify the external headers.
 Independent test code integrates that two-energy kernel; production does not
 perform runtime spectral quadrature. Agreement establishes the numerical
 approximation to that reference, not the validity of an arbitrary spectrum

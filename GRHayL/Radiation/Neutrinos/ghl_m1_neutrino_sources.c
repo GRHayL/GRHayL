@@ -96,7 +96,6 @@ static ghl_error_codes_t compute_EF_sources_from_closure(
       const ghl_m1_closure *restrict closure,
       const ghl_m1_neutrino_rates *restrict rates,
       ghl_m1_sources *restrict EF_sources,
-      const bool use_private_entry,
       const ghl_m1_pair_emission *pair_emission) {
 
   /* E/F-only calls cannot reconstruct a fixed-number spectrum. */
@@ -105,13 +104,8 @@ static ghl_error_codes_t compute_EF_sources_from_closure(
   }
   ghl_m1_comoving comoving;
   double V_con[3], V_cov[3], W;
-  const ghl_error_codes_t error = use_private_entry
-                                        ? ghl_m1_compute_comoving_moments_validated(
-                                                m1_params, metric, prims, rad_state,
-                                                closure, &comoving, V_con, V_cov, &W)
-                                        : ghl_m1_compute_comoving_moments_with_velocity(
-                                                m1_params, metric, prims, rad_state,
-                                                closure, &comoving, V_con, V_cov, &W);
+  const ghl_error_codes_t error = ghl_m1_compute_comoving_moments_validated(
+        m1_params, metric, prims, rad_state, closure, &comoving, V_con, V_cov, &W);
   if(error != ghl_success) {
     return error;
   }
@@ -220,41 +214,6 @@ ghl_error_codes_t ghl_m1_neutrino_sources_from_closure_validated(
         NULL, workspace);
 }
 
-ghl_error_codes_t ghl_m1_neutrino_compute_EF_interaction_sources_diagnostics(
-      const ghl_m1_parameters *restrict m1_params,
-      const ghl_metric_quantities *restrict metric,
-      const ghl_primitive_quantities *restrict prims,
-      const ghl_m1_rad_state *restrict rad_state,
-      const ghl_m1_neutrino_rates *restrict rates,
-      bool *restrict closure_fallback_observed,
-      ghl_m1_sources *restrict EF_sources) {
-
-  if(m1_params == NULL || metric == NULL || prims == NULL || rad_state == NULL
-     || rates == NULL || EF_sources == NULL) {
-    return ghl_error_m1_null_pointer;
-  }
-
-  const ghl_error_codes_t rates_error
-        = ghl_m1_neutrino_validate_single_species_rates(rates, NULL);
-  if(rates_error != ghl_success) {
-    return rates_error;
-  }
-
-  ghl_m1_closure closure;
-  ghl_error_codes_t error = ghl_m1_compute_closure_with_primitives(
-        m1_params, metric, prims, rad_state, &closure);
-  if(error != ghl_success) {
-    return error;
-  }
-  if(closure_fallback_observed != NULL
-     && (closure.solve_status == ghl_m1_closure_solve_endpoint_fallback
-         || closure.solve_status == ghl_m1_closure_solve_iteration_exhausted)) {
-    *closure_fallback_observed = true;
-  }
-  return compute_EF_sources_from_closure(
-        m1_params, metric, prims, rad_state, &closure, rates, EF_sources, false, NULL);
-}
-
 ghl_error_codes_t ghl_m1_neutrino_compute_EF_interaction_sources_with_closure_validated(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_metric_quantities *restrict metric,
@@ -283,8 +242,7 @@ ghl_error_codes_t ghl_m1_neutrino_compute_EF_interaction_sources_with_closure_va
     *closure_fallback_observed = true;
   }
   const ghl_error_codes_t source_error = compute_EF_sources_from_closure(
-        m1_params, metric, prims, rad_state, &closure, rates, EF_sources, true,
-        pair_emission);
+        m1_params, metric, prims, rad_state, &closure, rates, EF_sources, pair_emission);
   if(source_error == ghl_success && closure_out != NULL) {
     *closure_out = closure;
   }

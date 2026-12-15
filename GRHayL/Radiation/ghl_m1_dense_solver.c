@@ -140,25 +140,57 @@ static ghl_error_codes_t dense_eliminate(
       if(!deferred) {
         a[i][k] = pivots != NULL ? factor : 0.0;
       }
-      if(entry != 0.0 && fabs(factor) < DBL_MIN) {
-        for(size_t j = k + 1; j < n; ++j) {
-          a[i][j] -= scaled_quotient(a[k][j], entry, a[k][k], 0);
-        }
-        if(b != NULL) {
-          b[i] -= scaled_quotient(b[k], entry, a[k][k], 0);
-        }
-        continue;
-      }
+      const bool tiny_factor = entry != 0.0 && fabs(factor) < DBL_MIN;
       for(size_t j = k + 1; j < n; ++j) {
-        a[i][j] = pivots != NULL ? lu_subtract_product(a[i][j], factor, a[k][j])
-                                 : a[i][j] - factor * a[k][j];
+        const double old = a[i][j], upper = a[k][j];
+        if(tiny_factor) {
+          a[i][j] -= scaled_quotient(upper, entry, a[k][k], 0);
+        }
+        else {
+          a[i][j] = pivots != NULL ? lu_subtract_product(old, factor, upper)
+                                   : old - factor * upper;
+        }
+        /* A later large unknown can amplify a lost Schur complement entry.
+         * Check small differences in units where even the least subnormal
+         * is normal. The LU buffers cannot store a separate exponent. */
+        if(fabs(old) < DBL_MIN && fabs(a[i][j]) < DBL_MIN && entry != 0.0
+           && upper != 0.0) {
+          const double product
+                = tiny_factor ? scaled_quotient(upper, entry, a[k][k], DBL_MANT_DIG)
+                              : scalbn(factor, DBL_MANT_DIG) * upper;
+          if(product == 0.0
+             || scalbn(old, DBL_MANT_DIG) - product != scalbn(a[i][j], DBL_MANT_DIG)) {
+            return ghl_error_m1_dense_scaling_underflow;
+          }
+        }
       }
       if(b != NULL) {
-        b[i] -= factor * b[k];
+        if(tiny_factor) {
+          b[i] -= scaled_quotient(b[k], entry, a[k][k], 0);
+        }
+        else {
+          b[i] -= factor * b[k];
+        }
       }
     }
   }
   return ghl_success;
+}
+
+/* Subtract the larger magnitude from DBL_MAX so the available range
+ * is exact near overflow. An increment below half an ulp cannot overflow
+ * even when the larger operand equals DBL_MAX. */
+static bool difference_overflows(double rhs, double update) {
+  if(!isfinite(update)) {
+    return true;
+  }
+  if(signbit(rhs) == signbit(update)) {
+    return false;
+  }
+  const double small = fmin(fabs(rhs), fabs(update));
+  const double large = fmax(fabs(rhs), fabs(update));
+  const double half_ulp = scalbn(1.0, DBL_MAX_EXP - DBL_MANT_DIG - 1);
+  return small >= half_ulp && small > DBL_MAX - large;
 }
 
 static ghl_error_codes_t dense_back_substitute(
@@ -170,14 +202,17 @@ static ghl_error_codes_t dense_back_substitute(
       int shift,
       bool reusable_lu) {
   const double (*const a)[n] = (const double (*)[n])matrix;
+  /* Halving cannot bring a nonfinite pending row into range. */
+  for(size_t i = 0; i < n; ++i) {
+    if(!isfinite(b[i])) {
+      return ghl_error_m1_dense_nonfinite_solution;
+    }
+  }
   /* Substitute by column so each quotient can be applied to every
    * remaining row and restored to physical units before storing it. */
   for(size_t i = n; i-- > 0;) {
     const double numerator = b[i];
     const double pivot = a[i][i];
-    if(!isfinite(numerator)) {
-      return ghl_error_m1_dense_nonfinite_solution;
-    }
     const double z = numerator / pivot;
     const bool rescale = numerator != 0.0 && (fabs(z) < DBL_MIN || !isfinite(z));
     const double unit = scale ? scale[i] : 1.0;
@@ -194,14 +229,18 @@ static ghl_error_codes_t dense_back_substitute(
     if(!scale_rhs_for_column(i, b, numerator, pivot, smallest, &shift)) {
       return ghl_error_m1_dense_scaling_underflow;
     }
+    const int column_shift = shift;
     for(size_t j = 0; j < i; ++j) {
-      const int extra = shift - previous_shift;
-      const double update = (rescale || extra)
-                                  ? scaled_quotient(a[j][i], numerator, pivot, extra)
-                                  : a[j][i] * z;
-      /* Opposite signs add magnitudes. Leave one bit for the sum until
-       * later columns cancel it. Only unsolved rows share this scale. */
-      if(signbit(b[j]) != signbit(update) && fabs(b[j]) > DBL_MAX - fabs(update)) {
+      int extra = shift - previous_shift;
+      double update = (rescale || extra)
+                            ? scaled_quotient(a[j][i], numerator, pivot, extra)
+                            : a[j][i] * z;
+      /* A product can overflow even when subtraction cancels it. Reduce
+       * the common exponent until both product and difference fit. */
+      while(difference_overflows(b[j], update)) {
+        if(!isfinite(a[j][i])) {
+          return ghl_error_m1_dense_nonfinite_solution;
+        }
         for(size_t k = 0; k < i; ++k) {
           const double half = 0.5 * b[k];
           if(2.0 * half != b[k]) {
@@ -210,9 +249,18 @@ static ghl_error_codes_t dense_back_substitute(
           b[k] = half;
         }
         --shift;
-        b[j] -= scaled_quotient(a[j][i], numerator, pivot, extra - 1);
+        --extra;
+        update = scaled_quotient(a[j][i], numerator, pivot, extra);
       }
-      else if(rescale || extra) {
+      /* Earlier rows may have forced a smaller exponent after the
+       * normalization above. Check that this product still fits exactly. */
+      if(shift < column_shift && fabs(update) < DBL_MIN
+         && scalbn(update, column_shift - shift)
+                  != scaled_quotient(
+                        a[j][i], numerator, pivot, column_shift - previous_shift)) {
+        return ghl_error_m1_dense_scaling_underflow;
+      }
+      if(rescale || extra) {
         b[j] -= update;
       }
       else {

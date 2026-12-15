@@ -159,6 +159,15 @@ static int check_fd_brackets(void) {
     ghl_warn("Unconverged FD inversion published a result\n");
     return 1;
   }
+  /* F2(1) > 1, so the root for log(F2) = 0 lies below both adjacent
+   * bounds. Bisection rounds back to 1 and cannot reduce the residual. */
+  if(ghl_m1_neutrino_fermi_dirac_invert(
+           false, 0., 0., nextafter(1., 0.), 1., 1., &eta, &energy)
+           != ghl_m1_neutrino_fermi_dirac_invalid_moments
+     || eta != 7. || energy != 11.) {
+    ghl_warn("Stalled FD inversion accepted an unresolved residual or changed output\n");
+    return 1;
+  }
   /* Start at the classical lower bound for a highly degenerate gas.
    * Periodic bisection should recover the Sommerfeld limit. */
   const double ln = log(1.e60);

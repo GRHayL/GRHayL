@@ -13,7 +13,7 @@
 
 `implementations/GRHayLib/README` describes GRHayLib as providing GRHayL core features and initializing the shared parameter and EOS structs used across downstream thorns, while noting that CarpetX support is currently host-only (device execution remains unfinished). Static CCL declarations establish the thorn build interface:
 
-- **`configuration.ccl`:** declares `PROVIDES GRHayL` and hard-codes `REQUIRES HDF5 GRHayL`. The [configuration script](../../implementations/GRHayLib/configure.sh) uses Python 3 to expand the [NEPS coefficients](../../tools/neps/README.md) under `SCRATCH_BUILD`. Reconfigure the thorn after replacing the coefficients.
+- **`configuration.ccl`:** declares `PROVIDES GRHayL` and hard-codes `REQUIRES HDF5 GRHayL`. The [configuration script](../../implementations/GRHayLib/configure.sh) uses Python 3 to expand the [NEPS coefficients](../../tools/neps/README.md) under `SCRATCH_BUILD`. The [thorn build dependencies](../../implementations/GRHayLib/src/make.configuration.deps) regenerate the header when the coefficient files or emitter change.
 - **`interface.ccl`:** declares `implements: GRHayLib` and `INCLUDE HEADER: GRHayLib.h in GRHayLib.h`.
 - **`schedule.ccl`:** schedules `GRHayLib_initialize` at `CCTK_WRAGH` only when `ID_converter_ILGRMHD` is not active, and always schedules `GRHayLib_terminate` at `CCTK_TERMINATE`.
 

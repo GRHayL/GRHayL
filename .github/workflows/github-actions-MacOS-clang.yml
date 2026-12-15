@@ -28,7 +28,5 @@ jobs:
         uses: ./.github/actions/compile_GRHayL
         with:
           compiler: 'clang'
-      - name: Install pyghl
-        run: python3 -m pip install pyghl==0.4.0
-      - name: Run macOS tests
+      - name: Run macOS test groups
         run: bash .github/run_tests.sh --macos-ci

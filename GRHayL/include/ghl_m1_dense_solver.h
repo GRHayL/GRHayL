@@ -15,7 +15,11 @@ extern "C" {
  * All solves rescale pending right-hand sides by powers of two to preserve
  * small updates until division by later pivots. If scaling overflows or
  * restoring a nonzero solution rounds it to zero, the solve returns
- * ghl_error_m1_dense_scaling_underflow. Equilibration also changes the
+ * ghl_error_m1_dense_scaling_underflow. Elimination and reusable LU
+ * factorization also return this error if underflow erases a new matrix
+ * coupling or loses precision in a subnormal update to a zero or subnormal
+ * entry. Back substitution rescales unsolved rows together when a product
+ * or difference would overflow. Equilibration also changes the
  * units of the matrix and unknowns. Reusable LU retains the multipliers
  * and permutations for subsequent right-hand sides.
  */
