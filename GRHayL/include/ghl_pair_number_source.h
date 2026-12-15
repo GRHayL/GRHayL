@@ -101,7 +101,7 @@ static inline double ghl_pair_number_source_scaled_times(
       only_forward = ghl_scaled_positive_add(only_forward, term);
     }
   }
-  if(shared.mantissa == 0.0 || n_e == 0.0 || n_a == 0.0) {
+  if(shared.mantissa == 0.0) {
     gain = ghl_scaled_positive_add(ghl_scaled_positive_add(gain, only_forward), shared);
     return ghl_scaled_to_double_times(gain.mantissa, gain.exponent, scale);
   }
@@ -130,20 +130,18 @@ static inline double ghl_pair_number_source_scaled(
         selection, eta, gain, n_e, n_a, eq_e, eq_a, 1.0);
 }
 
-/*
- * Per-flavor number source in the units of eta. Electron-positron annihilation
- * emits pairs. Plasmon decay and bremsstrahlung can also absorb pairs with
- * density weight (n_e / n_eq_e) (n_a / n_eq_a). Sum their net contributions
- * before adding forward-only emission, which may dominate near equilibrium.
- */
-static inline double ghl_pair_number_source(
+/* For number use the two populations. For energy use the partner
+ * population and the local energy density. Both moments have the same
+ * reciprocal weight. Cancel reciprocal emission against absorption before
+ * adding a potentially much smaller forward-only contribution. */
+static inline double ghl_pair_moment_source(
       unsigned int selection,
       const double eta[3],
       double forward,
-      double n_e,
-      double n_a,
-      double eq_e,
-      double eq_a) {
+      double first,
+      double second,
+      double first_eq,
+      double second_eq) {
   const bool plasmon = nrpyl_pair_inverse_enabled(selection, 1);
   const bool brems = nrpyl_pair_inverse_enabled(selection, 2);
   const double only_forward = (plasmon ? 0.0 : eta[1]) + (brems ? 0.0 : eta[2]);
@@ -151,16 +149,16 @@ static inline double ghl_pair_number_source(
   const double forward_emission = forward * eta[0];
   const bool forward_in_range = (eta[0] == 0.0) | nrpyl_isnormal(forward_emission);
   if(forward_in_range) {
-    if(reciprocal == 0.0 || n_e == 0.0 || n_a == 0.0) {
+    if(reciprocal == 0.0 || first == 0.0 || second == 0.0) {
       return forward_emission + only_forward + reciprocal;
     }
 
-    const double u = n_e / eq_e, v = n_a / eq_a;
+    const double u = first / first_eq, v = second / second_eq;
     const double ratio = u * v;
     if(nrpyl_isnormal(u) && nrpyl_isnormal(v) && nrpyl_isnormal(ratio)
        && ratio < 0x1p53) {
       const double balance
-            = ghl_scaled_product_balance(1.0 - ratio, n_e, n_a, eq_e, eq_a);
+            = ghl_scaled_product_balance(1.0 - ratio, first, second, first_eq, second_eq);
       const double net_reciprocal = reciprocal * balance;
       const double result = ghl_pair_sum_sources(forward_emission, only_forward, net_reciprocal);
       // Round a subnormal contribution only after combining it with emission.
@@ -174,6 +172,33 @@ static inline double ghl_pair_number_source(
   const ghl_scaled_positive gain = ghl_scaled_positive_multiply(
         ghl_scaled_positive_from_double(eta[0]),
         ghl_scaled_positive_from_double(forward));
-  return ghl_pair_number_source_scaled(selection, eta, gain, n_e, n_a, eq_e, eq_a);
+  return ghl_pair_number_source_scaled(selection, eta, gain, first, second, first_eq, second_eq);
+}
+
+/* Reciprocal energy opacity for validated moments. Keep intermediate
+ * powers of two separate when the ordinary ratios leave the normal range. */
+static inline double ghl_pair_extinction_terms(
+      double pl, double br, double J_eq, double partner, double partner_eq) {
+  if(partner == 0.0) return 0.0;
+  const double reciprocal = pl + br;
+  if(reciprocal == 0.0) return 0.0;
+  const double rate = reciprocal / J_eq;
+  const double occupancy = partner / partner_eq;
+  if(nrpyl_isnormal(rate) && nrpyl_isnormal(occupancy)) return rate * occupancy;
+  const ghl_scaled_positive emission = ghl_scaled_positive_add(
+        ghl_scaled_positive_from_double(pl), ghl_scaled_positive_from_double(br));
+  const ghl_scaled_positive scaled = ghl_scaled_positive_multiply(
+        ghl_scaled_positive_ratio(emission, ghl_scaled_positive_from_double(J_eq)),
+        ghl_scaled_positive_ratio(ghl_scaled_positive_from_double(partner),
+                                  ghl_scaled_positive_from_double(partner_eq)));
+  return scalbn(scaled.mantissa, scaled.exponent);
+}
+
+static inline double ghl_pair_extinction(
+      unsigned int selection, const double eta[3], double J_eq,
+      double partner, double partner_eq) {
+  const double pl = nrpyl_pair_inverse_enabled(selection, 1) ? eta[1] : 0.0;
+  const double br = nrpyl_pair_inverse_enabled(selection, 2) ? eta[2] : 0.0;
+  return ghl_pair_extinction_terms(pl, br, J_eq, partner, partner_eq);
 }
 #endif

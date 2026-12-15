@@ -2010,7 +2010,9 @@ static void check_pair_input_domains(void) {
                  { &c.eta_E[0][ann], &c.n_eq[0], 0. },
                  { &c.eta_N[ann], &c.J_eq[0], 0. },
                  { &c.eta_E[0][ann], &c.J_eq[1], 0. },
+                 { &c.eta_N[ann], &c.annihilation_vacuum.unblocking[0], NAN },
                  { &c.eta_N[ann], &c.annihilation_vacuum.unblocking[0], -1. },
+                 { &c.eta_N[ann], &c.annihilation_vacuum.unblocking[1], -1. },
                  { &c.eta_N[ann], &c.annihilation_vacuum.unblocking[1], INFINITY },
                  { &c.eta_N[ann], &c.annihilation_vacuum.energy_asymmetry, 1. },
                  { &c.eta_N[ann], &c.annihilation_vacuum.energy_asymmetry, -1. },
@@ -2046,6 +2048,28 @@ static void check_pair_input_domains(void) {
    */
   c.annihilation_vacuum = (ghl_nrpyleakage_pair_vacuum){ .unblocking = { 1e155, 1e155 },
                                                          .energy_asymmetry = 0.25 };
+  /* With an empty partner the entire reciprocal emissivity survives.
+   * The other leg has no energy channels. */
+  c.eta_N[ann] = 1e-310;
+  c.eta_E[1][plasmon] = 1.;
+  ghl_abort_if_error(NRPyLeakage_compute_pair_sources(&c, &vacuum, &base, &sources, &opacity));
+  require(sources.energy_source[0] == 0. && sources.energy_source[1] == 1.
+                && sources.extinction[0] == 0. && sources.extinction[1] == 0.,
+          "scaled pair balance with an inactive leg");
+
+  /* The energy gain stays finite at J=0 even if extinction overflows.
+   * Neither output may change on failure. */
+  const ghl_nrpyleakage_pair_radiation one_leg = { .n = { .5, 0. }, .J = { .5, 0. } };
+  c.J_eq[1] = 0x1p-1030;
+  sources = initial_sources;
+  opacity = initial_opacity;
+  require(NRPyLeakage_compute_pair_sources(&c, &one_leg, &base, &sources, &opacity)
+                      == ghl_error_nrpyleakage_nonfinite_output
+                && !memcmp(&sources, &initial_sources, sizeof sources)
+                && !memcmp(&opacity, &initial_opacity, sizeof opacity),
+          "scaled extinction overflow published partial output");
+  c.J_eq[1] = 1.;
+  c.eta_E[1][plasmon] = 0.;
   c.eta_N[ann] = c.eta_E[0][ann] = 1e-310;
   c.eta_E[1][ann] = 2e-310;
   ghl_abort_if_error(

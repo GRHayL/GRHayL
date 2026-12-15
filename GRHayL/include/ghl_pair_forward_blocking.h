@@ -1,9 +1,16 @@
 #ifndef GHL_PAIR_FORWARD_BLOCKING_H_
 #define GHL_PAIR_FORWARD_BLOCKING_H_
 
-#include "ghl_nrpyleakage_medium.h"
+#include "ghl_nrpyleakage.h"
 #include <float.h>
 #include <math.h>
+
+/* Both flavor energy factors must remain positive, including in vacuum. */
+static inline bool ghl_pair_vacuum_valid(const ghl_nrpyleakage_pair_vacuum *v) {
+  return robust_isfinite(v->unblocking[0]) && v->unblocking[0] >= 0.0
+         && robust_isfinite(v->unblocking[1]) && v->unblocking[1] >= 0.0
+         && robust_isfinite(v->energy_asymmetry) && fabs(v->energy_asymmetry) < 1.0;
+}
 
 /* Round a subnormal exponential with an ordinary exp and a multiply. */
 static inline double nrpyl_pair_exp(double x) {
@@ -59,6 +66,17 @@ static inline double ghl_pair_log_vacancy(
     log_vacancy = fmax(log_vacancy, log1p(-occupation_bound));
   }
   return log_vacancy;
+}
+
+/* Retain each log vacancy for callers rescaling an already blocked
+ * moment. Subtracting the summed LTE weight can lose a small gain. */
+static inline double ghl_pair_log_forward_weight(
+      const double odds[2], const double dilution[2], const double bound[2],
+      double factors[2]) {
+  for(int s = 0; s < 2; ++s) {
+    factors[s] = ghl_pair_log_vacancy(odds[s], dilution[s], bound[s]);
+  }
+  return factors[0] + factors[1];
 }
 
 /*
