@@ -3,7 +3,6 @@
 #include <fenv.h>
 #include <float.h>
 #include <math.h>
-#include <stdio.h>
 
 /* Independent FD integrals: adaptive Simpson on x=t/(1-t), without
  * production opacity scaling or fitted FD functions. Test-only integration
@@ -76,7 +75,7 @@ static int check_fd_invalid_inputs(void) {
     if(ghl_m1_neutrino_fermi_dirac_integrals(0.0, left, right) != invalid
        || ghl_m1_neutrino_fermi_dirac_equilibrium(1.0, left, right) != invalid
        || ghl_m1_neutrino_fermi_dirac_reconstruct(1.0, 3.0, left, right) != invalid) {
-      fprintf(stderr, "FD routines accepted invalid output slots %zu\n", slot);
+      ghl_warn("FD routines accepted invalid output slots %zu\n", slot);
       return 1;
     }
   }
@@ -88,7 +87,7 @@ static int check_fd_invalid_inputs(void) {
                 != invalid
        || ghl_m1_neutrino_fermi_dirac_reconstruct(1.0, bad[i], &first, &second)
                 != invalid) {
-      fprintf(stderr, "FD routines accepted invalid moment %g\n", bad[i]);
+      ghl_warn("FD routines accepted invalid moment %g\n", bad[i]);
       return 1;
     }
   }
@@ -104,7 +103,7 @@ static int check_fd_invalid_inputs(void) {
      || ghl_m1_neutrino_fermi_dirac_reconstruct(1.0, 0.0, &first, &second)
               != ghl_m1_neutrino_fermi_dirac_below_pauli_bound
      || first != 17.0 || second != 19.0) {
-    fprintf(stderr, "FD routines failed the range or output-preservation checks\n");
+    ghl_warn("FD routines failed the range or output-preservation checks\n");
     return 1;
   }
   return 0;
@@ -120,14 +119,14 @@ static int check_fd_energy_range(void) {
   if(ghl_m1_neutrino_fermi_dirac_integrals(below, &number, &energy)
            != ghl_m1_neutrino_fermi_dirac_success
      || !(energy > 0.95 * DBL_MAX && isfinite(energy))) {
-    fprintf(stderr, "FD integral rejected representable F3 near overflow\n");
+    ghl_warn("FD integral rejected representable F3 near overflow\n");
     return 1;
   }
   double recovered_eta, recovered_energy;
   if(ghl_m1_neutrino_fermi_dirac_equilibrium(number, &recovered_eta, &recovered_energy)
            != ghl_m1_neutrino_fermi_dirac_success
      || fabs(recovered_energy / energy - 1.0) > 1.e-12) {
-    fprintf(stderr, "FD equilibrium did not recover a representable F3 near overflow\n");
+    ghl_warn("FD equilibrium did not recover a representable F3 near overflow\n");
     return 1;
   }
   const int saved_rounding = fegetround();
@@ -142,7 +141,7 @@ static int check_fd_energy_range(void) {
        || integral_status != ghl_m1_neutrino_fermi_dirac_invalid_moments
        || equilibrium_status != ghl_m1_neutrino_fermi_dirac_invalid_moments
        || recovered_eta != saved_eta || recovered_energy != saved_energy) {
-      fprintf(stderr, "FD routines accepted overflow with downward rounding\n");
+      ghl_warn("FD routines accepted overflow with downward rounding\n");
       return 1;
     }
   }
@@ -157,7 +156,7 @@ static int check_fd_brackets(void) {
   if(ghl_m1_neutrino_fermi_dirac_invert(false, 0., 0., -1., 1.e40, 1.e40, &eta, &energy)
            != ghl_m1_neutrino_fermi_dirac_invalid_moments
      || eta != 7. || energy != 11.) {
-    fprintf(stderr, "Unconverged FD inversion published a result\n");
+    ghl_warn("Unconverged FD inversion published a result\n");
     return 1;
   }
   /* Start at the classical lower bound for a highly degenerate gas.
@@ -169,7 +168,7 @@ static int check_fd_brackets(void) {
            != ghl_m1_neutrino_fermi_dirac_success
      || fabs(eta / edge - 1.) > 512. * DBL_EPSILON
      || fabs(energy / pow(edge, 4.) - .25) > 512. * DBL_EPSILON) {
-    fprintf(stderr, "FD inversion failed from the classical lower bound\n");
+    ghl_warn("FD inversion failed from the classical lower bound\n");
     return 1;
   }
   return 0;
@@ -180,15 +179,15 @@ static int check_fd_limits(void) {
   if(ghl_m1_neutrino_fermi_dirac_equilibrium(0.0, &eta, &J)
            != ghl_m1_neutrino_fermi_dirac_success
      || eta != -INFINITY || J != 0.0) {
-    fprintf(
-          stderr, "Fermi–Dirac vacuum equilibrium must have zero energy and negative "
-                  "infinite degeneracy\n");
+    ghl_warn(
+          "Fermi–Dirac vacuum equilibrium must have zero energy and negative "
+          "infinite degeneracy\n");
     return 1;
   }
   if(ghl_m1_neutrino_fermi_dirac_reconstruct(0.0, 0.0, &theta, &eta)
            != ghl_m1_neutrino_fermi_dirac_success
      || theta != 0.0 || eta != -INFINITY) {
-    fprintf(stderr, "Fermi–Dirac vacuum reconstruction returned a nonvacuum spectrum\n");
+    ghl_warn("Fermi–Dirac vacuum reconstruction returned a nonvacuum spectrum\n");
     return 1;
   }
 
@@ -219,8 +218,7 @@ static int check_fd_limits(void) {
        || !(theta > 0.0 && isfinite(eta))
        || fabs(F2 * theta * theta * theta - number) > tolerance * number
        || fabs(F3 * theta * theta * theta * theta - energy) > tolerance * energy) {
-      fprintf(
-            stderr,
+      ghl_warn(
             "Bracketed Fermi–Dirac inversion failed the moment round trip at J=%.17g\n",
             energy);
       return 1;
@@ -236,7 +234,7 @@ static int check_fd_limits(void) {
            != ghl_m1_neutrino_fermi_dirac_success
      || fabs(eta + 80.0) > 128.0 * DBL_EPSILON * 80.0
      || fabs(J / tail_number - 3.0) > 128.0 * DBL_EPSILON * 3.0) {
-    fprintf(stderr, "Boltzmann-tail equilibrium failed eta=-80 or J/n=3\n");
+    ghl_warn("Boltzmann-tail equilibrium failed eta=-80 or J/n=3\n");
     return 1;
   }
   /* Even the smallest positive number moment admits a finite-temperature
@@ -246,7 +244,7 @@ static int check_fd_limits(void) {
            smallest_number, 3.0 * smallest_number, &theta, &eta)
            != ghl_m1_neutrino_fermi_dirac_success
      || fabs(theta - 1.0) > 512.0 * DBL_EPSILON || !(eta < -700.0)) {
-    fprintf(stderr, "Fermi–Dirac reconstruction failed at the smallest number moment\n");
+    ghl_warn("Fermi–Dirac reconstruction failed at the smallest number moment\n");
     return 1;
   }
 
@@ -257,8 +255,7 @@ static int check_fd_limits(void) {
   if(ghl_m1_neutrino_fermi_dirac_reconstruct(n, minimum_J, &theta, &eta)
            != ghl_m1_neutrino_fermi_dirac_success
      || theta != 0.0 || eta != INFINITY) {
-    fprintf(
-          stderr, "Fermi–Dirac Pauli endpoint failed zero-temperature reconstruction\n");
+    ghl_warn("Fermi–Dirac Pauli endpoint failed zero-temperature reconstruction\n");
     return 1;
   }
   theta = 13.0;
@@ -268,8 +265,7 @@ static int check_fd_limits(void) {
      || ghl_m1_neutrino_fermi_dirac_reconstruct(0.0, 1.0, &theta, &eta)
               != ghl_m1_neutrino_fermi_dirac_invalid_moments
      || theta != 13.0 || eta != 7.0) {
-    fprintf(
-          stderr, "Inconsistent Fermi–Dirac input was accepted or changed the output\n");
+    ghl_warn("Inconsistent Fermi–Dirac input was accepted or changed the output\n");
     return 1;
   }
   return 0;
@@ -279,7 +275,7 @@ int main(void) {
   const long double pi = acosl(-1.0L);
   if(fabsl(fd(3, 0.0L) / (7.0L * powl(pi, 4) / 120.0L) - 1.0L) >= 2.e-14L
      || fabsl(fd(5, 0.0L) / (31.0L * powl(pi, 6) / 252.0L) - 1.0L) >= 2.e-14L) {
-    fprintf(stderr, "independent quadrature failed the exact eta=0 FD identities\n");
+    ghl_warn("independent quadrature failed the exact eta=0 FD identities\n");
     return 1;
   }
   /* Degeneracies and temperatures are the existing dilute/cold spectral-test
@@ -314,9 +310,9 @@ int main(void) {
             = status == ghl_success ? fabsl(actual.kappa_s / expected - 1.0L) : INFINITY;
       if(status != ghl_success || !isfinite(relative) || relative >= 2.e-12L
          || actual.kappa_a_N != 0.0 || actual.kappa_a_E != 0.0) {
-        fprintf(
-              stderr, "independent spectral integral eta=%g T=%g status=%d error=%Lg\n",
-              eta[j], (double)T, status, relative);
+        ghl_warn(
+              "independent spectral integral eta=%g T=%g status=%d error=%Lg\n", eta[j],
+              (double)T, status, relative);
         ++failures;
       }
     }

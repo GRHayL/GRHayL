@@ -41,7 +41,8 @@ static inline double ghl_pair_scaled_net_times(
     return ghl_scaled_to_double_times(gain.mantissa, gain.exponent, scale);
   }
 
-  ghl_scaled_positive extra = { 0 };
+  const ghl_scaled_positive zero = { 0.0, 0 };
+  ghl_scaled_positive extra = zero;
   if(weight.exponent > DBL_MANT_DIG) {
     extra = reciprocal;
   }
@@ -53,7 +54,7 @@ static inline double ghl_pair_scaled_net_times(
   if(a.mantissa == 0.0 || b.mantissa == 0.0) {
     a = ghl_scaled_positive_add(a, b);
     b = extra;
-    extra = (ghl_scaled_positive){ 0 };
+    extra = zero;
   }
   if(b.mantissa == 0.0) {
     return ghl_scaled_positive_difference_times(a, loss, scale);

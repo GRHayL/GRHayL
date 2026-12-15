@@ -490,9 +490,11 @@ ghl_error_codes_t ghl_m1_neutrino_inelastic_narrow(
       double J,
       bool preserve_J,
       ghl_m1_neutrino_inelastic_coefficients *result) {
-  /* The range comparisons also reject nonfinite results before narrowing. */
-  if(!(lambda > 0.0L && lambda <= DBL_MAX && drag > 0.0L && drag <= DBL_MAX
-       && equilibrium > 0.0L && equilibrium <= DBL_MAX)) {
+  /* Check the range before conversion and positivity after rounding to double.
+   * A positive T^5 rate can round to zero even when the moments are normal. */
+  if(!(fabsl(lambda) <= DBL_MAX && (double)lambda > 0.0 && fabsl(drag) <= DBL_MAX
+       && (double)drag > 0.0 && fabsl(equilibrium) <= DBL_MAX
+       && (double)equilibrium > 0.0)) {
     return ghl_error_m1_microphysics_failure;
   }
   result->J_eq_number = preserve_J ? J : (double)equilibrium;

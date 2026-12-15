@@ -194,10 +194,26 @@ static ghl_error_codes_t dense_back_substitute(
     if(!scale_rhs_for_column(i, b, numerator, pivot, smallest, &shift)) {
       return ghl_error_m1_dense_scaling_underflow;
     }
-    const int extra = shift - previous_shift;
     for(size_t j = 0; j < i; ++j) {
-      if(rescale || extra) {
-        b[j] -= scaled_quotient(a[j][i], numerator, pivot, extra);
+      const int extra = shift - previous_shift;
+      const double update = (rescale || extra)
+                                  ? scaled_quotient(a[j][i], numerator, pivot, extra)
+                                  : a[j][i] * z;
+      /* Opposite signs add magnitudes. Leave one bit for the sum until
+       * later columns cancel it. Only unsolved rows share this scale. */
+      if(signbit(b[j]) != signbit(update) && fabs(b[j]) > DBL_MAX - fabs(update)) {
+        for(size_t k = 0; k < i; ++k) {
+          const double half = 0.5 * b[k];
+          if(2.0 * half != b[k]) {
+            return ghl_error_m1_dense_scaling_underflow;
+          }
+          b[k] = half;
+        }
+        --shift;
+        b[j] -= scaled_quotient(a[j][i], numerator, pivot, extra - 1);
+      }
+      else if(rescale || extra) {
+        b[j] -= update;
       }
       else {
         b[j] = reusable_lu ? lu_subtract_product(b[j], a[j][i], z) : b[j] - a[j][i] * z;

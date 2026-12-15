@@ -797,9 +797,9 @@ int main() {
     fi
 fi
 
-# Before glibc 2.34, the Linux test's dynamic loader calls need libdl.
-nrpyleakage_test_dl_lib=""
-if [ "$unames" = "Linux" ] && [ "$usehdf5" = 1 ]; then
+# Before glibc 2.34, Linux tests using dlsym need libdl.
+test_dl_lib=""
+if [ "$unames" = "Linux" ]; then
     code='
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
@@ -809,11 +809,11 @@ int main(void) {
   return dlsym(RTLD_NEXT, "NRPyLeakage_Fermi_Dirac_integrals") == 0;
 }
 '
-    if ! c_compiles "$code" "$CC" " $cflags " " $clibs" "Checking NRPyLeakage test loader linkage... "; then
-        if ! c_compiles "$code" "$CC" " $cflags " " $clibs -ldl" "Checking NRPyLeakage test loader linkage with libdl... "; then
-            error "Cannot link the NRPyLeakage Linux test with dlsym and RTLD_NEXT."
+    if ! c_compiles "$code" "$CC" " $cflags " " $clibs" "Checking Linux test loader linkage... "; then
+        if ! c_compiles "$code" "$CC" " $cflags " " $clibs -ldl" "Checking Linux test loader linkage with libdl... "; then
+            error "Cannot link Linux tests with dlsym and RTLD_NEXT."
         fi
-        nrpyleakage_test_dl_lib="-ldl"
+        test_dl_lib="-ldl"
     fi
 fi
 
@@ -1042,9 +1042,9 @@ test/unit_test_rusanov_flux: \$(M1_RUSANOV_FIXTURE_OBJS)
 
 \$(TEXES): test/%: \$(BUILDDIR)/Unit_Tests/%.o \$(TOBJS) \$(LIBS)
 ${LINKEXE_MESSAGE}
-${TAB}${SILENT}\$(CCOMPILEOMP) \$(TOBJS) $< -o \$@ \$(LD_FLAGS) \$(COHERENT_TEST_OBJ) \$(NRPYLEAKAGE_TEST_DL_LIB) -L\$(BUILDDIR)/lib -l${libname}
+${TAB}${SILENT}\$(CCOMPILEOMP) \$(TOBJS) $< -o \$@ \$(LD_FLAGS) \$(COHERENT_TEST_OBJ) \$(TEST_DL_LIB) -L\$(BUILDDIR)/lib -l${libname}
 
-test/unit_test_nrpyleakage_interactions: NRPYLEAKAGE_TEST_DL_LIB = ${nrpyleakage_test_dl_lib}
+test/unit_test_m1_error_handling test/unit_test_m1_neutrino_source_update test/unit_test_m1_spectral_residual test/unit_test_m1_time_integrator test/unit_test_nrpyleakage_interactions: TEST_DL_LIB = ${test_dl_lib}
 test/unit_test_nrpyleakage_physics test/unit_test_nrpyleakage_archived_kernels: COHERENT_TEST_OBJ = \$(BUILDDIR)/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_ratio.o
 test/unit_test_nrpyleakage_physics test/unit_test_nrpyleakage_archived_kernels: \$(BUILDDIR)/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_ratio.o
 

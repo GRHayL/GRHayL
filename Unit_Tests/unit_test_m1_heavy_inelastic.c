@@ -973,6 +973,15 @@ static void check_neps_boundary_witnesses(void) {
     CHECK(!memcmp(&c, &before, sizeof c));
   }
 
+  /* At heavy-flavor equilibrium the wide T^5 products are positive on
+   * extended-precision platforms but both rates round to zero in double. */
+  {
+    const ghl_m1_neutrino_rates cold = make_rates(1.e-70, 0.);
+    CHECK(ghl_m1_compute_neutrino_inelastic_coefficients(&cold, cold.J_eq, cold.n_eq, &c)
+          == ghl_error_m1_microphysics_failure);
+    CHECK(!memcmp(&c, &before, sizeof c));
+  }
+
   /* The slow path's final product overflows binary64 when a deeply cooled
    * heavy state sits at T = 1e60: valid rates, invalid energy source. */
   {

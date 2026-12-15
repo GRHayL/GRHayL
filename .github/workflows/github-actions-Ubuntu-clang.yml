@@ -289,6 +289,11 @@ jobs:
           NC_RECOIL: ${{ matrix.test-function == 'nrpyleakage_optically_thin_gas' && 'disabled' || 'enabled' }}
         run: |
           LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH:-}" bash .github/run_nrpyleakage_tests.sh enabled "$NC_RECOIL"
+      - name: Check the M1 rate provider without NC recoil
+        if: matrix.test-function == 'nrpyleakage_optically_thin_gas' && matrix.os == 'ubuntu-24.04'
+        run: |
+          export LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH:-}"
+          ./test/unit_test_m1_rate_provider --generated-fixture
       - name: Exercise the M1 callers of the shared neutrino rates
         if: matrix.test-function == 'nrpyleakage_luminosities' && matrix.os == 'ubuntu-24.04'
         run: |

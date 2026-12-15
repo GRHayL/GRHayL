@@ -272,6 +272,20 @@ static void check_scaled_solves(void) {
       }
     }
   }
+  /* The last column can double the first RHS before the middle column
+   * cancels its contribution. Both column orders have the same solution. */
+  for(int sign = -1; sign <= 1; sign += 2) {
+    double a[9] = { 1., sign, -sign, 0., 1., 0., 0., 0., 1. }, lu[9];
+    const double large = 1.e308;
+    double b[3] = { large, large, large }, x[3];
+    memcpy(lu, a, sizeof a);
+    ghl_abort_if_error(ghl_m1_dense_linear_solve_checked(3, a, b, x));
+    CHECK(x[0] == large && x[1] == large && x[2] == large);
+    size_t pivots[3];
+    ghl_abort_if_error(ghl_m1_dense_lu_factor_checked(3, lu, pivots));
+    ghl_abort_if_error(ghl_m1_dense_lu_solve_checked(3, lu, pivots, x));
+    CHECK(x[0] == large && x[1] == large && x[2] == large);
+  }
   /* Deferred division keeps a multiplier smaller than the least subnormal.
    * The large first RHS restores a finite, nonzero coupling. */
   double lu[3][3] = { { 0x1p600 }, { 0x1p-500, 1. }, { 0x1p599, 0., 1. } };
@@ -321,6 +335,12 @@ static void check_dense_range_errors(void) {
     CHECK(ghl_m1_dense_lu_solve_checked(3, a, pivots, b)
           == ghl_error_m1_dense_scaling_underflow);
   }
+  /* Halving the pending rows to hold the first sum would erase the
+   * smallest nonzero RHS in the second row. */
+  double upper_large[9] = { 1., 0., -1., 0., 1., 0., 0., 0., 1. };
+  double mixed[3] = { DBL_MAX, 0x1p-1074, DBL_MAX };
+  CHECK(ghl_m1_dense_linear_solve_checked(3, upper_large, mixed, x)
+        == ghl_error_m1_dense_scaling_underflow);
   /* An update at DBL_MIN is already normal. An unnecessary common shift
    * would overflow the unrelated last row. */
   double edge[9] = { 1., 0., 0., .5, 1., 0., 0., 0., 1. },

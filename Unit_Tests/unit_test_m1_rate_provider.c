@@ -2309,13 +2309,8 @@ static void test_production_provider_regressions(void) {
   test_production_representability_transaction(&provider);
 }
 
-/* This is a sufficient rejection proof, not a model of the rate backend.
- * For the negative FD branch, F2--F5 contain exp(eta) as their first
- * factor. A zero exponential therefore makes a required positive moment
- * unrepresentable, regardless of the enabled interaction channels.
- * Do not infer expected failures from the provider's return code. Leave the
- * rounding boundary and any other unexplained failures on the success path.
- */
+/* Detect exponential underflow away from the rounding boundary. The
+ * logarithmic LTE calculation can still represent a dilute population. */
 static bool table_fd_tail_unrepresentable(const double eta) {
   const double zero_rounding_boundary = log(nextafter(0.0, 1.0)) - log(2.0);
   return isfinite(eta) && eta < nextafter(zero_rounding_boundary, -INFINITY)
@@ -2337,9 +2332,10 @@ static const char *table_fd_tail_rejection_reason(
       const double T,
       const double muhat,
       const double mu_e,
-      const int channel_mask) {
-  if(table_fd_tail_unrepresentable(-fabs((mu_e - muhat) / T))) {
-    return "neutrino equilibrium FD exponential underflow";
+      const int channel_mask,
+      const bool recoil_required) {
+  if(recoil_required && (T < 0.1 || T > 50.0 || fabs((mu_e - muhat) / T) > 40.0)) {
+    return "outside the neutral-current recoil table domain";
   }
   if(!M1_TEST_SCALED_PAIR_TAIL && (channel_mask & ghl_neutrino_rate_channel_pair) != 0
      && table_fd_tail_unrepresentable(-fabs(mu_e * (1.0 / T)))) {
@@ -2363,10 +2359,11 @@ static void test_table_fd_tail_classifier(void) {
         "equilibrium tail classifier excused an unproved rejection", 3061);
   require_condition(
         (table_fd_tail_rejection_reason(
-               1.0, 940.0, 940.0, ghl_neutrino_rate_channel_pair)
+               1.0, 940.0, 940.0, ghl_neutrino_rate_channel_pair, false)
          == NULL) == (M1_TEST_SCALED_PAIR_TAIL != 0)
-              && table_fd_tail_rejection_reason(1.0, 940.0, 940.0, 0) == NULL
-              && table_fd_tail_rejection_reason(1.0, 818.5536117177104, 0.0, 0) != NULL,
+              && table_fd_tail_rejection_reason(1.0, 940.0, 940.0, 0, false) == NULL
+              && table_fd_tail_rejection_reason(1.0, 818.5536117177104, 0.0, 0, false)
+                       == NULL,
         "FD tail classifier ignored required-moment channel semantics", 3061);
 }
 
@@ -3283,8 +3280,12 @@ static void test_table_provider(const char *restrict table_path) {
               &provider, &cache, &diagnostics, &eos, &context_prims, rates),
         ghl_success, "random table provider control", 3000);
   validate_rate_bundle(rates, 3000);
-  /* Pin a genuine equilibrium failure and the separate pair-only tail at the
-   * same evaluated coordinates, using caller-owned cached thermodynamics. */
+  /* The logarithmic LTE calculation supports the dilute neutrino tail.
+   * Its degeneracy exceeds the table domain for recoil corrections to free
+   * nucleon scattering. The second case probes the positron tail. */
+  const bool recoil_enabled
+        = NRPyLeakage_enable_nc_recoil_form_factors && !provider.medium.disable_nc_recoil
+          && (provider.channel_mask & ghl_neutrino_rate_channel_nucleon_scattering);
   for(int tail_case = 0; tail_case < 2; ++tail_case) {
     ghl_neutrino_rate_provider_cache tail_cache = cache;
     tail_cache.rates_valid = false;
@@ -3292,7 +3293,11 @@ static void test_table_provider(const char *restrict table_path) {
     tail_cache.muhat = tail_case == 0 ? 818.5536117177104 * context_prims.temperature
                                       : tail_cache.mu_e;
     const ghl_neutrino_rate_provider_cache tail_cache_before = tail_cache;
-    const bool rejected = tail_case == 0 || !M1_TEST_SCALED_PAIR_TAIL;
+    const bool rejected = table_fd_tail_rejection_reason(
+                                context_prims.temperature, tail_cache.muhat,
+                                tail_cache.mu_e, provider.channel_mask,
+                                recoil_enabled && (cache.X_n > 0.0 || cache.X_p > 0.0))
+                          != NULL;
     ghl_m1_neutrino_rates tail_rates[ghl_m1_neutrino_species_count];
     initialize_sentinel_rates(tail_rates);
     ghl_m1_neutrino_rates tail_rates_before[ghl_m1_neutrino_species_count];
@@ -3315,17 +3320,17 @@ static void test_table_provider(const char *restrict table_path) {
             3062 + tail_case);
     }
     else {
-      validate_rate_bundle(tail_rates, 3063);
+      validate_rate_bundle(tail_rates, 3062 + tail_case);
       const int pair = ghl_m1_neutrino_pair_process_pair;
       require_condition(
             tail_cache.rates_valid && tail_diagnostics.failures == 0
                   && tail_diagnostics.last_recovery == ghl_neutrino_rate_recovery_none
                   && tail_rates[0].eta_N_pair[pair] == tail_rates[1].eta_N_pair[pair],
-            "scaled pair tail failed to publish a balanced bundle", 3063);
+            "cached FD tail failed to publish a balanced bundle", 3062 + tail_case);
       /* For T <= 10^3 MeV, even the unblocked pair moments in code units
        * lie below half of the least subnormal. At eta_e=940 the electron
        * moments grow polynomially while the positron moments carry exp(-940). */
-      if(context_prims.temperature <= 1.0e3) {
+      if(tail_case == 1 && context_prims.temperature <= 1.0e3) {
         require_condition(
               tail_rates[0].eta_N_pair[pair] == 0.0
                     && tail_rates[0].eta_E_pair[pair] == 0.0
@@ -3358,15 +3363,8 @@ static void test_table_provider(const char *restrict table_path) {
           ghl_success, "random table classifier thermodynamics", 3001 + case_index);
     const double negative_eta = -fabs((mu_e - muhat) / prims.temperature);
     const char *rejection_reason = table_fd_tail_rejection_reason(
-          prims.temperature, muhat, mu_e, provider.channel_mask);
-#if NRPyLeakage_enable_nc_recoil_form_factors
-    if((provider.channel_mask & ghl_neutrino_rate_channel_nucleon_scattering)
-       && (X_n > 0.0 || X_p > 0.0)
-       && (prims.temperature < 0.1 || prims.temperature > 50.0
-           || negative_eta < -40.0)) {
-      rejection_reason = "outside the neutral-current recoil table domain";
-    }
-#endif
+          prims.temperature, muhat, mu_e, provider.channel_mask,
+          recoil_enabled && (X_n > 0.0 || X_p > 0.0));
     const bool expected_rejection = rejection_reason != NULL;
     initialize_sentinel_rates(rates);
     ghl_m1_neutrino_rates rates_before[ghl_m1_neutrino_species_count];
@@ -3376,8 +3374,8 @@ static void test_table_provider(const char *restrict table_path) {
     const ghl_error_codes_t error = ghl_neutrino_rate_provider_compute_cell(
           &provider, &cache, &diagnostics, &eos, &prims, rates);
     if(error != (expected_rejection ? ghl_error_m1_microphysics_failure : ghl_success)) {
-      fprintf(
-            stderr, "Table sample %d: rho=%.17g T=%.17g Ye=%.17g eta_tail=%.17g (%s)\n",
+      ghl_warn(
+            "Table sample %d: rho=%.17g T=%.17g Ye=%.17g eta_tail=%.17g (%s)\n",
             case_index, prims.rho, prims.temperature, prims.Y_e, negative_eta,
             expected_rejection ? rejection_reason : "no rejection proof");
     }
