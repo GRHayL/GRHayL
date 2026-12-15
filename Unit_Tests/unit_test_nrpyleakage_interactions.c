@@ -5,6 +5,8 @@
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_pair_range.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h"
 #include "ghl_nrpyleakage_material.h"
+#include "ghl_pair_forward_blocking.h"
+#include "ghl_pair_number_source.h"
 #include "ghl_unit_tests.h"
 #include "neutrino_fixture_io.h"
 #include <stddef.h>
@@ -773,6 +775,22 @@ evaluate_configured_leakage(int evaluation, ghl_nrpyleakage_config selection, do
 }
 
 static void check_material_fd_failures(void) {
+  /* Fail the first shifted moment after the four electron integrals and
+   * three groups of four neutrino integrals. The full evaluator retries. */
+  const ghl_nrpyleakage_composition state = { 2., 4., .6, .3 };
+  const ghl_nrpyleakage_config capture = { .beta_nue = true };
+  ghl_nrpyleakage_material_rates_v1 full, recovered;
+  ghl_abort_if_error(NRPyLeakage_compute_prepared_material_rates_v1(
+        &capture, NULL, &state, 1.e-6, .3, 1., &full, NULL));
+  fd_call = 0;
+  failed_fd_call = 17;
+  trace_fd_calls = true;
+  ghl_abort_if_error(NRPyLeakage_compute_prepared_relaxation_rates_v1(
+        &capture, NULL, &state, 1.e-6, .3, 1., &recovered, NULL));
+  trace_fd_calls = false;
+  require(fd_call > failed_fd_call && !memcmp(full.capture, recovered.capture, sizeof full.capture),
+          "failed capture shortcut did not recover ordinary rates");
+
   const ghl_nrpyleakage_config pair_only = { .pair_nue_anue = true };
   const ghl_nrpyleakage_config selections[]
         = { pair_only, { .beta_nue = true, .beta_anue = true } };
@@ -1767,6 +1785,18 @@ static void check_forward_occupation_bound(void) {
   ghl_abort_if_error(
         NRPyLeakage_compute_pair_sources(&one_sided, &rad, &base, &source, &transport));
   close_value(source.number_source, 1., "occupation bound with zero blocking odds");
+  // The largest binary64 occupation below unity leaves a vacancy of 2^-53.
+  one_sided.annihilation_vacuum.unblocking[0] = 1.e16;
+  rad.n[0] = 1.;
+  rad.max_occupation[0] = nextafter(1., 0.);
+  ghl_abort_if_error(
+        NRPyLeakage_compute_pair_sources(&one_sided, &rad, &base, &source, &transport));
+  const double bounded = 1.e16 * 0x1p-53;
+  close_value(source.number_source, bounded, "nearly saturated forward number vacancy");
+  for(int s = 0; s < 2; ++s) {
+    close_value(source.energy_source[s], bounded, "nearly saturated forward energy vacancy");
+  }
+
   rad.max_occupation[0] = NAN;
   require(
         NRPyLeakage_compute_pair_sources(&coefficients, &rad, &base, &source, &transport)
@@ -1821,6 +1851,18 @@ static void check_forward_pair_number_range(void) {
 }
 
 static void check_pair_forward_ratios(void) {
+  /* A rounded zero LTE density still distinguishes vacuum from occupation. */
+  const double empty_limit = ghl_pair_dilution(0., 0.);
+  const double occupied_limit = ghl_pair_dilution(DBL_MIN, 0.);
+  require(empty_limit == 1. && occupied_limit == 0., "zero LTE density dilution");
+  close_value(
+        ghl_pair_log_vacancy(log(3.), occupied_limit, 1.), log(.25),
+        "unit occupation bound preserves the equilibrium vacancy");
+  require(
+        !nrpyl_pair_inverse_enabled(ghl_pair_inverse_default, ghl_nrpyleakage_pair_annihilation),
+        "annihilation has no inverse number source");
+
+
   const ghl_nrpyleakage_pair_vacuum vac
         = { .unblocking = { 1., 3. }, .energy_asymmetry = 0.25 };
   double ratios[3];
@@ -2603,6 +2645,68 @@ static void check_pair_sources(void) {
         "unrepresentable pair source leaves both outputs unchanged");
 }
 
+static void check_mixed_pair_cancellation(void) {
+  // The two population ratios multiply to two, so the unit plasmon rate
+  // contributes -1. Either forward emission can cancel it exactly.
+  const struct {
+    double annihilation, brems, expected;
+  } cases[] = {
+    { 1., 1.e-20, 1.e-20 }, { 1.e-20, 1., 1.e-20 },
+    { .5, .5, 0. }, { .5, .75, .25 }, { .75, .5, .25 }, { .25, .25, -.5 }, { 2., 1., 2. }
+  };
+  const ghl_neutrino_opacities base = { 0 };
+  for(int scaled = 0; scaled < 2; ++scaled) {
+    // In the scaled case the individual ratios overflow and underflow.
+    const double x = scaled ? 0x1p600 : 1.;
+    const double y = 1. / x;
+    const ghl_nrpyleakage_pair_radiation radiation
+          = { .n = { 2. * x, y }, .J = { 2. * x, y } };
+    for(size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+      const double a = cases[i].annihilation, b = cases[i].brems;
+      const ghl_nrpyleakage_pair_coefficients packet
+            = { .eta_N = { a, 1., b }, .eta_E = { { a, 1., b }, { a, 1., b } },
+                .n_eq = { y, x }, .J_eq = { y, x },
+                .pair_inverse = ghl_pair_inverse_disable_bremsstrahlung };
+      ghl_nrpyleakage_pair_sources source;
+      ghl_neutrino_opacities transport;
+      const double scale = 1.e20;
+      ghl_abort_if_error(NRPyLeakage_compute_pair_sources_with_number_scale(
+            &packet, &radiation, &base, scale, &source, &transport));
+      close_value(source.number_source, scale * cases[i].expected, "mixed pair number");
+      for(int s = 0; s < 2; ++s) {
+        close_value(source.energy_source[s], cases[i].expected, "mixed pair energy");
+      }
+    }
+  }
+
+  // Forward gains exactly cancel the loss. The plasmon gain survives even
+  // when the population product overflows or loses the unit in 1 - weight.
+  const struct {
+    double n, partner, plasmon, loss;
+  } large[] = {
+    { 0x1p27, 0x1.0000000000001p26, 0x1p-53, 0x1.0000000000001p0 },
+    { 0x1p27, 0x1p27, 0x1p-54, 1. },
+    { 0x1p525, 0x1p525, 0x1p-1050, 1. }
+  };
+  for(size_t i = 0; i < sizeof large / sizeof *large; ++i) {
+    const double tiny = large[i].plasmon, loss = large[i].loss;
+    const ghl_nrpyleakage_pair_radiation radiation
+          = { .n = { large[i].n, large[i].partner }, .J = { large[i].n, large[i].partner } };
+    const ghl_nrpyleakage_pair_coefficients packet
+          = { .eta_N = { 0., tiny, loss },
+              .eta_E = { { loss, tiny, 0. }, { .5 * loss, tiny, .5 * loss } },
+              .n_eq = { 1., 1. }, .J_eq = { 1., 1. },
+              .pair_inverse = ghl_pair_inverse_disable_bremsstrahlung };
+    ghl_nrpyleakage_pair_sources source;
+    ghl_neutrino_opacities transport;
+    ghl_abort_if_error(NRPyLeakage_compute_pair_sources(
+          &packet, &radiation, &base, &source, &transport));
+    require(source.number_source == tiny && source.energy_source[0] == tiny
+                  && source.energy_source[1] == tiny,
+            "plasmon emission after cancellation of large inverse loss");
+  }
+}
+
 static void check_scaled_pair_number(void) {
   const ghl_neutrino_opacities base = { 0 };
   const ghl_nrpyleakage_pair_radiation radiation = { .n = { 1., 1. }, .J = { 1., 1. } };
@@ -2720,6 +2824,7 @@ int main(int argc, char **argv) {
   check_pair_sources();
   check_pair_density_scaling();
   check_log_pair_packets();
+  check_mixed_pair_cancellation();
   check_scaled_pair_number();
   check_reciprocal_range();
   check_pair_extinction_range();

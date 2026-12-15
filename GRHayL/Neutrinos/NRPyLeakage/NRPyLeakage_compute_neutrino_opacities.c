@@ -117,7 +117,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
   const double tmp_28 = heavy_fd.F4 / heavy_fd.F2;
   const double tmp_30 = heavy_fd.F5 / heavy_fd.F3;
   double wm_sc[3][2][2];
-  error = nrpyl_select_nc_recoil(config, medium, B_n, B_p, T, tmp_4, tmp_20, wm_sc);
+  error = nrpyl_select_nc_recoil(config, medium, B_n, B_p, T, tmp_4, tmp_20, false, wm_sc);
   if(error != ghl_success) {
     return error;
   }

@@ -283,7 +283,9 @@ static inline double nrpyl_cc_strength(void) {
  */
 static inline double
 nrpyl_cc_opacity(const double scale, const double target, const double beta_moment) {
-  return scale * target * nrpyl_cc_strength() * beta_moment;
+  /* Zero moments include inactive channels and separately recovered tails.
+   * Preserve their exact zero even when the common scale overflows. */
+  return beta_moment == 0.0 ? 0.0 : scale * target * nrpyl_cc_strength() * beta_moment;
 }
 
 #endif // NRPYLEAKAGE_RATE_HELPERS_H_

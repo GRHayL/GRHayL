@@ -1,12 +1,39 @@
 #ifndef NRPYLEAKAGE_NC_RECOIL_PRIVATE_H_
 #define NRPYLEAKAGE_NC_RECOIL_PRIVATE_H_
 
+#include "ghl_nrpyleakage.h"
 #include "ghl_nrpyleakage_nc_recoil.h"
 
 #if NRPyLeakage_enable_nc_recoil_form_factors
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/* Convert table order [target][moment] to the provider's [moment][target]
+ * only after all interpolated factors pass validation. */
+static inline ghl_error_codes_t nrpyl_nc_publish_factors(
+      const double result[3][2][2], double out[3][2][2]) {
+  for(int s = 0; s < 3; ++s) {
+    for(int target = 0; target < 2; ++target) {
+      for(int k = 0; k < 2; ++k) {
+        if(!(result[s][target][k] > 0.0) || !robust_isfinite(result[s][target][k])) {
+          return ghl_error_nrpyleakage_blocking;
+        }
+      }
+    }
+  }
+  for(int s = 0; s < 3; ++s) {
+    for(int m = 0; m < 2; ++m) {
+      for(int target = 0; target < 2; ++target) {
+        out[s][m][target] = result[s][target][m];
+      }
+    }
+  }
+  return ghl_success;
+}
+
+/* Prepared LTE rates use opposite degeneracies and additional material tables. */
+ghl_error_codes_t nrpyl_nc_recoil_prepared(double T, double eta, double factors[3][2][2]);
 
 /* Material leakage calls use recoil factors down to 0.01 MeV. */
 ghl_error_codes_t nrpyl_nc_recoil_factors_extended(

@@ -9,6 +9,31 @@ No Python or NRPy+ generator for NRPyLeakage resides under `GRHayL/Neutrinos/`; 
 
 ## Detail
 
+### Neutral-current recoil tables
+
+Run the offline quadrature generator from the repository root with Python 3,
+NumPy and SciPy. The C build uses the checked-in headers directly.
+To regenerate and compare the three material and extension tables, run
+
+```sh
+out=$(mktemp -d)
+gen=tools/generate_nc_recoil_table.py
+prefix=GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil
+python3 "$gen" --cold-degenerate --cold-degenerate-max-mu 24.66 --output "$out/cold_degenerate.h"
+python3 "$gen" --warm-extended --output "$out/warm_extended.h"
+python3 "$gen" --warm-material --output "$out/warm_material.h"
+for name in cold_degenerate warm_extended warm_material; do
+    cmp "$out/$name.h" "${prefix}_$name.h" || exit 1
+done
+```
+
+The cold grid rounds the requested maximum of `T * eta` up to the next
+one-third MeV node and includes two further interpolation nodes. The warm
+extension retains the original energy quadrature. The wider warm material
+grid resolves the Fermi surface with split quadrature at high degeneracy.
+Use `--cold` for the original cold table and omit the grid option for the
+original logarithmic temperature table.
+
 ### Authority Order And External Notebook Roles
 
 Treat sources in strict precedence: (1) repo-local GRHayL C, headers, manifests, and tests govern compiled behavior; (2) the external implementation notebook provides provenance for symbolic construction and initial generation; (3) the formulation and validation notebooks provide derivation cross-checks; and (4) external checked-in C is historical comparison material only, never a drop-in replacement. Because the upstream `master` branch can move and carries no pinned Python lockfile, durable facts are recorded here:

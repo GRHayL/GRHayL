@@ -65,3 +65,24 @@ standalone suite. It checks the separate number and energy coefficients,
 LTE eligibility, the scattering decomposition, subnormal recovery and
 unchanged outputs on errors. The disabled-HDF5 build checks the unsupported
 EOS return. This test needs no external binary reference file.
+
+## Supplemental comparisons
+
+With HDF5 enabled, pass the complete `Neutrinos/` directory from the pinned
+TestData revision to the archived kernel test. The focused runner downloads
+only a subset of that directory.
+
+```sh
+./test/unit_test_nrpyleakage_archived_kernels /path/to/TestData/Neutrinos --comparisons
+```
+
+For the two LS220 temperature pairs, `material_capture_reference.bin` supplies
+the states and absolute opacities. The test also compares 16 independent
+NuRates shifted-to-unshifted opacity ratios stored in `shifted_capture`,
+keyed by electron fraction, temperature and density grid indices. These
+values come from the four records of the original `capture_shift_nurates.bin`
+(SHA-256 `a29be6a1e2c22aec263d0865e1b0084b41043d59cb594e8c4bb069aab4d0e129`).
+The eight input fields in each record match the pinned state exactly.
+NuRates uses massless phase space from `AbsOpacitySingleLep` and evaluates
+the charged-lepton vacancy at the representative energy. Fixed target
+factors cancel in the ratio. Both comparisons use a 1% relative tolerance.

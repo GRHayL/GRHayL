@@ -1,70 +1,6 @@
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_scattering.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_decay.h"
-#include "ghl_unit_tests.h"
-#include "neutrino_fixture_io.h"
-
-#include <math.h>
-#include <stdlib.h>
-
-typedef struct {
-  FILE *file;
-  char *path;
-  uint64_t row;
-  unsigned int endpoints;
-  double varied_input;
-} replay;
-
-static uint64_t read_integer(const replay *r) {
-  uint64_t value = 0;
-  if(!neutrino_fixture_read_u64(r->file, &value)) {
-    ghl_error(
-          "Incomplete reference file %s at row %llu\n", r->path,
-          (unsigned long long)r->row);
-  }
-  return value;
-}
-
-static double read_double(const replay *r) {
-  double value;
-  if(!neutrino_fixture_read_double(r->file, &value) || !isfinite(value)) {
-    ghl_error(
-          "Invalid reference value in %s at row %llu\n", r->path,
-          (unsigned long long)r->row);
-  }
-  return value;
-}
-
-static double read_varied_input(replay *r) {
-  r->varied_input = read_double(r);
-  return r->varied_input;
-}
-
-/* Require exact agreement when the independent reference vanishes. */
-static double reference_relative_error(double actual, double expected) {
-  if(expected == 0.0) {
-    return actual == 0.0 ? 0.0 : INFINITY;
-  }
-  return fabs(actual / expected - 1.0);
-}
-
-static double
-compare(const replay *r, double actual, double expected, double tolerance) {
-  const double error = reference_relative_error(actual, expected);
-  if(!(error <= tolerance)) {
-    ghl_error(
-          "%s row %llu: got %.17g, expected %.17g, relative error %.8g (limit %.8g)\n",
-          r->path, (unsigned long long)r->row, actual, expected, error, tolerance);
-  }
-  return error;
-}
-
-static void require_success(const replay *r, ghl_error_codes_t status) {
-  if(status != ghl_success) {
-    ghl_error(
-          "%s row %llu: interaction returned %d\n", r->path, (unsigned long long)r->row,
-          (int)status);
-  }
-}
+#include "nrpyleakage_reference_replay.h"
 
 static double heavy_nucleus(replay *r) {
   const double rho = read_varied_input(r);
@@ -162,79 +98,13 @@ static double alpha_scattering(replay *r) {
 }
 
 #ifndef GHL_DISABLE_HDF5
-static double pair_muhat, pair_mue;
-
-static ghl_error_codes_t pair_chemistry(
-      const ghl_eos_parameters *restrict eos,
-      double rho,
-      double ye,
-      double T,
-      double *restrict muhat,
-      double *restrict mue,
-      double *restrict mup,
-      double *restrict mun,
-      double *restrict xn,
-      double *restrict xp) {
-  (void)eos;
-  (void)rho;
-  (void)T;
-  *muhat = pair_muhat;
-  *mue = pair_mue;
-  *mup = 0.;
-  *mun = pair_muhat;
-  *xn = 1. - ye;
-  *xp = ye;
-  return ghl_success;
-}
-
-static void read_number_and_energy(const replay *r, double moments[2]) {
-  moments[0] = read_double(r);
-  moments[1] = read_double(r);
-}
-
 static double degenerate_pair_annihilation(replay *r) {
-  const double rho = read_double(r) / NRPyLeakage_units_geom_to_cgs_D;
-  const double ye = read_double(r);
-  const double T = read_double(r);
-  pair_muhat = read_double(r);
-  pair_mue = read_double(r);
-  const double n = read_varied_input(r);
-  const double J = read_double(r);
-  const double peak = read_double(r);
-  (void)read_double(r); /* Microscopic reference spectral width. */
-  const double free_number = read_double(r);
-  double inverse[2], forward_upper[2], nurates[2];
-  read_number_and_energy(r, inverse);
-  read_number_and_energy(r, forward_upper);
-  read_number_and_energy(r, nurates);
-  for(int m = 0; m < 2; ++m) {
-    /* Forward emission contributes less than 0.1% of inverse loss here. */
-    if(!(inverse[0] <= free_number && inverse[m] > 0. && forward_upper[m] >= 0.
-         && forward_upper[m] < .001 * inverse[m] && nurates[m] < 0.)) {
-      ghl_error(
-            "Invalid pair number or energy reference in %s at row %llu\n", r->path,
-            (unsigned long long)r->row);
-    }
-  }
-
-  const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated,
-                                   .table_type = ghl_eos_table_stellarcollapse,
-                                   .table_rho_min = 1.e-12,
-                                   .table_rho_max = 1.,
-                                   .table_T_min = 1.e-3,
-                                   .table_T_max = 100.,
-                                   .table_Y_e_max = 1. };
-  const ghl_neutrino_optical_depths tau
-        = { .nue = { 40., 40. }, .anue = { 40., 40. }, .nux = { 40., 40. } };
-  const ghl_nrpyleakage_config config = { .pair_nue_anue = true };
-  ghl_nrpyleakage_pair_coefficients coefficients;
-  ghl_neutrino_opacities opacities, transport;
-  double R, Q;
-  require_success(
-        r,
-        NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coefficients(
-              &config, NULL, &eos, rho, ye, T, &tau, &opacities, &R, &Q, &coefficients));
-  ghl_nrpyleakage_pair_radiation radiation = { .n = { n, n }, .J = { J, J } };
+  const degenerate_pair_record row = read_degenerate_pair(r);
+  const ghl_nrpyleakage_pair_coefficients coefficients = row.coefficients;
+  const ghl_neutrino_opacities opacities = row.opacities;
+  ghl_neutrino_opacities transport;
+  ghl_nrpyleakage_pair_radiation radiation = row.radiation;
+  const double n = radiation.n[0], peak = row.peak;
   double maximum = 0.;
   for(int supplied = 0; supplied <= 1; ++supplied) {
     if(supplied) {
@@ -266,43 +136,266 @@ static double degenerate_pair_annihilation(replay *r) {
   return maximum;
 }
 
-#endif
+static double heavy_nucleus_matched(replay *r) {
+  const uint64_t pair = read_integer(r);
+  const uint64_t endpoint = read_integer(r);
+  const uint64_t moment = read_integer(r);
+  if(pair != (r->row + 1) / 2 || endpoint != (r->row - 1) % 2 || moment > 1) {
+    ghl_error("Invalid matched heavy-nucleus record in %s at row %llu\n",
+              r->path, (unsigned long long)r->row);
+  }
+  const double rho = read_double(r);
+  const double T = read_double(r);
+  const double Xh = read_double(r);
+  const double Abar = read_double(r);
+  const double Zbar = read_double(r);
+  const ghl_nrpyleakage_medium medium = {
+    .use_coherent_scattering = true,
+    .has_X_h = true,
+    .has_Abar = true,
+    .has_Zbar = true,
+    .X_h = Xh,
+    .Abar = Abar,
+    .Zbar = Zbar
+  };
+  const double eta = read_double(r);
+  const double saved_grhayl = read_double(r);
+  const double weakrates = read_double(r);
+  const double quadrature = read_double(r);
+  double coefficient;
+  require_success(r, nrpyl_coherent_scattering_coefficient(
+                       &medium, rho, 0., 0., &coefficient));
+  const double opacity =
+        nrpyl_coherent_opacity(coefficient * T * T, eta, 0., 1., moment == 1);
+  compare(r, opacity, saved_grhayl, 2.05e-6);
+  compare(r, opacity, quadrature, 2.05e-6);
+  return compare(r, opacity, weakrates, 2.05e-6);
+}
 
-static double pairs(replay *r) {
-  ghl_nrpyleakage_pair_radiation radiation = { 0 };
-  ghl_nrpyleakage_pair_coefficients coeff = { 0 };
-  for(int s = 0; s < 2; ++s) {
-    radiation.n[s] = read_double(r);
+static double alpha_scattering_grey(replay *r) {
+  const double rho = read_double(r);
+  const double Xa = read_double(r);
+  const double T = read_double(r);
+  const double eta = read_double(r);
+  const double number = read_double(r);
+  r->varied_input = r->row == 1 ? rho : eta;
+  const double energy = read_double(r);
+  const ghl_nrpyleakage_medium medium = {
+    .use_alpha_scattering = true, .has_X_a = true, .X_a = Xa
+  };
+  double coefficient;
+  require_success(r, nrpyl_coherent_scattering_coefficient(
+                       &medium, rho, 0., 0., &coefficient));
+  const double scale = coefficient * T * T;
+  const double number_error = compare(
+        r, nrpyl_coherent_opacity(scale, eta, 0., 1., false), number, 2.05e-6);
+  const double energy_error = compare(
+        r, nrpyl_coherent_opacity(scale, eta, 0., 1., true), energy, 2.05e-6);
+  return fmax(number_error, energy_error);
+}
+
+static double thermal_max[2];
+
+static double thermal_pair_matched(replay *r) {
+  const uint64_t process = read_integer(r);
+  const uint64_t moment = read_integer(r);
+  const double T = read_double(r);
+  const double degeneracy = read_double(r);
+  const double ratio = read_double(r);
+  const double saved_grhayl = read_double(r);
+  const double weakrates = read_double(r);
+  const double saved_difference = read_double(r);
+  if(process > 1 || moment > 1 || T <= 0. || ratio <= 0.
+     || saved_grhayl <= 0. || weakrates <= 0. || saved_difference < 0.) {
+    ghl_error("Invalid thermal-pair comparison in %s at row %llu\n",
+              r->path, (unsigned long long)r->row);
   }
-  for(int s = 0; s < 2; ++s) {
-    radiation.J[s] = read_double(r);
-  }
-  for(int s = 0; s < 2; ++s) {
-    coeff.n_eq[s] = read_double(r);
-  }
-  for(int s = 0; s < 2; ++s) {
-    coeff.J_eq[s] = read_double(r);
-  }
-  coeff.eta_N[0] = read_varied_input(r);
-  for(int s = 0; s < 2; ++s) {
-    coeff.eta_E[s][0] = read_double(r);
-  }
-  double expected[2][3];
-  for(int mode = 0; mode < 2; ++mode) {
-    for(int j = 0; j < 3; ++j) {
-      expected[mode][j] = read_double(r);
+  /* The panel holds rho, Ye, and the neutrino LTE degeneracies fixed. */
+  const double rho = 1.e12 / NRPyLeakage_units_geom_to_cgs_D;
+  const double ye = .1;
+  pair_mue = pair_muhat = T * degeneracy;
+  const ghl_eos_parameters eos = {
+    .eos_type = ghl_eos_tabulated, .table_rho_max = 1.,
+    .table_T_max = 100., .table_Y_e_max = 1.
+  };
+  const ghl_nrpyleakage_config config = {
+    .plasmon_nue_anue = process == 0, .brems_nue_anue = process == 1
+  };
+  const ghl_neutrino_optical_depths tau = {0};
+  ghl_nrpyleakage_pair_coefficients packet;
+  ghl_neutrino_opacities base, transport;
+  double R, Q;
+  require_success(r, NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coefficients(
+                      &config, NULL, &eos, rho, ye, T, &tau, &base, &R, &Q, &packet));
+  const ghl_nrpyleakage_pair_radiation radiation = {
+    .n = {ratio * packet.n_eq[0], ratio * packet.n_eq[1]},
+    .J = {ratio * packet.J_eq[0], ratio * packet.J_eq[1]}
+  };
+  ghl_nrpyleakage_pair_sources on, off;
+  require_success(r, NRPyLeakage_compute_pair_sources(
+                      &packet, &radiation, &base, &on, &transport));
+  packet.pair_inverse = ghl_pair_inverse_off;
+  require_success(r, NRPyLeakage_compute_pair_sources(
+                      &packet, &radiation, &base, &off, &transport));
+  const double actual = (moment == 0
+        ? (off.number_source - on.number_source) / radiation.n[0]
+        : on.extinction[0]) / NRPyLeakage_c_light;
+  compare(r, actual, saved_grhayl, 2.e-12);
+  const double error = compare(r, actual, weakrates, process == 0 ? 1.e-6 : 1.e-2);
+  thermal_max[process] = fmax(thermal_max[process], error);
+  return error;
+}
+
+/* Use the stored LS220 composition, so this test needs no external EOS table. */
+static double reference_xn, reference_xp;
+static ghl_error_codes_t reference_chemistry(
+      const ghl_eos_parameters *restrict eos, double rho, double ye, double T,
+      double *restrict muhat, double *restrict mue, double *restrict mup,
+      double *restrict mun, double *restrict xn, double *restrict xp) {
+  pair_chemistry(eos, rho, ye, T, muhat, mue, mup, mun, xn, xp);
+  *xn = reference_xn;
+  *xp = reference_xp;
+  return ghl_success;
+}
+
+static const ghl_eos_parameters reference_eos = {
+  .eos_type = ghl_eos_tabulated, .table_rho_max = 1., .table_T_max = 100., .table_Y_e_max = 1.
+};
+
+static double capture_ratio_max;
+
+static double shifted_capture(replay *r) {
+  /* Independent NuRates shifted/unshifted ratios for the pinned LS220
+   * endpoints, ordered by species (nue, anue) and moment (number, energy). */
+  static const struct {
+    uint64_t ye_index, T_index, rho_index;
+    double ratio[2][2];
+  } reference[] = {
+    {6, 80, 179, {{2.0630911268691983, 1.945534685330726}, {0.6988764308444416, 0.7491403988230013}}},
+    {6, 81, 179, {{1.9738470308021765, 1.8672683477481276}, {0.7146200102427637, 0.7626802958068968}}},
+    {20, 71, 125, {{1.362386587885186, 1.291360807516636}, {0.7242975060377962, 0.7709432761102402}}},
+    {20, 72, 125, {{1.3278995277214947, 1.263166583324374}, {0.7421385640008022, 0.7861716450123278}}}
+  };
+  const uint64_t iy = read_integer(r);
+  const uint64_t it = read_integer(r);
+  const uint64_t ir = read_integer(r);
+  const double (*ratio)[2] = NULL;
+  for(size_t i = 0; i < sizeof(reference) / sizeof(reference[0]); ++i) {
+    if(iy == reference[i].ye_index && it == reference[i].T_index && ir == reference[i].rho_index) {
+      ratio = reference[i].ratio;
+      break;
     }
   }
-  /* Archived inverse number and energy rates. */
-  for(int j = 0; j < 3; ++j) {
-    (void)read_double(r);
+  if(!ratio) ghl_error("Missing NuRates reference for LS220 state in %s\n", r->path);
+  const double rho = read_double(r) / NRPyLeakage_units_geom_to_cgs_D;
+  const double T = read_varied_input(r), ye = read_double(r);
+  reference_xn = read_double(r);
+  reference_xp = read_double(r);
+  pair_mue = read_double(r);
+  pair_muhat = read_double(r);
+  read_double(r); /* tabulated kinetic shift */
+  read_double(r); /* elastic blocking factors */
+  read_double(r);
+  double shifted[2][2];
+  const ghl_nrpyleakage_config config = { .beta_nue = true, .beta_anue = true };
+  const ghl_neutrino_optical_depths tau = {0};
+  double maximum = 0.;
+  for(int off = 0; off < 2; ++off) {
+    const ghl_nrpyleakage_medium medium = { .disable_reaction_shift = off };
+    ghl_neutrino_opacities opacity;
+    require_success(r, NRPyLeakage_compute_neutrino_opacities_with_config(
+                      &config, &medium, &reference_eos, rho, ye, T, &tau, &opacity));
+    for(int s = 0; s < 2; ++s) {
+      const double *kappa = s ? opacity.anue : opacity.nue;
+      for(int m = 0; m < 2; ++m) {
+        const double value = kappa[m] / NRPyLeakage_units_geom_to_cgs_L;
+        maximum = fmax(maximum, compare(r, value, read_double(r), 1.e-2));
+        if(off) {
+          const double error = compare(r, shifted[s][m] / kappa[m], ratio[s][m], 1.e-2);
+          capture_ratio_max = fmax(capture_ratio_max, error);
+        } else {
+          shifted[s][m] = kappa[m];
+        }
+      }
+    }
   }
-  const double microscopic_net = read_double(r);
-  const uint64_t sign_witness = read_integer(r);
-  const double witness_T = r->endpoints == 2 ? read_double(r) : (sign_witness ? 2. : 0.);
-  if(sign_witness > 1 || (sign_witness ? witness_T <= 0. : witness_T != 0.)) {
-    ghl_error("Invalid pair material witness in %s\n", r->path);
+  return maximum;
+}
+
+static double pair_forward_max, pair_inverse_max, pair_extinction_max;
+static double grey_pair(replay *r) {
+  const uint64_t process = read_integer(r), inverse = read_integer(r);
+  if(process > 2 || inverse > 1 || (!process && inverse)) ghl_error("Invalid pair selection\n");
+  const double rho = read_double(r) / NRPyLeakage_units_geom_to_cgs_D;
+  const double T = read_double(r);
+  reference_xn = read_double(r);
+  reference_xp = read_double(r);
+  pair_mue = read_double(r);
+  pair_muhat = read_double(r);
+  const double te = read_double(r), ta = read_double(r);
+  const ghl_neutrino_optical_depths tau = { .nue = {te, te}, .anue = {ta, ta} };
+  double u[2], w[2], peak[2];
+  for(int s = 0; s < 2; ++s) u[s] = read_double(r);
+  for(int s = 0; s < 2; ++s) w[s] = read_double(r);
+  for(int s = 0; s < 2; ++s) peak[s] = read_double(r);
+  /* Each pair varies occupation, the inverse selector, T or mu_e. */
+  switch(r->row) {
+    case 2: r->varied_input = peak[0]; break;
+    case 3: r->varied_input = T; break;
+    case 5: case 7: r->varied_input = inverse; break;
+    case 9: r->varied_input = pair_mue; break;
+    default: r->varied_input = u[0];
   }
+  const ghl_nrpyleakage_config cfg = { .pair_nue_anue = process == 0,
+    .plasmon_nue_anue = process == 1, .brems_nue_anue = process == 2 };
+  const ghl_nrpyleakage_medium medium = {
+    .pair_inverse = inverse ? ghl_pair_inverse_default : ghl_pair_inverse_off };
+  ghl_nrpyleakage_pair_coefficients packet;
+  ghl_neutrino_opacities base, transport;
+  double R, Q;
+  require_success(r, NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coefficients(
+                      &cfg, &medium, &reference_eos, rho, .1, T, &tau, &base, &R, &Q, &packet));
+  const double targets[] = {packet.n_eq[0], packet.n_eq[1], packet.J_eq[0], packet.J_eq[1]};
+  double maximum = 0.;
+  for(int i = 0; i < 4; ++i) {
+    maximum = fmax(maximum, compare(r, targets[i], read_double(r), 2.3e-3));
+  }
+  const ghl_nrpyleakage_pair_radiation rad = {
+    .n = { u[0] * packet.n_eq[0], u[1] * packet.n_eq[1] },
+    .J = { w[0] * packet.J_eq[0], w[1] * packet.J_eq[1] },
+    .max_occupation = { peak[0], peak[1] }
+  };
+  ghl_nrpyleakage_pair_sources net;
+  require_success(r, NRPyLeakage_compute_pair_sources(&packet, &rad, &base, &net, &transport));
+  const double N = process ? packet.eta_N[process] : net.number_source;
+  const double E = process ? packet.eta_E[0][process] : net.energy_source[0];
+  const double A = process ? packet.eta_E[1][process] : net.energy_source[1];
+  const double values[] = { N, E, A, E + A, N - net.number_source,
+    E - net.energy_source[0], A - net.energy_source[1], net.number_source,
+    net.energy_source[0], net.energy_source[1], net.energy_source[0] + net.energy_source[1],
+    net.extinction[0], net.extinction[1] };
+  for(int i = 0; i < 13; ++i) {
+    const double expected = read_double(r);
+    const double tol = i >= 11 ? 1.4e-3 : process ? 4096. * DBL_EPSILON : 4.2e-4;
+    /* Separately rounded subnormal totals may differ by one quantum. */
+    if(expected != 0. && fabs(expected) < DBL_MIN
+       && (fabs(expected) > 2. * nextafter(0., 1.) || i == 3 || i == 10)
+       && fabs(values[i] - expected) <= nextafter(0., 1.)) continue;
+    const double error = compare(r, values[i], expected, tol);
+    double *group = i >= 11 ? &pair_extinction_max : process ? &pair_inverse_max : &pair_forward_max;
+    *group = fmax(*group, error);
+    maximum = fmax(maximum, error);
+  }
+  return maximum;
+}
+#endif
+
+static double retired_number_error;
+
+static double pairs(replay *r) {
+  const pair_record row = read_pair_record(r);
+  const ghl_nrpyleakage_pair_radiation radiation = row.radiation;
+  const ghl_nrpyleakage_pair_coefficients coeff = row.coefficients;
   const ghl_neutrino_opacities base = { 0 };
   double maximum = 0.0;
   ghl_nrpyleakage_pair_sources source;
@@ -315,9 +408,16 @@ static double pairs(replay *r) {
     compare(r, source.extinction[s], 0., 0.);
     compare(r, source.energy_source[s], coeff.eta_E[s][0], 0.);
   }
-  if(sign_witness) {
-    if(!(coeff.eta_N[0] - expected[0][0] > 0. && source.number_source > 0.
-         && microscopic_net < 0.)) {
+  /* The two archived grey loss prescriptions quantify the model discrepancy. */
+  const double archived_loss = coeff.eta_N[0] * (radiation.J[0] / coeff.J_eq[0])
+                               * (radiation.J[1] / coeff.J_eq[1]);
+  compare(r, row.expected[1][0], archived_loss, 1.e-11);
+  if(row.microscopic[0] > 0.) {
+    retired_number_error = fmax(retired_number_error, reference_relative_error(row.expected[1][0], row.microscopic[0]));
+  }
+  if(row.sign_witness) {
+    if(!(coeff.eta_N[0] - row.expected[0][0] > 0. && source.number_source > 0.
+         && row.microscopic_net < 0.)) {
       ghl_error("Invalid hot dilute pair emission or microscopic net loss\n");
     }
   }
@@ -357,24 +457,6 @@ static double nucleon_decay_moments(replay *r) {
     maximum = fmax(maximum, compare(r, computed[k], nurates[k], 6.e-6));
   }
   return maximum;
-}
-
-static replay open_replay(const char *directory, const char *name) {
-  const size_t length = strlen(directory) + strlen(name) + 2;
-  char *path = malloc(length);
-  if(path == NULL) {
-    ghl_error("Could not allocate the archived reference file path\n");
-  }
-  snprintf(path, length, "%s/%s", directory, name);
-  return (replay){ .file = fopen_with_check(path, "rb"), .path = path };
-}
-
-static void close_replay(replay *r) {
-  if(fgetc(r->file) != EOF || ferror(r->file)) {
-    ghl_error("Unexpected data after the archived reference records in %s\n", r->path);
-  }
-  fclose(r->file);
-  free(r->path);
 }
 
 #ifndef GHL_DISABLE_HDF5
@@ -508,40 +590,27 @@ static void run_decay_leakage(const char *directory) {
 }
 #endif
 
-static void
-run(const char *directory,
-    const char *name,
-    const char *magic,
-    uint64_t count,
-    uint64_t count_v3,
-    double (*test)(replay *)) {
-  replay r = open_replay(directory, name);
-  r.endpoints = neutrino_fixture_layout(r.file, magic, count, count_v3, &count);
-  if(r.endpoints == 0) {
-    ghl_error("Could not read the archived reference header in %s\n", r.path);
-  }
-  double maximum = 0.;
-  for(r.row = 1; r.row <= count; ++r.row) {
-    maximum = fmax(maximum, test(&r));
-    const double baseline_input = r.varied_input;
-    if(r.endpoints == 2) {
-      maximum = fmax(maximum, test(&r));
-      if(r.varied_input == baseline_input) {
-        ghl_error(
-              "Repeated input in %s at pair %llu\n", r.path, (unsigned long long)r.row);
-      }
-    }
-  }
-  close_replay(&r);
-  printf(
-        "%s: %llu cases, %u endpoint(s) per case, maximum relative error %.9g\n", name,
-        (unsigned long long)count, r.endpoints, maximum);
-}
-
 int main(int argc, char **argv) {
   const bool decay = argc == 3 && strcmp(argv[2], "--nucleon-decay") == 0;
+#ifndef GHL_DISABLE_HDF5
+  if(argc == 3 && strcmp(argv[2], "--comparisons") == 0) {
+    run(argv[1], "alpha_scattering_grey_reference.bin", "GHLAGY01", 3, 0, alpha_scattering_grey);
+    run(argv[1], "heavy_nucleus_weakrates_clean_comparison.bin", "GHLHWC01", 2400, 0, heavy_nucleus_matched);
+    ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = pair_chemistry;
+    run(argv[1], "thermal_pair_weakrates_comparison.bin", "GHLTPW01", 120, 0, thermal_pair_matched);
+    printf("WeakRates maximum relative errors for plasmon %.9g and bremsstrahlung %.9g\n",
+           thermal_max[0], thermal_max[1]);
+    ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = reference_chemistry;
+    run(argv[1], "material_capture_reference.bin", "GHLCCT01", 2, 0, shifted_capture);
+    printf("NuRates capture shift ratios maximum relative error %.9g\n", capture_ratio_max);
+    run(argv[1], "electron_pair_grey_reference.bin", "GHLPGM01", 12, 0, grey_pair);
+    printf("Grey pair maximum relative errors for forward %.9g reciprocal %.9g extinction %.9g\n",
+           pair_forward_max, pair_inverse_max, pair_extinction_max);
+    return 0;
+  }
+#endif
   if(argc != 2 && !decay) {
-    fprintf(stderr, "Usage: %s FIXTURE_DIR [--nucleon-decay]\n", argv[0]);
+    fprintf(stderr, "Usage: %s FIXTURE_DIR [--nucleon-decay|--comparisons]\n", argv[0]);
     return 2;
   }
   run(argv[1], "heavy_nucleus_angular_reference.bin", "GHLHNA01", 315, 0, heavy_nucleus);
@@ -561,6 +630,8 @@ int main(int argc, char **argv) {
         "Alpha scattering vs native NuLib, maximum relative error %.9g\n",
         alpha_native_error);
   run(argv[1], "electron_pair_annihilation_reference.bin", "GHLEPA01", 22, 0, pairs);
+  printf("Archived inverse number approximation vs NuRates, maximum relative error %.9g\n",
+         retired_number_error);
 #ifndef GHL_DISABLE_HDF5
   ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = pair_chemistry;
   run(argv[1], "pair_annihilation_energy_reference.bin", "GHLPEA01", 2, 0,

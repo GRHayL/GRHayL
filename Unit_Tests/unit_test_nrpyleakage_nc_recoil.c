@@ -42,6 +42,58 @@ static void expect_blocking(
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_cold_table.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_form_factors_table.h"
 
+static void check_prepared_recoil(void) {
+  const double points[][2] = { { exp(-2. * log(10.)), 41. },
+                               { .05, 80. },
+                               { .15, 50. },
+                               { .15, 85. },
+                               { .15, 100. },
+                               { .22, 90. },
+                               { .13, 130. },
+                               { .4, 50. } };
+  double factors[3][2][2];
+  /* At the shared 0.1 MeV knot, in-range degeneracies use the same
+   * interpolation stencil as the public warm table. */
+  double warm[3][2][2];
+  ghl_abort_if_error(NRPyLeakage_compute_nc_recoil_factors(.1, 5., -5., warm));
+  ghl_abort_if_error(nrpyl_nc_recoil_prepared(.1, 5., factors));
+  if(memcmp(warm, factors, sizeof warm) != 0) {
+    ghl_error("Prepared recoil differs at the shared warm-table knot\n");
+  }
+  double invalid[3][2][2] = { 0 };
+  if(nrpyl_nc_publish_factors(invalid, factors) != ghl_error_nrpyleakage_blocking) {
+    ghl_error("Accepted zero recoil factors\n");
+  }
+  invalid[0][0][0] = INFINITY;
+  if(nrpyl_nc_publish_factors(invalid, factors) != ghl_error_nrpyleakage_blocking) {
+    ghl_error("Accepted infinite recoil factor\n");
+  }
+  for(size_t i = 0; i < sizeof points / sizeof *points; ++i) {
+    ghl_abort_if_error(nrpyl_nc_recoil_prepared(points[i][0], points[i][1], factors));
+    for(int s = 0; s < 3; ++s) {
+      for(int m = 0; m < 2; ++m) {
+        for(int t = 0; t < 2; ++t) {
+          if(!isfinite(factors[s][m][t]) || factors[s][m][t] <= 0.) {
+            ghl_error("Invalid prepared recoil at T=%g eta=%g\n", points[i][0], points[i][1]);
+          }
+        }
+      }
+    }
+  }
+  const double outside[][2]
+        = { { .1, 250. }, { .15, 200. }, { .15, 250. }, { 1., 50. } };
+  for(size_t i = 0; i < sizeof outside / sizeof *outside; ++i) {
+    if(nrpyl_nc_recoil_prepared(outside[i][0], outside[i][1], factors)
+       != ghl_error_nrpyleakage_blocking) {
+      ghl_error("Accepted prepared recoil at T=%g eta=%g\n", outside[i][0], outside[i][1]);
+    }
+  }
+  if(nrpyl_nc_recoil_factors_extended(.15, 41., 0., factors) != ghl_error_nrpyleakage_blocking
+     || nrpyl_nc_recoil_factors_extended(.15, 0., -41., factors) != ghl_error_nrpyleakage_blocking) {
+    ghl_error("Prepared recoil changed the ordinary leakage domain\n");
+  }
+}
+
 static void check_stencil_bounds(
       const size_t n_T,
       const size_t n_eta,
@@ -80,21 +132,21 @@ static void check_stencil_bounds(
   }
 }
 
-static void check_reference(const char *path) {
+static void check_reference(const char *path, bool cold) {
   /*
    * Independent invariant A/B/C cross section with Sachs form factors,
    * angular integration, and FD quadrature split at the Fermi edge.
    */
-  enum { cases = 5 };
+  const unsigned int cases = cold ? 6 : 5;
   const double tolerance = 3.836e-5;
   FILE *fixture = fopen_with_check(path, "rb");
-  const unsigned int endpoints = neutrino_fixture_endpoints(fixture, "GHLNCR01", cases);
+  const unsigned int endpoints = neutrino_fixture_endpoints(fixture, cold ? "GHLNCC01" : "GHLNCR01", cases);
   if(!endpoints) {
     ghl_error("Invalid NC recoil reference header in %s\n", path);
   }
 
   double max_relerr = 0.0;
-  double baseline_T = 0.;
+  double baseline_T = 0., baseline_nue = 0., baseline_anue = 0.;
   for(unsigned int row = 1; row <= cases * endpoints; ++row) {
     double T = NAN, nue = NAN, anue = NAN;
     if(!neutrino_fixture_read_double(fixture, &T)
@@ -104,12 +156,18 @@ static void check_reference(const char *path) {
     }
     if((row - 1) % endpoints == 0) {
       baseline_T = T;
+      baseline_nue = nue;
+      baseline_anue = anue;
     }
-    else if(T == baseline_T) {
-      ghl_error("Repeated recoil temperature in %s at row %u\n", path, row);
+    else if(T == baseline_T && (!cold || (nue == baseline_nue && anue == baseline_anue))) {
+      ghl_error("Repeated recoil input in %s at row %u\n", path, row);
     }
     double f[3][2][2];
-    expect_recoil_status(T, nue, anue, f, ghl_success);
+    if(cold) {
+      ghl_abort_if_error(nrpyl_nc_recoil_factors_extended(T, nue, anue, f));
+    } else {
+      expect_recoil_status(T, nue, anue, f, ghl_success);
+    }
     for(int s = 0; s < 3; ++s) {
       for(int m = 0; m < 2; ++m) {
         for(int t = 0; t < 2; ++t) {
@@ -144,15 +202,16 @@ static void check_reference(const char *path) {
   }
   fclose(fixture);
   ghl_info(
-        "Momentum-dependent NC recoil maximum witness error: %.6g%%\n",
-        100 * max_relerr);
+        "Momentum-dependent NC recoil maximum witness error: %.6g%% (%s)\n",
+        100 * max_relerr, path);
 }
 #endif
 
 int main(int argc, char **argv) {
 #if NRPyLeakage_enable_nc_recoil_form_factors
-  if(argc > 2) {
-    fprintf(stderr, "Usage: %s [REFERENCE.bin]\n", argv[0]);
+  check_prepared_recoil();
+  if(argc > 3) {
+    fprintf(stderr, "Usage: %s [REFERENCE.bin [COLD.bin]]\n", argv[0]);
     return 2;
   }
 #else
@@ -246,8 +305,9 @@ int main(int argc, char **argv) {
   expect_recoil_status(50., -40., 40., f, ghl_success);
   expect_recoil_status(.1, 40., -40., f, ghl_success);
 
-  if(argc == 2) {
-    check_reference(argv[1]);
+  if(argc >= 2) {
+    check_reference(argv[1], false);
+    if(argc == 3) check_reference(argv[2], true);
   }
   /* Bounded direct interpolation: repeated identical calls are required to
      be bit-identical (no adaptive quadrature state at runtime). */

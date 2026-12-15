@@ -13,6 +13,9 @@ SRCS = NRPyLeakage_coherent_ratio.c \
           NRPyLeakage_material_rates_private.h \
           NRPyLeakage_coherent_scattering.h \
           NRPyLeakage_interactions.h \
+          NRPyLeakage_nc_recoil_cold_degenerate.h \
+          NRPyLeakage_nc_recoil_warm_extended.h \
+          NRPyLeakage_nc_recoil_warm_material.h \
           NRPyLeakage_nc_recoil_cold_table.h \
           NRPyLeakage_nc_recoil_form_factors_table.h \
           NRPyLeakage_nc_recoil_private.h \

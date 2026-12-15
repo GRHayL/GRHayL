@@ -112,6 +112,12 @@ if(material_status != ghl_success) {
 }
 ```
 
+If the EOS has already supplied `muhat`, `mu_e`, `X_n` and `X_p` at these coordinates, pass them as `ghl_nrpyleakage_composition` to `NRPyLeakage_compute_prepared_material_rates_v1`. `NRPyLeakage_compute_prepared_material_rates_log_lte` also returns natural logarithms of the electron-flavor LTE moments and plasmon emissivities in material units. Disabled plasmon emissivities have logarithm minus infinity. Callers can use these logarithms for detailed balance when a projected equilibrium density vanishes.
+
+Call `NRPyLeakage_compute_prepared_relaxation_rates_v1` when only stimulated capture is needed. If `capture_relaxation_eligible` is true, read `eta_unblocked` and `kappa_relaxation` for capture. The blocked emissivity and ordinary opacity may be omitted and set to zero. Ineligible capture retains the full ordinary rates. Decay and range-sensitive states use the full calculation. Pair, thermal and scattering outputs are unchanged.
+
+Evidence (scientific/interface requirement): `ghl_nrpyleakage_material.h::NRPyLeakage_compute_prepared_material_rates_v1`; corroboration: `ghl_nrpyleakage_material.h::NRPyLeakage_compute_prepared_material_rates_log_lte`.
+
 Null configuration and medium pointers select leakage defaults. Configure individual channels with the public flags and masks, including the free-target and inverse-pair selections. Disabled terms are zero, and sufficiently small positive rates can round to zero. Ordinary absorption and stimulated relaxation have separate outputs. Use the latter only when `capture_relaxation_eligible` is true. Its slope is the unblocked emissivity divided by the LTE moment and the speed of light. Disabling blocking clears eligibility and both slopes. Disabling the capture shift also clears them for configured capture. A decay-only configuration retains eligibility with the shift switch set because decay uses the EOS gap. The `capture_selected` flags record the requested electron-flavor channels even at zero target abundance. The material coefficients are available to radiation calling codes for their own closure and evolution.
 
 Evidence (scientific/interface requirement): `ghl_nrpyleakage_material.h::ghl_nrpyleakage_cc_rates_v1`; corroboration: `NRPyLeakage_material_rates_private.h::nrpyl_material_cc_moment`.

@@ -653,6 +653,14 @@ nrpyl_capture_shift(const ghl_nrpyleakage_medium *medium, double gap) {
   return medium && medium->disable_reaction_shift ? 0.0 : gap;
 }
 
+static inline ghl_error_codes_t nrpyl_unblocked_capture_moments(
+      double T, double mu_e, int sign, double q, nrpyl_beta_moments *moments) {
+  const double shift = sign * q / T;
+  const double a = fmax(0.0, -shift);
+  const double b = fmax(0.0, shift);
+  return nrpyl_compute_shifted_fermi_moments(a, b, sign * mu_e / T - b, moments);
+}
+
 /**
  * @brief Compute algebraic grey emission moments for one beta channel.
  *
@@ -685,11 +693,8 @@ static inline ghl_error_codes_t nrpyl_capture_emission_moments(
     return ghl_error_nrpyleakage_blocking;
   }
 
-  const double shift = sign * q / T;
-  const double a = fmax(0.0, -shift);
-  const double b = fmax(0.0, shift);
-  ghl_error_codes_t error
-        = nrpyl_compute_shifted_fermi_moments(a, b, sign * mu_e / T - b, moments);
+  const ghl_error_codes_t error
+        = nrpyl_unblocked_capture_moments(T, mu_e, sign, q, moments);
   if(error != ghl_success) {
     return error;
   }

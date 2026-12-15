@@ -97,7 +97,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
   nrpyl_beta_moments beta_nue_absorption = { 0.0, 0.0 };
   nrpyl_beta_moments beta_anue_absorption = { 0.0, 0.0 };
   double wm_sc[3][2][2];
-  error = nrpyl_select_nc_recoil(config, medium, B_n, B_p, T, tmp_6, tmp_14, wm_sc);
+  error = nrpyl_select_nc_recoil(config, medium, B_n, B_p, T, tmp_6, tmp_14, false, wm_sc);
   if(error != ghl_success) {
     return error;
   }
@@ -153,8 +153,9 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
                             tmp_14 + plasmon.blocking_exponent))));
   const double tmp_39
         = tmp_38
-          + (enable_nue_cc ? EnsureFinite(T * Y_pn * tmp_10 * beta_nue_emission.energy)
-                           : 0.0)
+          + (beta_nue_emission.energy != 0.0
+                   ? EnsureFinite(T * Y_pn * tmp_10 * beta_nue_emission.energy)
+                   : 0.0)
           + decay_tail[0].emission.energy;
   const double tmp_40 = nue_fd.F5;
   const double tmp_41 = nue_fd.F3;
@@ -172,8 +173,9 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
                 - ((gammaxz) * (gammaxz)) * gammayy);
   const double tmp_54
         = tmp_38
-          + (enable_anue_cc ? EnsureFinite(T * Y_np * tmp_10 * beta_anue_emission.energy)
-                           : 0.0)
+          + (beta_anue_emission.energy != 0.0
+                   ? EnsureFinite(T * Y_np * tmp_10 * beta_anue_emission.energy)
+                   : 0.0)
           + decay_tail[1].emission.energy;
   nrpyl_fermi_integrals heavy_fd;
   error = nrpyl_fermi_moments(0, &heavy_fd);

@@ -120,6 +120,55 @@ ghl_error_codes_t NRPyLeakage_compute_material_rates_v1(
       ghl_nrpyleakage_material_rates_v1 *restrict rates,
       ghl_nrpyleakage_pair_coefficients *restrict pair);
 
+/** EOS quantities from one state. Chemical potentials are in MeV. */
+typedef struct {
+  double muhat, mu_e, X_n, X_p;
+} ghl_nrpyleakage_composition;
+
+/** Same units and output semantics as NRPyLeakage_compute_material_rates_v1.
+ * Use when the caller has already evaluated the EOS at rho, Ye, T. */
+ghl_error_codes_t NRPyLeakage_compute_prepared_material_rates_v1(
+      const ghl_nrpyleakage_config *restrict config,
+      const ghl_nrpyleakage_medium *restrict medium,
+      const ghl_nrpyleakage_composition *restrict composition,
+      double rho, double Ye, double T,
+      ghl_nrpyleakage_material_rates_v1 *restrict rates,
+      ghl_nrpyleakage_pair_coefficients *restrict pair);
+
+/** Prepared material rates for callers using stimulated relaxation.
+ * Same units and error semantics as NRPyLeakage_compute_prepared_material_rates_v1.
+ * When capture_relaxation_eligible is true, eta_blocked and kappa_absorption
+ * may be omitted (zero). Use only eta_unblocked and kappa_relaxation for
+ * capture in that case. Ineligible states return the full ordinary rates.
+ * All other material and pair fields retain their usual meaning. */
+ghl_error_codes_t NRPyLeakage_compute_prepared_relaxation_rates_v1(
+      const ghl_nrpyleakage_config *restrict config,
+      const ghl_nrpyleakage_medium *restrict medium,
+      const ghl_nrpyleakage_composition *restrict composition,
+      double rho, double Ye, double T,
+      ghl_nrpyleakage_material_rates_v1 *restrict rates,
+      ghl_nrpyleakage_pair_coefficients *restrict pair);
+
+/** Natural logarithms in the same units as the material packet. */
+typedef struct {
+  ghl_nrpyleakage_moment_pair_v1 equilibrium[2];
+  ghl_nrpyleakage_moment_pair_v1 plasmon;
+} ghl_nrpyleakage_log_lte;
+
+/** Prepared transport interface for a dilute electron flavor. The two
+ * electron populations may round to zero. Use the returned logarithms
+ * for detailed balance, never divide by the projected populations.
+ * A disabled plasmon channel has log emissivities of minus infinity.
+ * All requested outputs are unchanged on failure. */
+ghl_error_codes_t NRPyLeakage_compute_prepared_material_rates_log_lte(
+      const ghl_nrpyleakage_config *restrict config,
+      const ghl_nrpyleakage_medium *restrict medium,
+      const ghl_nrpyleakage_composition *restrict composition,
+      double rho, double Ye, double T,
+      ghl_nrpyleakage_material_rates_v1 *restrict rates,
+      ghl_nrpyleakage_pair_coefficients *restrict pair,
+      ghl_nrpyleakage_log_lte *restrict logs);
+
 #ifdef __cplusplus
 }
 #endif

@@ -48,6 +48,21 @@ Chiesa et al. compare weak rates with and without microphysical corrections on m
 The correction uses stationary free targets. It substitutes the weak Dirac, Pauli, and axial form factors of Horowitz Appendix B into Eq. 12 with the kinematics of Eqs. 13–14. For incident energy $E$, scattering cosine $\mu$, and nucleon mass energy $M$, use $e=E/M$, outgoing energy fraction $r=1/[1+e(1-\mu)]$, and form-factor argument $\tau=e^2r(1-\mu)/2$. The angular transport integral is normalized to the zero-transfer Born transport cross section with $g_A=1.25$, $\sin^2\theta_W=0.23$, and $M=939\,\mathrm{MeV}$ for both targets. For $x=E/T$, the number and energy averages use $x^4 f_{\mathrm{FD}}(x,\eta)$ and $x^5 f_{\mathrm{FD}}(x,\eta)$. The representative heavy flavor uses the arithmetic neutrino–antineutrino average at zero degeneracy. [Horowitz, Appendix B](https://arxiv.org/abs/astro-ph/0109209)
 
 The factor tables use four-node Lagrange interpolation along each axis, with one-sided stencils at the edges. The warm grid uses logarithmic temperature and linear degeneracy. The public query covers $0.1\le T\le50\,\mathrm{MeV}$ and $|\eta|\le40$. Configured leakage and material calls also use a uniform-temperature cold grid from $0.01$ to $0.1\,\mathrm{MeV}$, with $|\eta|\le47\tfrac{1}{3}$. The grids share stored factors at their common $0.1\,\mathrm{MeV}$ knots. The cold evaluator also recognizes the StellarCollapse representation $\exp(-2\log 10)\,\mathrm{MeV}$ of the lower temperature knot. The evaluator checks positivity and finiteness and performs no extrapolation. The factors correct grey neutral-current scattering opacity.
+
+The prepared material interfaces take opposite electron-flavor LTE degeneracies.
+They use extra interpolation stencils at high degeneracy. For $0.01 \le T
+\le 0.1$ MeV and $|\eta| > 47\tfrac{1}{3}$, the positive leg uses a
+chemical-potential grid through $T |\eta| = 24\tfrac{2}{3}$ MeV. The
+negative leg uses the stored Maxwell–Boltzmann limit. Above 0.1 MeV,
+the signed tables cover the union of three regions. The first two extend
+to $|\eta| = 76\tfrac{1}{3}$ and $116$, each with its own upper temperature.
+The last requires $|\eta| \le 246\tfrac{2}{3}$ and
+$T |\eta| \le 24\tfrac{2}{3}$ MeV. The evaluator enforces the temperature
+bounds of each table. The public factor query and the ordinary leakage
+calls keep their original domains.
+
+Evidence (descriptive behavior): `NRPyLeakage_nc_recoil.c::nrpyl_nc_recoil_prepared`.
+
 Charged-current weak magnetism and scattering-induced spectral energy redistribution are outside this implementation. [Recoil implementation](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil.c) · [Interaction selection](api-and-data.md#interaction-selection)
 
 Evidence (descriptive behavior): `NRPyLeakage_nc_recoil.c::nrpyl_nc_grey_batch`; corroboration: `NRPyLeakage_nc_recoil.c::nrpyl_nc_recoil_factors_extended`.

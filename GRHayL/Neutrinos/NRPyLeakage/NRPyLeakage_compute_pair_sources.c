@@ -55,62 +55,6 @@ static bool nrpyl_pair_positive_normal(const double x) {
 }
 
 /*
- * Plasmon and bremsstrahlung use the same density weight. Keep the
- * emission-only contribution even when the reciprocal process is at LTE.
- */
-static double
-nrpyl_other_pair_source(unsigned int selection, const double eta[3], double balance) {
-  if(!(selection
-       & (ghl_pair_inverse_disable_plasmon | ghl_pair_inverse_disable_bremsstrahlung))) {
-    return (eta[1] + eta[2]) * balance;
-  }
-  return eta[1] * (nrpyl_pair_inverse_enabled(selection, 1) ? balance : 1.0)
-         + eta[2] * (nrpyl_pair_inverse_enabled(selection, 2) ? balance : 1.0);
-}
-
-/* Subtract the populations before dividing to retain the difference near LTE. */
-static double nrpyl_pair_dilution(const double n, const double n_eq) {
-  return (n_eq - fmin(n, n_eq)) / n_eq;
-}
-
-/*
- * log(v + d*f) with v = 1-f and d = 1-min(n/n_eq,1).
- * In particular, the equilibrium log vacancy can be finite when v rounds
- * to zero, and a positive dilution can still recover the vacuum gain.
- */
-static double nrpyl_pair_log_vacancy(
-      const double odds,
-      const double n,
-      const double n_eq,
-      const double occupation_bound,
-      double *dilution) {
-  *dilution = nrpyl_pair_dilution(n, n_eq);
-  double log_vacancy;
-  if(odds >= 80.) {
-    /*
-     * A nonzero difference of binary64 populations gives d >= 2^-54.
-     * The omitted correction to log(d) is at most
-     * exp(-odds)*(1-d)/d, below relative binary64 roundoff.
-     */
-    log_vacancy = *dilution > 0. ? log(*dilution) : -odds;
-  }
-  else {
-    const double tail = nrpyl_pair_exp(-fabs(odds));
-    const double normalizer = log1p(tail);
-    if(odds > 0.) {
-      log_vacancy = (*dilution > 0. ? log(*dilution + tail) : -odds) - normalizer;
-    }
-    else {
-      log_vacancy = log1p(*dilution * tail) - normalizer;
-    }
-  }
-  if(occupation_bound > 0.) {
-    log_vacancy = fmax(log_vacancy, log1p(-occupation_bound));
-  }
-  return log_vacancy;
-}
-
-/*
  * Two ratios of positive binary64 inputs can multiply a reciprocal rate.
  * This bound also covers their sum over the two reciprocal channels.
  * Anything above it cannot be canceled to a representable result. Values
@@ -145,13 +89,11 @@ static ghl_error_codes_t nrpyl_pair_log_forward(
     return ghl_error_nrpyleakage_pair_invalid;
   }
   double dilution[2];
-  const double electron = nrpyl_pair_log_vacancy(
-        odds[0], radiation->n[0], coefficients->n_eq[0], radiation->max_occupation[0],
-        &dilution[0]);
-  const double positron = nrpyl_pair_log_vacancy(
-        odds[1], radiation->n[1], coefficients->n_eq[1], radiation->max_occupation[1],
-        &dilution[1]);
-  const double blocking = electron + positron;
+  double blocking = 0.0;
+  for(int s = 0; s < 2; ++s) {
+    dilution[s] = ghl_pair_dilution(radiation->n[s], coefficients->n_eq[s]);
+    blocking += ghl_pair_log_vacancy(odds[s], dilution[s], radiation->max_occupation[s]);
+  }
   *split
         = dilution[0] * dilution[1] * coefficients->annihilation_vacuum.energy_asymmetry;
   rates[0] = log_number + blocking;
@@ -178,7 +120,7 @@ static bool nrpyl_pair_evaluate_scaled(
     }
     const int partner = 1 - s;
     const double *eta = coefficients->eta_E[s];
-    ghl_scaled_positive emission = forward[s];
+    ghl_scaled_positive only_forward = { 0 };
     ghl_scaled_positive reciprocal = { 0 };
     for(int c = ghl_nrpyleakage_pair_plasmon; c < ghl_nrpyleakage_pair_process_count;
         ++c) {
@@ -187,7 +129,7 @@ static bool nrpyl_pair_evaluate_scaled(
         reciprocal = ghl_scaled_positive_add(reciprocal, rate);
       }
       else {
-        emission = ghl_scaled_positive_add(emission, rate);
+        only_forward = ghl_scaled_positive_add(only_forward, rate);
       }
     }
     ghl_scaled_positive k = { 0 }, loss_weight = { 0 };
@@ -212,19 +154,8 @@ static bool nrpyl_pair_evaluate_scaled(
     const double balance = ghl_scaled_product_balance(
           ghl_scaled_positive_difference(one, loss_weight), radiation->n[partner],
           radiation->J[s], coefficients->n_eq[partner], coefficients->J_eq[s]);
-    if(robust_isfinite(balance)) {
-      const ghl_scaled_positive net = ghl_scaled_positive_multiply(
-            reciprocal, ghl_scaled_positive_from_double(fabs(balance)));
-      energy_source[s] = balance < 0.0 ? ghl_scaled_positive_difference(emission, net)
-                                       : ghl_scaled_positive_difference(
-                                               ghl_scaled_positive_add(emission, net),
-                                               (ghl_scaled_positive){ 0 });
-    }
-    else {
-      energy_source[s] = ghl_scaled_positive_difference(
-            ghl_scaled_positive_add(emission, reciprocal),
-            ghl_scaled_positive_multiply(reciprocal, loss_weight));
-    }
+    energy_source[s] = ghl_pair_scaled_net_times(
+          forward[s], only_forward, reciprocal, loss_weight, balance, 1.0);
     if(!robust_isfinite(energy_source[s])) {
       return false;
     }
@@ -333,8 +264,8 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
        && (vacuum->unblocking[0] != 0.0 || vacuum->unblocking[1] != 0.0
            || vacuum->energy_asymmetry != 0.0)) {
       const double dilution[2] = {
-        nrpyl_pair_dilution(radiation->n[0], coefficients->n_eq[0]),
-        nrpyl_pair_dilution(radiation->n[1], coefficients->n_eq[1]),
+        ghl_pair_dilution(radiation->n[0], coefficients->n_eq[0]),
+        ghl_pair_dilution(radiation->n[1], coefficients->n_eq[1]),
       };
       const double split = ghl_pair_forward_factors(
             vacuum, dilution, radiation->max_occupation, vacancy);
@@ -471,13 +402,10 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
     }
     const int partner = 1 - s;
     const double *eta = eta_E[s];
-    const double reciprocal
-          = (nrpyl_pair_inverse_enabled(selection, ghl_nrpyleakage_pair_plasmon)
-                   ? eta[ghl_nrpyleakage_pair_plasmon]
-                   : 0.0)
-            + (nrpyl_pair_inverse_enabled(selection, ghl_nrpyleakage_pair_bremsstrahlung)
-                     ? eta[ghl_nrpyleakage_pair_bremsstrahlung]
-                     : 0.0);
+    const bool plasmon = nrpyl_pair_inverse_enabled(selection, ghl_nrpyleakage_pair_plasmon);
+    const bool brems = nrpyl_pair_inverse_enabled(selection, ghl_nrpyleakage_pair_bremsstrahlung);
+    const double reciprocal = (plasmon ? eta[1] : 0.0) + (brems ? eta[2] : 0.0);
+    const double only_forward = (plasmon ? 0.0 : eta[1]) + (brems ? 0.0 : eta[2]);
     double balance = 1.0;
     if(reciprocal > 0.0 && radiation->n[partner] > 0.0) {
       const double occupancy = radiation->n[partner] / coefficients->n_eq[partner];
@@ -491,7 +419,7 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
         const double energy_ratio = radiation->J[s] / coefficients->J_eq[s];
         const double weight = occupancy * energy_ratio;
         ordinary_ok &= nrpyl_pair_positive_normal(energy_ratio)
-                       && nrpyl_pair_positive_normal(weight);
+                       && nrpyl_pair_positive_normal(weight) && weight < 0x1p53;
         balance = ghl_scaled_product_balance(
               1.0 - weight, radiation->n[partner], radiation->J[s],
               coefficients->n_eq[partner], coefficients->J_eq[s]);
@@ -502,7 +430,7 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
     // Keep nonzero terms in scaled arithmetic if either product rounds too early.
     ordinary_ok &= eta[0] == 0.0 || nrpyl_isnormal(forward);
     ordinary_ok &= reciprocal == 0.0 || balance == 0.0 || nrpyl_isnormal(net_reciprocal);
-    energy_source[s] = forward + nrpyl_other_pair_source(selection, eta, balance);
+    energy_source[s] = ghl_pair_sum_sources(forward, only_forward, net_reciprocal);
   }
 
   ordinary_ok &= robust_isfinite(energy_source[0]) && robust_isfinite(energy_source[1])

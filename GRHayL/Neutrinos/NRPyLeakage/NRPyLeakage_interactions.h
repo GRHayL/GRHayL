@@ -27,6 +27,25 @@ typedef struct {
  * Prepare the common EOS quantities and free-nucleon populations for the
  * generated leakage opacity, source, and luminosity expressions.
  */
+static inline ghl_error_codes_t nrpyl_finish_material(
+      const ghl_nrpyleakage_medium *medium, double rho, double T,
+      bool capture_logs, bool scattering_logs, nrpyl_material_state *material) {
+  material->rho_cgs = rho * NRPyLeakage_units_geom_to_cgs_D;
+  double eta_n_minus_eta_p;
+  ghl_error_codes_t error = nrpyl_prepare_nucleon_targets(
+        medium, material->rho_cgs, T, material->X_n, material->X_p, &material->B_n,
+        &material->B_p, &material->Y_np, &material->Y_pn, &eta_n_minus_eta_p,
+        &material->X_n, &material->X_p, capture_logs ? material->log_targets : NULL,
+        scattering_logs ? material->log_scattering : NULL);
+  if(error == ghl_success) {
+    material->reaction_gap
+          = material->X_n > 0.0 && material->X_p > 0.0
+                  ? nrpyl_compute_reaction_shift(T, material->muhat, eta_n_minus_eta_p)
+                  : 0.0;
+  }
+  return error;
+}
+
 static inline ghl_error_codes_t nrpyl_prepare_material(
       const ghl_nrpyleakage_medium *medium,
       const ghl_eos_parameters *restrict eos,
@@ -48,20 +67,7 @@ static inline ghl_error_codes_t nrpyl_prepare_material(
     return error;
   }
 
-  material->rho_cgs = rho * NRPyLeakage_units_geom_to_cgs_D;
-  double eta_n_minus_eta_p;
-  error = nrpyl_prepare_nucleon_targets(
-        medium, material->rho_cgs, T, material->X_n, material->X_p, &material->B_n,
-        &material->B_p, &material->Y_np, &material->Y_pn, &eta_n_minus_eta_p,
-        &material->X_n, &material->X_p, capture_logs ? material->log_targets : NULL,
-        scattering_logs ? material->log_scattering : NULL);
-  if(error == ghl_success) {
-    material->reaction_gap
-          = material->X_n > 0.0 && material->X_p > 0.0
-                  ? nrpyl_compute_reaction_shift(T, material->muhat, eta_n_minus_eta_p)
-                  : 0.0;
-  }
-  return error;
+  return nrpyl_finish_material(medium, rho, T, capture_logs, scattering_logs, material);
 }
 
 /* Filter per-call medium inputs before evaluating any optional channel. */
@@ -91,15 +97,20 @@ static inline ghl_error_codes_t nrpyl_select_nc_recoil(
       double T,
       double eta_nue,
       double eta_anue,
+      bool prepared,
       double factors[3][2][2]) {
   const bool has_targets = (config->scatter_neutrons && B_n > 0.0)
                            || (config->scatter_protons && B_p > 0.0);
   const bool enabled
         = config->nc_recoil && !(medium != NULL && medium->disable_nc_recoil);
 #if NRPyLeakage_enable_nc_recoil_form_factors
+  if(prepared && has_targets && enabled) {
+    return nrpyl_nc_recoil_prepared(T, eta_nue, factors);
+  }
   return nrpyl_nc_recoil_for_active_targets(
         has_targets, !enabled, T, eta_nue, eta_anue, factors);
 #else
+  (void)prepared;
   (void)T;
   (void)eta_nue;
   (void)eta_anue;
@@ -218,6 +229,9 @@ static ghl_error_codes_t nrpyl_recover_decay_tail(
   }
   const double scale = log_opacity + log_targets[sign < 0];
   const double units = NRPyLeakage_units_geom_to_cgs_L;
+  /* Finish both moments even on overflow. The leakage drivers sanitize
+   * each public output separately, preserving finite sibling moments. */
+  ghl_error_codes_t status = ghl_success;
   double opacity[2], correction[2];
   for(int k = 0; k < 2; ++k) {
     const double value = scale + moments[0][k];
@@ -225,7 +239,9 @@ static ghl_error_codes_t nrpyl_recover_decay_tail(
     opacity[k] = nrpyl_pair_exp(value);
     const double geometric = nrpyl_pair_exp(value + log(units));
     if(!robust_isfinite(opacity[k]) || !robust_isfinite(geometric)) {
-      return ghl_error_nrpyleakage_nonfinite_output;
+      status = ghl_error_nrpyleakage_nonfinite_output;
+      correction[k] = 0.0;
+      continue;
     }
     correction[k] = nrpyl_isnormal(opacity[k]) ? 0.0 : geometric - units * opacity[k];
   }
@@ -241,10 +257,10 @@ static ghl_error_codes_t nrpyl_recover_decay_tail(
       nrpyl_pair_exp(log_emission + log_T + moments[1][1])
     };
     if(!robust_isfinite(tail->emission.number) || !robust_isfinite(tail->emission.energy)) {
-      return ghl_error_nrpyleakage_nonfinite_output;
+      status = ghl_error_nrpyleakage_nonfinite_output;
     }
   }
-  return ghl_success;
+  return status;
 }
 
 /* A cgs opacity can lose range before multiplication by the equilibrium
@@ -311,7 +327,11 @@ static inline ghl_error_codes_t nrpyl_add_decay_pair(
      || !nrpyl_isnormal(scale * target * inverse[1])
      || (emission && (!nrpyl_isnormal(forward[0]) || !nrpyl_isnormal(forward[1])
                      || !nrpyl_isnormal(sign > 0 ? state->Y_pn : state->Y_np)))) {
-    return nrpyl_recover_decay_tail(medium, state, T, eta, sign, emission != NULL, tail);
+    const ghl_error_codes_t recovery = nrpyl_recover_decay_tail(
+          medium, state, T, eta, sign, emission != NULL, tail);
+    /* Range failures leave a complete tail for final output sanitization.
+     * Input and quadrature errors still leave public outputs untouched. */
+    return recovery == ghl_error_nrpyleakage_nonfinite_output ? ghl_success : recovery;
   }
   inverse[0] += absorption->number;
   inverse[1] += absorption->energy;

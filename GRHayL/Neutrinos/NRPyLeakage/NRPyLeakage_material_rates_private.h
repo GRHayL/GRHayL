@@ -184,7 +184,7 @@ static bool nrpyl_material_cc_moment(
   *eta_blocked = factor * blocked;
   *eta_unblocked = factor * unblocked;
   *ordinary = absorb_factor * absorption;
-  *relaxation = eligible ? *eta_unblocked / equilibrium / NRPyLeakage_c_light : 0.0;
+  *relaxation = eligible && equilibrium > 0.0 ? *eta_unblocked / equilibrium / NRPyLeakage_c_light : 0.0;
   const double linear[] = { weighted_scale, factor,       absorb_factor,  emit_target,
                             absorb_target,  *eta_blocked, *eta_unblocked, *ordinary };
   const double lte[] = { equilibrium, *relaxation };
@@ -260,6 +260,53 @@ static ghl_error_codes_t nrpyl_material_publish_cc(
     return ghl_error_nrpyleakage_nonfinite_output;
   }
   return ghl_success;
+}
+
+/* Evaluate only the stimulated slopes for balanced capture. Leave the
+ * logarithmic range handling and any decay contributions to fill_cc. */
+static inline bool nrpyl_material_capture_slopes(
+      const nrpyl_material_state *state,
+      double T,
+      double eta,
+      int species,
+      double emission_scale,
+      double opacity_scale,
+      ghl_nrpyleakage_material_rates_v1 *out) {
+  const int sign = species == 0 ? 1 : -1;
+  const double emit = sign > 0 ? state->Y_pn : state->Y_np;
+  const double absorb = sign > 0 ? state->Y_np : state->Y_pn;
+  const ghl_nrpyleakage_moment_pair_v1 *lte = &out->species[species].equilibrium;
+  /* Keep the shifted arguments and vacancy exponents away from the
+   * exponential tails. Reserve half the exponent range for the moments
+   * and blocking factors in the full calculation. */
+  const double scales[] = { emission_scale * emit, T * emission_scale * emit,
+                            opacity_scale * absorb };
+  if(!(fabs(eta) <= 100.0 && fabs(state->mu_e) <= 100.0 * T
+       && fabs(state->reaction_gap) <= 100.0 * T)
+     || !nrpyl_isnormal(lte->number) || !nrpyl_isnormal(lte->energy)
+     || !nrpyl_isnormal(emit) || !nrpyl_isnormal(absorb)) {
+    return false;
+  }
+  for(size_t i = 0; i < sizeof scales / sizeof *scales; ++i) {
+    if(!(scales[i] > 0x1p-500 && scales[i] < 0x1p500)) {
+      return false;
+    }
+  }
+  nrpyl_beta_moments raw;
+  if(nrpyl_unblocked_capture_moments(T, state->mu_e, sign, state->reaction_gap, &raw)
+     != ghl_success) {
+    return false;
+  }
+  const double number = scales[0] * raw.number;
+  const double energy = scales[1] * raw.energy;
+  const double kn = number / lte->number / NRPyLeakage_c_light;
+  const double ke = energy / lte->energy / NRPyLeakage_c_light;
+  if(!nrpyl_isnormal(kn) || !nrpyl_isnormal(ke)) {
+    return false;
+  }
+  out->capture[species].eta_unblocked = (ghl_nrpyleakage_moment_pair_v1){ number, energy };
+  out->capture[species].kappa_relaxation = (ghl_nrpyleakage_moment_pair_v1){ kn, ke };
+  return true;
 }
 
 static ghl_error_codes_t nrpyl_material_capture(
