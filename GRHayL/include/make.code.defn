@@ -12,6 +12,12 @@
 #!                   ghl_radiation.h
 #!                   ghl_nrpyeos_hybrid.h
 #!                   ghl_nrpyeos_tabulated.h
+#!                   ghl_m1.h
+#!                   ghl_m1_dense_solver.h
+#!                   ghl_m1_stress_energy.h
+#!                   ghl_m1_time_integrator.h
+#!                   ghl_m1_transport.h
+#!                   ghl_neutrino_rate_provider.h
 #!                   ghl_nrpyleakage.h
 #!                   ghl_nrpyleakage_medium.h
 #!                   ghl_nrpyleakage_material.h

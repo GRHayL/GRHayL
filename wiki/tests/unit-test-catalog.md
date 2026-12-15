@@ -56,6 +56,36 @@ Every standalone C unit-test driver (`Unit_Tests/unit_test_*.c`) and CompOSE Pyt
 
 Evidence (descriptive behavior): `configure::unit_test_`; corroboration: `test_compose_to_grhayl.py` and `test_compose_failure_coverage.py`.
 
+### Radiation M1 Tests
+
+| Test | Subsystem & scope | Mode & defining route |
+| --- | --- | --- |
+| `unit_test_m1_accuracy_operations.c` | Opacity, species stress-energy and pair limits. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_archived_interactions.c` | Pair, capture, alpha and NEPS comparisons. | Manual HDF5 replay, exits without comparisons otherwise, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_charged_current_coefficients.c` | Charged-current material normalization. | HDF5 checks, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_closure_fallback.c` | Pressure covariance and admissibility fallback. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_collision_rhs.c` | Coupled collision terms and matter exchange. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_diffusion_flux.c` | Optional Fick flux and Jthick replay. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_error_handling.c` | Invalid inputs, error codes and publication. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_fd_jacobian.c` | Implicit residual, Jacobian and Newton safeguards. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_heavy_inelastic.c` | Electron and heavy scattering, number conservation. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_interaction_boundaries.c` | Pair, opacity and dilute LTE limits. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_material_rates.c` | LTE number, absorption, decay, recoil and scattering. | Both modes, disabled-backend error without HDF5, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_neutrino_rusanov_flux.c` | Five-component and number-current Rusanov. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_neutrino_seeded_invariants.c` | Moments, geometry, stress and instantaneous sources. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_neutrino_source_update.c` | Thin, implicit and paired updates, exchange and rollback. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_provider_snapshot_isolation.c` | Provider cache identity and medium checks. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_rate_provider.c` | Synthetic rates, generated EOS, masks and cache. | Both, EOS needs HDF5, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_spectral_boundaries.c` | Transported opacity limits and invalid states. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_spectral_numerical.c` | Fermi–Dirac quadrature and inversion. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_spectral_opacity.c` | Mean-energy response and elastic target split. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_spectral_residual.c` | E/F/N residual and scattering Jacobian. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_spectral_solve.c` | Coupled radiation-dependent implicit solve. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_thcm1_blended_rusanov.c` | Constant and varying volume transport replays. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_time_integrator.c` | Backward Euler, SDIRK2 and ROS2-W. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_transport_solver_limits.c` | Flux correction limits and dense linear solves. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_rusanov_flux.c` | Generic component and typed Rusanov fluxes. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+
 ## Sources
 
 - [configure](../../configure) - `Unit_Tests/unit_test_*.c` discovery and `--disable-hdf5` filtering

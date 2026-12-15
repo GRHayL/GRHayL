@@ -11,6 +11,9 @@
 
 ### `configure` Options And Floating-Point Guards
 
+For M1, install Python 3 with the standard `lzma` module to
+[expand the NEPS tables](generated-boundaries.md#neutrino-scattering-tables).
+
 `configure` probes host OS, commands, C compilers, `-lm`, OpenMP (for test and data-generator compilation/linking), and optional HDF5 support, then populates `tests` and `datagen` targets from `Unit_Tests/unit_test_*.c` and `Unit_Tests/data_gen/unit_test_data_*.c` filtered by HDF5 mode:
 
 | Flag | Effect |
@@ -48,6 +51,10 @@ Default builds enable HDF5: without custom paths, `configure` tries `pkg-config 
 - excludes `unit_test_*tabulated*.c`, `unit_test_con2prim_debug.c`, and table-backed NRPyLeakage tests (`constant_density_sphere`, `luminosities`, `optically_thin_gas`) while keeping the [focused executables](../gems/neutrinos/tests-and-reference-data.md#focused-tests);
 - excludes tabulated data generators from `DGEXES`.
 
+[M1 transport and local solvers](../gems/radiation-m1/api-build-boundary.md) remain in the build. The table-backed rate provider uses its disabled-HDF5 implementation. See the [M1 runner](../gems/radiation-m1/tests-and-fixtures.md#build-and-execution) for which checks use a generated EOS table.
+
+Evidence (descriptive behavior): `ghl_m1_neutrino_rate_backend.c::GHL_DISABLE_HDF5`.
+
 Manual or downstream no-HDF5 builds must define `GHL_DISABLE_HDF5` and mirror this exact source-selection predicate (`README.md` documents the retained helpers and exclusion tokens). Direct tabulated HLLE flux routines remain linkable in no-HDF5 mode for link compatibility only, not supported execution; see [HLLE Flux Variant Matrix](../gems/flux-source/hlle-flux-variant-matrix.md). By contrast, [GRHayLib Cactus Build](../implementations/grhaylib-cactus-build.md) hard-codes `requires HDF5`.
 
 Evidence (descriptive behavior): `configure::GHL_DISABLE_HDF5`; corroboration: `README.md::GHL_DISABLE_HDF5`.
@@ -72,6 +79,7 @@ Evidence (descriptive behavior): `generate_makefile.sh::libgrhayl.a`; corroborat
 
 ## Sources
 
+- [M1 provider backend](../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_rate_backend.c) - HDF5 selection
 - [configure](../../configure) - options, `--buildtype`, floating-point probes, HDF5 filtering, and `Makefile` generation
 - [generate_makefile.sh](../../generate_makefile.sh) - broken legacy static `Makefile` generator
 - [scripts/parser](../../scripts/parser) - manifest parser wrapper invoking `scripts/match_all.awk`

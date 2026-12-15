@@ -13,7 +13,7 @@ GRHayL defines compiler and OS matrices under `.github/workflows/`, shared steps
 
 | Workflow | Compiler | OS matrix | Coverage invocation |
 | --- | --- | --- | --- |
-| `github-actions-Ubuntu-gcc.yml` | `gcc` | `ubuntu-22.04`, `ubuntu-24.04` | Existing job groups invoke `code-coverage`; `compose-regularized-eos` checks Python coverage inside the job and uploads nothing to Codecov. (Ev: `github-actions-Ubuntu-gcc.yml::compose-regularized-eos`) |
+| `github-actions-Ubuntu-gcc.yml` | `gcc` | `ubuntu-22.04`, `ubuntu-24.04` | Most C test jobs invoke `code-coverage`. `radiation-m1` omits that action. `compose-regularized-eos` checks Python coverage locally and uploads nothing to Codecov. (Ev: `github-actions-Ubuntu-gcc.yml::compose-regularized-eos`) |
 | `github-actions-Ubuntu-clang.yml` | `clang` | `ubuntu-22.04`, `ubuntu-24.04` | Test jobs invoke `code-coverage`. The Ubuntu 24.04 `c2p_nn_guess` job runs with `--disable-hdf5` and inspects tabulated HLLE symbols. (Ev: `github-actions-Ubuntu-clang.yml::c2p-failure`) |
 | `github-actions-Ubuntu-intel.yml` | `intel` / `icx` | `ubuntu-22.04`, `ubuntu-24.04` | Selected jobs invoke `code-coverage`; Intel collection body is commented out. (Ev: `github-actions-Ubuntu-intel.yml`) |
 | `github-actions-MacOS-gcc.yml` | Homebrew GCC | `macos-15`, `macos-26` | Jobs invoke `code-coverage`; local collection body is commented out. (Ev: `github-actions-MacOS-gcc.yml`) |
@@ -39,15 +39,25 @@ Evidence (CI behavior): `github-actions-MacOS-gcc.yml::macos-tests`; corroborati
 | `grhayl-core` / `code-failure` | Core EOS/default, atmosphere, metric, routine-name suite; expected error-code keys |
 | `flux` / `reconstruction` | `hybrid_flux`, `tabulated_flux` (pinned via `.github/et-legacy-testdata-ref`; only `tabulated_flux` fetches LS220); `PLM_reconstruction`, `WENOZ_reconstruction` |
 | `neutrinos` | Optically thin gas, constant-density sphere, and luminosity replays. Selected Ubuntu legs also run the [focused interaction tests](../gems/neutrinos/tests-and-reference-data.md#focused-tests). |
+| `radiation-m1` (Ubuntu 24.04 GCC) | Runs the [M1 suite](../../.github/run_m1_tests.sh) in both HDF5 modes with pinned Radiation data. (Ev: `github-actions-Ubuntu-gcc.yml::radiation-m1`) |
+| `neutrinos` (Ubuntu 24.04 Clang, luminosity job) | Runs [M1 callers of shared rates](../gems/radiation-m1/tests-and-fixtures.md#build-and-execution) for the provider, interaction boundaries, error handling and material rates. (Ev: `github-actions-Ubuntu-clang.yml::unit_test_m1_material_rates`) |
 | `induction-interpolators` / `induction-flux` | Cell/vertex interpolation variants and vector-potential HLL flux variants |
 | `compose-regularized-eos` (Ubuntu-GCC only) | Python CompOSE 100% line/branch coverage, synthetic conversion, and StellarCollapse C integration |
+
+Both workflows build the [shared material API](../gems/radiation-m1/api-build-boundary.md#material-api-prerequisite)
+and its M1 callers from a single checkout.
+
+Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::radiation-m1` and `github-actions-Ubuntu-clang.yml::unit_test_m1_material_rates`.
 
 ### Composite Actions, Coverage Caveats, And `codecov.yml`
 
 - `.github/actions/OS_setup/action.yml` on Linux runners deletes each regular file under `/etc/apt/sources.list.d` that contains `packages.microsoft.com` or `dl.google.com`, then installs compiler and HDF5 dependencies.
 - `.github/actions/compile_GRHayL/action.yml` runs `configure`, `make tests datagen`, and `make install` (data generators are compiled only, not executed).
 - On Linux the coverage action writes `coverage.xml` with gcovr for GCC and `coverage.lcov` with LLVM tools for Clang. It uploads native compiler coverage to Codecov and retains reports for focused NRPyLeakage jobs. The Intel and macOS collection bodies in the composite action are commented out.
+- The `run_m1` action adds `-ftest-coverage -fprofile-arcs` for GCC on Linux. The `radiation-m1` job ends after the test action, so it does not collect or upload the instrumented results. The Clang luminosity job invokes `code-coverage` after the M1 callers and the luminosity test.
 - `codecov.yml` defines per-gem components, ignores test paths, targets 100% global patch coverage, defers notifications until explicit finalization, and documents validation via `curl -X POST --data-binary @codecov.yml https://codecov.io/validate`. Codecov receives only the C coverage collected by `code-coverage`; the Ubuntu-GCC `compose-regularized-eos` job enforces 100% Python line and branch coverage with `coverage report --fail-under=100` and uploads no report.
+
+Evidence (CI behavior): `.github/actions/run_m1/action.yml::-ftest-coverage`; corroboration: `github-actions-Ubuntu-clang.yml::unit_test_m1_material_rates`.
 
 Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::compose-regularized-eos`.
 
@@ -85,6 +95,9 @@ for p in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
 - [.github/workflows/github-actions-Ubuntu-intel.yml](../../.github/workflows/github-actions-Ubuntu-intel.yml) - Ubuntu Intel/ICX matrix
 - [.github/workflows/github-actions-MacOS-gcc.yml](../../.github/workflows/github-actions-MacOS-gcc.yml) - macOS GCC matrix
 - [.github/workflows/github-actions-MacOS-clang.yml](../../.github/workflows/github-actions-MacOS-clang.yml) - macOS Clang matrix
+- [configure](../../configure) - M1 and NRPyLeakage build rules
+- [.github/actions/run_m1/action.yml](../../.github/actions/run_m1/action.yml) - compiler options and HDF5 selection
+- [.github/run_m1_tests.sh](../../.github/run_m1_tests.sh) - Radiation tests and reference data
 - [.github/actions/OS_setup/action.yml](../../.github/actions/OS_setup/action.yml) - OS dependency installation
 - [.github/actions/compile_GRHayL/action.yml](../../.github/actions/compile_GRHayL/action.yml) - compiler selection, build flags and installation
 - [.github/actions/code-coverage/action.yml](../../.github/actions/code-coverage/action.yml) - compiler-specific coverage collection and Codecov upload

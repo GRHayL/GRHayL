@@ -24,6 +24,17 @@ Evidence (descriptive behavior): `compute_conservs_and_Tmunu.c::ghl_compute_cons
 
 Evidence (descriptive behavior): `ghl_calculate_source_terms.c::ghl_calculate_source_terms`; corroboration: `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c`.
 
+### M1 radiation and matter exchange
+
+For evolved neutrino moments, see the [3+1 radiation equations](../gems/radiation-m1/m1-3plus1-radiation-equations.md),
+[collision source projection](../gems/radiation-m1/m1-neutrino-source-equations.md)
+and [electron-lepton exchange](../gems/radiation-m1/neutrino-lepton-and-matter-exchange.md).
+M1 obtains optical-depth-independent material rates and returns matter
+increments to the host. Applying leakage cooling for the same reactions
+would double count their exchange.
+
+Evidence (descriptive behavior): `ghl_m1_neutrino_rate_backend.c::NRPyLeakage_compute_prepared_material_rates_v1`; corroboration: `ghl_m1_neutrino_exchange.c`.
+
 ### Induction Vector Potential And Con2Prim Recovery
 
 - **Induction (`ghl_induction.h`):** Separates magnetic HLL fluxes (`HLL_flux_with_B.c`, `HLL_flux_with_Btilde.c`), staggered interpolators (`GRHayL/Induction/Interpolators/`), and Lorenz scalar-potential RHS (`calculate_phitilde_rhs.c`), depending on `Flux_Source` characteristic speeds. Tested by `unit_test_HLL_flux.c`, `unit_test_ET_Legacy_HLL_flux.c`, `unit_test_induction_{ccc_ADM,ccc_BSSN,vvv_ADM}.c`, and `unit_test_ET_Legacy_induction_gauge_rhs.c` (helpers `compute_A_flux_with_B.c`, `compute_A_flux_with_Btilde.c`); see [Induction](../gems/induction/index.md).
@@ -33,6 +44,8 @@ Evidence (descriptive behavior): `calculate_phitilde_rhs.c::ghl_calculate_phitil
 
 ## Sources
 
+- [M1 material rates](../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_rate_backend.c)
+- [M1 matter exchange](../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_exchange.c)
 - [docs/raw/derivation.md](../../docs/raw/derivation.md) - GRMHD conservative equations, stress-energy, fluxes, and source terms
 - [docs/raw/Induction.dox](../../docs/raw/Induction.dox) - vector-potential induction and Lorenz gauge equations
 - [GRHayL/Con2Prim/compute_conservs_and_Tmunu.c](../../GRHayL/Con2Prim/compute_conservs_and_Tmunu.c) - combined conservative and `T_{\mu\nu}` calculation

@@ -5,7 +5,7 @@
 
 ## Summary
 
-`configure` generates `tests` (`test/`) and `datagen` (`test/data_gen/`) targets from `Unit_Tests/unit_test_*.c` and `Unit_Tests/data_gen/unit_test_data_*.c`, filtered by `--disable-hdf5`. `.github/run_tests.sh` runs a broad local replay pass (downloading missing `GRHayL/TestData` files and StellarCollapse tables into repo root and cleaning tracked downloads on `EXIT`), but omits WENO-z reconstruction, the CompOSE integration test, and manual Con2Prim debug binaries.
+`configure` generates `tests` (`test/`) and `datagen` (`test/data_gen/`) targets from `Unit_Tests/unit_test_*.c` and `Unit_Tests/data_gen/unit_test_data_*.c`, filtered by `--disable-hdf5`. `.github/run_tests.sh` runs a broad local replay pass (downloading missing `GRHayL/TestData` files and StellarCollapse tables into repo root and cleaning tracked downloads on `EXIT`), but omits the [separate M1 suite](#m1-and-shared-neutrino-runners), WENO-z reconstruction, the CompOSE integration test and manual Con2Prim debug binaries.
 
 ## Detail
 
@@ -35,6 +35,16 @@ The aggregate runner invokes the [focused NRPyLeakage runner](../../.github/run_
 
 Evidence (CI behavior): `run_tests.sh::con2prim-testdata-ref`; corroboration: `et-legacy-testdata-ref`.
 
+### M1 and shared neutrino runners
+
+The `make tests` step in `.github/run_tests.sh` builds the M1 executables.
+Run `.github/run_m1_tests.sh` separately to execute the
+[M1 suite](../gems/radiation-m1/tests-and-fixtures.md#build-and-execution).
+The [optional neutrino comparisons](../gems/radiation-m1/tests-and-fixtures.md#neutrino-interaction-reference-replays)
+use a separate data directory and include the shared NRPyLeakage tests.
+
+Evidence (descriptive behavior): `run_m1_tests.sh::run_m1_tests`; corroboration: `run_tests.sh::make tests`.
+
 ### `--disable-hdf5` Test Filtering
 
 Passing `./configure --disable-hdf5` applies the library-source, test, and data-generator filters defined in [Build And Configure](../architecture/build-and-configure.md#hdf5-detection-and---disable-hdf5-filtering). In that build, `test/unit_test_c2p_nn_guess` stays built with its HDF5 paths compiled out, and `test/unit_test_code_error` skips HDF5-only keys internally ([Expected Failure And Error Keys](expected-failure-and-error-keys.md)). `.github/run_tests.sh` uses default HDF5 `./configure -r` and is not a no-HDF5 driver.
@@ -43,6 +53,7 @@ Evidence (descriptive behavior): `configure::GHL_DISABLE_HDF5`; corroboration: `
 
 ## Sources
 
+- [`.github/run_m1_tests.sh`](../../.github/run_m1_tests.sh) - focused test selection
 - [configure](../../configure) - target discovery and `--disable-hdf5` filtering
 - [.github/run_tests.sh](../../.github/run_tests.sh) - broad replay script, downloads, `code_error_workdir`, `pyghl append`, `EXIT` cleanup
 - [.github/con2prim-testdata-ref](../../.github/con2prim-testdata-ref) - Con2Prim/Core TestData reference pin

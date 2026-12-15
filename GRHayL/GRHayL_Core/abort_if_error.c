@@ -5,6 +5,70 @@
 void ghl_abort_if_error(const ghl_error_codes_t error) {
   switch(error) {
     case ghl_success: break;
+    GHL_CASE_ERROR(ghl_error_flux_source_invalid_input,
+                   "Flux/source operation received invalid input.\n");
+    GHL_CASE_ERROR(ghl_error_m1_null_pointer,
+                   "M1 routine received a NULL pointer.\n");
+    GHL_CASE_ERROR(ghl_error_m1_invalid_epsilon_c,
+                   "M1 epsilon_c must be finite and strictly between zero and one.\n");
+    GHL_CASE_ERROR(ghl_error_m1_invalid_E_floor,
+                   "M1 E_floor must be finite and strictly positive.\n");
+    GHL_CASE_ERROR(ghl_error_m1_invalid_zeta_min,
+                   "M1 zeta_min must be finite and strictly positive.\n");
+    GHL_CASE_ERROR(ghl_error_m1_invalid_fd_epsilon_rel,
+                   "M1 relative finite-difference epsilon must be finite and strictly "
+                   "positive.\n");
+    GHL_CASE_ERROR(ghl_error_m1_invalid_fd_epsilon_abs,
+                   "M1 absolute finite-difference epsilon must be finite and strictly "
+                   "positive.\n");
+    GHL_CASE_ERROR(ghl_error_m1_invalid_newton_max_iterations,
+                   "M1 Newton maximum iteration count must be strictly positive.\n");
+    GHL_CASE_ERROR(ghl_error_m1_invalid_newton_tolerance,
+                   "M1 Newton relative tolerance must be finite and strictly positive.\n");
+    GHL_CASE_ERROR(ghl_error_m1_invalid_metric,
+                   "M1 operation received an invalid metric.\n");
+    GHL_CASE_ERROR(ghl_error_m1_invalid_implicit_jacobian,
+                   "M1 implicit solve produced an invalid Jacobian.\n");
+    GHL_CASE_ERROR(ghl_error_m1_invalid_state_admission,
+                   "Unknown M1 radiation energy admission policy.\n");
+    GHL_CASE_ERROR(ghl_error_m1_invalid_state,
+                   "M1 operation received an invalid radiation state.\n");
+    GHL_CASE_ERROR(ghl_error_m1_implicit_admissibility,
+                   "M1 implicit trial state is outside the admissible domain.\n");
+    GHL_CASE_ERROR(ghl_error_m1_implicit_solve_failure,
+                   "M1 implicit Newton solve failed to converge.\n");
+    GHL_CASE_ERROR(ghl_error_m1_implicit_terminal_fallback,
+                   "M1 implicit solve exhausted its terminal fallback policy.\n");
+    GHL_CASE_ERROR(ghl_error_m1_microphysics_failure,
+                   "M1 neutrino microphysics rate evaluation failed.\n");
+    GHL_CASE_ERROR(ghl_error_m1_invalid_newton_absolute_tolerance,
+                   "M1 Newton absolute tolerance must be finite and strictly positive.\n");
+    GHL_CASE_ERROR(ghl_error_m1_invalid_closure_tolerance,
+                   "M1 closure tolerance must be finite and strictly positive.\n");
+    GHL_CASE_ERROR(ghl_error_m1_invalid_closure_max_iterations,
+                   "M1 closure maximum iteration count must be strictly positive.\n");
+    GHL_CASE_ERROR(ghl_error_m1_closure_residual_too_large,
+                   "M1 closure residual exceeded the configured acceptance tolerance.\n");
+    GHL_CASE_ERROR(ghl_error_m1_source_double_application,
+                   "M1 source update was applied more than once to the same state.\n");
+    GHL_CASE_ERROR(ghl_error_m1_dense_invalid_dimension,
+                   "M1 dense solve requires a positive matrix dimension.\n");
+    GHL_CASE_ERROR(ghl_error_m1_dense_singular_pivot,
+                   "M1 dense solve found no finite pivot larger than DBL_MIN.\n");
+    GHL_CASE_ERROR(ghl_error_m1_dense_nonfinite_factor,
+                   "M1 dense elimination produced a non-finite factor.\n");
+    GHL_CASE_ERROR(ghl_error_m1_dense_nonfinite_solution,
+                   "M1 dense solve produced a non-finite solution component.\n");
+    GHL_CASE_ERROR(ghl_error_m1_dense_invalid_pivot,
+                   "M1 dense factorization contains an out-of-range pivot row.\n");
+    GHL_CASE_ERROR(ghl_error_m1_dense_invalid_scale,
+                   "M1 dense equilibration requires finite positive scales.\n");
+    GHL_CASE_ERROR(ghl_error_m1_dense_nonfinite_scaled_entry,
+                   "M1 dense equilibration produced a non-finite matrix or "
+          "right-hand-side entry.\n");
+    GHL_CASE_ERROR(ghl_error_m1_dense_scaling_underflow,
+                   "M1 dense scaling would lose precision through underflow.\n");
+
     GHL_CASE_ERROR(ghl_error_u0_singular,
                    "Velocity limiting could not produce a finite, subluminal, "
                    "within-cap result, or u^0 was non-finite.\n")

@@ -289,6 +289,14 @@ jobs:
           NC_RECOIL: ${{ matrix.test-function == 'nrpyleakage_optically_thin_gas' && 'disabled' || 'enabled' }}
         run: |
           LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH:-}" bash .github/run_nrpyleakage_tests.sh enabled "$NC_RECOIL"
+      - name: Exercise the M1 callers of the shared neutrino rates
+        if: matrix.test-function == 'nrpyleakage_luminosities' && matrix.os == 'ubuntu-24.04'
+        run: |
+          export LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH:-}"
+          ./test/unit_test_m1_rate_provider --generated-fixture
+          ./test/unit_test_m1_interaction_boundaries
+          ./test/unit_test_m1_error_handling
+          ./test/unit_test_m1_material_rates
       - name: Exercise AVX2 decay on runners without native AVX2
         if: matrix.test-function == 'nrpyleakage_luminosities' && matrix.os == 'ubuntu-24.04'
         run: |

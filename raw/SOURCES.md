@@ -12,6 +12,7 @@ The matching `Glob pattern` cell in [Source Map](../wiki/source-map.md#aggregate
 | `grhayl-atmosphere-con2prim-eos` | Atmosphere, Con2Prim (including C++ Cerda-Duran and NN guess), hybrid/tabulated EOS sources, and the offline StellarCollapse table cleaner. | living | ingested |
 | `grhayl-flux-induction-reconstruction` | Flux/source, vector-potential induction, and PLM/PPM/WENO-z reconstruction sources. | living | ingested |
 | `grhayl-neutrinos-and-compose` | NRPyLeakage radiation sources and offline CompOSE EOS conversion scripts. | living | ingested |
+| `grhayl-radiation-m1` | Grey M1 transport, neutrino sources, tabulated material adapter and offline inelastic scattering tables. | living | ingested |
 | `grhaylib-cactus-implementation` | Direct-compile Cactus/Einstein Toolkit thorn CCL files, symlink layout, and initialization sources. | living | ingested |
 | `unit-tests-and-sample-tables` | C unit-test drivers, `data_gen/` reference generators, Python CompOSE tests, and sample HDF5 tables. | living | ingested |
 | `doxygen-raw-docs` | Hand-authored Doxygen pages, GRMHD derivation, stylesheets, and BibTeX inputs. | living | ingested |
@@ -101,6 +102,8 @@ Add an exact local path here only when no Source Map `Glob pattern` covers it.
 | `https://doi.org/10.1103/PhysRevD.65.043001` | background | Horowitz weak magnetism and recoil. | frozen | partial | Neutrinos physics and reference comparisons. |
 | `https://doi.org/10.1140/epja/s10050-022-00743-5` | background | Weak interaction and transport discussion. | frozen | partial | Neutrinos physics and reference comparisons. |
 | `https://github.com/evanoconnor/NuLib/blob/master/src/weak_magnetism_correction.F90` | background | NuLib weak magnetism correction. | living | partial | Neutrinos physics and reference comparisons. |
+| `https://github.com/evanoconnor/NuLib/blob/master/src/scattering.F90` | background | NuLib scattering kernel. | living | partial | Alpha-particle scattering reference. |
+| `https://github.com/jaykalinani/nuX/tree/odesolvers/nuX_NuRates/src` | background | nuX_NuRates kernels. | living | partial | M1 spectral kernel comparisons. |
 
 ## Exclusions
 

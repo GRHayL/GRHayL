@@ -26,6 +26,16 @@ Evidence (descriptive behavior): `unit_test_grhayl_core_test_suite.c`; corrobora
 
 Evidence (descriptive behavior): `unit_test_nrpyleakage_physics.c`; corroboration: `unit_test_tabulated_flux.c`.
 
+### Radiation M1
+
+[M1 tests and fixtures](../gems/radiation-m1/tests-and-fixtures.md) separate
+local analytic and invariant checks, discrete THC_M1 comparisons and
+optional interaction replays. They cover closure, stress, face transport,
+material rates, coupled collisions, local updates and rollback. The library
+tests leave mesh convergence, AMR and coupled host evolution to the caller.
+
+Evidence (descriptive behavior): `run_m1_tests.sh::run_m1_tests`; corroboration: `unit_test_m1_neutrino_source_update.c`.
+
 ### Cross-Cutting Error Keys, Helpers, And Run-Mode Gaps
 
 - **Error keys (`unit_test_code_error.c`):** Expected nonzero exits for keys `0`–`90`; keys `86`–`88` pass enum values directly to `ghl_abort_if_error` without testing producing physics routines; HDF5-only keys skip cleanly under `GHL_DISABLE_HDF5`. See [Expected Failure And Error Keys](expected-failure-and-error-keys.md).
@@ -33,6 +43,8 @@ Evidence (descriptive behavior): `unit_test_nrpyleakage_physics.c`; corroboratio
 
 ## Sources
 
+- [M1 runner](../../.github/run_m1_tests.sh)
+- [Neutrino source update tests](../../Unit_Tests/unit_test_m1_neutrino_source_update.c)
 - [Unit_Tests/unit_test_grhayl_core_test_suite.c](../../Unit_Tests/unit_test_grhayl_core_test_suite.c) - Core direct suite and commented tabulated block
 - [Unit_Tests/unit_test_c2p_nn_guess.c](../../Unit_Tests/unit_test_c2p_nn_guess.c) - NN inference/HDF5 and synthetic atmosphere fallback checks
 - [Unit_Tests/unit_test_tabulated_flux.c](../../Unit_Tests/unit_test_tabulated_flux.c) - tabulated HLLE test using synthetic callback

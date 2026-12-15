@@ -55,6 +55,38 @@ Search this table with `rg -n -i -F '<term>' wiki/catalog.md` when router titles
 | [CompOSE EOS Conversion And Regularization](gems/neutrinos/compose-eos-conversion-and-regularization.md) | Offline SRO-141 converter, preflight, CompOSE decode. | compose_to_grhayl.py, sro-sly4-sna-141-regularized-v1, eoscompose.h5, Q3 |
 | [CompOSE EOS Leakage Callback](gems/neutrinos/compose-eos-leakage-callback.md) | Runtime (rho,Ye,T)->(T,nb,Yq) map, 6 outputs, checks. | m_ref, Y_q, index_thermo, index_yi, EOSmaker, mu_n, mu_p |
 | [Neutrinos Tests And Reference Data](gems/neutrinos/tests-and-reference-data.md) | nrpyleakage_main.h, SLy4 replays, table-free physics. | unit_test_nrpyleakage_physics, optically_thin_gas, constant_density_sphere |
+| [M1 radiation](gems/radiation-m1.md) | Grey neutrino moment evolution and host workflow. | Radiation, M1, ghl_m1.h |
+| [M1 headers and build](gems/radiation-m1/api-build-boundary.md) | Installed headers and private implementation files. | ghl_radiation.h, Radiation/Neutrinos |
+| [M1 comparisons](gems/radiation-m1/compatibility-evidence.md) | Discrete comparisons and reference exceptions. | THC_M1, pressure covariance |
+| [M1 host responsibilities](gems/radiation-m1/host-integration-and-downstream.md) | Mesh operations, source inputs and feedback. | finite volume, source stage |
+| [M1 equations](gems/radiation-m1/m1-3plus1-radiation-equations.md) | Eulerian moments, coordinate fluxes and stress-energy. | ADM, Pij, ghl_m1_stress_energy.h |
+| [Comoving radiation](gems/radiation-m1/m1-comoving-moments-and-source-projection.md) | Fluid-frame moments and force projection. | Hn, HU, W |
+| [M1 diagnostics](gems/radiation-m1/m1-diagnostics-and-verification.md) | Source paths, repairs and solver diagnostics. | ghl_m1_neutrino_diagnostics |
+| [M1 exchange](gems/radiation-m1/m1-exchange-equations.md) | Physical increments and matter normalization. | n_b_cons, dL_rad_cc |
+| [Radiation fluxes](gems/radiation-m1/m1-finite-volume-and-face-flux.md) | Physical and numerical flux assembly. | ghl_calculate_Rusanov_flux |
+| [Minerbo closure](gems/radiation-m1/m1-four-dimensional-minerbo-closure.md) | Pressure construction and admissibility. | xi, chi, Brent, Eulerian fallback |
+| [Blended Rusanov](gems/radiation-m1/m1-four-point-blended-rusanov.md) | Limiter, opacity suppression and conservative correction. | minmod_theta, mindiss |
+| [M1 face geometry](gems/radiation-m1/m1-geometry-and-wave-speed-policy.md) | Propagation speeds and proper distances. | metric light cone, thin limit |
+| [M1 host stages](gems/radiation-m1/m1-host-stage-and-volume-weighted-integration.md) | Prepared face inputs and species scheduling. | IMEX, V_cell, V_face |
+| [M1 Newton solve](gems/radiation-m1/m1-implicit-newton-and-failure-policy.md) | Frozen E/F and coupled E/F/N residuals. | Jacobian, line search, substeps |
+| [M1 neutrino sources](gems/radiation-m1/m1-neutrino-source-equations.md) | Interaction and densitized geometry terms. | Gamma_N, explicit RHS |
+| [Neutrino number current](gems/radiation-m1/m1-number-current-and-transport.md) | Comoving number and flux normalization. | n_com, number flux |
+| [M1 public functions](gems/radiation-m1/m1-public-api-quick-reference.md) | Initialization, closure reuse and dense linear solves. | ghl_m1_initialize, LU |
+| [Realizability](gems/radiation-m1/m1-realizability-repair.md) | Energy admission, flux rescale and number floor. | epsilon_c, E_floor, N_floor |
+| [M1 source updates](gems/radiation-m1/m1-source-update-branches-and-rollback.md) | Policy dispatch, acceptance and rollback. | thermalized_number_threshold |
+| [Optional diffusion](gems/radiation-m1/m1-thick-limit-and-optional-diffusion.md) | Thick moment and Fick flux. | Jthick, harmonic coefficient |
+| [Grey model limits](gems/radiation-m1/neutrino-approximation-limits-and-use-cases.md) | Approximations and applicable observables. | nonthermal spectra |
+| [M1 equilibrium](gems/radiation-m1/neutrino-equilibrium-and-rate-semantics.md) | Weak equilibrium and projected moments. | dilute_lte, log_lte, J_eq |
+| [Grey neutrino physics](gems/radiation-m1/neutrino-grey-physics-scope.md) | Species, corrections and model limits. | one group, lepton weight |
+| [M1 reactions](gems/radiation-m1/neutrino-interaction-channels.md) | Initializer defaults, family and flavor controls. | channel_mask, pair_inverse |
+| [M1 collision terms](gems/radiation-m1/neutrino-interaction-closures.md) | Trial-dependent opacity, scattering and derivatives. | NEPS, transported_spectrum, ROS2-W |
+| [Electron lepton number](gems/radiation-m1/neutrino-lepton-and-matter-exchange.md) | Signed number and charged-current exchange. | dYe_matter, eta_N_cc |
+| [M1 host interface](gems/radiation-m1/neutrino-m1-contract.md) | Inputs, ordering, source bases and failures. | state_transport, state_input |
+| [Electron-flavor pairs](gems/radiation-m1/neutrino-pair-source-model.md) | Pair blocking, shared number and grey bremsstrahlung. | inverse_number, log_annihilation |
+| [M1 kernel ownership](gems/radiation-m1/neutrino-reuse-strategy.md) | Shared transport and species-specific physics. | Radiation, Neutrinos |
+| [Neutrino state](gems/radiation-m1/neutrino-species-state-and-scope.md) | Evolved variables and heavy grouping. | nue, anue, nux |
+| [M1 rate provider](gems/radiation-m1/rate-provider-contract.md) | Material assembly, EOS adapter and cache recovery. | eos_generation, last_recovery |
+| [M1 tests and fixtures](gems/radiation-m1/tests-and-fixtures.md) | Transport and interaction reference data. | M1_FIXTURE_DIR, NEUTRINO_FIXTURE_DIR, NEPS_FLAVOR |
 | [Face And Stencil Conventions](gems/reconstruction/face-and-stencil-conventions.md) | Left-face vs centered two-face stencils, read-only dox. | Reconstruction.dox, Ur, Ul, var_datar, var_datal, stencil |
 | [PLM Limiters](gems/reconstruction/plm-limiters.md) | Minmod, MC, and superbee piecewise-linear limiters. | ghl_minmod, ghl_mc_reconstruction, ghl_superbee_reconstruction, PLM |
 | [PPM Flow](gems/reconstruction/ppm-flow.md) | Colella-Woodward PPM steepening, flattening, pressure. | ghl_ppm_reconstruction, steepen, flatten, ghl_compute_ftilde, ftilde, PPM |
