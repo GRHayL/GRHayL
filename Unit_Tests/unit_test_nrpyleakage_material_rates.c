@@ -107,6 +107,21 @@ static void check_prepared_rates(void) {
   REQUIRE(close_relative(
         exp(logs.plasmon.number), pair.eta_N[ghl_nrpyleakage_pair_plasmon], 1.e-12));
 
+  /* At mu_e = muhat both neutrino degeneracies vanish. These logarithms
+   * follow from the plasmon spectrum on either side of g = 16384, where
+   * the linear rates have already rounded to zero. */
+  const ghl_nrpyleakage_composition cold = { 300., 300., .6, .3 };
+  const double reference[][3] = { { .00102, -16286.071690420478, -16283.949667229620 },
+                                  { .001, -16613.444435416040, -16611.322413423220 } };
+  for(size_t i = 0; i < sizeof reference / sizeof *reference; ++i) {
+    ghl_abort_if_error(NRPyLeakage_compute_prepared_material_rates_log_lte(
+          &plasmon, NULL, &cold, 1.e-6, .3, reference[i][0], &rates, &pair, &logs));
+    REQUIRE(pair.eta_N[ghl_nrpyleakage_pair_plasmon] == 0.);
+    REQUIRE(pair.eta_E[0][ghl_nrpyleakage_pair_plasmon] == 0.);
+    REQUIRE(close_relative(logs.plasmon.number, reference[i][1], 1.e-14));
+    REQUIRE(close_relative(logs.plasmon.energy, reference[i][2], 1.e-14));
+  }
+
   /* Decay alone can satisfy detailed balance even with capture shifts off. */
   ghl_nrpyleakage_medium medium = { .use_decay = true, .disable_reaction_shift = true };
   for(int mask = 0; mask < 4; ++mask) {
@@ -154,19 +169,18 @@ static void check_prepared_relaxation(void) {
     ghl_nrpyleakage_medium medium;
     double mu_e, X_p;
     bool fast;
-  } cases[] = {
-    { { 0 }, 4., .3, true },
-    { { .disable_reaction_shift = true }, 4., .3, false },
-    { { .disable_nucleon_blocking = true }, 4., .3, false },
-    { { .use_decay = true }, 4., .3, false },
-    { { 0 }, 110., .3, false },
-    { { 0 }, 4., 0., false }
-  };
+  } cases[] = { { { 0 }, 4., .3, true },
+                { { .disable_reaction_shift = true }, 4., .3, false },
+                { { .disable_nucleon_blocking = true }, 4., .3, false },
+                { { .use_decay = true }, 4., .3, false },
+                { { 0 }, 110., .3, false },
+                { { 0 }, 4., 0., false } };
   ghl_nrpyleakage_material_rates_v1 rates = { .heavy_thermal_emission = { 3., 5. } };
   ghl_nrpyleakage_pair_coefficients pair = { .eta_N = { 7. } };
-  REQUIRE(NRPyLeakage_compute_prepared_relaxation_rates_v1(
-                &capture, NULL, NULL, 1.e-6, .3, 1., &rates, &pair)
-          == ghl_error_nrpyleakage_medium_invalid);
+  REQUIRE(
+        NRPyLeakage_compute_prepared_relaxation_rates_v1(
+              &capture, NULL, NULL, 1.e-6, .3, 1., &rates, &pair)
+        == ghl_error_nrpyleakage_medium_invalid);
   REQUIRE(rates.heavy_thermal_emission.energy == 5. && pair.eta_N[0] == 7.);
   for(size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
     ghl_nrpyleakage_config config = capture;
@@ -190,8 +204,10 @@ static void check_prepared_relaxation(void) {
       const ghl_nrpyleakage_cc_rates_v1 *a = &rates.capture[s], *b = &full.capture[s];
       REQUIRE(close_relative(a->eta_unblocked.number, b->eta_unblocked.number, 1.e-13));
       REQUIRE(close_relative(a->eta_unblocked.energy, b->eta_unblocked.energy, 1.e-13));
-      REQUIRE(close_relative(a->kappa_relaxation.number, b->kappa_relaxation.number, 1.e-13));
-      REQUIRE(close_relative(a->kappa_relaxation.energy, b->kappa_relaxation.energy, 1.e-13));
+      REQUIRE(close_relative(
+            a->kappa_relaxation.number, b->kappa_relaxation.number, 1.e-13));
+      REQUIRE(close_relative(
+            a->kappa_relaxation.energy, b->kappa_relaxation.energy, 1.e-13));
       if(cases[i].fast) {
         REQUIRE(a->eta_blocked.number == 0. && a->eta_blocked.energy == 0.);
         REQUIRE(a->kappa_absorption.number == 0. && a->kappa_absorption.energy == 0.);
@@ -213,25 +229,82 @@ static void check_prepared_relaxation(void) {
 static void check_capture_slope_guards(void) {
   for(int i = 0; i < 10; ++i) {
     nrpyl_material_state state = { .Y_np = .5, .Y_pn = .5 };
-    ghl_nrpyleakage_material_rates_v1 rates = { .capture = { { .eta_unblocked = { 3., 4. } } } };
+    ghl_nrpyleakage_material_rates_v1 rates
+          = { .capture = { { .eta_unblocked = { 3., 4. } } } };
     ghl_nrpyleakage_moment_pair_v1 *lte = &rates.species[0].equilibrium;
     lte->number = lte->energy = 1.;
     double scale = 1.;
     switch(i) {
-      case 0: state.mu_e = 101.; break;
-      case 1: state.reaction_gap = -101.; break;
-      case 2: lte->number = 0.; break;
-      case 3: lte->energy = 0.; break;
-      case 4: state.Y_pn = 0.; break;
-      case 5: state.Y_np = 0.; break;
-      case 6: scale = 0x1p-499; break;
-      case 7: scale = 0x1p501; break;
-      case 8: lte->number = DBL_MAX; break;
-      case 9: lte->energy = DBL_MAX; break;
+      case 0:
+        state.mu_e = 101.;
+        break;
+      case 1:
+        state.reaction_gap = -101.;
+        break;
+      case 2:
+        lte->number = 0.;
+        break;
+      case 3:
+        lte->energy = 0.;
+        break;
+      case 4:
+        state.Y_pn = 0.;
+        break;
+      case 5:
+        state.Y_np = 0.;
+        break;
+      case 6:
+        scale = 0x1p-499;
+        break;
+      case 7:
+        scale = 0x1p501;
+        break;
+      case 8:
+        lte->number = DBL_MAX;
+        break;
+      case 9:
+        lte->energy = DBL_MAX;
+        break;
     }
     const ghl_nrpyleakage_cc_rates_v1 saved = rates.capture[0];
     REQUIRE(!nrpyl_material_capture_slopes(&state, 1., 0., 0, scale, 1., &rates));
     REQUIRE(!memcmp(&saved, &rates.capture[0], sizeof saved));
+  }
+}
+
+/* Vary mu_e across underflow of exp(eta-a) and exp(eta). Changing muhat
+ * also tests a normal denominator and a vanishing reaction threshold. */
+static void check_dilute_absorption(void) {
+  const ghl_nrpyleakage_config capture = { .beta_nue = true };
+  const double potentials[][2]
+        = { { 7.5, .47 }, { 7.5, .46 }, { 7.5, .11 },  { 7.5, .05 },
+            { 7.5, 0. },  { 7., .11 },  { 7.555, .11 } };
+  const double T = .01;
+  for(size_t i = 0; i < sizeof potentials / sizeof *potentials; ++i) {
+    const ghl_nrpyleakage_composition state
+          = { potentials[i][0], potentials[i][1], .7, .1 };
+    /* Independent inversion of the half-order Fermi integrals gives
+     * eta_n - eta_p. Integrate the shifted Boltzmann spectrum and apply
+     * the electron vacancy at its mean outgoing lepton energy. */
+    const double shift = state.muhat / T - 754.9202312144553;
+    const double a = fmax(-shift, 0.), b = fmax(shift, 0.);
+    const double number = 12. + 6. * (a + b) + a * a + b * b;
+    const double energy = 20. + 12. * a + 8. * b + 3. * a * a + b * b + a * a * a / 3.;
+    const double vacancy
+          = 1. / (1. + exp(state.mu_e / T - (3. * energy / number + shift)));
+    /* n_b sigma_0 (T/m_e)^2 (1 + 3 g_A^2) Y_np / 4 in inverse centimeters. */
+    const double scale = 9.837602739914227e-11 * exp(-a) * vacancy;
+    ghl_nrpyleakage_material_rates_v1 rates[2];
+    ghl_nrpyleakage_log_lte logs;
+    ghl_abort_if_error(NRPyLeakage_compute_prepared_material_rates_v1(
+          &capture, NULL, &state, 4.6e-5, .1, T, &rates[0], NULL));
+    ghl_abort_if_error(NRPyLeakage_compute_prepared_material_rates_log_lte(
+          &capture, NULL, &state, 4.6e-5, .1, T, &rates[1], NULL, &logs));
+    for(int j = 0; j < 2; ++j) {
+      const ghl_nrpyleakage_moment_pair_v1 kappa = rates[j].capture[0].kappa_absorption;
+      REQUIRE(close_relative(kappa.number, scale * number, 1.e-10));
+      REQUIRE(close_relative(kappa.energy, scale * energy, 1.e-10));
+    }
   }
 }
 
@@ -252,8 +325,9 @@ static void check_prepared_lte_limits(void) {
   REQUIRE(fabs(logs.equilibrium[0].energy - (log_density + log(3.))) < 1.e-12);
   REQUIRE(logs.plasmon.number == -INFINITY && logs.plasmon.energy == -INFINITY);
   REQUIRE(rates.capture_relaxation_eligible);
-  REQUIRE(isfinite(rates.capture[0].kappa_relaxation.number)
-          && rates.capture[0].kappa_relaxation.number > 0.);
+  REQUIRE(
+        isfinite(rates.capture[0].kappa_relaxation.number)
+        && rates.capture[0].kappa_relaxation.number > 0.);
 
   /* The ordinary interface requires positive populations. A rejected call
    * must leave both previously computed outputs intact. */
@@ -582,7 +656,8 @@ static void check_decay_output_fallbacks(const ghl_eos_parameters *eos) {
   REQUIRE(kappa.nue[0] == 0. && kappa.nue[1] == 0.);
   REQUIRE(
         NRPyLeakage_compute_neutrino_luminosities_with_config(
-              &cfg, &medium, eos, 1., 1., 0., 0., 1., 0., 1., 1.e-5, .1, T, 1., &tau, &lum)
+              &cfg, &medium, eos, 1., 1., 0., 0., 1., 0., 1., 1.e-5, .1, T, 1., &tau,
+              &lum)
         == overflow);
   REQUIRE(lum.nue == 0. && lum.anue == 0. && lum.nux == 0.);
 
@@ -1601,6 +1676,7 @@ int main(void) {
   check_shifted_degeneracy_overflow();
   check_prepared_rates();
   check_prepared_lte_limits();
+  check_dilute_absorption();
   check_prepared_relaxation();
   check_capture_slope_guards();
   ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = chemistry;

@@ -6,7 +6,8 @@
 /*
  * Private arithmetic for validated nonnegative inputs. Keeping the exponent
  * separate extends the intermediate range without changing the significand
- * precision. Nonzero mantissas are normalized to [0.5, 1).
+ * precision. Nonzero mantissas have magnitude in [0.5, 1). Sums and
+ * differences may carry a signed intermediate through cancellation.
  */
 typedef struct {
   double mantissa;
@@ -15,7 +16,8 @@ typedef struct {
 
 static inline ghl_scaled_positive ghl_scaled_positive_from_double(const double value) {
   if(value == 0.0) {
-    return (ghl_scaled_positive){ 0.0, 0 };
+    const ghl_scaled_positive zero = { 0.0, 0 };
+    return zero;
   }
   ghl_scaled_positive result;
   result.mantissa = frexp(value, &result.exponent);
@@ -26,14 +28,17 @@ static inline ghl_scaled_positive ghl_scaled_positive_multiply(
       const ghl_scaled_positive left,
       const ghl_scaled_positive right) {
   if(left.mantissa == 0.0 || right.mantissa == 0.0) {
-    return (ghl_scaled_positive){ 0.0, 0 };
+    const ghl_scaled_positive zero = { 0.0, 0 };
+    return zero;
   }
   int normalization;
   const double mantissa = frexp(left.mantissa * right.mantissa, &normalization);
-  return (ghl_scaled_positive){ mantissa,
-                                left.exponent + right.exponent + normalization };
+  const ghl_scaled_positive result
+        = { mantissa, left.exponent + right.exponent + normalization };
+  return result;
 }
 
+/* A signed mantissa represents a loss when accumulating net sources. */
 static inline ghl_scaled_positive ghl_scaled_positive_add(
       const ghl_scaled_positive left,
       const ghl_scaled_positive right) {
@@ -53,7 +58,8 @@ static inline ghl_scaled_positive ghl_scaled_positive_add(
           + scalbn(smaller->mantissa, smaller->exponent - larger->exponent);
   int normalization;
   const double normalized = frexp(mantissa, &normalization);
-  return (ghl_scaled_positive){ normalized, larger->exponent + normalization };
+  const ghl_scaled_positive result = { normalized, larger->exponent + normalization };
+  return result;
 }
 
 /* The denominator must be strictly positive. */
@@ -61,13 +67,15 @@ static inline ghl_scaled_positive ghl_scaled_positive_ratio(
       const ghl_scaled_positive numerator,
       const ghl_scaled_positive denominator) {
   if(numerator.mantissa == 0.0) {
-    return (ghl_scaled_positive){ 0.0, 0 };
+    const ghl_scaled_positive zero = { 0.0, 0 };
+    return zero;
   }
   int normalization;
   const double mantissa
         = frexp(numerator.mantissa / denominator.mantissa, &normalization);
-  return (ghl_scaled_positive){ mantissa, numerator.exponent - denominator.exponent
-                                                + normalization };
+  const ghl_scaled_positive result
+        = { mantissa, numerator.exponent - denominator.exponent + normalization };
+  return result;
 }
 
 /*

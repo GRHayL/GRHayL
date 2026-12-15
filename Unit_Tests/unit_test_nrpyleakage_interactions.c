@@ -242,8 +242,7 @@ static result evaluate(
 }
 
 /* Offsets address actual bool members; no assumptions about struct padding. */
-#define CHANNEL(field) \
-  { #field, offsetof(ghl_nrpyleakage_config, field) }
+#define CHANNEL(field) { #field, offsetof(ghl_nrpyleakage_config, field) }
 static const struct {
   const char *name;
   size_t offset;
@@ -788,8 +787,10 @@ static void check_material_fd_failures(void) {
   ghl_abort_if_error(NRPyLeakage_compute_prepared_relaxation_rates_v1(
         &capture, NULL, &state, 1.e-6, .3, 1., &recovered, NULL));
   trace_fd_calls = false;
-  require(fd_call > failed_fd_call && !memcmp(full.capture, recovered.capture, sizeof full.capture),
-          "failed capture shortcut did not recover ordinary rates");
+  require(
+        fd_call > failed_fd_call
+              && !memcmp(full.capture, recovered.capture, sizeof full.capture),
+        "failed capture shortcut did not recover ordinary rates");
 
   const ghl_nrpyleakage_config pair_only = { .pair_nue_anue = true };
   const ghl_nrpyleakage_config selections[]
@@ -942,7 +943,7 @@ static void check_capture_energy_recovery(void) {
   require(
         ordinary.capture[0].eta_blocked.energy > 0.
               && ordinary.capture[0].kappa_absorption.energy > 0.,
-        "capture range witness must have nonzero energy moments");
+        "Expected positive blocked energy emissivity and energy absorption opacity");
 
   /*
    * Inject rounding loss in the energy integral alone. The unshifted F5
@@ -1794,7 +1795,8 @@ static void check_forward_occupation_bound(void) {
   const double bounded = 1.e16 * 0x1p-53;
   close_value(source.number_source, bounded, "nearly saturated forward number vacancy");
   for(int s = 0; s < 2; ++s) {
-    close_value(source.energy_source[s], bounded, "nearly saturated forward energy vacancy");
+    close_value(
+          source.energy_source[s], bounded, "nearly saturated forward energy vacancy");
   }
 
   rad.max_occupation[0] = NAN;
@@ -1859,9 +1861,9 @@ static void check_pair_forward_ratios(void) {
         ghl_pair_log_vacancy(log(3.), occupied_limit, 1.), log(.25),
         "unit occupation bound preserves the equilibrium vacancy");
   require(
-        !nrpyl_pair_inverse_enabled(ghl_pair_inverse_default, ghl_nrpyleakage_pair_annihilation),
+        !nrpyl_pair_inverse_enabled(
+              ghl_pair_inverse_default, ghl_nrpyleakage_pair_annihilation),
         "annihilation has no inverse number source");
-
 
   const ghl_nrpyleakage_pair_vacuum vac
         = { .unblocking = { 1., 3. }, .energy_asymmetry = 0.25 };
@@ -1923,34 +1925,43 @@ static void check_pair_sources_near_equilibrium(void) {
   ghl_neutrino_opacities opacity;
   ghl_nrpyleakage_pair_sources sources;
   ghl_nrpyleakage_pair_coefficients packet = {
-    .eta_N = { 1. }, .eta_E = { { 1. }, { 1. } },
-    .n_eq = { 1.5, 1.5 }, .J_eq = { 1.5, 1.5 },
+    .eta_N = { 1. },
+    .eta_E = { { 1. }, { 1. } },
+    .n_eq = { 1.5, 1.5 },
+    .J_eq = { 1.5, 1.5 },
     .annihilation_vacuum = { .unblocking = { 0x1p53, 0. } },
   };
   ghl_nrpyleakage_pair_radiation rad = {
-    .n = { nextafter(1.5, 0.), 1.5 }, .J = { 1.5, 1.5 },
+    .n = { nextafter(1.5, 0.), 1.5 },
+    .J = { 1.5, 1.5 },
   };
-  require(NRPyLeakage_compute_pair_sources(&packet, &rad, &base, &sources, &opacity)
+  require(
+        NRPyLeakage_compute_pair_sources(&packet, &rad, &base, &sources, &opacity)
                     == ghl_success
               && fabs(sources.number_source - 7. / 3.) <= 2. * DBL_EPSILON,
-          "forward pair vacancy at adjacent equilibrium populations");
+        "forward pair vacancy at adjacent equilibrium populations");
 
   packet = (ghl_nrpyleakage_pair_coefficients){
-    .eta_N = { 0., 1. }, .eta_E = { { 0., 1. }, { 0., 1. } },
-    .n_eq = { 1., 1. }, .J_eq = { 1., 1. },
-    .log_annihilation_number = -INFINITY, .log_annihilation_energy = -INFINITY,
+    .eta_N = { 0., 1. },
+    .eta_E = { { 0., 1. }, { 0., 1. } },
+    .n_eq = { 1., 1. },
+    .J_eq = { 1., 1. },
+    .log_annihilation_number = -INFINITY,
+    .log_annihilation_energy = -INFINITY,
   };
   rad = (ghl_nrpyleakage_pair_radiation){
-    .n = { 1. + 0x1p-52, 1. - 0x1p-52 }, .J = { 1. + 0x1p-52, 1. - 0x1p-52 },
+    .n = { 1. + 0x1p-52, 1. - 0x1p-52 },
+    .J = { 1. + 0x1p-52, 1. - 0x1p-52 },
   };
   for(int logarithmic = 0; logarithmic <= 1; ++logarithmic) {
     packet.has_log_annihilation = logarithmic != 0;
-    require(NRPyLeakage_compute_pair_sources(&packet, &rad, &base, &sources, &opacity)
+    require(
+          NRPyLeakage_compute_pair_sources(&packet, &rad, &base, &sources, &opacity)
                       == ghl_success
                 && sources.number_source == 0x1p-104
                 && sources.energy_source[0] == 0x1p-104
                 && sources.energy_source[1] == 0x1p-104,
-            "reciprocal pair residual near equilibrium");
+          "reciprocal pair residual near equilibrium");
   }
 }
 
@@ -2052,10 +2063,12 @@ static void check_pair_input_domains(void) {
    * The other leg has no energy channels. */
   c.eta_N[ann] = 1e-310;
   c.eta_E[1][plasmon] = 1.;
-  ghl_abort_if_error(NRPyLeakage_compute_pair_sources(&c, &vacuum, &base, &sources, &opacity));
-  require(sources.energy_source[0] == 0. && sources.energy_source[1] == 1.
-                && sources.extinction[0] == 0. && sources.extinction[1] == 0.,
-          "scaled pair balance with an inactive leg");
+  ghl_abort_if_error(
+        NRPyLeakage_compute_pair_sources(&c, &vacuum, &base, &sources, &opacity));
+  require(
+        sources.energy_source[0] == 0. && sources.energy_source[1] == 1.
+              && sources.extinction[0] == 0. && sources.extinction[1] == 0.,
+        "scaled pair balance with an inactive leg");
 
   /* The energy gain stays finite at J=0 even if extinction overflows.
    * Neither output may change on failure. */
@@ -2063,11 +2076,12 @@ static void check_pair_input_domains(void) {
   c.J_eq[1] = 0x1p-1030;
   sources = initial_sources;
   opacity = initial_opacity;
-  require(NRPyLeakage_compute_pair_sources(&c, &one_leg, &base, &sources, &opacity)
-                      == ghl_error_nrpyleakage_nonfinite_output
-                && !memcmp(&sources, &initial_sources, sizeof sources)
-                && !memcmp(&opacity, &initial_opacity, sizeof opacity),
-          "scaled extinction overflow published partial output");
+  require(
+        NRPyLeakage_compute_pair_sources(&c, &one_leg, &base, &sources, &opacity)
+                    == ghl_error_nrpyleakage_nonfinite_output
+              && !memcmp(&sources, &initial_sources, sizeof sources)
+              && !memcmp(&opacity, &initial_opacity, sizeof opacity),
+        "scaled extinction overflow published partial output");
   c.J_eq[1] = 1.;
   c.eta_E[1][plasmon] = 0.;
   c.eta_N[ann] = c.eta_E[0][ann] = 1e-310;
@@ -2674,10 +2688,9 @@ static void check_mixed_pair_cancellation(void) {
   // contributes -1. Either forward emission can cancel it exactly.
   const struct {
     double annihilation, brems, expected;
-  } cases[] = {
-    { 1., 1.e-20, 1.e-20 }, { 1.e-20, 1., 1.e-20 },
-    { .5, .5, 0. }, { .5, .75, .25 }, { .75, .5, .25 }, { .25, .25, -.5 }, { 2., 1., 2. }
-  };
+  } cases[] = { { 1., 1.e-20, 1.e-20 }, { 1.e-20, 1., 1.e-20 }, { .5, .5, 0. },
+                { .5, .75, .25 },       { .75, .5, .25 },       { .25, .25, -.5 },
+                { 2., 1., 2. } };
   const ghl_neutrino_opacities base = { 0 };
   for(int scaled = 0; scaled < 2; ++scaled) {
     // In the scaled case the individual ratios overflow and underflow.
@@ -2688,8 +2701,10 @@ static void check_mixed_pair_cancellation(void) {
     for(size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
       const double a = cases[i].annihilation, b = cases[i].brems;
       const ghl_nrpyleakage_pair_coefficients packet
-            = { .eta_N = { a, 1., b }, .eta_E = { { a, 1., b }, { a, 1., b } },
-                .n_eq = { y, x }, .J_eq = { y, x },
+            = { .eta_N = { a, 1., b },
+                .eta_E = { { a, 1., b }, { a, 1., b } },
+                .n_eq = { y, x },
+                .J_eq = { y, x },
                 .pair_inverse = ghl_pair_inverse_disable_bremsstrahlung };
       ghl_nrpyleakage_pair_sources source;
       ghl_neutrino_opacities transport;
@@ -2701,33 +2716,70 @@ static void check_mixed_pair_cancellation(void) {
         close_value(source.energy_source[s], cases[i].expected, "mixed pair energy");
       }
     }
+
+    // With both inverses enabled each channel contributes minus its emissivity.
+    // Cancel the larger loss against annihilation before adding the smaller loss.
+    const ghl_nrpyleakage_pair_coefficients both
+          = { .eta_N = { 1., 1., 1.e-20 },
+              .eta_E = { { 1.e20, 1.e20, 1. }, { 1.e20, 1., 1.e20 } },
+              .n_eq = { y, x },
+              .J_eq = { y, x } };
+    ghl_nrpyleakage_pair_sources source;
+    ghl_neutrino_opacities transport;
+    ghl_abort_if_error(NRPyLeakage_compute_pair_sources_with_number_scale(
+          &both, &radiation, &base, 1.e20, &source, &transport));
+    close_value(source.number_source, -1., "net inverse pair number after cancellation");
+    for(int s = 0; s < 2; ++s) {
+      close_value(
+            source.energy_source[s], -1., "net inverse pair energy after cancellation");
+    }
   }
+
+  // At a population product of 2^54, annihilation cancels the plasmon loss
+  // and plasmon emission cancels the bremsstrahlung loss. Only the smaller
+  // bremsstrahlung emissivity remains.
+  const ghl_nrpyleakage_pair_radiation excess
+        = { .n = { 0x1p27, 0x1p27 }, .J = { 0x1p27, 0x1p27 } };
+  const ghl_nrpyleakage_pair_coefficients reciprocal
+        = { .eta_N = { 0x1p54, 1., 0x1p-54 },
+            .eta_E = { { 0x1p54, 1., 0x1p-54 }, { 0x1p54, 0x1p-54, 1. } },
+            .n_eq = { 1., 1. },
+            .J_eq = { 1., 1. } };
+  ghl_nrpyleakage_pair_sources residual;
+  ghl_neutrino_opacities opacity;
+  ghl_abort_if_error(NRPyLeakage_compute_pair_sources(
+        &reciprocal, &excess, &base, &residual, &opacity));
+  require(
+        residual.number_source == 0x1p-54 && residual.energy_source[0] == 0x1p-54
+              && residual.energy_source[1] == 0x1p-54,
+        "Bremsstrahlung emission lost after both inverse losses canceled");
 
   // Forward gains exactly cancel the loss. The plasmon gain survives even
   // when the population product overflows or loses the unit in 1 - weight.
   const struct {
     double n, partner, plasmon, loss;
-  } large[] = {
-    { 0x1p27, 0x1.0000000000001p26, 0x1p-53, 0x1.0000000000001p0 },
-    { 0x1p27, 0x1p27, 0x1p-54, 1. },
-    { 0x1p525, 0x1p525, 0x1p-1050, 1. }
-  };
+  } large[] = { { 0x1p27, 0x1.0000000000001p26, 0x1p-53, 0x1.0000000000001p0 },
+                { 0x1p27, 0x1p27, 0x1p-54, 1. },
+                { 0x1p525, 0x1p525, 0x1p-1050, 1. } };
   for(size_t i = 0; i < sizeof large / sizeof *large; ++i) {
     const double tiny = large[i].plasmon, loss = large[i].loss;
     const ghl_nrpyleakage_pair_radiation radiation
-          = { .n = { large[i].n, large[i].partner }, .J = { large[i].n, large[i].partner } };
+          = { .n = { large[i].n, large[i].partner },
+              .J = { large[i].n, large[i].partner } };
     const ghl_nrpyleakage_pair_coefficients packet
           = { .eta_N = { 0., tiny, loss },
               .eta_E = { { loss, tiny, 0. }, { .5 * loss, tiny, .5 * loss } },
-              .n_eq = { 1., 1. }, .J_eq = { 1., 1. },
+              .n_eq = { 1., 1. },
+              .J_eq = { 1., 1. },
               .pair_inverse = ghl_pair_inverse_disable_bremsstrahlung };
     ghl_nrpyleakage_pair_sources source;
     ghl_neutrino_opacities transport;
     ghl_abort_if_error(NRPyLeakage_compute_pair_sources(
           &packet, &radiation, &base, &source, &transport));
-    require(source.number_source == tiny && source.energy_source[0] == tiny
-                  && source.energy_source[1] == tiny,
-            "plasmon emission after cancellation of large inverse loss");
+    require(
+          source.number_source == tiny && source.energy_source[0] == tiny
+                && source.energy_source[1] == tiny,
+          "plasmon emission after cancellation of large inverse loss");
   }
 }
 

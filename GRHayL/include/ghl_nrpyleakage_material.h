@@ -120,51 +120,100 @@ ghl_error_codes_t NRPyLeakage_compute_material_rates_v1(
       ghl_nrpyleakage_material_rates_v1 *restrict rates,
       ghl_nrpyleakage_pair_coefficients *restrict pair);
 
-/** EOS quantities from one state. Chemical potentials are in MeV. */
+/**
+ * @ingroup Neutrinos
+ * @brief EOS composition at a single density, electron fraction and temperature.
+ *
+ * muhat and mu_e are the neutron-proton chemical potential difference and
+ * electron chemical potential in MeV. X_n and X_p are free mass fractions.
+ */
 typedef struct {
   double muhat, mu_e, X_n, X_p;
 } ghl_nrpyleakage_composition;
 
-/** Same units and output semantics as NRPyLeakage_compute_material_rates_v1.
- * Use when the caller has already evaluated the EOS at rho, Ye, T. */
+/**
+ * @ingroup Neutrinos
+ * @brief Evaluate local material rates from a supplied EOS composition.
+ *
+ * All prepared rate calls require an HDF5-enabled build. They skip the EOS
+ * lookup and use the composition at the supplied rho, Ye and T. Selection,
+ * units and error codes follow NRPyLeakage_compute_material_rates_v1().
+ * Keep all inputs and outputs disjoint. On error all outputs are unchanged.
+ *
+ * @param[in] config Interaction selection, or NULL for leakage defaults.
+ * @param[in] medium Composition and optional interaction controls, or NULL.
+ * @param[in] composition Chemical potentials and free nucleon mass fractions.
+ * @param[in] rho Rest-mass density in GRHayL geometric units.
+ * @param[in] Ye Electron fraction.
+ * @param[in] T Temperature in MeV.
+ * @param[out] rates Material moments, emissivities and opacities.
+ * @param[out] pair Optional pair coefficients at the same LTE state.
+ * @return `ghl_success` on success, otherwise a material rate error.
+ */
 ghl_error_codes_t NRPyLeakage_compute_prepared_material_rates_v1(
       const ghl_nrpyleakage_config *restrict config,
       const ghl_nrpyleakage_medium *restrict medium,
       const ghl_nrpyleakage_composition *restrict composition,
-      double rho, double Ye, double T,
+      double rho,
+      double Ye,
+      double T,
       ghl_nrpyleakage_material_rates_v1 *restrict rates,
       ghl_nrpyleakage_pair_coefficients *restrict pair);
 
-/** Prepared material rates for callers using stimulated relaxation.
- * Same units and error semantics as NRPyLeakage_compute_prepared_material_rates_v1.
+/**
+ * @ingroup Neutrinos
+ * @brief Evaluate prepared material rates for stimulated relaxation.
+ *
+ * Inputs, units, HDF5 requirements and output guarantees follow
+ * NRPyLeakage_compute_prepared_material_rates_v1().
  * When capture_relaxation_eligible is true, eta_blocked and kappa_absorption
  * may be omitted (zero). Use only eta_unblocked and kappa_relaxation for
  * capture in that case. Ineligible states return the full ordinary rates.
- * All other material and pair fields retain their usual meaning. */
+ * All other material and pair fields retain their usual meaning.
+ */
 ghl_error_codes_t NRPyLeakage_compute_prepared_relaxation_rates_v1(
       const ghl_nrpyleakage_config *restrict config,
       const ghl_nrpyleakage_medium *restrict medium,
       const ghl_nrpyleakage_composition *restrict composition,
-      double rho, double Ye, double T,
+      double rho,
+      double Ye,
+      double T,
       ghl_nrpyleakage_material_rates_v1 *restrict rates,
       ghl_nrpyleakage_pair_coefficients *restrict pair);
 
-/** Natural logarithms in the same units as the material packet. */
+/**
+ * @ingroup Neutrinos
+ * @brief Natural logarithms of electron-flavor LTE moments and plasmon rates.
+ *
+ * Equilibrium densities use cm^-3 and MeV cm^-3 in {nue, anue} order.
+ * Plasmon emissivities use cm^-3 s^-1 and MeV cm^-3 s^-1.
+ */
 typedef struct {
   ghl_nrpyleakage_moment_pair_v1 equilibrium[2];
   ghl_nrpyleakage_moment_pair_v1 plasmon;
 } ghl_nrpyleakage_log_lte;
 
-/** Prepared transport interface for a dilute electron flavor. The two
- * electron populations may round to zero. Use the returned logarithms
- * for detailed balance, never divide by the projected populations.
+/**
+ * @ingroup Neutrinos
+ * @brief Return prepared material rates and logarithms for dilute neutrinos.
+ *
+ * Supply a non-NULL logs output. Other arguments, units, HDF5 requirements
+ * and output guarantees follow NRPyLeakage_compute_prepared_material_rates_v1().
  * A disabled plasmon channel has log emissivities of minus infinity.
- * All requested outputs are unchanged on failure. */
+ *
+ * Electron-flavor equilibrium densities in rates and pair can round to zero
+ * on success. Use logs for detailed balance in that case. Neither ordinary
+ * pair-source routine accepts a zero equilibrium density required by an
+ * active coefficient, even for radiation in vacuum.
+ * @see NRPyLeakage_compute_pair_sources
+ */
 ghl_error_codes_t NRPyLeakage_compute_prepared_material_rates_log_lte(
       const ghl_nrpyleakage_config *restrict config,
       const ghl_nrpyleakage_medium *restrict medium,
       const ghl_nrpyleakage_composition *restrict composition,
-      double rho, double Ye, double T,
+      double rho,
+      double Ye,
+      double T,
       ghl_nrpyleakage_material_rates_v1 *restrict rates,
       ghl_nrpyleakage_pair_coefficients *restrict pair,
       ghl_nrpyleakage_log_lte *restrict logs);

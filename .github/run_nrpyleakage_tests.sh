@@ -30,7 +30,7 @@ if [[ $1 == enabled ]]; then
              nucleon_decay_leakage_perturbed.bin)
 fi
 if [[ $2 == enabled ]]; then
-  required+=(nc_recoil_independent.bin)
+  required+=(nc_recoil_independent.bin nc_recoil_cold_reference.bin)
 fi
 
 fixtures=${NEUTRINO_FIXTURE_DIR:-}
@@ -91,7 +91,8 @@ else
   ./test/unit_test_nrpyleakage_interactions
 fi
 if [[ $2 == enabled ]]; then
-  ./test/unit_test_nrpyleakage_nc_recoil "$fixtures/nc_recoil_independent.bin"
+  ./test/unit_test_nrpyleakage_nc_recoil \
+    "$fixtures/nc_recoil_independent.bin" "$fixtures/nc_recoil_cold_reference.bin"
 else
   ./test/unit_test_nrpyleakage_nc_recoil
 fi

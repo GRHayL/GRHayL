@@ -5,7 +5,7 @@
 
 ## Summary
 
-`configure` generates `tests` (`test/`) and `datagen` (`test/data_gen/`) targets from `Unit_Tests/unit_test_*.c` and `Unit_Tests/data_gen/unit_test_data_*.c`, filtered by `--disable-hdf5`. `.github/run_tests.sh` runs a broad local replay pass (downloading missing `GRHayL/TestData` files and StellarCollapse tables into repo root and cleaning tracked downloads on `EXIT`), but omits WENO-z reconstruction, the CompOSE integration test, and manual Con2Prim debug binaries.
+`configure` generates `tests` (`test/`) and `datagen` (`test/data_gen/`) targets from `Unit_Tests/unit_test_*.c` and `Unit_Tests/data_gen/unit_test_data_*.c`, filtered by `--disable-hdf5`. `.github/run_tests.sh` downloads missing `GRHayL/TestData` files and StellarCollapse tables into the repository root, runs the replay tests, and removes its downloads on exit. The default invocation builds the tests first. The `--macos-ci` invocation uses a prebuilt library and test binaries.
 
 ## Detail
 
@@ -26,12 +26,17 @@ Install `pyghl==0.4.0` and put its executable on `PATH` before running the broad
 
 Claim status: contested; contradiction: CONTR-0003. See [CONTR-0003](../contradictions.md#contr-0003).
 
-`.github/run_tests.sh` executes `./configure -r`, `make tests datagen`, exports `LD_LIBRARY_PATH`, downloads missing root-level `*.bin` files, `simple_table.h5`, and EOS `.h5.bz2` archives (reusing any preexisting regular files without checking provenance), decompresses `.bz2` archives, runs compiled tests including `unit_test_c2p_nn_guess`, runs `unit_test_code_error` over keys `0`–`90` inside its private `code_error_workdir`, runs `pyghl append SLy4_3335_rho391_temp163_ye66.h5` before `./test/unit_test_con2prim_tabulated SLy4_3335_rho391_temp163_ye66.h5 1`, and cleans tracked downloads on `EXIT`. Always run `.github/run_tests.sh` inside a disposable checkout: `pyghl append` mutates a reused SLy4 table (while key `85` requires an unmodified SLy4 table without `grhayl_nn_c2p`), and `unit_test_nrpyleakage_optically_thin_gas` writes and removes a fixed marker filename in cwd. In HDF5 mode, `unit_test_c2p_nn_guess` manages and removes its own private temporary directory.
+Run `.github/run_tests.sh` in a disposable checkout. The script reuses existing inputs without verifying their origin. Error key `85` requires an SLy4 table without `grhayl_nn_c2p`. After the error tests, `pyghl append SLy4_3335_rho391_temp163_ye66.h5` modifies that table for `unit_test_con2prim_tabulated`. The optically thin gas test creates and removes a fixed marker file in the working directory.
 
-The aggregate runner invokes the [focused NRPyLeakage runner](../../.github/run_nrpyleakage_tests.sh) before the inherited SLy4 replays. The focused runner verifies its own pinned reference data file checksums and accepts a local reference data file-directory override.
+- By default, the script runs `./configure -r` and `make tests datagen`. It calls the [focused NRPyLeakage runner](../../.github/run_nrpyleakage_tests.sh) before the SLy4 replays. That runner verifies SHA-256 checksums against the pinned manifest or the manifest in `NEUTRINO_FIXTURE_DIR`.
+- With `--macos-ci`, the script uses the existing build and runs the NRPyLeakage physics, classifier fallback and interaction tests before the SLy4 replays. This mode also runs `unit_test_WENOZ_reconstruction`.
+- Both modes export `LD_LIBRARY_PATH`, decompress missing tables and run `unit_test_c2p_nn_guess`. In HDF5 builds this test removes its own temporary directory. The runner executes `unit_test_code_error` keys `0`–`90` in a private directory so the malformed EOS table cases cannot overwrite a repository-root `test.h5`. The [NRPyLeakage error runner](../../.github/run_nrpyleakage_error_tests.sh) checks the exit codes and diagnostics for keys `91`–`94`.
 
-- **TestData reference selectors:** `.github/run_tests.sh` reads `.github/con2prim-testdata-ref` for shared hybrid Con2Prim/Core and tabulated Con2Prim data, and `.github/et-legacy-testdata-ref` for ET_Legacy, analytic EOS, Core, Flux_Source, PLM, Neutrinos, and Induction data. Workflows use those selectors for Con2Prim/ET_Legacy/Flux_Source while downloading standalone Core, analytic EOS, Reconstruction, Induction, and Neutrinos files from `TestData` `main`.
-- **Omissions from `run_tests.sh`:** Default `make tests` builds every `Unit_Tests/unit_test_*.c`, whereas `.github/run_tests.sh` skips `unit_test_WENOZ_reconstruction` (run in CI `reconstruction` jobs), `unit_test_tabulated_eos_compose` (run in Ubuntu-GCC `compose-regularized-eos`), and `unit_test_con2prim_debug` (manual-only).
+Evidence (descriptive behavior): `run_tests.sh::code_error_workdir`, `unit_test_code_error.c::read_table_error_test`.
+
+The runner reads `.github/con2prim-testdata-ref` for shared hybrid Con2Prim/Core and tabulated Con2Prim data. It uses `.github/et-legacy-testdata-ref` for ET_Legacy and Flux_Source in both modes. For standalone Core, analytic EOS, Reconstruction, Induction and SLy4 neutrino replays, the default invocation uses the ET_Legacy pin and `--macos-ci` uses `TestData` `main`.
+
+Both modes omit `unit_test_tabulated_eos_compose` (run in Ubuntu-GCC `compose-regularized-eos`) and `unit_test_con2prim_debug` (manual only). The default invocation also skips WENOZ reconstruction, which runs in CI `reconstruction` jobs.
 
 Evidence (CI behavior): `run_tests.sh::con2prim-testdata-ref`; corroboration: `et-legacy-testdata-ref`.
 

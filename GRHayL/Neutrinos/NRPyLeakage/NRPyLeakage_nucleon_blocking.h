@@ -654,7 +654,11 @@ nrpyl_capture_shift(const ghl_nrpyleakage_medium *medium, double gap) {
 }
 
 static inline ghl_error_codes_t nrpyl_unblocked_capture_moments(
-      double T, double mu_e, int sign, double q, nrpyl_beta_moments *moments) {
+      double T,
+      double mu_e,
+      int sign,
+      double q,
+      nrpyl_beta_moments *moments) {
   const double shift = sign * q / T;
   const double a = fmax(0.0, -shift);
   const double b = fmax(0.0, shift);
@@ -779,12 +783,14 @@ static inline ghl_error_codes_t nrpyl_compute_beta_absorption_moments_with_fermi
     (void)NRPyLeakage_Fermi_Dirac_integrals(3, eta_nu, &F3);
   }
 
-  if(moments->number == 0.0) {
+  /* With no threshold, the same rounded fugacity multiplies both moments
+   * and their denominators. Keep the leakage ratios while it is nonzero. */
+  if(moments->number == 0.0 || (a > 0.0 && eta_nu - a < log(DBL_MIN))) {
     /*
-     * Reconstruct a shifted numerator below double's range from its Boltzmann
-     * limit. Retain a representable unshifted F2/F3 denominator; if it also
-     * underflows, cancel the common exp(eta_nu) factor analytically. This
-     * preserves every normalized opacity that remains representable.
+     * Subnormal exp(eta_nu - a) loses relative precision before it vanishes.
+     * Use the Boltzmann limit for the shifted moments. Cancel exp(eta_nu)
+     * analytically for a dilute neutrino gas, but retain F2 and F3 when
+     * only the reaction threshold suppresses the numerator.
      */
     const double number_polynomial = 12.0 + 6.0 * (a + b) + a * a + b * b;
     const double energy_polynomial
@@ -797,12 +803,12 @@ static inline ghl_error_codes_t nrpyl_compute_beta_absorption_moments_with_fermi
     const double mean_energy_over_T = 3.0 * energy_polynomial / number_polynomial;
     const double lepton_energy_over_T = mean_energy_over_T + shift;
     const double vacancy = nrpyl_fermi_vacancy(sign * mu_e / T - lepton_energy_over_T);
-    const double log_number_ratio
-          = F2 > 0.0 ? log(2.0) + eta_nu - a + log(number_polynomial) - log(F2)
-                     : log(number_polynomial) - a;
-    const double log_energy_ratio
-          = F3 > 0.0 ? log(6.0) + eta_nu - a + log(energy_polynomial) - log(F3)
-                     : log(energy_polynomial) - a;
+    double log_number_ratio = log(number_polynomial) - a;
+    double log_energy_ratio = log(energy_polynomial) - a;
+    if(eta_nu >= -40.0) {
+      log_number_ratio += eta_nu + log(2.0) - log(F2);
+      log_energy_ratio += eta_nu + log(6.0) - log(F3);
+    }
     moments->number = exp(log_number_ratio) * vacancy;
     moments->energy = exp(log_energy_ratio) * vacancy;
     return nrpyl_validate_beta_moments(moments);
@@ -811,10 +817,7 @@ static inline ghl_error_codes_t nrpyl_compute_beta_absorption_moments_with_fermi
   const double mean_energy_over_T = moments->energy / moments->number;
   const double lepton_energy_over_T = mean_energy_over_T + shift;
   const double vacancy = nrpyl_fermi_vacancy(sign * mu_e / T - lepton_energy_over_T);
-  /* Divide the paired Boltzmann factors before applying the O(1) vacancy.
-   * Forming vacancy/Fk first can overflow when both the shifted moment and Fk
-   * are representable subnormals, even though their physical ratio is finite.
-   */
+  /* Normalize each moment before applying the charged-lepton vacancy. */
   moments->number = (moments->number / F2) * vacancy;
   moments->energy = (moments->energy / F3) * vacancy;
   return nrpyl_validate_beta_moments(moments);

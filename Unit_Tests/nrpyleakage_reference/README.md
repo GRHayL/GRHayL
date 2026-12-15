@@ -23,6 +23,7 @@ use the existing CI downloads.
 | `heavy_nucleus_weakrates_reference` | Exact Fermi–Dirac grey means, native WeakRates and its conversion to the GRHayL weak-charge and angular conventions, across 1,200 distinct pairs (1,512 in V2). |
 | `alpha_scattering_nulib_reference`, `alpha_scattering_independent` | NuLib point-alpha cross section at 45 distinct pairs (90 in V2) and an independent absolute opacity witness. Each paired endpoint scales the target density. |
 | `nc_recoil_independent` | Invariant cross section with Sachs form factors, independent angular integration and energy integration split at the Fermi surface. Five paired states cover both targets, moments and electron-flavor signs, plus the heavy-group average. |
+| `nc_recoil_cold_reference` | Independent recoil factors at cold knots, across the warm-table boundary, and for asymmetric electron-flavor degeneracies. |
 | `nrpyleakage_default_interactions_reference` | Seventeen leakage outputs at two temperatures from the library preceding runtime interaction switches (GRHayL revision `7b37b7e70dfb5aa434bce6e6189603a478f340cf`). |
 | `electron_pair_annihilation_reference` | Archived forward number and energy coefficients for 22 blocked pair states from the pair-model comparison. The evaluator must reproduce forward emission and zero electron–positron extinction on these records. |
 | `pair_annihilation_energy_reference` | LS220 dilute and cold-shell populations, independent two-body quadrature and signed NuRates sources. Checks material extraction, forward vacancy with supplied moments and occupation bounds, and zero annihilation extinction. The archived microscopic loss illustrates the omitted inverse reaction. |
@@ -57,12 +58,14 @@ NEUTRINO_FIXTURE_DIR=../TestData/Neutrinos LD_LIBRARY_PATH="$PWD/build/lib" \
 
 Pass the configured HDF5 and recoil modes in that order (`enabled` or
 `disabled`). Without HDF5, the runner exercises the pure pair evaluator,
-table-free kernels and disabled-EOS errors. With recoil disabled, the recoil
-test checks the unsupported-query error and preservation of caller outputs.
+table-free kernels and disabled-EOS errors. With recoil enabled, the runner verifies both
+recoil files and compares the extended material grids with direct quadrature
+of the invariant cross section. With recoil disabled, the recoil test checks the unsupported-query error and preservation of caller outputs.
 
 The material-rate executable exercises the public interface in the
 standalone suite. It checks the separate number and energy coefficients,
-LTE eligibility, the scattering decomposition, subnormal recovery and
+LTE eligibility, the scattering decomposition, dilute absorption across
+underflow of the shifted and unshifted fugacities, subnormal recovery and
 unchanged outputs on errors. The disabled-HDF5 build checks the unsupported
 EOS return. This test needs no external binary reference file.
 

@@ -42,14 +42,89 @@ static void expect_blocking(
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_cold_table.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_form_factors_table.h"
 
+/* Integrate the invariant A, B, C cross section with Sachs form factors
+ * independently of the tabulated angular kernel. Use eight-point Gauss-
+ * Legendre quadrature in cos(theta) and on intervals of width two in E/T.
+ * sign = 0 averages the neutrino and antineutrino cross sections. */
+static void
+recoil_reference(double T, double eta, int sign, int target, double factors[2]) {
+  const double nodes[] = { -.9602898564975363, -.7966664774136267, -.5255324099163290,
+                           -.1834346424956498, .1834346424956498,  .5255324099163290,
+                           .7966664774136267,  .9602898564975363 };
+  const double weights[]
+        = { .1012285362903763, .2223810344533745, .3137066458778873, .3626837833783620,
+            .3626837833783620, .3137066458778873, .2223810344533745, .1012285362903763 };
+  const double vp = target == 0 ? .04 : -.5;
+  const double vn = target == 0 ? -.5 : .04;
+  const double ga = target == 0 ? .625 : -.625;
+  const double static_integral = (4. / 3.) * (vp * vp + 5. * ga * ga);
+  double numerator[2] = { 0 }, denominator[2] = { 0 };
+  for(double center = 1.; center < fmax(eta, 0.) + 64.; center += 2.) {
+    for(int i = 0; i < 8; ++i) {
+      const double x = center + nodes[i];
+      const double e = T * x / 939.;
+      double integral = 0.;
+      for(int j = 0; j < 8; ++j) {
+        const double z = 1. - nodes[j];
+        const double r = 1. / (1. + e * z);
+        const double tau = .5 * e * e * r * z;
+        const double dipole = 1. / pow(1. + 4.97 * tau, 2);
+        const double ge = (vp + vn * 1.913 * tau / (1. + 5.6 * tau)) * dipole;
+        const double gm = (vp * 2.793 - vn * 1.913) * dipole;
+        const double fa = ga / pow(1. + 3.53 * tau, 2);
+        const double A = 4. * tau * ((1. + tau) * fa * fa - ge * ge + tau * gm * gm);
+        const double B = 4. * tau * fa * gm;
+        const double C = .25 * (fa * fa + (ge * ge + tau * gm * gm) / (1. + tau));
+        const double su = 4. * (e - tau);
+        integral
+              += weights[j] * z * r * r * (A + su * (sign * B + su * C)) / (2. * e * e);
+      }
+      /* Cancel exp(eta) in both integrals for a dilute species. */
+      double weight
+            = weights[i] * pow(x, 4)
+              * (eta < 0. ? exp(-x) / (1. + exp(eta - x)) : 1. / (1. + exp(x - eta)));
+      for(int m = 0; m < 2; ++m) {
+        numerator[m] += weight * integral;
+        denominator[m] += weight * static_integral;
+        weight *= x;
+      }
+    }
+  }
+  for(int m = 0; m < 2; ++m) {
+    factors[m] = numerator[m] / denominator[m];
+  }
+}
+
 static void check_prepared_recoil(void) {
+  /* Sample both sides of changes in the temperature and degeneracy grids. */
   const double points[][2] = { { exp(-2. * log(10.)), 41. },
+                               { .05, 41.9 },
+                               { .05, 42.1 },
+                               { .05, 47.3 },
+                               { .05, 47.4 },
                                { .05, 80. },
+                               { .01, 2400. },
+                               { .099, 60. },
+                               { .101, 60. },
+                               { .15, 39.9 },
+                               { .15, 40.1 },
                                { .15, 50. },
+                               { .15, 76.3 },
+                               { .15, 76.4 },
                                { .15, 85. },
+                               { .15, 94.6 },
+                               { .15, 94.7 },
                                { .15, 100. },
+                               { .208, 90. },
+                               { .210, 90. },
                                { .22, 90. },
+                               { .226, 90. },
+                               { .227, 90. },
+                               { .13, 115.9 },
+                               { .13, 116.1 },
                                { .13, 130. },
+                               { .333, 50. },
+                               { .334, 50. },
                                { .4, 50. } };
   double factors[3][2][2];
   /* At the shared 0.1 MeV knot, in-range degeneracies use the same
@@ -69,12 +144,23 @@ static void check_prepared_recoil(void) {
     ghl_error("Accepted infinite recoil factor\n");
   }
   for(size_t i = 0; i < sizeof points / sizeof *points; ++i) {
-    ghl_abort_if_error(nrpyl_nc_recoil_prepared(points[i][0], points[i][1], factors));
-    for(int s = 0; s < 3; ++s) {
-      for(int m = 0; m < 2; ++m) {
+    const double T = points[i][0];
+    for(int direction = -1; direction <= 1; direction += 2) {
+      const double eta = direction * points[i][1];
+      ghl_abort_if_error(nrpyl_nc_recoil_prepared(T, eta, factors));
+      for(int s = 0; s < 3; ++s) {
+        const int sign = s == 0 ? 1 : s == 1 ? -1 : 0;
         for(int t = 0; t < 2; ++t) {
-          if(!isfinite(factors[s][m][t]) || factors[s][m][t] <= 0.) {
-            ghl_error("Invalid prepared recoil at T=%g eta=%g\n", points[i][0], points[i][1]);
+          double expected[2];
+          recoil_reference(T, sign * eta, sign, t, expected);
+          for(int m = 0; m < 2; ++m) {
+            const double actual = factors[s][m][t];
+            if(!(fabs(actual / expected[m] - 1.) <= 3.836e-5)) {
+              ghl_error(
+                    "Prepared recoil at T=%g eta=%g, factor [%d][%d][%d] "
+                    "expected %.17g, got %.17g\n",
+                    T, eta, s, m, t, expected[m], actual);
+            }
           }
         }
       }
@@ -85,11 +171,14 @@ static void check_prepared_recoil(void) {
   for(size_t i = 0; i < sizeof outside / sizeof *outside; ++i) {
     if(nrpyl_nc_recoil_prepared(outside[i][0], outside[i][1], factors)
        != ghl_error_nrpyleakage_blocking) {
-      ghl_error("Accepted prepared recoil at T=%g eta=%g\n", outside[i][0], outside[i][1]);
+      ghl_error(
+            "Accepted prepared recoil at T=%g eta=%g\n", outside[i][0], outside[i][1]);
     }
   }
-  if(nrpyl_nc_recoil_factors_extended(.15, 41., 0., factors) != ghl_error_nrpyleakage_blocking
-     || nrpyl_nc_recoil_factors_extended(.15, 0., -41., factors) != ghl_error_nrpyleakage_blocking) {
+  if(nrpyl_nc_recoil_factors_extended(.15, 41., 0., factors)
+           != ghl_error_nrpyleakage_blocking
+     || nrpyl_nc_recoil_factors_extended(.15, 0., -41., factors)
+              != ghl_error_nrpyleakage_blocking) {
     ghl_error("Prepared recoil changed the ordinary leakage domain\n");
   }
 }
@@ -140,7 +229,8 @@ static void check_reference(const char *path, bool cold) {
   const unsigned int cases = cold ? 6 : 5;
   const double tolerance = 3.836e-5;
   FILE *fixture = fopen_with_check(path, "rb");
-  const unsigned int endpoints = neutrino_fixture_endpoints(fixture, cold ? "GHLNCC01" : "GHLNCR01", cases);
+  const unsigned int endpoints
+        = neutrino_fixture_endpoints(fixture, cold ? "GHLNCC01" : "GHLNCR01", cases);
   if(!endpoints) {
     ghl_error("Invalid NC recoil reference header in %s\n", path);
   }
@@ -159,13 +249,15 @@ static void check_reference(const char *path, bool cold) {
       baseline_nue = nue;
       baseline_anue = anue;
     }
-    else if(T == baseline_T && (!cold || (nue == baseline_nue && anue == baseline_anue))) {
+    else if(
+          T == baseline_T && (!cold || (nue == baseline_nue && anue == baseline_anue))) {
       ghl_error("Repeated recoil input in %s at row %u\n", path, row);
     }
     double f[3][2][2];
     if(cold) {
       ghl_abort_if_error(nrpyl_nc_recoil_factors_extended(T, nue, anue, f));
-    } else {
+    }
+    else {
       expect_recoil_status(T, nue, anue, f, ghl_success);
     }
     for(int s = 0; s < 3; ++s) {
@@ -202,7 +294,7 @@ static void check_reference(const char *path, bool cold) {
   }
   fclose(fixture);
   ghl_info(
-        "Momentum-dependent NC recoil maximum witness error: %.6g%% (%s)\n",
+        "NC recoil maximum relative error against the reference: %.6g%% (%s)\n",
         100 * max_relerr, path);
 }
 #endif
@@ -231,9 +323,11 @@ int main(int argc, char **argv) {
   memcpy(before, f, sizeof f);
 
 #if NRPyLeakage_enable_nc_recoil_form_factors
-  check_stencil_bounds(NRPYL_NC_RECOIL_T_COUNT, NRPYL_NC_RECOIL_ETA_COUNT, nrpyl_nc_factor);
   check_stencil_bounds(
-        NRPYL_NC_RECOIL_COLD_T_COUNT, NRPYL_NC_RECOIL_COLD_ETA_COUNT, nrpyl_nc_factor_cold);
+        NRPYL_NC_RECOIL_T_COUNT, NRPYL_NC_RECOIL_ETA_COUNT, nrpyl_nc_factor);
+  check_stencil_bounds(
+        NRPYL_NC_RECOIL_COLD_T_COUNT, NRPYL_NC_RECOIL_COLD_ETA_COUNT,
+        nrpyl_nc_factor_cold);
   double f_repeat[3][2][2];
   /*
    * The StellarCollapse log-temperature coordinate and the decimal knot
@@ -307,7 +401,9 @@ int main(int argc, char **argv) {
 
   if(argc >= 2) {
     check_reference(argv[1], false);
-    if(argc == 3) check_reference(argv[2], true);
+    if(argc == 3) {
+      check_reference(argv[2], true);
+    }
   }
   /* Bounded direct interpolation: repeated identical calls are required to
      be bit-identical (no adaptive quadrature state at runtime). */
@@ -317,8 +413,9 @@ int main(int argc, char **argv) {
   expect_recoil_status(
         36.04236612423494, 36.851742264769186, 36.851742264769186, f, ghl_success);
   if(memcmp(f, f_repeat, sizeof f) != 0) {
-    ghl_error("Recomputing NC recoil factors for the same state changed their bit "
-              "patterns\n");
+    ghl_error(
+          "Recomputing NC recoil factors for the same state changed their bit "
+          "patterns\n");
   }
 
   memcpy(f, before, sizeof f);

@@ -1,6 +1,6 @@
 #include "NRPyLeakage_pair_range.h"
-#include "NRPyLeakage_pair_forward_blocking.h"
-#include "NRPyLeakage_pair_number_source.h"
+#include "ghl_pair_forward_blocking.h"
+#include "ghl_pair_number_source.h"
 #include <float.h>
 #include <math.h>
 #include <stdbool.h>
@@ -8,7 +8,7 @@
 #include <string.h>
 
 #include "ghl_radiation.h"
-#include "NRPyLeakage_scaled_positive.h"
+#include "ghl_scaled_positive.h"
 
 /*
  * Instantaneous isotropic grey electron-flavor pair sources. This pure helper
@@ -17,8 +17,7 @@
  *   K_s = sum_{plasmon,brems} eta_E[s][c]/J_eq[s] * n_partner/n_eq[partner],
  *   Q_s = sum_c eta_E[s][c] - K_s*J[s],
  * and copies the base opacities, adding K_s/c converted to inverse GRHayL
- * length to the electron energy slots. It stores no material state, timestep,
- * closure, EOS query or cache and links no M1 or EOS symbols.
+ * length to the electron energy slots.
  *
  * Check the pointers, scalar inputs, and required equilibrium moments
  * before writing either output. An inactive coefficient contributes zero
@@ -98,8 +97,9 @@ static bool nrpyl_pair_evaluate_scaled(
     }
     const int partner = 1 - s;
     const double *eta = coefficients->eta_E[s];
-    extinction[s] = ghl_pair_extinction(coefficients->pair_inverse, eta, coefficients->J_eq[s],
-                                        radiation->n[partner], coefficients->n_eq[partner]);
+    extinction[s] = ghl_pair_extinction(
+          coefficients->pair_inverse, eta, coefficients->J_eq[s], radiation->n[partner],
+          coefficients->n_eq[partner]);
     energy_source[s] = ghl_pair_number_source_scaled(
           coefficients->pair_inverse, eta, forward[s], radiation->n[partner],
           radiation->J[s], coefficients->n_eq[partner], coefficients->J_eq[s]);
@@ -341,11 +341,12 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
     }
     const int partner = 1 - s;
     const double *eta = eta_E[s];
-    extinction[s] = ghl_pair_extinction(selection, eta, coefficients->J_eq[s],
-                                        radiation->n[partner], coefficients->n_eq[partner]);
+    extinction[s] = ghl_pair_extinction(
+          selection, eta, coefficients->J_eq[s], radiation->n[partner],
+          coefficients->n_eq[partner]);
     energy_source[s] = ghl_pair_moment_source(
-          selection, eta, forward_ratios[s + 1], radiation->n[partner],
-          radiation->J[s], coefficients->n_eq[partner], coefficients->J_eq[s]);
+          selection, eta, forward_ratios[s + 1], radiation->n[partner], radiation->J[s],
+          coefficients->n_eq[partner], coefficients->J_eq[s]);
     if(!robust_isfinite(energy_source[s]) || !robust_isfinite(extinction[s])) {
       return ghl_error_nrpyleakage_nonfinite_output;
     }

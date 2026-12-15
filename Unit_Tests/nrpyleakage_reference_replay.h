@@ -160,7 +160,10 @@ static pair_record read_pair_record(replay *r) {
   const uint64_t sign_witness = read_integer(r);
   const double witness_T = r->endpoints == 2 ? read_double(r) : (sign_witness ? 2. : 0.);
   if(sign_witness > 1 || (sign_witness ? witness_T <= 0. : witness_T != 0.)) {
-    ghl_error("Invalid pair material witness in %s\n", r->path);
+    ghl_error(
+          "Invalid pair reference in %s at row %llu, sign flag %llu, T = %.17g MeV\n",
+          r->path, (unsigned long long)r->row, (unsigned long long)sign_witness,
+          witness_T);
   }
   row.radiation = radiation;
   row.coefficients = coeff;

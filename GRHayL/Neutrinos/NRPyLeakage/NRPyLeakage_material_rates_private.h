@@ -184,7 +184,9 @@ static bool nrpyl_material_cc_moment(
   *eta_blocked = factor * blocked;
   *eta_unblocked = factor * unblocked;
   *ordinary = absorb_factor * absorption;
-  *relaxation = eligible && equilibrium > 0.0 ? *eta_unblocked / equilibrium / NRPyLeakage_c_light : 0.0;
+  *relaxation = eligible && equilibrium > 0.0
+                      ? *eta_unblocked / equilibrium / NRPyLeakage_c_light
+                      : 0.0;
   const double linear[] = { weighted_scale, factor,       absorb_factor,  emit_target,
                             absorb_target,  *eta_blocked, *eta_unblocked, *ordinary };
   const double lte[] = { equilibrium, *relaxation };
@@ -279,8 +281,8 @@ static inline bool nrpyl_material_capture_slopes(
   /* Keep the shifted arguments and vacancy exponents away from the
    * exponential tails. Reserve half the exponent range for the moments
    * and blocking factors in the full calculation. */
-  const double scales[] = { emission_scale * emit, T * emission_scale * emit,
-                            opacity_scale * absorb };
+  const double scales[]
+        = { emission_scale * emit, T * emission_scale * emit, opacity_scale * absorb };
   if(!(fabs(eta) <= 100.0 && fabs(state->mu_e) <= 100.0 * T
        && fabs(state->reaction_gap) <= 100.0 * T)
      || !nrpyl_isnormal(lte->number) || !nrpyl_isnormal(lte->energy)
@@ -304,7 +306,8 @@ static inline bool nrpyl_material_capture_slopes(
   if(!nrpyl_isnormal(kn) || !nrpyl_isnormal(ke)) {
     return false;
   }
-  out->capture[species].eta_unblocked = (ghl_nrpyleakage_moment_pair_v1){ number, energy };
+  out->capture[species].eta_unblocked
+        = (ghl_nrpyleakage_moment_pair_v1){ number, energy };
   out->capture[species].kappa_relaxation = (ghl_nrpyleakage_moment_pair_v1){ kn, ke };
   return true;
 }
@@ -331,12 +334,14 @@ static ghl_error_codes_t nrpyl_material_capture(
           T, state->mu_e, eta, sign, shift, fermi, &absorption);
   }
   double logs[2][3];
-  double(*log_moments)[3] = NULL;
-  // Successful emission validates the unblocked moments. Multiplying them
-  // by a vacancy in [0, 1] cannot turn a subnormal moment into a normal one.
-  if(err != ghl_success || !nrpyl_isnormal(blocked.number)
-     || !nrpyl_isnormal(blocked.energy) || !nrpyl_isnormal(absorption.number)
-     || !nrpyl_isnormal(absorption.energy)) {
+  double (*log_moments)[3] = NULL;
+  // A normal absorption ratio can still contain rounding errors from
+  // subnormal Fermi integrals, even when the reaction threshold vanishes.
+  // A normal blocked moment also guarantees a normal unblocked moment.
+  // When F2 vanishes, the absorption helper already cancels the fugacity.
+  if(err != ghl_success || (fermi->F2 > 0.0 && fermi->F2 < DBL_MIN)
+     || !nrpyl_isnormal(blocked.number) || !nrpyl_isnormal(blocked.energy)
+     || !nrpyl_isnormal(absorption.number) || !nrpyl_isnormal(absorption.energy)) {
     double log_unblocked[2], log_blocked[2], log_absorption[2];
     if(!nrpyl_material_capture_logs(
              T, state->mu_e, eta, sign, shift, fermi, log_unblocked, log_blocked,
@@ -391,8 +396,8 @@ static ghl_error_codes_t nrpyl_material_fill_cc(
         T, state->mu_e, eta, sign, state->reaction_gap, blocked, inverse, unblocked);
   double logs[2][3];
   double (*log_moments)[3] = NULL;
-  const double moments[] = { blocked[0], blocked[1], unblocked[0], unblocked[1],
-                            inverse[0], inverse[1] };
+  const double moments[]
+        = { blocked[0], blocked[1], unblocked[0], unblocked[1], inverse[0], inverse[1] };
   if(error != ghl_success
      || !nrpyl_material_all_normal(moments, sizeof moments / sizeof *moments)) {
     for(int mode = nrpyl_cc_decay_material_emission;
@@ -415,9 +420,10 @@ static ghl_error_codes_t nrpyl_material_fill_cc(
   error = nrpyl_material_publish_cc(
         T, eta, fermi, state->rho_cgs, emit, absorb, state->log_targets[sign > 0],
         state->log_targets[sign < 0], emission_scale, opacity_scale,
-        out->capture_relaxation_eligible, lte, (nrpyl_beta_moments){blocked[0], blocked[1]},
-        (nrpyl_beta_moments){unblocked[0], unblocked[1]},
-        (nrpyl_beta_moments){inverse[0], inverse[1]}, log_moments, &decay);
+        out->capture_relaxation_eligible, lte,
+        (nrpyl_beta_moments){ blocked[0], blocked[1] },
+        (nrpyl_beta_moments){ unblocked[0], unblocked[1] },
+        (nrpyl_beta_moments){ inverse[0], inverse[1] }, log_moments, &decay);
   if(error != ghl_success) {
     return error;
   }
@@ -429,10 +435,14 @@ static ghl_error_codes_t nrpyl_material_fill_cc(
   total->kappa_absorption.energy += decay.kappa_absorption.energy;
   total->kappa_relaxation.number += decay.kappa_relaxation.number;
   total->kappa_relaxation.energy += decay.kappa_relaxation.energy;
-  if(!robust_isfinite(total->eta_blocked.number) || !robust_isfinite(total->eta_blocked.energy)
-     || !robust_isfinite(total->eta_unblocked.number) || !robust_isfinite(total->eta_unblocked.energy)
-     || !robust_isfinite(total->kappa_absorption.number) || !robust_isfinite(total->kappa_absorption.energy)
-     || !robust_isfinite(total->kappa_relaxation.number) || !robust_isfinite(total->kappa_relaxation.energy)) {
+  if(!robust_isfinite(total->eta_blocked.number)
+     || !robust_isfinite(total->eta_blocked.energy)
+     || !robust_isfinite(total->eta_unblocked.number)
+     || !robust_isfinite(total->eta_unblocked.energy)
+     || !robust_isfinite(total->kappa_absorption.number)
+     || !robust_isfinite(total->kappa_absorption.energy)
+     || !robust_isfinite(total->kappa_relaxation.number)
+     || !robust_isfinite(total->kappa_relaxation.energy)) {
     return ghl_error_nrpyleakage_nonfinite_output;
   }
   return ghl_success;

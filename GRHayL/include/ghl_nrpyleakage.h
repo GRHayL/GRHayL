@@ -426,7 +426,11 @@ NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coeffici
  *
  * Electron-positron annihilation uses the comoving number and energy moments
  * of both species, with forward blocking limited by any supplied occupation bound.
- * Both equilibrium moments must be positive for active annihilation.
+ * An active number emissivity requires both n_eq values to be positive.
+ * An active energy emissivity for species s requires positive J_eq[s] and
+ * n_eq[1-s]. Active annihilation requires both moments for both species.
+ * These conditions also apply in vacuum and to coefficients from
+ * NRPyLeakage_compute_prepared_material_rates_log_lte().
  * An actual vacuum has n = J = 0. A vacant partner gives zero extinction.
  * Only inverse plasmon decay and bremsstrahlung contribute energy extinction.
  * They use the partner number density. pair_inverse controls those two losses
@@ -453,7 +457,8 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources(
  * number_scale is a finite, positive multiplier (output units per cgs rate).
  * A value of one selects the cgs convention. The number conversion can
  * preserve rates below cgs binary64 range. Energy, extinction, and opacity
- * use the same units as NRPyLeakage_compute_pair_sources. Both outputs are
+ * use the same units as NRPyLeakage_compute_pair_sources(). The same
+ * equilibrium density requirements apply. Both outputs are
  * unchanged on error.
  */
 ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(

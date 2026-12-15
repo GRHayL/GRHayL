@@ -215,13 +215,11 @@ download_test_data con2prim/con2prim_tabulated_Noble2D_Pmag_vs_Wm1_unperturbed.b
 download_test_data con2prim/con2prim_tabulated_Noble2D_rho_vs_T_perturbed.bin
 download_test_data con2prim/con2prim_tabulated_Noble2D_Pmag_vs_Wm1_perturbed.bin
 
-code_error_workdir=$repo_root
-if [[ ${1:-} != --macos-ci ]]; then
-  code_error_workdir=$(mktemp -d)
-  created_directories+=("$code_error_workdir")
-  ln -s "$repo_root/SLy4_3335_rho391_temp163_ye66.h5" \
-    "$code_error_workdir/SLy4_3335_rho391_temp163_ye66.h5"
-fi
+# The malformed-table cases create and remove test.h5 in the current directory.
+code_error_workdir=$(mktemp -d)
+created_directories+=("$code_error_workdir")
+ln -s "$repo_root/SLy4_3335_rho391_temp163_ye66.h5" \
+  "$code_error_workdir/SLy4_3335_rho391_temp163_ye66.h5"
 for i in {0..90}; do
   if (cd "$code_error_workdir" && "$repo_root/test/unit_test_code_error" "$i"); then
     echo "Failed to fail!"

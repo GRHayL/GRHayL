@@ -3,9 +3,9 @@
 #include <stddef.h>
 
 #if NRPyLeakage_enable_nc_recoil_form_factors
-#include "NRPyLeakage_nc_recoil_form_factors_table.h"
-#include "NRPyLeakage_nc_recoil_cold_table.h"
 #include "NRPyLeakage_nc_recoil_cold_degenerate.h"
+#include "NRPyLeakage_nc_recoil_cold_table.h"
+#include "NRPyLeakage_nc_recoil_form_factors_table.h"
 #include "NRPyLeakage_nc_recoil_private.h"
 #include "NRPyLeakage_nc_recoil_warm_extended.h"
 #include "NRPyLeakage_nc_recoil_warm_material.h"
@@ -42,11 +42,11 @@ static inline int nc_temperature_weights(const double T, double w[4]) {
 
 /* The narrower warm domains reuse the leading columns of the material and
  * extended grids, with their original one-sided boundary stencils. */
-#define NRPYL_NC_RECOIL_TAIL_T_MAX 0.33336917350776035
-#define NRPYL_NC_RECOIL_TAIL_ETA_MAX (229.0 / 3.0)
-#define NRPYL_NC_RECOIL_TAIL_ETA_COUNT 112
-#define NRPYL_NC_RECOIL_SUPPLEMENT_T_MAX 0.20917158534934227
-#define NRPYL_NC_RECOIL_SUPPLEMENT_ETA_MAX (284.0 / 3.0)
+#define NRPYL_NC_RECOIL_TAIL_T_MAX           0.33336917350776035
+#define NRPYL_NC_RECOIL_TAIL_ETA_MAX         (229.0 / 3.0)
+#define NRPYL_NC_RECOIL_TAIL_ETA_COUNT       112
+#define NRPYL_NC_RECOIL_SUPPLEMENT_T_MAX     0.20917158534934227
+#define NRPYL_NC_RECOIL_SUPPLEMENT_ETA_MAX   (284.0 / 3.0)
 #define NRPYL_NC_RECOIL_SUPPLEMENT_ETA_COUNT 59
 
 static inline void nc_warm_stencil(
@@ -87,7 +87,7 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
   }
 
   double temperature_weights[4];
-  const float(*row[4])[2][2][2];
+  const float (*row[4])[2][2][2];
   const bool cold = T < 0.1 || (cold_material && beyond_warm_grid);
   int i;
   if(cold) {
@@ -111,7 +111,8 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
       rows[u] = row[u];
     }
     if(abs_eta <= 40.0) {
-      /* Retain the original one-sided stencils near both old endpoints. */
+      /* Use one-sided stencils at eta = +/-40 to keep the warm and cold
+       * grids consistent within the public degeneracy range. */
       nc_weights(
             (eta[s] + 40.0) * NRPYL_NC_RECOIL_INV_ETA_STEP, NRPYL_NC_RECOIL_ETA_COUNT,
             &j, eta_weights);
@@ -154,12 +155,13 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
       }
     }
     else if(abs_eta <= 42.0) {
-      /* Retain the previously qualified material stencil through |eta|=42. */
-      const int previous_pad = (int)((42.0 - 40.0) * NRPYL_NC_RECOIL_INV_ETA_STEP);
+      /* Use one-sided weights at |eta| = 42 so the added cold knots
+       * do not change interpolated rates inside this interval. */
+      const int inner_pad = (int)((42.0 - 40.0) * NRPYL_NC_RECOIL_INV_ETA_STEP);
       nc_weights(
             (eta[s] + 42.0) * NRPYL_NC_RECOIL_INV_ETA_STEP,
-            NRPYL_NC_RECOIL_ETA_COUNT + 2 * previous_pad, &j, eta_weights);
-      j += NRPYL_NC_RECOIL_COLD_ETA_PAD - previous_pad;
+            NRPYL_NC_RECOIL_ETA_COUNT + 2 * inner_pad, &j, eta_weights);
+      j += NRPYL_NC_RECOIL_COLD_ETA_PAD - inner_pad;
     }
     else if(abs_eta <= NRPYL_NC_RECOIL_COLD_ETA_MAX) {
       nc_weights(
@@ -229,10 +231,11 @@ static inline ghl_error_codes_t nc_recoil_factors(
   return nrpyl_nc_grey_batch(T, eta, minimum_T, prepared, factors);
 }
 
-ghl_error_codes_t nrpyl_nc_recoil_prepared(
-      const double T, const double eta, double factors[3][2][2]) {
+ghl_error_codes_t
+nrpyl_nc_recoil_prepared(const double T, const double eta, double factors[3][2][2]) {
   const double table_T = T == exp(-2.0 * log(10.0)) ? NRPYL_NC_RECOIL_COLD_T_MIN : T;
-  return nc_recoil_factors(table_T, eta, -eta, NRPYL_NC_RECOIL_COLD_T_MIN, true, factors);
+  return nc_recoil_factors(
+        table_T, eta, -eta, NRPYL_NC_RECOIL_COLD_T_MIN, true, factors);
 }
 
 ghl_error_codes_t nrpyl_nc_recoil_factors_extended(
