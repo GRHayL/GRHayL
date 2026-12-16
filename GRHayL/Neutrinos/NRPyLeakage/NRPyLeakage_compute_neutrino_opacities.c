@@ -1,5 +1,5 @@
-#include "ghl_radiation.h"
 #include "NRPyLeakage_rate_helpers.h"
+#include "ghl_radiation.h"
 
 #include "NRPyLeakage_interactions.h"
 
@@ -66,10 +66,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
   const double tmp_4
         = NRPyLeakage_eta_nue_0 * tmp_0 + (1 - tmp_0) * (-muhat * tmp_1 + tmp_2);
   nrpyl_fermi_integrals nue_fd;
-  error = nrpyl_fermi_moments(tmp_4, &nue_fd);
-  if(error != ghl_success) {
-    return error;
-  }
+  nrpyl_fermi_moments(tmp_4, &nue_fd);
   const double tmp_5 = nue_fd.F4;
   const double tmp_6 = nrpyl_nucleon_opacity_scale(T, rho_cgs);
   const double tmp_7 = tmp_6 * nrpyl_moment_ratio(tmp_4, tmp_5, nue_fd.F2, 12.);
@@ -82,10 +79,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
   const double tmp_20
         = NRPyLeakage_eta_anue_0 * tmp_18 + (1 - tmp_18) * (muhat * tmp_1 - tmp_2);
   nrpyl_fermi_integrals anue_fd;
-  error = nrpyl_fermi_moments(tmp_20, &anue_fd);
-  if(error != ghl_success) {
-    return error;
-  }
+  nrpyl_fermi_moments(tmp_20, &anue_fd);
   nrpyl_decay_tail decay_tail[2] = { 0 };
   nrpyl_beta_moments beta_nue_absorption = { 0.0, 0.0 };
   nrpyl_beta_moments beta_anue_absorption = { 0.0, 0.0 };
@@ -106,10 +100,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
     }
   }
   nrpyl_fermi_integrals heavy_fd;
-  error = nrpyl_fermi_moments(0, &heavy_fd);
-  if(error != ghl_success) {
-    return error;
-  }
+  nrpyl_fermi_moments(0, &heavy_fd);
   const double tmp_21 = anue_fd.F4;
   const double tmp_22 = nrpyl_moment_ratio(tmp_20, tmp_21, anue_fd.F2, 12.);
   const double tmp_24 = anue_fd.F5;
@@ -125,13 +116,8 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
   double coherent_opacity[3][2] = { { 0 } };
   if(coherent_prefactor_cgs > 0.0) {
     const double eta[3] = { tmp_4, tmp_20, 0.0 };
-    const nrpyl_fermi_integrals fermi[3] = {
-      nue_fd,
-      anue_fd,
-      heavy_fd,
-    };
     error = nrpyl_coherent_opacity_moments(
-          coherent_prefactor_cgs * T * T, eta, fermi, coherent_opacity);
+          coherent_prefactor_cgs * T * T, eta, coherent_opacity);
     if(error != ghl_success) {
       return error;
     }

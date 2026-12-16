@@ -220,7 +220,7 @@ ghl_error_codes_t NRPyLeakage_Fermi_Dirac_integrals(
  * are in MeV, and `tau` is dimensionless. `kappa` is returned in inverse
  * GRHayL length units. `ghl_success` means no public output required final
  * sanitization; internal expression guards can still apply.
- * `ghl_error_used_disabled_hdf5`, EOS errors, Fermi-integral errors,
+ * `ghl_error_used_disabled_hdf5`, EOS errors,
  * and `ghl_error_nrpyleakage_blocking` return before modifying `kappa`.
  * At an exactly-one-zero normalized free-nucleon endpoint, the routine uses
  * the analytic zero limit of this closure's charged-current products while
@@ -519,14 +519,6 @@ void NRPyLeakage_optical_depths_PathOfLeastResistance(
       const ghl_neutrino_opacities *restrict kappa_i_j_k,
       ghl_neutrino_optical_depths *restrict tau_i_j_k);
 
-/**
- * Classify a double as NaN without floating-point comparison semantics.
- *
- * Fast-math permits compilers to assume that floating-point values are never
- * NaNs. On IEEE binary64 targets, inspect the object representation instead;
- * memcpy preserves strict aliasing and optimizes to an integer move. Other
- * floating-point representations retain the standard C classifier.
- */
 /* Test-only selector for direct coverage of the portable fallback. */
 #if !defined(GHL_NRPYLEAKAGE_FORCE_PORTABLE_CLASSIFIERS) && defined(UINT64_MAX) \
       && defined(UINT64_C)
@@ -538,9 +530,24 @@ void NRPyLeakage_optical_depths_PathOfLeastResistance(
 #define GHL_NRPYLEAKAGE_HAVE_UINT64_BITS 0
 #endif
 
-static inline int robust_isnan(const double x) {
 #if GHL_NRPYLEAKAGE_HAVE_UINT64_BITS && FLT_RADIX == 2 && DBL_MANT_DIG == 53 \
       && DBL_MIN_EXP == -1021 && DBL_MAX_EXP == 1024
+#define GHL_NRPYLEAKAGE_BINARY64 1
+#else
+#define GHL_NRPYLEAKAGE_BINARY64 0
+#endif
+#undef GHL_NRPYLEAKAGE_HAVE_UINT64_BITS
+
+/**
+ * Classify a double as NaN without floating-point comparison semantics.
+ *
+ * Fast-math permits compilers to assume that floating-point values are never
+ * NaNs. On IEEE binary64 targets, inspect the object representation instead;
+ * memcpy preserves strict aliasing and optimizes to an integer move. Other
+ * floating-point representations retain the standard C classifier.
+ */
+static inline int robust_isnan(const double x) {
+#if GHL_NRPYLEAKAGE_BINARY64
   typedef char
         ghl_nrpyleakage_binary64_size_check[sizeof(double) == sizeof(uint64_t) ? 1 : -1];
   (void)sizeof(ghl_nrpyleakage_binary64_size_check);
@@ -559,8 +566,7 @@ static inline int robust_isnan(const double x) {
  * @see robust_isnan() for the fast-math and representation contract.
  */
 static inline int robust_isfinite(const double x) {
-#if GHL_NRPYLEAKAGE_HAVE_UINT64_BITS && FLT_RADIX == 2 && DBL_MANT_DIG == 53 \
-      && DBL_MIN_EXP == -1021 && DBL_MAX_EXP == 1024
+#if GHL_NRPYLEAKAGE_BINARY64
   typedef char
         ghl_nrpyleakage_binary64_size_check[sizeof(double) == sizeof(uint64_t) ? 1 : -1];
   (void)sizeof(ghl_nrpyleakage_binary64_size_check);
@@ -572,32 +578,6 @@ static inline int robust_isfinite(const double x) {
   return isfinite(x) != 0;
 #endif
 }
-
-/* Preserve normal-range and log-zero checks under finite-math assumptions. */
-static inline int nrpyl_isnormal(const double x) {
-#if GHL_NRPYLEAKAGE_HAVE_UINT64_BITS && FLT_RADIX == 2 && DBL_MANT_DIG == 53 \
-      && DBL_MIN_EXP == -1021 && DBL_MAX_EXP == 1024
-  uint64_t bits;
-  memcpy(&bits, &x, sizeof(bits));
-  const uint64_t exponent = (bits >> 52) & UINT64_C(0x7ff);
-  return exponent != 0 && exponent != UINT64_C(0x7ff);
-#else
-  return isnormal(x) != 0;
-#endif
-}
-
-static inline int nrpyl_is_negative_infinity(const double x) {
-#if GHL_NRPYLEAKAGE_HAVE_UINT64_BITS && FLT_RADIX == 2 && DBL_MANT_DIG == 53 \
-      && DBL_MIN_EXP == -1021 && DBL_MAX_EXP == 1024
-  uint64_t bits;
-  memcpy(&bits, &x, sizeof(bits));
-  return bits == UINT64_C(0xfff0000000000000);
-#else
-  return isinf(x) && signbit(x);
-#endif
-}
-
-#undef GHL_NRPYLEAKAGE_HAVE_UINT64_BITS
 
 // Helper macro for Fermi-Dirac integrals
 #define NRPYLEAKAGE_FD_OR_RETURN(out, k, z)                                \

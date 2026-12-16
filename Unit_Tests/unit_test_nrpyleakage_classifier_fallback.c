@@ -2,7 +2,7 @@
 
 #define GHL_NRPYLEAKAGE_FORCE_PORTABLE_CLASSIFIERS 1
 
-#include "ghl_radiation.h"
+#include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h"
 
 int main(void) {
   const double finite_values[] = {

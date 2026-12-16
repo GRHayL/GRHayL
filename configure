@@ -799,6 +799,7 @@ fi
 
 # Before glibc 2.34, the Linux test's dynamic loader calls need libdl.
 nrpyleakage_test_dl_lib=""
+nrpyleakage_test_dl_flag=""
 if [ "$unames" = "Linux" ] && [ "$usehdf5" = 1 ]; then
     code='
 #ifndef _GNU_SOURCE
@@ -809,11 +810,13 @@ int main(void) {
   return dlsym(RTLD_NEXT, "NRPyLeakage_Fermi_Dirac_integrals") == 0;
 }
 '
-    if ! c_compiles "$code" "$CC" " $cflags " " $clibs" "Checking NRPyLeakage test loader linkage... "; then
-        if ! c_compiles "$code" "$CC" " $cflags " " $clibs -ldl" "Checking NRPyLeakage test loader linkage with libdl... "; then
-            error "Cannot link the NRPyLeakage Linux test with dlsym and RTLD_NEXT."
-        fi
+    if c_compiles "$code" "$CC" " $cflags " " $clibs" "Checking NRPyLeakage test loader linkage... "; then
+        nrpyleakage_test_dl_flag="-DGHL_NRPYLEAKAGE_TEST_DLSYM"
+    elif c_compiles "$code" "$CC" " $cflags " " $clibs -ldl" "Checking NRPyLeakage test loader linkage with libdl... "; then
         nrpyleakage_test_dl_lib="-ldl"
+        nrpyleakage_test_dl_flag="-DGHL_NRPYLEAKAGE_TEST_DLSYM"
+    else
+        echo "Skipping NRPyLeakage fault injection because dlsym and RTLD_NEXT are unavailable."
     fi
 fi
 
@@ -1009,11 +1012,10 @@ TEXEOBJS = ${texeobjs}
     Makefile_tests_targets="
 \$(TEXES): test/%: \$(BUILDDIR)/Unit_Tests/%.o \$(TOBJS) \$(LIBS)
 ${LINKEXE_MESSAGE}
-${TAB}${SILENT}\$(CCOMPILEOMP) \$(TOBJS) $< -o \$@ \$(LD_FLAGS) \$(COHERENT_TEST_OBJ) \$(NRPYLEAKAGE_TEST_DL_LIB) -L\$(BUILDDIR)/lib -l${libname}
+${TAB}${SILENT}\$(CCOMPILEOMP) \$(TOBJS) $< -o \$@ \$(LD_FLAGS) \$(NRPYLEAKAGE_TEST_DL_LIB) -L\$(BUILDDIR)/lib -l${libname}
 
 test/unit_test_nrpyleakage_interactions: NRPYLEAKAGE_TEST_DL_LIB = ${nrpyleakage_test_dl_lib}
-test/unit_test_nrpyleakage_physics test/unit_test_nrpyleakage_archived_kernels: COHERENT_TEST_OBJ = \$(BUILDDIR)/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_ratio.o
-test/unit_test_nrpyleakage_physics test/unit_test_nrpyleakage_archived_kernels: \$(BUILDDIR)/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_ratio.o
+\$(BUILDDIR)/Unit_Tests/unit_test_nrpyleakage_interactions.o: CFLAGS += ${nrpyleakage_test_dl_flag}
 
 \$(TOBJS): \$(BUILDDIR)/%.o: %.c \$(INC) \$(wildcard Unit_Tests/*.h)
 ${COMPILE_MESSAGE}

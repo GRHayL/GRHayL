@@ -218,9 +218,7 @@ static ghl_error_codes_t compute_kernel(
   nrpyl_fermi_integrals fd[3];
   for(int s = 0; s < 3; ++s) {
     const double z = s == ghl_nrpyleakage_legacy_nux ? 0.0 : eta[s];
-    if(nrpyl_fermi_moments(z, &fd[s]) != ghl_success) {
-      return ghl_error_nrpyleakage_nonfinite_output;
-    }
+    nrpyl_fermi_moments(z, &fd[s]);
     const double moments[] = { fd[s].F2, fd[s].F3, fd[s].F4, fd[s].F5 };
     for(int k = 0; k < (compute_scattering ? 4 : 2); ++k) {
       if(!robust_isfinite(moments[k]) || moments[k] <= 0.) {

@@ -1,7 +1,7 @@
 #ifndef GHL_PAIR_FORWARD_BLOCKING_H_
 #define GHL_PAIR_FORWARD_BLOCKING_H_
 
-#include <ghl_nrpyleakage.h>
+#include "NRPyLeakage_rate_helpers.h"
 #include <float.h>
 #include <math.h>
 
@@ -10,18 +10,6 @@ static inline bool ghl_pair_vacuum_valid(const ghl_nrpyleakage_pair_vacuum *v) {
   return robust_isfinite(v->unblocking[0]) && v->unblocking[0] >= 0.0
          && robust_isfinite(v->unblocking[1]) && v->unblocking[1] >= 0.0
          && robust_isfinite(v->energy_asymmetry) && fabs(v->energy_asymmetry) < 1.0;
-}
-
-/* Round a subnormal exponential with an ordinary exp and a multiply. */
-static inline double nrpyl_pair_exp(double x) {
-  if(x >= log(DBL_MIN)) {
-    return exp(x);
-  }
-  if(x <= -746.) {
-    return 0.;
-  }
-  const double root = exp(.5 * x);
-  return root * root;
 }
 
 /* Subtract the populations before dividing to retain the difference near LTE. */

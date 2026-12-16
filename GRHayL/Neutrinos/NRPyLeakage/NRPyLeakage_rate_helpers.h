@@ -7,6 +7,28 @@
 #include "ghl_nrpyleakage.h"
 #include "ghl_nrpyleakage_nc_recoil.h"
 
+/* Preserve normal-range and log-zero checks under finite-math assumptions. */
+static inline int nrpyl_isnormal(const double x) {
+#if GHL_NRPYLEAKAGE_BINARY64
+  uint64_t bits;
+  memcpy(&bits, &x, sizeof(bits));
+  const uint64_t exponent = (bits >> 52) & UINT64_C(0x7ff);
+  return exponent != 0 && exponent != UINT64_C(0x7ff);
+#else
+  return isnormal(x) != 0;
+#endif
+}
+
+static inline int nrpyl_is_negative_infinity(const double x) {
+#if GHL_NRPYLEAKAGE_BINARY64
+  uint64_t bits;
+  memcpy(&bits, &x, sizeof(bits));
+  return bits == UINT64_C(0xfff0000000000000);
+#else
+  return isinf(x) && signbit(x);
+#endif
+}
+
 /* Dilute Takahashi fit denominators shared by the moments and pair tail. */
 static inline double nrpyl_fermi_d3(double z) {
   return 0.055899999999999998 * exp(0.90690000000000004 * z);
@@ -31,7 +53,8 @@ static inline double nrpyl_softplus(double x) {
 static inline double nrpyl_material_log_fermi(int order, double eta, double fd) {
   if(eta < -40.0 && !nrpyl_isnormal(fd)) {
     /* At eta < -40 the next fugacity term is below binary64 precision. */
-    return lgamma(order + 1.0) + eta;
+    /* The only orders here are 2 and 3. Avoid lgamma's shared signgam. */
+    return (order == 2 ? log(2.) : log(6.)) + eta;
   }
   return log(fd);
 }
@@ -47,7 +70,7 @@ typedef struct {
   double F2, F3, F4, F5;
 } nrpyl_fermi_integrals;
 
-ghl_error_codes_t nrpyl_fermi_moments(double z, nrpyl_fermi_integrals *restrict moments);
+void nrpyl_fermi_moments(double z, nrpyl_fermi_integrals *restrict moments);
 
 /*
  * Apply the direct NC factor for the species, moment, and free target.
@@ -96,6 +119,14 @@ static inline double nrpyl_bremsstrahlung_composition(double X_n, double X_p) {
   return X_n * X_n + (28.0 / 3.0) * X_n * X_p + X_p * X_p;
 }
 
+static inline double nrpyl_bremsstrahlung_number_from_factors(
+      double T45,
+      double rho_cgs,
+      double composition) {
+  return NRPyLeakage_Brems_C1 * NRPyLeakage_Brems_zeta * T45 * rho_cgs * rho_cgs
+         * composition;
+}
+
 /**
  * Compute the unsuppressed nucleon-bremsstrahlung number-emission rate.
  *
@@ -110,9 +141,8 @@ static inline double nrpyl_bremsstrahlung_number_rate(
       const double rho_cgs,
       const double X_n,
       const double X_p) {
-  const double composition = nrpyl_bremsstrahlung_composition(X_n, X_p);
-  return NRPyLeakage_Brems_C1 * NRPyLeakage_Brems_zeta * pow(T, 4.5) * rho_cgs * rho_cgs
-         * composition;
+  return nrpyl_bremsstrahlung_number_from_factors(
+        pow(T, 4.5), rho_cgs, nrpyl_bremsstrahlung_composition(X_n, X_p));
 }
 
 /**
@@ -212,11 +242,59 @@ nrpyl_compute_plasmon_factors(double T, double mu_e, double T8) {
                                   .mean_energy = 0.5 * T * (energy_ratio + 2.0) };
 }
 
-static inline double nrpyl_blocked_thermal_rate(
-      double unblocked_rate,
-      double exponent_nue,
-      double exponent_anue) {
-  return unblocked_rate / ((exp(exponent_anue) + 1.0) * (exp(exponent_nue) + 1.0));
+/* Heavy flavors have identical, nonpositive log odds. */
+static inline double nrpyl_blocked_heavy_rate(double unblocked, double exponent) {
+  const double factor = exp(exponent) + 1.;
+  return unblocked / (factor * factor);
+}
+
+typedef struct {
+  double odds[2], denominator;
+} nrpyl_thermal_blocking;
+
+/* The flavor degeneracies have opposite signs or vanish, so at most
+ * one vacancy denominator can exceed two. Keep the rate representable
+ * when that denominator overflows. The packet then uses log odds. */
+static inline double nrpyl_blocked_electron_rate(
+      double unblocked,
+      double nue,
+      double anue,
+      nrpyl_thermal_blocking *blocking) {
+  if(fmax(nue, anue) > log(DBL_MAX / 2.)) {
+    const double half = exp(-.5 * (nrpyl_softplus(nue) + nrpyl_softplus(anue)));
+    blocking->denominator = INFINITY;
+    return (unblocked * half) * half;
+  }
+  blocking->odds[0] = exp(nue);
+  blocking->odds[1] = exp(anue);
+  blocking->denominator = (blocking->odds[1] + 1.) * (blocking->odds[0] + 1.);
+  return unblocked / blocking->denominator;
+}
+
+/* Round a subnormal exponential with an ordinary exp and a multiply. */
+static inline double nrpyl_pair_exp(double x) {
+  if(x >= log(DBL_MIN)) {
+    return exp(x);
+  }
+  if(x <= -746.) {
+    return 0.;
+  }
+  const double root = exp(.5 * x);
+  return root * root;
+}
+
+/* Evaluate the same diffusion law when the ratio exceeds binary64 range
+ * or the decay calculation retained only the logarithm of the opacity. */
+static inline double nrpyl_effective_emission_from_log(
+      double free_rate,
+      double tau,
+      double log_opacity,
+      double phase_space) {
+  const double log_free_rate = log(free_rate);
+  const double log_ratio = 2.0 * log(fabs(tau)) + log(6.0 / NRPyLeakage_c_light)
+                           + log_free_rate - log_opacity
+                           - log(fmax(phase_space, nrpyl_cgs_numerical_floor));
+  return nrpyl_pair_exp(log_free_rate - nrpyl_softplus(log_ratio));
 }
 
 /**
@@ -247,11 +325,14 @@ static inline double nrpyl_effective_emission_rate(
     return 0.0;
   }
 
-  const double diffusion_factor = 6.0 / NRPyLeakage_c_light;
-  return free_rate
-         / (tau * tau * diffusion_factor * free_rate
-                  / (opacity * fmax(phase_space, 1.0000000000000001e-15))
-            + 1.0);
+  const double numerator = tau * tau * (6.0 / NRPyLeakage_c_light) * free_rate;
+  const double denominator = opacity * fmax(phase_space, nrpyl_cgs_numerical_floor);
+  /* Check before division. Even a positive opacity can give a rounded
+   * zero denominator or an overflowing ratio with a finite final rate. */
+  if(numerator >= DBL_MAX * fmin(1., denominator)) {
+    return nrpyl_effective_emission_from_log(free_rate, tau, log(opacity), phase_space);
+  }
+  return free_rate / (numerator / denominator + 1.0);
 }
 
 /**

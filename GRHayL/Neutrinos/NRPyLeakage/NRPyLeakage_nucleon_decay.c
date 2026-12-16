@@ -1,4 +1,4 @@
-#include "NRPyLeakage_nucleon_decay.h"
+#include "NRPyLeakage_interactions.h"
 
 static const double nrpyl_decay_nodes[16] = {
   0.0052995325041750307, 0.0277124884633837,  0.067184398806084122, 0.1222977958224985,
@@ -160,7 +160,6 @@ ghl_error_codes_t nrpyl_cc_decay_integrate(
       double q,
       double emission[2],
       double inverse[2],
-      double material[2],
       double logs[2][3]) {
   double hi;
   int panels;
@@ -170,25 +169,19 @@ ghl_error_codes_t nrpyl_cc_decay_integrate(
     return error;
   }
   if(!panels) {
-    if(logs) {
-      for(int m = 0; m < 3; ++m) {
-        logs[0][m] = logs[1][m] = -INFINITY;
-      }
+    for(int m = 0; m < 3; ++m) {
+      logs[0][m] = logs[1][m] = -INFINITY;
     }
     if(!inverse) {
       return ghl_success;
     }
-    return nrpyl_decay_publish(0., 0., 0., 0., 0., 0., emission, inverse, material);
+    return nrpyl_decay_publish(0., 0., 0., 0., emission, inverse);
   }
   double fd[2] = { 2., 6. };
   if(eta >= -40. && !nrpyl_decay_normalization(eta, &fd[0], &fd[1])) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
-  double local[2][3];
-  if(!logs) {
-    logs = local;
-  }
-  decay_scalar(T, mu_e, eta, sign, q, hi, !inverse || material, logs);
+  decay_scalar(T, mu_e, eta, sign, q, hi, !inverse, logs);
   for(int i = 0; i < 2; ++i) {
     logs[i][2] -= log(fd[i]);
   }
@@ -197,6 +190,69 @@ ghl_error_codes_t nrpyl_cc_decay_integrate(
   }
   return nrpyl_decay_publish(
         emission ? exp(logs[0][1]) : 0., emission ? exp(logs[1][1]) : 0.,
-        exp(logs[0][2]), exp(logs[1][2]), material ? exp(logs[0][0]) : 0.,
-        material ? exp(logs[1][0]) : 0., emission, inverse, material);
+        exp(logs[0][2]), exp(logs[1][2]), emission, inverse);
+}
+
+ghl_error_codes_t nrpyl_recover_decay_tail(
+      const ghl_nrpyleakage_medium *medium,
+      const nrpyl_material_state *state,
+      double T,
+      int sign,
+      bool include_emission,
+      double logs[2][3],
+      nrpyl_decay_tail *tail) {
+  double log_targets[2];
+  if(nrpyl_isnormal(state->Y_np) && nrpyl_isnormal(state->Y_pn)) {
+    log_targets[0] = log(state->Y_np);
+    log_targets[1] = log(state->Y_pn);
+  }
+  else {
+    double B_n, B_p, Y_np, Y_pn, degeneracy_difference;
+    const ghl_error_codes_t error = nrpyl_prepare_nucleon_targets(
+          medium, state->rho_cgs, T, state->X_n, state->X_p, &B_n, &B_p, &Y_np, &Y_pn,
+          &degeneracy_difference, NULL, NULL, log_targets, NULL);
+    if(error != ghl_success) {
+      return error;
+    }
+  }
+
+  const double log_opacity
+        = log(NRPyLeakage_N_A * NRPyLeakage_sigma_0 * nrpyl_cc_strength()
+              / (NRPyLeakage_m_e_c2 * NRPyLeakage_m_e_c2))
+          + log(state->rho_cgs) + 2.0 * log(T);
+  const double scale = log_opacity + log_targets[sign < 0];
+  const double units = NRPyLeakage_units_geom_to_cgs_L;
+  /* Finish both moments even on overflow. The leakage drivers sanitize
+   * each public output separately, preserving finite sibling moments. */
+  ghl_error_codes_t status = ghl_success;
+  double opacity[2], correction[2];
+  for(int k = 0; k < 2; ++k) {
+    const double value = scale + logs[k][2];
+    tail->log_opacity[k] = value;
+    opacity[k] = nrpyl_pair_exp(value);
+    const double geometric = nrpyl_pair_exp(value + log(units));
+    if(!robust_isfinite(opacity[k]) || !robust_isfinite(geometric)) {
+      status = ghl_error_nrpyleakage_nonfinite_output;
+      correction[k] = 0.0;
+      continue;
+    }
+    correction[k] = nrpyl_isnormal(opacity[k]) ? 0.0 : geometric - units * opacity[k];
+  }
+  tail->opacity = (nrpyl_beta_moments){ opacity[0], opacity[1] };
+  tail->recovered = true;
+  tail->geom_correction = (nrpyl_beta_moments){ correction[0], correction[1] };
+  if(include_emission) {
+    const double log_T = log(T);
+    const double log_emission
+          = log_opacity + log_targets[sign > 0] + 3.0 * log_T
+            + log(4.0 * M_PI * NRPyLeakage_c_light / NRPyLeakage_hc3);
+    tail->emission
+          = (nrpyl_beta_moments){ nrpyl_pair_exp(log_emission + logs[0][1]),
+                                  nrpyl_pair_exp(log_emission + log_T + logs[1][1]) };
+    if(!robust_isfinite(tail->emission.number)
+       || !robust_isfinite(tail->emission.energy)) {
+      status = ghl_error_nrpyleakage_nonfinite_output;
+    }
+  }
+  return status;
 }

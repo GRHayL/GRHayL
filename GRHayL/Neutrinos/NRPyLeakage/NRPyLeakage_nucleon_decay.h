@@ -17,9 +17,8 @@ static inline ghl_error_codes_t nrpyl_cc_decay_window(
       const double step,
       double *hi,
       int *panels) {
-  if(!(T > 0.0) || !robust_isfinite(T) || !robust_isfinite(mu_e)
-     || !robust_isfinite(eta_nu) || !robust_isfinite(q) || (sign != 1 && sign != -1)
-     || !(step > 0.0) || !robust_isfinite(step)) {
+  if(!nrpyl_valid_beta_inputs(T, mu_e, eta_nu, sign, q) || !robust_isfinite(step)
+     || !(step > 0.0)) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
   *hi = (-sign * q - NRPyLeakage_m_e_c2) / T;
@@ -49,12 +48,9 @@ static inline ghl_error_codes_t nrpyl_decay_publish(
       double ee,
       double in,
       double ie,
-      double mn,
-      double me,
       double emission[2],
-      double inverse[2],
-      double material[2]) {
-  const double moments[] = { en, ee, in, ie, mn, me };
+      double inverse[2]) {
+  const double moments[] = { en, ee, in, ie };
   for(size_t i = 0; i < sizeof moments / sizeof *moments; ++i) {
     if(!robust_isfinite(moments[i]) || moments[i] < 0.) {
       return ghl_error_nrpyleakage_medium_invalid;
@@ -66,38 +62,6 @@ static inline ghl_error_codes_t nrpyl_decay_publish(
   }
   inverse[0] = in;
   inverse[1] = ie;
-  if(material != NULL) {
-    material[0] = mn;
-    material[1] = me;
-  }
-  return ghl_success;
-}
-
-static inline ghl_error_codes_t nrpyl_decay_publish_pair(
-      double n,
-      double e,
-      double log_n,
-      double log_e,
-      double *number,
-      double *energy,
-      double logs[2]) {
-  if(logs != NULL) {
-    if((!robust_isfinite(log_n) && log_n != -INFINITY)
-       || (!robust_isfinite(log_e) && log_e != -INFINITY)) {
-      return ghl_error_nrpyleakage_medium_invalid;
-    }
-    logs[0] = log_n;
-    logs[1] = log_e;
-    *number = *energy = 0.;
-    return ghl_success;
-  }
-  n += exp(log_n);
-  e += exp(log_e);
-  if(!robust_isfinite(n) || !robust_isfinite(e) || n < 0. || e < 0.) {
-    return ghl_error_nrpyleakage_medium_invalid;
-  }
-  *number = n;
-  *energy = e;
   return ghl_success;
 }
 
@@ -113,9 +77,10 @@ static inline bool nrpyl_decay_normalization(double eta, double *F2, double *F3)
   return nrpyl_decay_positive(*F2) && nrpyl_decay_positive(*F3);
 }
 
-/* logs[weight][mode] contains the dimensional-scale-free logarithms.
- * Supplying only logs requests all three modes without exponentiating.
- * With inverse output, the material log is computed only for material output. */
+/* sign=+1 gives p -> n + e+ + nu_e, sign=-1 gives n -> p + e- + anti-nu_e.
+ * Supply logs[weight][mode] for the dimensionless moments. With inverse
+ * output, compute the blocked and inverse modes and publish linear rates.
+ * With inverse == NULL, return all three modes in logs only. */
 ghl_error_codes_t nrpyl_cc_decay_integrate(
       double T,
       double mu_e,
@@ -124,62 +89,6 @@ ghl_error_codes_t nrpyl_cc_decay_integrate(
       double q,
       double emission[2],
       double inverse[2],
-      double material[2],
       double logs[2][3]);
-
-static inline ghl_error_codes_t nrpyl_cc_decay_joint_moments(
-      double T,
-      double mu_e,
-      double eta,
-      int sign,
-      double q,
-      double emission[2],
-      double inverse[2],
-      double material[2]) {
-  return nrpyl_cc_decay_integrate(
-        T, mu_e, eta, sign, q, emission, inverse, material, NULL);
-}
-
-/* Nucleon beta decay and the inverse reactions.
- * sign=+1 gives p -> n + e+ + nu_e, sign=-1 gives n -> p + e- + anti-nu_e.
- * L=-E-sign*q > m_e. The selected mode gives a dimensionless moment.
- * Nucleon response factors and weak normalization belong to the caller.
- * The weak-magnetism and recoil corrections for capture do not apply here.
- */
-static inline ghl_error_codes_t nrpyl_cc_decay_moments_with_logs(
-      const double T,
-      const double mu_e,
-      const double eta_nu,
-      const int sign,
-      const double q,
-      const nrpyl_cc_decay_mode mode,
-      double *number,
-      double *energy,
-      double logs[2]) {
-  if((unsigned)mode > nrpyl_cc_decay_inverse_absorption) {
-    return ghl_error_nrpyleakage_medium_invalid;
-  }
-  double moments[2][3];
-  const ghl_error_codes_t error
-        = nrpyl_cc_decay_integrate(T, mu_e, eta_nu, sign, q, NULL, NULL, NULL, moments);
-  if(error != ghl_success) {
-    return error;
-  }
-  return nrpyl_decay_publish_pair(
-        0., 0., moments[0][mode], moments[1][mode], number, energy, logs);
-}
-
-static inline ghl_error_codes_t nrpyl_cc_decay_moments(
-      double T,
-      double mu_e,
-      double eta_nu,
-      int sign,
-      double q,
-      nrpyl_cc_decay_mode mode,
-      double *number,
-      double *energy) {
-  return nrpyl_cc_decay_moments_with_logs(
-        T, mu_e, eta_nu, sign, q, mode, number, energy, NULL);
-}
 
 #endif // NRPYLEAKAGE_NUCLEON_DECAY_H_

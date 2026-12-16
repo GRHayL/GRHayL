@@ -1,6 +1,7 @@
 #ifndef NRPYLEAKAGE_COHERENT_SCATTERING_H_
 #define NRPYLEAKAGE_COHERENT_SCATTERING_H_
 
+#include "NRPyLeakage_rate_helpers.h"
 #include "ghl_radiation.h"
 #include <float.h>
 #include <math.h>
@@ -18,11 +19,8 @@ static inline double nrpyl_moment_ratio(
  * Coherent scattering weights number by F4/F2 and energy by F5/F3.
  * Their dilute limits are 12 and 20, respectively.
  */
-double nrpyl_coherent_moment_ratio(
-      const double eta,
-      const double numerator,
-      const double denominator,
-      const bool energy) __attribute__((visibility("hidden")));
+double nrpyl_coherent_moment_ratio(double eta, bool energy);
+
 /*
  * Multiply the coherent coefficient by the selected grey FD moment ratio.
  * The caller supplies C T² so both moments reuse the same temperature factor.
@@ -30,12 +28,14 @@ double nrpyl_coherent_moment_ratio(
 static inline double nrpyl_coherent_opacity(
       const double coefficient_T_squared,
       const double eta,
-      const double numerator,
-      const double denominator,
       const bool energy) {
-  return coefficient_T_squared
-         * nrpyl_coherent_moment_ratio(eta, numerator, denominator, energy);
+  return coefficient_T_squared * nrpyl_coherent_moment_ratio(eta, energy);
 }
+
+typedef struct {
+  double coefficient[2];
+  bool lost_range;
+} nrpyl_coherent_components;
 
 /*
  * Coherent elastic vector scattering on a representative heavy nucleus.
@@ -53,7 +53,7 @@ static inline ghl_error_codes_t nrpyl_coherent_scattering_coefficients(
       const double X_n,
       const double X_p,
       double *restrict coefficient_cgs,
-      double components[2]) {
+      nrpyl_coherent_components *components) {
   if(coefficient_cgs == NULL) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
@@ -62,7 +62,7 @@ static inline ghl_error_codes_t nrpyl_coherent_scattering_coefficients(
   if(!heavy && !alpha) {
     *coefficient_cgs = 0.0;
     if(components != NULL) {
-      components[0] = components[1] = 0.0;
+      *components = (nrpyl_coherent_components){ 0 };
     }
     return ghl_success;
   }
@@ -90,7 +90,7 @@ static inline ghl_error_codes_t nrpyl_coherent_scattering_coefficients(
   if(X_n + X_p + X_h + X_a > 1.0 + tolerance) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
-  double heavy_coefficient = 0.0;
+  double heavy_coefficient = 0.0, Qw = 0.0;
   if(X_h > 0.0) {
     if(!m->has_Abar || !m->has_Zbar) {
       return ghl_error_nrpyleakage_medium_unavailable;
@@ -99,10 +99,15 @@ static inline ghl_error_codes_t nrpyl_coherent_scattering_coefficients(
        || m->Zbar < 0.0 || m->Zbar > m->Abar) {
       return ghl_error_nrpyleakage_medium_invalid;
     }
-    const double Qw = m->Abar - (2.0 - 4.0 * NRPyLeakage_sinthw2) * m->Zbar;
-    const double nh = (rho_cgs / NRPyLeakage_amu) * X_h / m->Abar;
-    heavy_coefficient = nh * NRPyLeakage_sigma_0 * Qw * Qw
-                        / (24.0 * NRPyLeakage_m_e_c2 * NRPyLeakage_m_e_c2);
+    /* Round the charge contribution before subtraction so exact
+     * cancellation is independent of multiply-add contraction. */
+    const double charge = (2.0 - 4.0 * NRPyLeakage_sinthw2) * m->Zbar;
+    Qw = m->Abar - charge;
+    if(Qw != 0.) {
+      const double nh = (rho_cgs / NRPyLeakage_amu) * X_h / m->Abar;
+      heavy_coefficient = nh * NRPyLeakage_sigma_0 * Qw * Qw
+                          / (24.0 * NRPyLeakage_m_e_c2 * NRPyLeakage_m_e_c2);
+    }
   }
   double alpha_coefficient = 0.0;
   if(X_a > 0.0) {
@@ -112,14 +117,19 @@ static inline ghl_error_codes_t nrpyl_coherent_scattering_coefficients(
                         / (24.0 * NRPyLeakage_m_e_c2 * NRPyLeakage_m_e_c2);
   }
   const double result = heavy_coefficient + alpha_coefficient;
+  /* A zero abundance or weak charge gives exact zero. A zero product
+   * with positive abundance and nonzero charge needs range recovery. */
+  if(components != NULL) {
+    components->coefficient[0] = heavy_coefficient;
+    components->coefficient[1] = alpha_coefficient;
+    components->lost_range = !robust_isfinite(result)
+                             || (Qw != 0. && !nrpyl_isnormal(heavy_coefficient))
+                             || (X_a > 0. && !nrpyl_isnormal(alpha_coefficient));
+  }
   if(!robust_isfinite(result)) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
   *coefficient_cgs = result;
-  if(components != NULL) {
-    components[0] = heavy_coefficient;
-    components[1] = alpha_coefficient;
-  }
   return ghl_success;
 }
 static inline ghl_error_codes_t nrpyl_coherent_scattering_coefficient(

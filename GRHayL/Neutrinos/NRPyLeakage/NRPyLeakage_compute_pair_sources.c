@@ -188,7 +188,7 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
     for(int s = 0; s < 2; ++s) {
       const double occupation = radiation->max_occupation[s];
       const bool valid_occupation
-            = robust_isfinite(occupation) & (occupation >= 0.0) & (occupation <= 1.0);
+            = !nrpyl_pair_input_invalid(occupation) && occupation <= 1.0;
       if(!(coefficients->n_eq[s] > 0.0 && coefficients->J_eq[s] > 0.0)
          || !valid_occupation
          || ((radiation->n[s] == 0.0) != (radiation->J[s] == 0.0))) {

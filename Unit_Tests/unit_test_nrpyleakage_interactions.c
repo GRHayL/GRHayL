@@ -1,4 +1,4 @@
-#if defined(__linux__) && !defined(GHL_DISABLE_HDF5) && !defined(_GNU_SOURCE)
+#if defined(GHL_NRPYLEAKAGE_TEST_DLSYM) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE
 #endif
 
@@ -6,13 +6,13 @@
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/ghl_pair_forward_blocking.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/ghl_pair_number_source.h"
-#include "ghl_nrpyleakage_legacy_rates.h"
 #include "ghl_nrpyleakage_material.h"
 #include "ghl_unit_tests.h"
 #include "neutrino_fixture_io.h"
+#include <fenv.h>
 #include <stddef.h>
 #include <stdio.h>
-#if defined(__linux__) && !defined(GHL_DISABLE_HDF5)
+#if defined(GHL_NRPYLEAKAGE_TEST_DLSYM)
 #include <dlfcn.h>
 #endif
 
@@ -665,13 +665,13 @@ static void check_nc_channel_gating(void) {
 #endif
 
 #ifndef GHL_DISABLE_HDF5
-#if defined(__linux__)
+#if defined(GHL_NRPYLEAKAGE_TEST_DLSYM)
 /*
  * Interpose the scalar and grouped FD calls to inject failures and invalid
  * individual moments through the same downstream leakage paths.
  */
 static bool trace_fd_calls, corrupt_positron_moment;
-static unsigned fd_call, failed_fd_call;
+static unsigned fd_call, scalar_call, failed_scalar_call;
 static const double *fd_overrides;
 static size_t fd_override_count;
 
@@ -686,7 +686,8 @@ static bool fd_override(double *moment) {
 ghl_error_codes_t
 NRPyLeakage_Fermi_Dirac_integrals(int order, double eta, double *restrict moment) {
   if(trace_fd_calls) {
-    if(++fd_call == failed_fd_call) {
+    ++fd_call;
+    if(++scalar_call == failed_scalar_call) {
       return ghl_error_invalid_fermi_dirac_integral_key;
     }
     if(fd_override(moment)) {
@@ -707,27 +708,22 @@ NRPyLeakage_Fermi_Dirac_integrals(int order, double eta, double *restrict moment
   return error;
 }
 
-ghl_error_codes_t
-nrpyl_fermi_moments(double eta, nrpyl_fermi_integrals *restrict moments) {
-  typedef ghl_error_codes_t (*evaluator)(double, nrpyl_fermi_integrals *);
+void nrpyl_fermi_moments(double eta, nrpyl_fermi_integrals *restrict moments) {
+  typedef void (*evaluator)(double, nrpyl_fermi_integrals *);
   static evaluator evaluate_fd;
   if(evaluate_fd == NULL) {
     void *symbol = dlsym(RTLD_NEXT, "nrpyl_fermi_moments");
     memcpy(&evaluate_fd, &symbol, sizeof evaluate_fd);
     require(evaluate_fd != NULL, "resolve grouped Fermi integrals");
   }
-  const ghl_error_codes_t error = evaluate_fd(eta, moments);
-  if(error != ghl_success || !trace_fd_calls) {
-    return error;
-  }
-  double *const values[] = { &moments->F2, &moments->F3, &moments->F4, &moments->F5 };
-  for(size_t i = 0; i < sizeof values / sizeof values[0]; ++i) {
-    if(++fd_call == failed_fd_call) {
-      return ghl_error_invalid_fermi_dirac_integral_key;
+  evaluate_fd(eta, moments);
+  if(trace_fd_calls) {
+    double *const values[] = { &moments->F2, &moments->F3, &moments->F4, &moments->F5 };
+    for(size_t i = 0; i < sizeof values / sizeof values[0]; ++i) {
+      ++fd_call;
+      fd_override(values[i]);
     }
-    fd_override(values[i]);
   }
-  return ghl_success;
 }
 
 static ghl_error_codes_t
@@ -736,15 +732,6 @@ evaluate_configured_leakage(int evaluation, ghl_nrpyleakage_config selection, do
   const ghl_neutrino_optical_depths tau = { 0 };
   ghl_neutrino_opacities opacities = { .nux = { 1., 2. } };
   const ghl_neutrino_opacities before = opacities;
-  if(evaluation == 0) {
-    const ghl_error_codes_t error = NRPyLeakage_compute_neutrino_opacities_with_config(
-          &selection, NULL, &eos, 1.e-5, .1, T, &tau, &opacities);
-    if(error != ghl_success) {
-      require(
-            !memcmp(&opacities, &before, sizeof before), "partially published opacity");
-    }
-    return error;
-  }
   if(evaluation == 1) {
     ghl_neutrino_luminosities luminosities = { .nux = 3. };
     const ghl_neutrino_luminosities initial = luminosities;
@@ -775,60 +762,50 @@ evaluate_configured_leakage(int evaluation, ghl_nrpyleakage_config selection, do
 }
 
 static void check_material_fd_failures(void) {
-  /* Fail the first shifted moment after the four electron integrals and
-   * three groups of four neutrino integrals. The full evaluator retries. */
+  /* Corrupt the first shifted moment after the three neutrino groups.
+   * The full evaluator must retry the failed relaxation shortcut. */
   const ghl_nrpyleakage_composition state = { 2., 4., .6, .3 };
   const ghl_nrpyleakage_config capture = { .beta_nue = true };
   ghl_nrpyleakage_material_rates_v1 full, recovered;
   ghl_abort_if_error(NRPyLeakage_compute_prepared_material_rates_v1(
         &capture, NULL, &state, 1.e-6, .3, 1., &full, NULL));
   fd_call = 0;
-  failed_fd_call = 17;
+  double overrides[13];
+  for(size_t i = 0; i < 12; ++i) {
+    overrides[i] = -INFINITY;
+  }
+  overrides[12] = INFINITY;
+  fd_overrides = overrides;
+  fd_override_count = 13;
   trace_fd_calls = true;
   ghl_abort_if_error(NRPyLeakage_compute_prepared_relaxation_rates_v1(
         &capture, NULL, &state, 1.e-6, .3, 1., &recovered, NULL));
-  trace_fd_calls = false;
   require(
-        fd_call > failed_fd_call
-              && !memcmp(full.capture, recovered.capture, sizeof full.capture),
+        fd_call > 13 && !memcmp(full.capture, recovered.capture, sizeof full.capture),
         "failed capture shortcut did not recover ordinary rates");
 
-  const ghl_nrpyleakage_config pair_only = { .pair_nue_anue = true };
-  const ghl_nrpyleakage_config selections[]
-        = { pair_only, { .beta_nue = true, .beta_anue = true } };
-  for(size_t i = 0; i < sizeof selections / sizeof selections[0]; ++i) {
-    for(int evaluation = 0; evaluation < 3; ++evaluation) {
-      trace_fd_calls = true;
-      failed_fd_call = fd_call = 0;
-      ghl_abort_if_error(evaluate_configured_leakage(evaluation, selections[i], 3.));
-      const unsigned count = fd_call;
-      require(count > 0, "material call did not evaluate Fermi integrals");
-      for(failed_fd_call = 1; failed_fd_call <= count; ++failed_fd_call) {
-        fd_call = 0;
-        require(
-              evaluate_configured_leakage(evaluation, selections[i], 3.)
-                    == ghl_error_invalid_fermi_dirac_integral_key,
-              "material call lost a Fermi integral failure");
-      }
-      trace_fd_calls = false;
-    }
-  }
-  /* Legacy absorption and scattering share the grouped moments. */
-  const ghl_nrpyleakage_legacy_thermo_state legacy_state
-        = { .rho = 1.e-5, .T = 1., .Ye = .1, .X_n = .7, .X_p = .2 };
-  const double eta[3] = { 0 };
-  ghl_nrpyleakage_legacy_raw_rates raw;
-  failed_fd_call = 1;
+  /* The same invalid shifted moment must leave leakage outputs unchanged. */
   fd_call = 0;
-  trace_fd_calls = true;
   require(
-        NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
-              &legacy_state, eta, ghl_nrpyleakage_legacy_channel_nucleon_scattering,
-              &raw)
-              == ghl_error_nrpyleakage_nonfinite_output,
-        "legacy grouped Fermi error");
+        evaluate_configured_leakage(2, capture, 3.) == ghl_error_nrpyleakage_blocking,
+        "invalid shifted emission moment accepted");
   trace_fd_calls = false;
-  failed_fd_call = 0;
+  fd_overrides = NULL;
+  fd_override_count = 0;
+  const ghl_nrpyleakage_config pair_only = { .pair_nue_anue = true };
+  /* Only the scalar Fermi function accepts an integral key. */
+  for(int evaluation = 1; evaluation <= 2; ++evaluation) {
+    trace_fd_calls = true;
+    for(failed_scalar_call = 1; failed_scalar_call <= 4; ++failed_scalar_call) {
+      scalar_call = fd_call = 0;
+      require(
+            evaluate_configured_leakage(evaluation, pair_only, 3.)
+                  == ghl_error_invalid_fermi_dirac_integral_key,
+            "material call lost a scalar Fermi integral failure");
+    }
+    trace_fd_calls = false;
+  }
+  failed_scalar_call = 0;
   corrupt_positron_moment = true;
   require(
         evaluate_configured_leakage(2, pair_only, 3.)
@@ -839,22 +816,18 @@ static void check_material_fd_failures(void) {
 static void check_extracted_fd_domains(void) {
   const ghl_nrpyleakage_config annihilation = { .pair_nue_anue = true };
   const ghl_nrpyleakage_config brems = { .brems_nue_anue = true };
-  /*
-   * Four scalar charged-lepton moments precede the grouped F2 through F5
-   * for each electron neutrino flavor. Inject faults into the nue F2/F3.
-   */
+  /* Bremsstrahlung alone starts with the nue F2 and F3. */
   const struct {
     unsigned call;
     double value;
-  } faults[] = { { 5, -1. }, { 5, INFINITY }, { 6, -1. }, { 6, INFINITY }, { 6, 0. } };
-  double overrides[6];
+  } faults[] = { { 1, -1. }, { 1, INFINITY }, { 2, -1. }, { 2, INFINITY }, { 2, 0. } };
+  double overrides[4];
   for(size_t i = 0; i < sizeof overrides / sizeof overrides[0]; ++i) {
     overrides[i] = -INFINITY;
   }
   fd_overrides = overrides;
   fd_override_count = sizeof overrides / sizeof overrides[0];
   trace_fd_calls = true;
-  failed_fd_call = 0;
   for(size_t i = 0; i < sizeof faults / sizeof faults[0]; ++i) {
     overrides[faults[i].call - 1] = faults[i].value;
     fd_call = 0;
@@ -922,7 +895,7 @@ static void check_pair_asymmetry_recovery(void) {
    */
   const double overrides[] = { -INFINITY, -INFINITY, 1.e154, 1.e-155 };
   trace_fd_calls = true;
-  failed_fd_call = fd_call = 0;
+  fd_call = 0;
   fd_overrides = overrides;
   fd_override_count = sizeof overrides / sizeof overrides[0];
   const double T = 1.e-6;
@@ -967,13 +940,12 @@ static void check_capture_energy_recovery(void) {
    * supplies absorption; the F5 of the fourth group supplies emission.
    * The logarithmic path recomputes each from the EOS degeneracies.
    */
-  const unsigned energy_moments[] = { 7, 19 };
-  double overrides[21];
+  const unsigned energy_moments[] = { 3, 15 };
+  double overrides[17];
   for(size_t i = 0; i < sizeof overrides / sizeof overrides[0]; ++i) {
     overrides[i] = -INFINITY;
   }
   trace_fd_calls = true;
-  failed_fd_call = 0;
   fd_overrides = overrides;
   fd_override_count = sizeof overrides / sizeof overrides[0];
   for(size_t i = 0; i < sizeof energy_moments / sizeof energy_moments[0]; ++i) {
@@ -1005,8 +977,8 @@ static void check_capture_energy_recovery(void) {
    * If both evaluations lose the moment, check the range error and verify
    * that both outputs are unchanged.
    */
-  overrides[19] = nextafter(0., 1.);
-  overrides[20] = INFINITY;
+  overrides[15] = nextafter(0., 1.);
+  overrides[16] = INFINITY;
   fd_call = 0;
   ghl_nrpyleakage_material_rates_v1 staged = ordinary;
   ghl_nrpyleakage_pair_coefficients packet = { .eta_N = { 7. } };
@@ -1018,7 +990,7 @@ static void check_capture_energy_recovery(void) {
               && !memcmp(&staged, &ordinary, sizeof staged)
               && !memcmp(&packet, &initial_packet, sizeof packet),
         "failed capture energy recovery published material outputs");
-  require(fd_call > 20, "capture recovery did not evaluate the scalar Fermi integral");
+  require(fd_call > 16, "capture recovery did not evaluate the scalar Fermi integral");
   trace_fd_calls = false;
   fd_overrides = NULL;
   fd_override_count = 0;
@@ -1036,17 +1008,16 @@ static void check_invalid_material_moments(void) {
     unsigned moment;
     const char *failure;
   } cases[] = {
-    { &scattering, 6, "negative neutrino F4 produced elastic opacity" },
+    { &scattering, 2, "negative neutrino F4 produced elastic opacity" },
     { &pairs, 3, "negative positron F3 produced heavy pair number emission" },
     { &pairs, 0, "negative electron F4 produced heavy pair energy emission" },
   };
-  double overrides[7];
+  double overrides[4];
   for(size_t j = 0; j < sizeof overrides / sizeof overrides[0]; ++j) {
     overrides[j] = -INFINITY;
   }
 
   trace_fd_calls = true;
-  failed_fd_call = 0;
   fd_overrides = overrides;
   fd_override_count = sizeof overrides / sizeof overrides[0];
   for(size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
@@ -1090,7 +1061,6 @@ static void check_absorption_failure_public(void) {
     fd_overrides = overrides;
     fd_override_count = sizeof overrides / sizeof overrides[0];
     trace_fd_calls = true;
-    failed_fd_call = 0;
     ghl_neutrino_opacities opacity = sentinel;
     overrides[start + 2] = -1.; /* F4 in this flavor's group */
     fd_call = 0;
@@ -1892,10 +1862,12 @@ static void check_forward_occupation_bound(void) {
   }
 
   rad.max_occupation[0] = NAN;
+  feclearexcept(FE_INVALID);
   require(
         NRPyLeakage_compute_pair_sources(&coefficients, &rad, &base, &source, &transport)
               == ghl_error_nrpyleakage_pair_invalid,
         "invalid maximum occupation");
+  require(!fetestexcept(FE_INVALID), "NaN occupation raised FE_INVALID");
 }
 
 static void check_forward_pair_number_range(void) {
@@ -2109,6 +2081,7 @@ static void check_pair_input_domains(void) {
                  { &c.eta_E[0][plasmon], &c.J_eq[0], 0. },
                  { &c.eta_E[0][plasmon], &c.n_eq[1], 0. },
                  { &c.eta_N[ann], &r.max_occupation[1], 1.5 },
+                 { &c.eta_N[ann], &r.max_occupation[1], -0.1 },
                  { &c.eta_N[ann], &r.n[1], 0. },
                  { &c.eta_E[0][ann], &c.n_eq[0], 0. },
                  { &c.eta_N[ann], &c.J_eq[0], 0. },
@@ -3042,7 +3015,7 @@ int main(int argc, char **argv) {
 #else
   ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = chemistry;
   check_leakage_input_domains();
-#if defined(__linux__)
+#if defined(GHL_NRPYLEAKAGE_TEST_DLSYM)
   check_material_fd_failures();
   check_extracted_fd_domains();
   check_absorption_failure_public();

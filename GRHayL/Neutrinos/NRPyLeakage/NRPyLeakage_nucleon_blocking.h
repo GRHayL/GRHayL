@@ -538,7 +538,8 @@ static inline double nrpyl_log_fd1h_derivative(const double eta) {
  * @param[in] b Charged-lepton-energy shift in units of temperature.
  * @param[in] F The integrals at the degeneracy parameter of the shifted moments.
  * @param[out] moments Number and energy phase-space moments.
- * @return `ghl_success` on success, otherwise a Fermi-integral error.
+ * @return `ghl_success` on success, otherwise `ghl_error_nrpyleakage_blocking` for
+ * invalid moments.
  * @see nrpyl_compute_shifted_fermi_moments
  */
 static inline ghl_error_codes_t nrpyl_combine_shifted_fermi_moments(
@@ -577,16 +578,16 @@ static inline ghl_error_codes_t nrpyl_combine_shifted_fermi_moments(
  * \f$\Phi_k=\int_0^\infty (x+a)^{2+k}(x+b)^2
  * [1+\exp(x-\eta)]^{-1}dx\f$ for \f$k=0,1\f$ by expanding the polynomial into
  * the existing complete Fermi integrals. This is the algebraic grey
- * approximation adapted from ILEAS Appendix B, Eqs. (78)--(88). The only error
- * of `NRPyLeakage_Fermi_Dirac_integrals()` is an unsupported key, and the
- * literal keys 2--5 used here are supported, so its status returns are
- * discarded.
+ * approximation adapted from ILEAS Appendix B, Eqs. (78)--(88).
+ * nrpyl_fermi_moments() evaluates fixed orders 2 through 5.
+ * The combined moments are checked for finiteness and nonnegativity.
  *
  * @param[in] a Neutrino-energy threshold in units of temperature.
  * @param[in] b Charged-lepton-energy shift in units of temperature.
  * @param[in] eta Degeneracy parameter after the threshold change of variable.
  * @param[out] moments Number and energy phase-space moments.
- * @return `ghl_success` on success, otherwise a Fermi-integral error.
+ * @return `ghl_success` on success, otherwise `ghl_error_nrpyleakage_blocking` for
+ * invalid moments.
  */
 static inline ghl_error_codes_t nrpyl_compute_shifted_fermi_moments(
       const double a,
@@ -594,10 +595,7 @@ static inline ghl_error_codes_t nrpyl_compute_shifted_fermi_moments(
       const double eta,
       nrpyl_beta_moments *restrict moments) {
   nrpyl_fermi_integrals F;
-  const ghl_error_codes_t error = nrpyl_fermi_moments(eta, &F);
-  if(error != ghl_success) {
-    return error;
-  }
+  nrpyl_fermi_moments(eta, &F);
   return nrpyl_combine_shifted_fermi_moments(a, b, &F, moments);
 }
 
@@ -653,6 +651,14 @@ nrpyl_capture_shift(const ghl_nrpyleakage_medium *medium, double gap) {
   return medium && medium->disable_reaction_shift ? 0.0 : gap;
 }
 
+/* Capture and decay share the same thermodynamic inputs and flavor sign.
+ * Classify the temperature before comparing it with zero. */
+static inline bool
+nrpyl_valid_beta_inputs(double T, double mu_e, double eta_nu, int sign, double q) {
+  return robust_isfinite(T) && T > 0.0 && robust_isfinite(mu_e)
+         && robust_isfinite(eta_nu) && robust_isfinite(q) && (sign == 1 || sign == -1);
+}
+
 static inline ghl_error_codes_t nrpyl_unblocked_capture_moments(
       double T,
       double mu_e,
@@ -682,7 +688,7 @@ static inline ghl_error_codes_t nrpyl_unblocked_capture_moments(
  * @param[in] q Reaction-energy shift in MeV.
  * @param[out] moments Dimensionless blocked emission moments.
  * @param[out] unblocked Optional dimensionless moments before neutrino blocking.
- * @return `ghl_success` on success, otherwise a Fermi-integral or input error.
+ * @return `ghl_success` on success, otherwise `ghl_error_nrpyleakage_blocking`.
  */
 static inline ghl_error_codes_t nrpyl_capture_emission_moments(
       const double T,
@@ -692,8 +698,7 @@ static inline ghl_error_codes_t nrpyl_capture_emission_moments(
       const double q,
       nrpyl_beta_moments *restrict moments,
       nrpyl_beta_moments *restrict unblocked) {
-  if(!(T > 0.0) || !robust_isfinite(T) || !robust_isfinite(mu_e)
-     || !robust_isfinite(eta_nu) || !robust_isfinite(q) || (sign != 1 && sign != -1)) {
+  if(!nrpyl_valid_beta_inputs(T, mu_e, eta_nu, sign, q)) {
     return ghl_error_nrpyleakage_blocking;
   }
 
@@ -746,7 +751,7 @@ static inline ghl_error_codes_t nrpyl_compute_beta_emission_moments(
  * @param[in] q Reaction-energy shift in MeV.
  * @param[in] unshifted The integrals at `eta_nu`, or `NULL`.
  * @param[out] moments Dimensionless blocked opacity moments.
- * @return `ghl_success` on success, otherwise a Fermi-integral or input error.
+ * @return `ghl_success` on success, otherwise `ghl_error_nrpyleakage_blocking`.
  * @see nrpyl_compute_beta_absorption_moments
  */
 static inline ghl_error_codes_t nrpyl_compute_beta_absorption_moments_with_fermi(
@@ -757,8 +762,7 @@ static inline ghl_error_codes_t nrpyl_compute_beta_absorption_moments_with_fermi
       const double q,
       const nrpyl_fermi_integrals *restrict unshifted,
       nrpyl_beta_moments *restrict moments) {
-  if(!(T > 0.0) || !robust_isfinite(T) || !robust_isfinite(mu_e)
-     || !robust_isfinite(eta_nu) || !robust_isfinite(q) || (sign != 1 && sign != -1)) {
+  if(!nrpyl_valid_beta_inputs(T, mu_e, eta_nu, sign, q)) {
     return ghl_error_nrpyleakage_blocking;
   }
 
@@ -836,7 +840,7 @@ static inline ghl_error_codes_t nrpyl_compute_beta_absorption_moments_with_fermi
  * @param[in] sign `+1` for nue or `-1` for anue.
  * @param[in] q Reaction-energy shift in MeV.
  * @param[out] moments Dimensionless blocked opacity moments.
- * @return `ghl_success` on success, otherwise a Fermi-integral or input error.
+ * @return `ghl_success` on success, otherwise `ghl_error_nrpyleakage_blocking`.
  */
 static inline ghl_error_codes_t nrpyl_compute_beta_absorption_moments(
       const double T,

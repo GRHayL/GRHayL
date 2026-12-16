@@ -126,26 +126,103 @@ static inline ghl_error_codes_t nrpyl_select_nc_recoil(
 /* Keep the generated expressions lazy when the selected channel is disabled. */
 #define NRPYL_ENABLED(config, field, expression) ((config)->field ? (expression) : 0.0)
 
-/* Coherent grey number and energy opacities from the caller's FD integrals. */
+/* Shared thermal inputs. Electron-flavor rates feed leakage and the optional
+ * pair packet. Material rates always include the selected heavy flavors. */
+typedef struct {
+  double T8, T9, F3[2], F4[2];
+  nrpyl_annihilation_factors pair;
+  nrpyl_plasmon_factors plasmon;
+  nrpyl_thermal_blocking blocking;
+  nrpyl_beta_moments annihilation, electron_plasmon, electron_brems, heavy_brems;
+  bool brems_lost_range;
+} nrpyl_thermal_rates;
+
+static inline ghl_error_codes_t nrpyl_prepare_pair_rates(
+      const ghl_nrpyleakage_config *config,
+      bool electron,
+      double T,
+      double mu_e,
+      double eta_e,
+      const double eta[2],
+      nrpyl_thermal_rates *r) {
+  const bool electron_pair = electron && config->pair_nue_anue;
+  const bool electron_plasmon = electron && config->plasmon_nue_anue;
+  const bool need_pair = electron_pair || config->pair_nux_anux;
+  const bool need_plasmon = electron_plasmon || config->plasmon_nux_anux;
+  if(need_pair || need_plasmon) {
+    r->T8 = pow(T, 8);
+  }
+  if(need_pair) {
+    NRPYLEAKAGE_FD_OR_RETURN(r->F4[0], 4, eta_e);
+    NRPYLEAKAGE_FD_OR_RETURN(r->F3[0], 3, eta_e);
+    NRPYLEAKAGE_FD_OR_RETURN(r->F4[1], 4, -eta_e);
+    NRPYLEAKAGE_FD_OR_RETURN(r->F3[1], 3, -eta_e);
+    r->T9 = pow(T, 9);
+    r->pair = nrpyl_compute_annihilation_factors(
+          T, eta_e, r->F3[0], r->F4[0], r->F3[1], r->F4[1], r->T8, r->T9);
+  }
+  if(electron_pair) {
+    r->annihilation.number = nrpyl_blocked_electron_rate(
+          NRPyLeakage_C1pC2_nue_anue * r->pair.number_rate,
+          r->pair.blocking_exponent + eta[0], eta[1] + r->pair.blocking_exponent,
+          &r->blocking);
+    r->annihilation.energy
+          = nrpyl_finite_cgs_or_floor(r->annihilation.number) * r->pair.mean_energy;
+  }
+  if(need_plasmon) {
+    r->plasmon = nrpyl_compute_plasmon_factors(T, mu_e, r->T8);
+  }
+  if(electron_plasmon) {
+    nrpyl_thermal_blocking blocking;
+    r->electron_plasmon.number = nrpyl_blocked_electron_rate(
+          NRPyLeakage_C_V * NRPyLeakage_C_V * r->plasmon.number_prefactor,
+          r->plasmon.blocking_exponent + eta[0], eta[1] + r->plasmon.blocking_exponent,
+          &blocking);
+    r->electron_plasmon.energy = nrpyl_finite_cgs_or_floor(r->electron_plasmon.number)
+                                 * r->plasmon.mean_energy;
+  }
+  return ghl_success;
+}
+
+/* Leakage uses the free energy of one heavy species in both the
+ * numerator and the loss time of the diffusion suppression. */
+static inline double nrpyl_heavy_leakage_energy(
+      const ghl_nrpyleakage_config *config,
+      const nrpyl_thermal_rates *r) {
+  double energy = r->heavy_brems.energy;
+  if(config->pair_nux_anux) {
+    const double number = nrpyl_blocked_heavy_rate(
+          NRPyLeakage_C1pC2_nux_anux * r->pair.number_rate, r->pair.blocking_exponent);
+    energy += nrpyl_finite_cgs_or_floor(
+          r->pair.mean_energy * nrpyl_finite_cgs_or_floor(number));
+  }
+  if(config->plasmon_nux_anux) {
+    const double weak = (NRPyLeakage_C_V - 1) * (NRPyLeakage_C_V - 1);
+    const double number = nrpyl_blocked_heavy_rate(
+          r->plasmon.number_prefactor * weak, r->plasmon.blocking_exponent);
+    energy += nrpyl_finite_cgs_or_floor(
+          r->plasmon.mean_energy * nrpyl_finite_cgs_or_floor(number));
+  }
+  return energy;
+}
+
+/* Coherent grey number and energy opacities from the degeneracy parameters. */
 static inline ghl_error_codes_t nrpyl_coherent_opacity_moments(
       const double base,
       const double eta[3],
-      const nrpyl_fermi_integrals fermi[3],
       double opacity[3][2]) {
   /*
    * Heavy flavors always use zero degeneracy. Handle that fixed knot
    * directly so the two electron-flavor evaluations keep their own eta.
    */
-  opacity[2][0] = nrpyl_coherent_opacity(base, 0.0, fermi[2].F4, fermi[2].F2, false);
-  opacity[2][1] = nrpyl_coherent_opacity(base, 0.0, fermi[2].F5, fermi[2].F3, true);
+  opacity[2][0] = nrpyl_coherent_opacity(base, 0.0, false);
+  opacity[2][1] = nrpyl_coherent_opacity(base, 0.0, true);
   if(!robust_isfinite(opacity[2][0]) || !robust_isfinite(opacity[2][1])) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
   for(int species = 0; species < 2; ++species) {
-    opacity[species][0] = nrpyl_coherent_opacity(
-          base, eta[species], fermi[species].F4, fermi[species].F2, false);
-    opacity[species][1] = nrpyl_coherent_opacity(
-          base, eta[species], fermi[species].F5, fermi[species].F3, true);
+    opacity[species][0] = nrpyl_coherent_opacity(base, eta[species], false);
+    opacity[species][1] = nrpyl_coherent_opacity(base, eta[species], true);
     if(!robust_isfinite(opacity[species][0]) || !robust_isfinite(opacity[species][1])) {
       return ghl_error_nrpyleakage_medium_invalid;
     }
@@ -193,79 +270,14 @@ typedef struct {
   bool recovered;
 } nrpyl_decay_tail;
 
-static ghl_error_codes_t nrpyl_recover_decay_tail(
+ghl_error_codes_t nrpyl_recover_decay_tail(
       const ghl_nrpyleakage_medium *medium,
       const nrpyl_material_state *state,
       double T,
-      double eta,
       int sign,
       bool include_emission,
       double logs[2][3],
-      nrpyl_decay_tail *tail) {
-  double log_targets[2];
-  if(nrpyl_isnormal(state->Y_np) && nrpyl_isnormal(state->Y_pn)) {
-    log_targets[0] = log(state->Y_np);
-    log_targets[1] = log(state->Y_pn);
-  }
-  else {
-    double B_n, B_p, Y_np, Y_pn, degeneracy_difference;
-    const ghl_error_codes_t error = nrpyl_prepare_nucleon_targets(
-          medium, state->rho_cgs, T, state->X_n, state->X_p, &B_n, &B_p, &Y_np, &Y_pn,
-          &degeneracy_difference, NULL, NULL, log_targets, NULL);
-    if(error != ghl_success) {
-      return error;
-    }
-  }
-
-  const double log_opacity
-        = log(NRPyLeakage_N_A * NRPyLeakage_sigma_0 * nrpyl_cc_strength()
-              / (NRPyLeakage_m_e_c2 * NRPyLeakage_m_e_c2))
-          + log(state->rho_cgs) + 2.0 * log(T);
-  double local[2][3];
-  if(!logs) {
-    logs = local;
-    const ghl_error_codes_t error = nrpyl_cc_decay_integrate(
-          T, state->mu_e, eta, sign, state->reaction_gap, NULL, NULL, NULL, logs);
-    if(error != ghl_success) {
-      return error;
-    }
-  }
-  const double scale = log_opacity + log_targets[sign < 0];
-  const double units = NRPyLeakage_units_geom_to_cgs_L;
-  /* Finish both moments even on overflow. The leakage drivers sanitize
-   * each public output separately, preserving finite sibling moments. */
-  ghl_error_codes_t status = ghl_success;
-  double opacity[2], correction[2];
-  for(int k = 0; k < 2; ++k) {
-    const double value = scale + logs[k][2];
-    tail->log_opacity[k] = value;
-    opacity[k] = nrpyl_pair_exp(value);
-    const double geometric = nrpyl_pair_exp(value + log(units));
-    if(!robust_isfinite(opacity[k]) || !robust_isfinite(geometric)) {
-      status = ghl_error_nrpyleakage_nonfinite_output;
-      correction[k] = 0.0;
-      continue;
-    }
-    correction[k] = nrpyl_isnormal(opacity[k]) ? 0.0 : geometric - units * opacity[k];
-  }
-  tail->opacity = (nrpyl_beta_moments){ opacity[0], opacity[1] };
-  tail->recovered = true;
-  tail->geom_correction = (nrpyl_beta_moments){ correction[0], correction[1] };
-  if(include_emission) {
-    const double log_T = log(T);
-    const double log_emission
-          = log_opacity + log_targets[sign > 0] + 3.0 * log_T
-            + log(4.0 * M_PI * NRPyLeakage_c_light / NRPyLeakage_hc3);
-    tail->emission
-          = (nrpyl_beta_moments){ nrpyl_pair_exp(log_emission + logs[0][1]),
-                                  nrpyl_pair_exp(log_emission + log_T + logs[1][1]) };
-    if(!robust_isfinite(tail->emission.number)
-       || !robust_isfinite(tail->emission.energy)) {
-      status = ghl_error_nrpyleakage_nonfinite_output;
-    }
-  }
-  return status;
-}
+      nrpyl_decay_tail *tail);
 
 /* A cgs opacity can lose range before multiplication by the equilibrium
  * density in the diffusion-to-loss-time ratio. */
@@ -276,35 +288,19 @@ static inline double nrpyl_effective_emission_with_decay(
       double phase_space,
       const nrpyl_decay_tail *tail,
       int weight) {
+  if(!tail->recovered || nrpyl_isnormal(opacity)) {
+    return nrpyl_effective_emission_rate(free_rate, tau, opacity, phase_space);
+  }
   if(tau == 0.0 || free_rate == 0.0) {
     return free_rate;
   }
-
-  double log_opacity;
-  if(!tail->recovered || nrpyl_isnormal(opacity)) {
-    const double rate
-          = nrpyl_effective_emission_rate(free_rate, tau, opacity, phase_space);
-    /* Even a normal opacity can give an overflowing diffusion ratio.
-     * Retry only when division lost a potentially representable rate. */
-    if(rate != 0.0 || opacity == 0.0) {
-      return rate;
-    }
-    log_opacity = log(opacity);
+  const double decay_opacity = weight == 0 ? tail->opacity.number : tail->opacity.energy;
+  const double other_opacity = opacity - decay_opacity;
+  double log_opacity = tail->log_opacity[weight];
+  if(other_opacity > 0.0) {
+    log_opacity = nrpyl_log_add(log_opacity, log(other_opacity));
   }
-  else {
-    const double decay_opacity
-          = weight == 0 ? tail->opacity.number : tail->opacity.energy;
-    const double other_opacity = opacity - decay_opacity;
-    log_opacity = tail->log_opacity[weight];
-    if(other_opacity > 0.0) {
-      log_opacity = nrpyl_log_add(log_opacity, log(other_opacity));
-    }
-  }
-  const double log_free_rate = log(free_rate);
-  const double log_ratio = 2.0 * log(fabs(tau)) + log(6.0 / NRPyLeakage_c_light)
-                           + log_free_rate - log_opacity
-                           - log(fmax(phase_space, 1.0000000000000001e-15));
-  return nrpyl_pair_exp(log_free_rate - nrpyl_softplus(log_ratio));
+  return nrpyl_effective_emission_from_log(free_rate, tau, log_opacity, phase_space);
 }
 
 static inline ghl_error_codes_t nrpyl_add_decay_pair(
@@ -322,7 +318,7 @@ static inline ghl_error_codes_t nrpyl_add_decay_pair(
   double forward[2], inverse[2], logs[2][3];
   const ghl_error_codes_t error = nrpyl_cc_decay_integrate(
         T, state->mu_e, eta, sign, state->reaction_gap, emission ? forward : NULL,
-        inverse, NULL, logs);
+        inverse, logs);
   if(error != ghl_success) {
     return error;
   }
@@ -336,7 +332,7 @@ static inline ghl_error_codes_t nrpyl_add_decay_pair(
          && (!nrpyl_isnormal(forward[0]) || !nrpyl_isnormal(forward[1])
              || !nrpyl_isnormal(sign > 0 ? state->Y_pn : state->Y_np)))) {
     const ghl_error_codes_t recovery = nrpyl_recover_decay_tail(
-          medium, state, T, eta, sign, emission != NULL, logs, tail);
+          medium, state, T, sign, emission != NULL, logs, tail);
     /* Range failures leave a complete tail for final output sanitization.
      * Input and quadrature errors still leave public outputs untouched. */
     return recovery == ghl_error_nrpyleakage_nonfinite_output ? ghl_success : recovery;
@@ -359,8 +355,7 @@ static inline ghl_error_codes_t nrpyl_add_decay_pair(
 }
 
 /* Specialize the absorption kernel for each fixed lepton sign. */
-static inline __attribute__((always_inline)) ghl_error_codes_t
-nrpyl_selected_absorption_moments(
+static inline ghl_error_codes_t nrpyl_selected_absorption_moments(
       const ghl_nrpyleakage_config *config,
       const ghl_nrpyleakage_medium *medium,
       double T,

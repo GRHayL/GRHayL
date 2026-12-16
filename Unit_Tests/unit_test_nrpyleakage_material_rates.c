@@ -1,5 +1,6 @@
 #include "ghl_nrpyeos_tabulated.h"
 #include "ghl_nrpyleakage_material.h"
+#include <fenv.h>
 #include <float.h>
 
 #define REQUIRE(condition)           \
@@ -348,15 +349,15 @@ static void check_prepared_lte_limits(void) {
 }
 
 static void check_decay_quadrature(void) {
-  double n, e, logs[2], hi;
+  double n, e, logs[2][3], hi, emit[2], inverse[2];
   int panels;
   const ghl_error_codes_t invalid = ghl_error_nrpyleakage_medium_invalid;
   REQUIRE(!nrpyl_material_from_log(NAN, &n));
   REQUIRE(
-        nrpyl_cc_decay_joint_moments(
-              1., 0., 0., 1, -NRPyLeakage_m_e_c2 - 1.e-12, NULL, logs, NULL)
+        nrpyl_cc_decay_integrate(
+              1., 0., 0., 1, -NRPyLeakage_m_e_c2 - 1.e-12, NULL, inverse, logs)
         == ghl_success);
-  REQUIRE(logs[0] > 0. && logs[1] > 0.);
+  REQUIRE(inverse[0] > 0. && inverse[1] > 0.);
   const double bad_windows[][6]
         = { { 0., 0., 0., 1., -2., 2. },          { INFINITY, 0., 0., 1., -2., 2. },
             { 1., NAN, 0., 1., -2., 2. },         { 1., 0., INFINITY, 1., -2., 2. },
@@ -370,77 +371,41 @@ static void check_decay_quadrature(void) {
           nrpyl_cc_decay_window(v[0], v[1], v[2], (int)v[3], v[4], v[5], &hi, &panels)
           == invalid);
   }
-  REQUIRE(
-        nrpyl_cc_decay_moments(1., 0., 0., 1, -2., (nrpyl_cc_decay_mode)3, &n, &e)
-        == invalid);
-  REQUIRE(
-        nrpyl_cc_decay_moments(
-              0., 0., 0., 1, -2., nrpyl_cc_decay_material_emission, &n, &e)
-        == invalid);
-  REQUIRE(
-        nrpyl_cc_decay_moments(
-              1., 0., 0., 1, -2., nrpyl_cc_decay_inverse_absorption, &n, &e)
-        == ghl_success);
-  REQUIRE(
-        nrpyl_cc_decay_moments(
-              1., 0., 1.e90, 1, -2., nrpyl_cc_decay_inverse_absorption, &n, &e)
-        == invalid);
+  REQUIRE(nrpyl_cc_decay_integrate(1., 0., 1.e90, 1, -2., NULL, NULL, logs) == invalid);
   REQUIRE(!nrpyl_decay_normalization(1.e110, &n, &e));
   REQUIRE(!nrpyl_decay_normalization(-1000., &n, &e));
   /* An invalid component must not leave a partially updated pair. */
-  n = e = logs[0] = logs[1] = 7.;
-  REQUIRE(nrpyl_decay_publish_pair(0., 0., NAN, 0., &n, &e, logs) == invalid);
-  REQUIRE(
-        nrpyl_decay_publish_pair(0., 0., -INFINITY, INFINITY, &n, &e, logs) == invalid);
-  REQUIRE(n == 7. && e == 7. && logs[0] == 7. && logs[1] == 7.);
-  REQUIRE(
-        nrpyl_decay_publish_pair(0., 0., -INFINITY, -INFINITY, &n, &e, logs)
-        == ghl_success);
-  REQUIRE(logs[0] == -INFINITY && logs[1] == -INFINITY && n == 0. && e == 0.);
+  inverse[0] = inverse[1] = 7.;
   for(int i = 0; i < 2; i++) {
     double bad = i ? -1. : INFINITY;
-    REQUIRE(
-          nrpyl_decay_publish_pair(bad, 0., -INFINITY, -INFINITY, &n, &e, NULL)
-          == invalid);
-    REQUIRE(
-          nrpyl_decay_publish_pair(0., bad, -INFINITY, -INFINITY, &n, &e, NULL)
-          == invalid);
-    REQUIRE(nrpyl_decay_publish(1., 2., 3., 4., 5., bad, NULL, logs, NULL) == invalid);
-    REQUIRE(n == 0. && e == 0. && logs[0] == -INFINITY && logs[1] == -INFINITY);
+    REQUIRE(nrpyl_decay_publish(1., 2., 3., bad, NULL, inverse) == invalid);
+    REQUIRE(inverse[0] == 7. && inverse[1] == 7.);
   }
   REQUIRE(
-        nrpyl_cc_decay_moments(
-              1.e100, -1.e103, 0., 1, -2., nrpyl_cc_decay_material_emission, &n, &e)
+        nrpyl_cc_decay_integrate(1.e100, -1.e103, 0., 1, -2., NULL, NULL, logs)
         == ghl_success);
-  REQUIRE(n == 0. && e == 0.);
-  double emit[2], inverse[2], material[2];
+  REQUIRE(exp(logs[0][0]) == 0. && exp(logs[1][0]) == 0.);
   /* Independent integral in sqrt(1-x), with both edges at x=0.9999. */
   REQUIRE(
-        nrpyl_cc_decay_joint_moments(
-              1., NRPyLeakage_m_e_c2 + .0001, .9999, -1, NRPyLeakage_m_e_c2 + 1., emit,
-              inverse, material)
+        nrpyl_cc_decay_integrate(
+              1., NRPyLeakage_m_e_c2 + .0001, .9999, -1, NRPyLeakage_m_e_c2 + 1., NULL,
+              NULL, logs)
         == ghl_success);
-  REQUIRE(fabs(material[1] / .053167162382098618 - 1.) < 5.e-12);
   REQUIRE(
-        nrpyl_cc_decay_joint_moments(0., 0., 0., 1, -2., emit, inverse, material)
-        == invalid);
+        fabs(exp(logs[1][nrpyl_cc_decay_material_emission]) / .053167162382098618 - 1.)
+        < 5.e-12);
+  REQUIRE(nrpyl_cc_decay_integrate(0., 0., 0., 1, -2., emit, inverse, logs) == invalid);
   for(int i = 0; i < 2; i++) {
     REQUIRE(
-          nrpyl_cc_decay_joint_moments(
-                1., 0., 0., 1, 0., i ? emit : NULL, inverse, i ? material : NULL)
+          nrpyl_cc_decay_integrate(1., 0., 0., 1, 0., i ? emit : NULL, inverse, logs)
           == ghl_success);
     REQUIRE(inverse[0] == 0. && inverse[1] == 0.);
-    REQUIRE(
-          nrpyl_cc_decay_moments_with_logs(
-                1., 0., 0., 1, 0., nrpyl_cc_decay_material_emission, &n, &e,
-                i ? logs : NULL)
-          == ghl_success);
-    REQUIRE(n == 0. && e == 0.);
   }
-  REQUIRE(emit[0] == 0. && emit[1] == 0. && material[0] == 0. && material[1] == 0.);
-  REQUIRE(logs[0] == -INFINITY && logs[1] == -INFINITY);
+  REQUIRE(emit[0] == 0. && emit[1] == 0.);
+  REQUIRE(nrpyl_cc_decay_integrate(1., 0., 0., 1, 0., NULL, NULL, logs) == ghl_success);
+  REQUIRE(logs[0][0] == -INFINITY && logs[1][0] == -INFINITY);
 
-  /* Compare joint and separate moments for saturated and dilute occupations. */
+  /* Compare published rates to the log moments used by material rates. */
   const double states[][4]
         = { { 1., 0., 1., -2. },   { 1., -50., 0., -2. },  { 1., 0., -41., -2. },
             { 1., 0., 257., -2. }, { 51., 0., 0., -2. },   { 1., 0., 0., -81. },
@@ -449,37 +414,16 @@ static void check_decay_quadrature(void) {
   for(size_t i = 0; i < sizeof states / sizeof *states; i++) {
     const double T = states[i][0], mu = states[i][1], eta = states[i][2],
                  q = states[i][3];
-    double only[2], joint_emit[2], joint_inverse[2];
-    REQUIRE(
-          nrpyl_cc_decay_joint_moments(T, mu, eta, 1, q, NULL, only, NULL)
-          == ghl_success);
-    REQUIRE(
-          nrpyl_cc_decay_joint_moments(T, mu, eta, 1, q, joint_emit, joint_inverse, NULL)
-          == ghl_success);
-    REQUIRE(only[0] == joint_inverse[0] && only[1] == joint_inverse[1]);
-    REQUIRE(
-          nrpyl_cc_decay_joint_moments(T, mu, eta, 1, q, emit, inverse, material)
-          == ghl_success);
-    for(int mode = 0; mode <= 2; mode++) {
-      const double *pair = mode == 0 ? material : mode == 1 ? emit : inverse;
-      REQUIRE(
-            nrpyl_cc_decay_moments(T, mu, eta, 1, q, (nrpyl_cc_decay_mode)mode, &n, &e)
-            == ghl_success);
-      if(mode != nrpyl_cc_decay_material_emission) {
-        const double *joint
-              = mode == nrpyl_cc_decay_blocked_emission ? joint_emit : joint_inverse;
-        REQUIRE(
-              close_relative(n, joint[0], 5.e-12)
-              && close_relative(e, joint[1], 5.e-12));
-      }
-      REQUIRE(close_relative(n, pair[0], 1.e-11) && close_relative(e, pair[1], 1.e-11));
-      REQUIRE(
-            nrpyl_cc_decay_moments_with_logs(
-                  T, mu, eta, 1, q, (nrpyl_cc_decay_mode)mode, &n, &e, logs)
-            == ghl_success);
-      REQUIRE(
-            close_relative(exp(logs[0]), pair[0], 1.e-11)
-            && close_relative(exp(logs[1]), pair[1], 1.e-11));
+    double only[2];
+    ghl_abort_if_error(nrpyl_cc_decay_integrate(T, mu, eta, 1, q, NULL, only, logs));
+    ghl_abort_if_error(nrpyl_cc_decay_integrate(T, mu, eta, 1, q, emit, inverse, logs));
+    REQUIRE(only[0] == inverse[0] && only[1] == inverse[1]);
+    ghl_abort_if_error(nrpyl_cc_decay_integrate(T, mu, eta, 1, q, NULL, NULL, logs));
+    for(int k = 0; k < 2; ++k) {
+      REQUIRE(close_relative(
+            exp(logs[k][nrpyl_cc_decay_blocked_emission]), emit[k], 5.e-12));
+      REQUIRE(close_relative(
+            exp(logs[k][nrpyl_cc_decay_inverse_absorption]), inverse[k], 5.e-12));
     }
   }
   /* Independent 120-point Gauss-Legendre integration in sqrt(hi-x),
@@ -497,7 +441,7 @@ static void check_decay_quadrature(void) {
   for(size_t i = 0; i < sizeof cold / sizeof *cold; ++i) {
     double values[2][3];
     ghl_abort_if_error(nrpyl_cc_decay_integrate(
-          .01, cold[i][0], cold[i][1], -1, 100., NULL, NULL, NULL, values));
+          .01, cold[i][0], cold[i][1], -1, 100., NULL, NULL, values));
     for(int w = 0; w < 2; ++w) {
       for(int m = 0; m < 3; ++m) {
         REQUIRE(fabs(values[w][m] - cold[i][2 + 3 * w + m]) < 5.e-12);
@@ -507,16 +451,16 @@ static void check_decay_quadrature(void) {
   /* Antineutrino energy moment just inside the upper edge of one panel.
    * Reference from independent high-precision integration in E_nu/T. */
   REQUIRE(
-        nrpyl_cc_decay_joint_moments(
-              50., 700., -10., -1, 100.51099894949617, emit, inverse, NULL)
+        nrpyl_cc_decay_integrate(
+              50., 700., -10., -1, 100.51099894949617, emit, inverse, logs)
         == ghl_success);
   REQUIRE(close_relative(emit[1], 2.3043638853905516e-6, 5.e-12));
   /* F3 must remain finite even when the linear phase space underflows. */
   REQUIRE(
-        nrpyl_cc_decay_joint_moments(1.e100, 0., 1.e100, 1, -2., emit, inverse, material)
+        nrpyl_cc_decay_integrate(1.e100, 0., 1.e100, 1, -2., emit, inverse, logs)
         == invalid);
   REQUIRE(
-        nrpyl_cc_decay_joint_moments(1., 0., 1.e100, 1, -2., emit, inverse, material)
+        nrpyl_cc_decay_integrate(1., 0., 1.e100, 1, -2., emit, inverse, logs)
         == invalid);
 }
 
@@ -533,16 +477,14 @@ static void check_decay_range(void) {
                                  .log_targets = { log(.5), log(.5) },
                                  .reaction_gap = -3. };
   nrpyl_fermi_integrals fermi;
-  REQUIRE(nrpyl_fermi_moments(0., &fermi) == ghl_success);
+  nrpyl_fermi_moments(0., &fermi);
   nrpyl_decay_tail tails[2] = { 0 };
   nrpyl_beta_moments a, b, c, d;
   REQUIRE(
         nrpyl_selected_beta_source_moments(
               &cfg, &medium, 0., &state, 0., 0., &fermi, &fermi, &a, &b, &c, &d, tails)
         == invalid);
-  REQUIRE(
-        nrpyl_recover_decay_tail(&medium, &state, 0., 0., 1, true, NULL, tails)
-        == invalid);
+  double logs[2][3];
   /* An underflowed population must be reconstructed from the fractions. */
   for(int i = 0; i < 2; i++) {
     tails[0] = (nrpyl_decay_tail){ 0 };
@@ -556,8 +498,10 @@ static void check_decay_range(void) {
           tails->recovered && tails->opacity.number > 0. && tails->emission.energy > 0.);
   }
   state.rho_cgs = 0.;
+  ghl_abort_if_error(nrpyl_cc_decay_integrate(
+        1., state.mu_e, 0., 1, state.reaction_gap, NULL, NULL, logs));
   REQUIRE(
-        nrpyl_recover_decay_tail(&medium, &state, 1., 0., 1, true, NULL, tails)
+        nrpyl_recover_decay_tail(&medium, &state, 1., 1, true, logs, tails)
         == ghl_error_nrpyleakage_blocking);
   state.Y_np = state.Y_pn = .5;
   state.rho_cgs = 1.e12;
@@ -585,23 +529,30 @@ static void check_decay_range(void) {
   /* In geometric units the opacity overflows before the cgs value. */
   state.rho_cgs = DBL_MAX;
   state.reaction_gap = -3.e8;
+  ghl_abort_if_error(nrpyl_cc_decay_integrate(
+        1.e8, state.mu_e, 0., 1, state.reaction_gap, NULL, NULL, logs));
   REQUIRE(
-        nrpyl_recover_decay_tail(&medium, &state, 1.e8, 0., 1, false, NULL, tails)
+        nrpyl_recover_decay_tail(&medium, &state, 1.e8, 1, false, logs, tails)
         == overflow);
   state.reaction_gap = -3.e12;
+  ghl_abort_if_error(nrpyl_cc_decay_integrate(
+        1.e12, state.mu_e, 0., 1, state.reaction_gap, NULL, NULL, logs));
   REQUIRE(
-        nrpyl_recover_decay_tail(&medium, &state, 1.e12, 0., 1, false, NULL, tails)
+        nrpyl_recover_decay_tail(&medium, &state, 1.e12, 1, false, logs, tails)
         == overflow);
   state.reaction_gap = -3.;
+  ghl_abort_if_error(nrpyl_cc_decay_integrate(
+        1., state.mu_e, 0., 1, state.reaction_gap, NULL, NULL, logs));
   REQUIRE(
-        nrpyl_recover_decay_tail(&medium, &state, 1., 0., 1, true, NULL, tails)
-        == overflow);
+        nrpyl_recover_decay_tail(&medium, &state, 1., 1, true, logs, tails) == overflow);
   /* The extra temperature factor overflows only the energy moment. */
   state.rho_cgs = 1.e232;
   state.reaction_gap = -3.e10;
   state.mu_e = 1.e13;
+  ghl_abort_if_error(nrpyl_cc_decay_integrate(
+        1.e10, state.mu_e, 0., 1, state.reaction_gap, NULL, NULL, logs));
   REQUIRE(
-        nrpyl_recover_decay_tail(&medium, &state, 1.e10, 0., 1, true, NULL, tails)
+        nrpyl_recover_decay_tail(&medium, &state, 1.e10, 1, true, logs, tails)
         == overflow);
 
   REQUIRE(isfinite(tails->emission.number) && isinf(tails->emission.energy));
@@ -611,7 +562,7 @@ static void check_decay_range(void) {
   state.mu_e = 0.;
   double inverse[2];
   REQUIRE(
-        nrpyl_cc_decay_joint_moments(1., 0., 0., 1, -1., NULL, inverse, NULL)
+        nrpyl_cc_decay_integrate(1., 0., 0., 1, -1., NULL, inverse, logs)
         == ghl_success);
   state.rho_cgs = 2. * DBL_MIN
                   / (nrpyl_nucleon_opacity_scale(1., 1.) * nrpyl_cc_strength()
@@ -746,7 +697,7 @@ static void check_material_decay(const ghl_eos_parameters *eos) {
                                  .log_targets = { log(.5), log(.5) },
                                  .reaction_gap = -3. };
   nrpyl_fermi_integrals fermi;
-  REQUIRE(nrpyl_fermi_moments(0., &fermi) == ghl_success);
+  nrpyl_fermi_moments(0., &fermi);
   cfg.nucleon_decay = true;
   for(int i = 0; i < 2; i++) {
     state.X_n = i;
@@ -1243,6 +1194,39 @@ static void check_scattering(const ghl_eos_parameters *eos, double rho) {
     REQUIRE(
           !nuclei.scatter_recoil_applied && !nuclei.capture_selected[0]
           && !nuclei.capture_selected[1]);
+  }
+  /* An absent target or zero weak charge must not trigger log(0),
+   * even when its partner is a trace abundance. */
+  const double cases[][4]
+        = { { 0., .2, 56., 26. }, { .1, 0., 56., 26. },      { 0., 0., 56., 26. },
+            { .1, .2, 27., 25. }, { 1.e-320, .2, 56., 26. }, { 0., 1.e-320, 56., 26. } };
+  const ghl_nrpyleakage_composition state = { 5., 2., .5, .2 };
+  for(size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+    ghl_nrpyleakage_medium m = composition;
+    m.X_h = cases[i][0];
+    m.X_a = cases[i][1];
+    m.Abar = cases[i][2];
+    m.Zbar = cases[i][3];
+    ghl_nrpyleakage_material_rates_v1 split, heavy_target, alpha_target;
+    feclearexcept(FE_DIVBYZERO);
+    ghl_abort_if_error(NRPyLeakage_compute_prepared_material_rates_v1(
+          &cfg, &m, &state, rho, .2, 5., &split, NULL));
+    REQUIRE(!fetestexcept(FE_DIVBYZERO));
+    ghl_abort_if_error(NRPyLeakage_compute_prepared_material_rates_v1(
+          &heavy_only, &m, &state, rho, .2, 5., &heavy_target, NULL));
+    ghl_abort_if_error(NRPyLeakage_compute_prepared_material_rates_v1(
+          &alpha_only, &m, &state, rho, .2, 5., &alpha_target, NULL));
+    for(int s = 0; s < 3; ++s) {
+      const ghl_nrpyleakage_species_rates_v1 *r = &split.species[s];
+      REQUIRE(
+            r->scatter_heavy_nucleus.number
+            == heavy_target.species[s].scatter_e2.number);
+      REQUIRE(
+            r->scatter_heavy_nucleus.energy
+            == heavy_target.species[s].scatter_e2.energy);
+      REQUIRE(r->scatter_alpha.number == alpha_target.species[s].scatter_e2.number);
+      REQUIRE(r->scatter_alpha.energy == alpha_target.species[s].scatter_e2.energy);
+    }
   }
   cfg.scatter_neutrons = cfg.scatter_protons = true;
   REQUIRE(

@@ -81,13 +81,11 @@ ghl_error_codes_t NRPyLeakage_Fermi_Dirac_integrals(
   }
 }
 
-ghl_error_codes_t
-nrpyl_fermi_moments(double z, nrpyl_fermi_integrals *restrict moments) {
+void nrpyl_fermi_moments(double z, nrpyl_fermi_integrals *restrict moments) {
   /*
    * Heavy-flavor moments have zero degeneracy. Fold those exponentials
    * using the same fits that serve the general case.
    */
   *moments
         = z == 0.0 ? nrpyl_evaluate_fermi_moments(0.0) : nrpyl_evaluate_fermi_moments(z);
-  return ghl_success;
 }

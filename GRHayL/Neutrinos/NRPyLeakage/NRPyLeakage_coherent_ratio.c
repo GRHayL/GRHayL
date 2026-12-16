@@ -1,14 +1,11 @@
 #include "NRPyLeakage_coherent_reference_ratio.h"
 #include "NRPyLeakage_coherent_scattering.h"
+#include "NRPyLeakage_rate_helpers.h"
 
-double nrpyl_coherent_moment_ratio(
-      const double eta,
-      const double numerator,
-      const double denominator,
-      const bool energy) {
+double nrpyl_coherent_moment_ratio(double eta, bool energy) {
   const double dilute_ratio = energy ? 20.0 : 12.0;
   if(!robust_isfinite(eta)) {
-    return nrpyl_moment_ratio(eta, numerator, denominator, dilute_ratio);
+    return nrpyl_is_negative_infinity(eta) ? dilute_ratio : eta;
   }
   if(eta < -20.0) {
     return dilute_ratio;

@@ -6,7 +6,7 @@
 #include "ghl_nrpyleakage_material.h"
 
 /* A linear product can conceal a range-limited intermediate. */
-static bool nrpyl_material_all_normal(const double *values, size_t count) {
+static inline bool nrpyl_material_all_normal(const double *values, size_t count) {
   for(size_t i = 0; i < count; ++i) {
     if(!nrpyl_isnormal(values[i])) {
       return false;
@@ -20,7 +20,7 @@ static bool nrpyl_material_all_normal(const double *values, size_t count) {
  * have been combined. A positive result smaller than binary64 permits
  * rounds to zero. A nonrepresentable LTE target is rejected by the caller.
  */
-static bool nrpyl_material_from_log(double logarithm, double *value) {
+static inline bool nrpyl_material_from_log(double logarithm, double *value) {
   if(nrpyl_is_negative_infinity(logarithm)) {
     *value = 0.0;
     return true;
@@ -32,7 +32,7 @@ static bool nrpyl_material_from_log(double logarithm, double *value) {
   return robust_isfinite(*value);
 }
 
-static bool nrpyl_material_equilibrium(
+static inline bool nrpyl_material_equilibrium(
       double T,
       double eta,
       double fd,
@@ -57,7 +57,8 @@ static bool nrpyl_material_equilibrium(
  * A shifted Boltzmann moment has a common fugacity. Take it out before
  * combining terms so neither F2 nor the raw emissivity need round first.
  */
-static bool nrpyl_material_shifted_logs(double a, double b, double eta, double logs[2]) {
+static inline bool
+nrpyl_material_shifted_logs(double a, double b, double eta, double logs[2]) {
   // The caller supplies nonnegative thresholds from a finite reaction shift.
   if(!robust_isfinite(eta)) {
     return false;
@@ -81,7 +82,7 @@ static bool nrpyl_material_shifted_logs(double a, double b, double eta, double l
    * The same positive polynomial can exceed binary64 before it is
    * multiplied by a dilute target or the dimensional prefactor.
    */
-  const double la = log(a), lb = log(b);
+  const double la = nrpyl_log_positive_fraction(a), lb = nrpyl_log_positive_fraction(b);
   const double l2 = log(fermi.F2), l3 = log(fermi.F3);
   const double l4 = log(fermi.F4), l5 = log(fermi.F5);
   const double log2 = log(2.0), log3 = log(3.0);
@@ -101,7 +102,7 @@ static bool nrpyl_material_shifted_logs(double a, double b, double eta, double l
  * The inherited capture averages use a representative-energy vacancy for
  * each direction. Keep those definitions on the range-recovery path.
  */
-static bool nrpyl_material_capture_logs(
+static inline bool nrpyl_material_capture_logs(
       double T,
       double mu_e,
       double eta,
@@ -136,7 +137,7 @@ static bool nrpyl_material_capture_logs(
   return true;
 }
 
-static bool nrpyl_material_cc_moment(
+static inline bool nrpyl_material_cc_moment(
       double T,
       int weight,
       double eta,
@@ -210,7 +211,7 @@ static bool nrpyl_material_cc_moment(
                    relaxation));
 }
 
-static ghl_error_codes_t nrpyl_material_publish_cc(
+static inline ghl_error_codes_t nrpyl_material_publish_cc(
       double T,
       double eta,
       const nrpyl_fermi_integrals *fermi,
@@ -293,7 +294,7 @@ static inline bool nrpyl_material_capture_slopes(
   return true;
 }
 
-static ghl_error_codes_t nrpyl_material_capture(
+static inline ghl_error_codes_t nrpyl_material_capture(
       const nrpyl_material_state *state,
       const nrpyl_fermi_integrals *fermi,
       double T,
@@ -342,7 +343,7 @@ static ghl_error_codes_t nrpyl_material_capture(
         blocked, unblocked, absorption, log_moments, out);
 }
 
-static ghl_error_codes_t nrpyl_material_fill_cc(
+static inline ghl_error_codes_t nrpyl_material_fill_cc(
       const ghl_nrpyleakage_config *config,
       const ghl_nrpyleakage_medium *medium,
       const nrpyl_material_state *state,
@@ -374,7 +375,7 @@ static ghl_error_codes_t nrpyl_material_fill_cc(
 
   double log_moments[2][3];
   ghl_error_codes_t error = nrpyl_cc_decay_integrate(
-        T, state->mu_e, eta, sign, state->reaction_gap, NULL, NULL, NULL, log_moments);
+        T, state->mu_e, eta, sign, state->reaction_gap, NULL, NULL, log_moments);
   if(error != ghl_success) {
     return error;
   }

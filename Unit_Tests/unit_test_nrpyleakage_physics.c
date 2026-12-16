@@ -1497,11 +1497,6 @@ static void check_point_alpha_scattering(const char *path) {
   fclose(file);
 }
 
-/**
- * Run all table-free NRPyLeakage physics checks.
- *
- * @return Zero after every check passes.
- */
 static void check_coherent_domain(void) {
   const ghl_nrpyleakage_medium valid = { .use_coherent_scattering = true,
                                          .use_alpha_scattering = true,
@@ -1518,10 +1513,12 @@ static void check_coherent_domain(void) {
      != ghl_error_nrpyleakage_medium_invalid) {
     ghl_error("Coherent scattering accepted a missing output\n");
   }
-  double total = -1.0, components[2] = { -2.0, -3.0 };
-  ghl_abort_if_error(
-        nrpyl_coherent_scattering_coefficients(NULL, NAN, NAN, NAN, &total, components));
-  if(total != 0.0 || components[0] != 0.0 || components[1] != 0.0) {
+  double total = -1.0;
+  nrpyl_coherent_components components = { { -2.0, -3.0 }, true };
+  ghl_abort_if_error(nrpyl_coherent_scattering_coefficients(
+        NULL, NAN, NAN, NAN, &total, &components));
+  if(total != 0.0 || components.coefficient[0] != 0.0 || components.coefficient[1] != 0.0
+     || components.lost_range) {
     ghl_error("Disabled coherent scattering retained total or component opacity\n");
   }
   for(int missing = 0; missing < 4; ++missing) {
@@ -1586,20 +1583,22 @@ static void check_coherent_domain(void) {
      || nrpyl_moment_ratio(0., 3., 2., 9.) != 1.5) {
     ghl_error("Incorrect generic moment ratio or dilute limit\n");
   }
-  volatile double extreme_eta[] = { -INFINITY, INFINITY, NAN };
-  const double expected_ratio[] = { 12., 1.5, 1.5 };
-  for(size_t i = 0; i < sizeof expected_ratio / sizeof *expected_ratio; ++i) {
-    const double ratio = nrpyl_coherent_moment_ratio(extreme_eta[i], 3., 2., false);
-    if(ratio != expected_ratio[i]) {
-      ghl_error("Incorrect coherent F4/F2 at eta=%g: %g\n", extreme_eta[i], ratio);
-    }
+  if(nrpyl_coherent_moment_ratio(-INFINITY, false) != 12.
+     || nrpyl_coherent_moment_ratio(INFINITY, false) != INFINITY
+     || !robust_isnan(nrpyl_coherent_moment_ratio(NAN, false))) {
+    ghl_error("Incorrect coherent F4/F2 at nonfinite degeneracy\n");
   }
-  const double energy_ratio = nrpyl_coherent_moment_ratio(12., 3., 2., true);
+  const double energy_ratio = nrpyl_coherent_moment_ratio(12., true);
   if(!(isfinite(energy_ratio) && energy_ratio > 0.0)) {
     ghl_error("Incorrect coherent F5/F3 at eta=12: %g\n", energy_ratio);
   }
 }
 
+/**
+ * Run all table-free NRPyLeakage physics checks.
+ *
+ * @return Zero after every check passes.
+ */
 int main(int argc, char **argv) {
   if(argc > 2) {
     fprintf(stderr, "Usage: %s [ALPHA_FIXTURE.bin]\n", argv[0]);

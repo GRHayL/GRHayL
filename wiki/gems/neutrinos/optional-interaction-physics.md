@@ -22,9 +22,9 @@ Here $\rho$ is the mass density in cgs units, $m_u$ is the atomic mass unit, and
 
 Evidence (descriptive behavior): `NRPyLeakage_coherent_scattering.h::nrpyl_coherent_scattering_coefficients`.
 
-For a trace mass fraction, $C$ can be subnormal even when the grey opacity is normal. The material evaluator checks the heavy and alpha coefficients individually when both are active. It recomputes $C$ at a scaled reference density and restores $\rho/\rho_{\mathrm{ref}}$ and $T^2$ in logarithms before rounding each opacity.
+For a trace mass fraction, $C$ can be subnormal even when the grey opacity is normal. The material evaluator checks each active coefficient separately. An absent target or vanishing weak charge gives exactly zero opacity. When a positive contribution loses range, the evaluator recomputes $C$ at a scaled reference density and restores $\rho/\rho_{\mathrm{ref}}$ and $T^2$ in logarithms before rounding each opacity.
 
-Evidence (descriptive behavior): `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c::coherent_log_scale`.
+Evidence (descriptive behavior): `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c::nrpyl_material_nuclei`.
 
 The grey averages use $T^2 F_4/F_2$ for number and $T^2 F_5/F_3$ for energy. The evaluator linearly interpolates the ratio table for $-20\le\eta\le12$, uses the dilute ratios 12 and 20 below that interval, and uses reflected Fermi–Dirac polynomials above it. When the added scattering is appreciable along an optically thick path, it shortens the transport mean free path and can slow diffusion when optical depths are recomputed. The elastic terms leave local free emission and beta rates unchanged. [Coherent scattering implementation](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_scattering.h) · [Burrows, Reddy & Thompson](https://arxiv.org/abs/astro-ph/0404432)
 

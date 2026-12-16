@@ -49,7 +49,7 @@ static double heavy_nucleus_grey(replay *r) {
   double coefficient = NAN;
   require_success(
         r, nrpyl_coherent_scattering_coefficient(&medium, rho, 0., 0., &coefficient));
-  const double actual = nrpyl_coherent_opacity(coefficient * T * T, eta, 0., 1., energy);
+  const double actual = nrpyl_coherent_opacity(coefficient * T * T, eta, energy);
   if(analytical == 0.) {
     compare(r, native, 0., 0.);
     compare(r, matched, 0., 0.);
@@ -164,8 +164,7 @@ static double heavy_nucleus_matched(replay *r) {
   double coefficient = NAN;
   require_success(
         r, nrpyl_coherent_scattering_coefficient(&medium, rho, 0., 0., &coefficient));
-  const double opacity
-        = nrpyl_coherent_opacity(coefficient * T * T, eta, 0., 1., moment == 1);
+  const double opacity = nrpyl_coherent_opacity(coefficient * T * T, eta, moment == 1);
   compare(r, opacity, saved_grhayl, 2.05e-6);
   compare(r, opacity, quadrature, 2.05e-6);
   return compare(r, opacity, weakrates, 2.05e-6);
@@ -186,9 +185,9 @@ static double alpha_scattering_grey(replay *r) {
         r, nrpyl_coherent_scattering_coefficient(&medium, rho, 0., 0., &coefficient));
   const double scale = coefficient * T * T;
   const double number_error
-        = compare(r, nrpyl_coherent_opacity(scale, eta, 0., 1., false), number, 2.05e-6);
+        = compare(r, nrpyl_coherent_opacity(scale, eta, false), number, 2.05e-6);
   const double energy_error
-        = compare(r, nrpyl_coherent_opacity(scale, eta, 0., 1., true), energy, 2.05e-6);
+        = compare(r, nrpyl_coherent_opacity(scale, eta, true), energy, 2.05e-6);
   return fmax(number_error, energy_error);
 }
 
@@ -508,14 +507,16 @@ static double nucleon_decay_moments(replay *r) {
   const double nurates_e = read_double(r);
   const double analytic[2] = { analytic_n, analytic_e };
   const double nurates[2] = { nurates_n, nurates_e };
-  double scalar[2], emission[2], inverse[2], material[2];
-  require_success(
-        r, nrpyl_cc_decay_moments(T, mu_e, eta, sign, q, mode, scalar, scalar + 1));
-  require_success(
-        r, nrpyl_cc_decay_joint_moments(
-                 T, mu_e, eta, sign, q, emission, inverse,
-                 mode == nrpyl_cc_decay_material_emission ? material : NULL));
-  const double *computed = mode == nrpyl_cc_decay_material_emission  ? material
+  double scalar[2], emission[2], inverse[2], logs[2][3];
+  require_success(r, nrpyl_cc_decay_integrate(T, mu_e, eta, sign, q, NULL, NULL, logs));
+  for(int k = 0; k < 2; ++k) {
+    scalar[k] = exp(logs[k][mode]);
+  }
+  if(mode != nrpyl_cc_decay_material_emission) {
+    require_success(
+          r, nrpyl_cc_decay_integrate(T, mu_e, eta, sign, q, emission, inverse, logs));
+  }
+  const double *computed = mode == nrpyl_cc_decay_material_emission  ? scalar
                            : mode == nrpyl_cc_decay_blocked_emission ? emission
                                                                      : inverse;
   double maximum = 0.;

@@ -16,7 +16,7 @@ nrpyl_nc_publish_factors(double result[3][2][2], double out[3][2][2]) {
   for(int s = 0; s < 3; ++s) {
     for(int target = 0; target < 2; ++target) {
       for(int k = 0; k < 2; ++k) {
-        if(!(result[s][target][k] > 0.0) || !robust_isfinite(result[s][target][k])) {
+        if(!robust_isfinite(result[s][target][k]) || !(result[s][target][k] > 0.0)) {
           return ghl_error_nrpyleakage_blocking;
         }
       }
