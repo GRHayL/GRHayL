@@ -22,7 +22,7 @@ Here $\rho$ is the mass density in cgs units, $m_u$ is the atomic mass unit, and
 
 Evidence (descriptive behavior): `NRPyLeakage_coherent_scattering.h::nrpyl_coherent_scattering_coefficients`.
 
-For a trace mass fraction, $C$ can be subnormal even when the grey opacity is normal. The material evaluator recomputes $C$ at a scaled reference density and restores $\rho/\rho_{\mathrm{ref}}$ and $T^2$ in logarithms before rounding each opacity.
+For a trace mass fraction, $C$ can be subnormal even when the grey opacity is normal. The material evaluator checks the heavy and alpha coefficients individually when both are active. It recomputes $C$ at a scaled reference density and restores $\rho/\rho_{\mathrm{ref}}$ and $T^2$ in logarithms before rounding each opacity.
 
 Evidence (descriptive behavior): `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c::coherent_log_scale`.
 
@@ -53,7 +53,7 @@ The correction uses stationary free targets. It substitutes the weak Dirac, Paul
 
 Four-node Lagrange interpolation uses one-sided stencils at the boundaries. The public query covers $0.1\le T\le50$ MeV and $|\eta|\le40$ on a logarithmic temperature grid. Configured optical-depth and material calls also cover $0.01\le T\le0.1$ MeV and $|\eta|\le47\tfrac13$ on a linear temperature grid. The grids share knots at $0.1$ MeV. The cold evaluator recognizes the StellarCollapse value $\exp(-2\log 10)$ MeV at the lower edge.
 
-All LTE material calls use opposite electron-flavor degeneracies and share the extension. In the cold interval the positive leg uses a chemical-potential grid through $T|\eta|=74/3$ MeV. Above $0.1$ MeV the packed positive grid extends the $|\eta|\le40$ domain through $T|\eta|\le26.25$ MeV. The negative leg uses the stored dilute limit. The evaluator checks positivity and finiteness and rejects extrapolation.
+All LTE material calls use opposite electron-flavor degeneracies and share the extension. Both cold and warm grids extend the positive leg through $T|\eta|\le26.25$ MeV. The negative leg uses the stored dilute limit. The evaluator checks positivity and finiteness and rejects extrapolation.
 
 Evidence (descriptive behavior): `NRPyLeakage_nc_recoil.c::nc_warm_material_domain`; corroboration: `NRPyLeakage_interactions.h::nrpyl_select_nc_recoil`.
 
@@ -104,7 +104,7 @@ Evidence (descriptive behavior): `NRPyLeakage_interactions.h::nrpyl_selected_bet
 
 #### Nucleon Decay Quadrature
 
-All callers use the same 16-point Gauss–Legendre rule for material emission, blocked emission and inverse absorption. The quadrature squares the distance from the upper edge of each panel to resolve the charged-lepton momentum threshold. It refines the panels at high temperature. It removes the largest occupation exponent for each channel and restores it in the logarithm of the moment. Thin panels resolve the endpoints and both Fermi edges. Beyond 48 thermal widths, panels grow geometrically with distance from the charged-lepton threshold. This bounds the work in wide cold windows. [Cost comparison conventions](implementation-flow.md#interaction-cost)
+All callers use the same 16-point Gauss–Legendre rule for material emission, blocked emission and inverse absorption. All panels use $\sqrt{x_{\max}-x}$ measured from the physical threshold, even when a Fermi edge lies just inside it. For $x_{\max}\le32$, both vacancy factors share one exponential per node. It refines the panels at high temperature. It removes the largest occupation exponent for each channel and restores it in the logarithm of the moment. Thin panels resolve the endpoints and both Fermi edges. Beyond 48 thermal widths, panels grow geometrically with distance from the charged-lepton threshold. This bounds the work in wide cold windows. [Cost comparison conventions](implementation-flow.md#interaction-cost)
 
 Evidence (descriptive behavior): `NRPyLeakage_nucleon_decay.c::decay_scalar`; corroboration: `NRPyLeakage_nucleon_decay.h::nrpyl_cc_decay_window`.
 
@@ -116,7 +116,7 @@ The explicit electron-flavor evaluator adds local, radiation-dependent exchange 
 
 Evidence (scientific/interface requirement): `ghl_nrpyleakage.h::ghl_nrpyleakage_pair_sources`; corroboration: `ghl_nrpyleakage_material.h::NRPyLeakage_compute_material_rates_v1`.
 
-Electron–positron annihilation supplies forward emission only. Inverse annihilation depends on both radiation distributions and can compete with forward emission in sufficiently irradiated material, even where local thermal pair production and optical depth are small. Its omission can leave a nonzero LTE energy or number residual. The grey source gives a local gain and the specified reciprocal loss channels for supplied moments. A microscopic net collision calculation requires the omitted inverse reaction and spectral and angular information. [Foucart, Sects. 3.2.2 and 5.1](https://doi.org/10.1007/s41115-023-00016-y) · [Pair equations and integration limits](../../../docs/raw/NRPyLeakage_pair_rates.md)
+Electron–positron annihilation supplies forward emission only. When the dilute lepton would drive the weak prefactor into the subnormal range, leakage combines its log fugacity with the dimensional normalization before computing the number rate. Inverse annihilation depends on both radiation distributions and can compete with forward emission in sufficiently irradiated material, even where local thermal pair production and optical depth are small. Its omission can leave a nonzero LTE energy or number residual. The grey source gives a local gain and the specified reciprocal loss channels for supplied moments. A microscopic net collision calculation requires the omitted inverse reaction and spectral and angular information. [Foucart, Sects. 3.2.2 and 5.1](https://doi.org/10.1007/s41115-023-00016-y) · [Pair equations and integration limits](../../../docs/raw/NRPyLeakage_pair_rates.md)
 
 Evidence (descriptive behavior): `NRPyLeakage_compute_pair_sources.c::NRPyLeakage_compute_pair_sources`.
 

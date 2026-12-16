@@ -32,20 +32,6 @@ static bool nrpyl_material_from_log(double logarithm, double *value) {
   return robust_isfinite(*value);
 }
 
-static double nrpyl_material_log_fermi(int order, double eta, double fd) {
-  if(eta < -40.0 && !nrpyl_isnormal(fd)) {
-    /* At eta < -40 the next fugacity term is below binary64 precision. */
-    return lgamma(order + 1.0) + eta;
-  }
-  return log(fd);
-}
-
-static double
-nrpyl_material_log_equilibrium(double T, double eta, double fd, int order) {
-  return log(4.0 * M_PI / NRPyLeakage_hc3) + (order + 1) * log(T)
-         + nrpyl_material_log_fermi(order, eta, fd);
-}
-
 static bool nrpyl_material_equilibrium(
       double T,
       double eta,

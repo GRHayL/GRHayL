@@ -32,6 +32,7 @@ static void decay_scalar(
       int sign,
       double q,
       double hi,
+      bool need_material,
       double logs[2][3]) {
   const double step = decay_step(T);
   const double mass = NRPyLeakage_m_e_c2;
@@ -42,7 +43,19 @@ static void decay_scalar(
   /* Keep the low bits of the lepton edge near the upper endpoint. */
   const double correction = a > hi * .5 ? (hi - a) + fmin(z0, 0.) : 0.;
   const double separation = (a - b) + correction;
-  const double edge[] = { 0., fmin(a, b), fmax(a, b), hi };
+  /* On short windows use one exponential per node. Normalize each
+   * vacancy by its maximum and recover the paired normalization below.
+   * No edge splits are needed when the entire window fits in exp(x). */
+  const bool short_window = hi <= 32.;
+  const double edge[]
+        = { 0., short_window ? 0. : fmin(a, b), short_window ? hi : fmax(a, b), hi };
+  double l0 = 0., l1 = 0., n0 = 0., n1 = 0.;
+  if(short_window) {
+    l0 = exp(fmin(c, 0.));
+    l1 = exp(-fmax(c, 0.));
+    n0 = exp(fmin(hi - eta, 0.));
+    n1 = exp(fmin(hi, eta));
+  }
   const double low_correction = a <= b ? correction : 0.;
   const double high_correction = correction - low_correction;
   const double gap = -sign * q;
@@ -73,27 +86,45 @@ static void decay_scalar(
                               : panel + 1 >= panels
                                     ? left
                                     : right - (right - left) * (panel + 1) / panels;
-        const double width = top - bottom;
+        /* Integrate in sqrt(hi-x) across every panel, including the
+         * neighbor of a Fermi edge arbitrarily close to threshold. */
+        const double root = sqrt(hi - top);
+        const double dr = (top - bottom) / (sqrt(hi - bottom) + root);
         for(int i = 0; i < 16; ++i) {
-          /* Square the distance from the upper edge to resolve p_l=0. */
           const double u = nrpyl_decay_nodes[i];
-          const double dx = width * u * u;
+          const double du = dr * u;
+          const double dx = du * (2. * root + du);
           const double x = top - dx;
           const double y = (hi - top) + dx;
           const double v = x / hi, w = y / hi, excess = kinetic * w;
           const double phase = (rest + excess) * sqrt(w * (2. * rest + excess));
           const double pref
-                = nrpyl_decay_weights[i] * 2. * u * (width / hi) * v * v * phase;
-          const double dz = ((c - top) + correction) + dx;
-          const double dn = (top - eta) - dx;
-          const double lepton = pref / (1. + exp(-fabs(dz)));
-          const double m = lepton * exp(fmin(0., ((a - top) + correction) + dx));
-          const double distance = k == 0   ? ((edge[1] - top) + low_correction) + dx
-                                  : k == 2 ? ((top - edge[2]) - high_correction) - dx
-                                           : 0.;
-          const double pair = lepton * exp(-distance) / (1. + exp(-fabs(dn)));
-          unblocked[0] += m;
-          unblocked[1] += m * v;
+                = nrpyl_decay_weights[i] * 2. * (root + du) * (dr / hi) * v * v * phase;
+          double pair;
+          if(short_window) {
+            const double ex = exp(x);
+            const double lepton = l0 + l1 * ex;
+            pair = pref * ex / (lepton * (n0 * ex + n1));
+            if(need_material) {
+              const double m = pref / lepton;
+              unblocked[0] += m;
+              unblocked[1] += m * v;
+            }
+          }
+          else {
+            const double dz = ((c - top) + correction) + dx;
+            const double dn = (top - eta) - dx;
+            const double lepton = pref / (1. + exp(-fabs(dz)));
+            if(need_material) {
+              const double m = lepton * exp(fmin(0., ((a - top) + correction) + dx));
+              unblocked[0] += m;
+              unblocked[1] += m * v;
+            }
+            const double distance = k == 0   ? ((edge[1] - top) + low_correction) + dx
+                                    : k == 2 ? ((top - edge[2]) - high_correction) - dx
+                                             : 0.;
+            pair = lepton * exp(-distance) / (1. + exp(-fabs(dn)));
+          }
           paired[0] += pair;
           paired[1] += pair * v;
         }
@@ -111,8 +142,11 @@ static void decay_scalar(
         = fmin(-z0, 0.) + (eta < -40. ? 0. : fmin(eta, 0.)) - fmax(separation, 0.);
   for(int i = 0; i < 2; ++i) {
     const double base = scale + i * log_hi;
-    const double common = base + log(paired[i]);
-    logs[i][nrpyl_cc_decay_material_emission] = base + log(unblocked[i]) + fmin(c, 0.);
+    const double common
+          = base + log(paired[i]) + (short_window ? fmax(-separation, 0.) : 0.);
+    if(need_material) {
+      logs[i][nrpyl_cc_decay_material_emission] = base + log(unblocked[i]) + fmin(c, 0.);
+    }
     logs[i][nrpyl_cc_decay_blocked_emission] = common + forward;
     logs[i][nrpyl_cc_decay_inverse_absorption] = common + inverse;
   }
@@ -154,7 +188,7 @@ ghl_error_codes_t nrpyl_cc_decay_integrate(
   if(!logs) {
     logs = local;
   }
-  decay_scalar(T, mu_e, eta, sign, q, hi, logs);
+  decay_scalar(T, mu_e, eta, sign, q, hi, !inverse || material, logs);
   for(int i = 0; i < 2; ++i) {
     logs[i][2] -= log(fd[i]);
   }

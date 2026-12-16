@@ -1180,6 +1180,54 @@ static void check_leakage_input_domains(void) {
   }
 }
 
+static void check_dilute_leakage(void) {
+  const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
+  const ghl_neutrino_optical_depths thick
+        = { { 100., 100. }, { 100., 100. }, { 100., 100. } },
+        thin = { 0 };
+  const ghl_nrpyleakage_config scatter = { .scatter_neutrons = true },
+                               pair = { .pair_nue_anue = true };
+  const double rho = 4.44e6 / NRPyLeakage_units_geom_to_cgs_D, T = .01;
+  const double scale = nrpyl_free_neutron_strength(test_xn)
+                       * nrpyl_nucleon_opacity_scale(T, 4.44e6)
+                       * NRPyLeakage_units_geom_to_cgs_L;
+  const double saved_mue = test_mue, saved_muhat = test_muhat;
+  test_muhat = 0.;
+  for(int sign = -1; sign <= 1; sign += 2) {
+    ghl_neutrino_opacities single, combined;
+    double R, Q;
+    for(int i = 0; i < 2; ++i) {
+      test_mue = sign * T * (i ? 760. : 715.);
+      ghl_abort_if_error(NRPyLeakage_compute_neutrino_opacities_with_config(
+            &scatter, NULL, &eos, rho, .4, T, &thick, &single));
+      ghl_abort_if_error(
+            NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_config(
+                  &scatter, NULL, &eos, rho, .4, T, &thick, &combined, &R, &Q));
+      for(int m = 0; m < 2; ++m) {
+        const double expected = scale * (m ? 20. : 12.);
+        close_value(
+              sign > 0 ? single.anue[m] : single.nue[m], expected, "dilute opacity");
+        close_value(
+              sign > 0 ? combined.anue[m] : combined.nue[m], expected,
+              "combined dilute opacity");
+      }
+    }
+    ghl_nrpyleakage_pair_coefficients packet;
+    test_mue = sign * 7100.;
+    ghl_abort_if_error(
+          NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coefficients(
+                &pair, NULL, &eos, rho, .4, 10., &thin, &combined, &R, &Q, &packet));
+    require(Q < 0., "lost dilute pair cooling");
+    close_value(
+          Q,
+          -2. * NRPyLeakage_units_cgs_to_geom_Q
+                * packet.eta_E[0][ghl_nrpyleakage_pair_annihilation],
+          "dilute pair cooling");
+  }
+  test_mue = saved_mue;
+  test_muhat = saved_muhat;
+}
+
 static void check_pair_extraction_selection(void) {
   const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
   const ghl_neutrino_optical_depths thin = { 0 };
@@ -3015,6 +3063,7 @@ int main(int argc, char **argv) {
   check_cold_pair_reference(cold_pair_reference);
   check_pair_vacuum();
   check_extreme_pair_extraction();
+  check_dilute_leakage();
   check_pair_extraction_selection();
   replay_defaults(default_reference_path);
   check_blocking_and_capture_controls();

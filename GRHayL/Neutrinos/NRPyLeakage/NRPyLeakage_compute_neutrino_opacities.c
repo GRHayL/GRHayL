@@ -72,11 +72,11 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
   }
   const double tmp_5 = nue_fd.F4;
   const double tmp_6 = nrpyl_nucleon_opacity_scale(T, rho_cgs);
-  const double tmp_7 = tmp_5 * tmp_6 / nue_fd.F2;
+  const double tmp_7 = tmp_6 * nrpyl_moment_ratio(tmp_4, tmp_5, nue_fd.F2, 12.);
   const double tmp_10 = nrpyl_free_neutron_strength(B_n);
   const double tmp_11 = nrpyl_free_proton_strength(B_p);
   const double tmp_12 = nue_fd.F5;
-  const double tmp_15 = tmp_12 / nue_fd.F3;
+  const double tmp_15 = nrpyl_moment_ratio(tmp_4, tmp_12, nue_fd.F3, 20.);
   const double tmp_17 = tmp_11 * tmp_6;
   const double tmp_18 = exp(-tau->anue[0]);
   const double tmp_20
@@ -111,9 +111,9 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
     return error;
   }
   const double tmp_21 = anue_fd.F4;
-  const double tmp_22 = tmp_21 / anue_fd.F2;
+  const double tmp_22 = nrpyl_moment_ratio(tmp_20, tmp_21, anue_fd.F2, 12.);
   const double tmp_24 = anue_fd.F5;
-  const double tmp_26 = tmp_24 / anue_fd.F3;
+  const double tmp_26 = nrpyl_moment_ratio(tmp_20, tmp_24, anue_fd.F3, 20.);
   const double tmp_28 = heavy_fd.F4 / heavy_fd.F2;
   const double tmp_30 = heavy_fd.F5 / heavy_fd.F3;
   double wm_sc[3][2][2];

@@ -114,7 +114,8 @@ static inline bool nrpyl_decay_normalization(double eta, double *F2, double *F3)
 }
 
 /* logs[weight][mode] contains the dimensional-scale-free logarithms.
- * Supplying only logs requests all three modes without exponentiating. */
+ * Supplying only logs requests all three modes without exponentiating.
+ * With inverse output, the material log is computed only for material output. */
 ghl_error_codes_t nrpyl_cc_decay_integrate(
       double T,
       double mu_e,

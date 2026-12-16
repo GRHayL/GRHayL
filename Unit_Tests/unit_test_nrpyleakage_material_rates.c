@@ -414,6 +414,13 @@ static void check_decay_quadrature(void) {
         == ghl_success);
   REQUIRE(n == 0. && e == 0.);
   double emit[2], inverse[2], material[2];
+  /* Independent integral in sqrt(1-x), with both edges at x=0.9999. */
+  REQUIRE(
+        nrpyl_cc_decay_joint_moments(
+              1., NRPyLeakage_m_e_c2 + .0001, .9999, -1, NRPyLeakage_m_e_c2 + 1., emit,
+              inverse, material)
+        == ghl_success);
+  REQUIRE(fabs(material[1] / .053167162382098618 - 1.) < 5.e-12);
   REQUIRE(
         nrpyl_cc_decay_joint_moments(0., 0., 0., 1, -2., emit, inverse, material)
         == invalid);
@@ -1164,6 +1171,21 @@ static void check_trace_scattering(void) {
           expected.number * 1.e-304, expected.energy * 1.e-304, actual.number,
           actual.energy);
   }
+
+  /* A normal alpha contribution must not hide a subnormal heavy component. */
+  ghl_nrpyleakage_config mixed = config;
+  mixed.alpha_scattering = true;
+  medium.use_alpha_scattering = medium.has_X_a = true;
+  medium.X_a = .05;
+  medium.X_h = 1.e-318;
+  ghl_abort_if_error(NRPyLeakage_compute_prepared_material_rates_v1(
+        &mixed, &medium, &state, rho, .2, 50., &trace, NULL));
+  REQUIRE(
+        trace.species[0].scatter_heavy_nucleus.number
+        == (expected.number * 10.) * medium.X_h);
+  REQUIRE(
+        trace.species[0].scatter_heavy_nucleus.energy
+        == (expected.energy * 10.) * medium.X_h);
 
   /* A zero abundance needs no representative mass or charge. */
   medium.X_h = 0.;

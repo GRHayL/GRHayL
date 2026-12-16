@@ -69,6 +69,7 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
   double temperature_weights[4];
   const float (*row[4])[2][2][2];
   const bool cold = T < 0.1 || (cold_material && beyond_warm_grid);
+  const int skip = cold ? NRPYL_NC_RECOIL_COLD_ETA_SKIP : NRPYL_NC_RECOIL_ETA_SKIP;
   int i;
   if(cold) {
     const double coordinate
@@ -83,7 +84,7 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
   }
   double result[3][2][2] = { 0 };
   for(int s = 0; s < 2; ++s) {
-    int j;
+    int j, offset = skip;
     double eta_weights[4];
     const double abs_eta = fabs(eta[s]);
     const float (*rows[4])[2][2][2];
@@ -113,6 +114,7 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
       else {
         /* Rows run from high to low mu. The hottest row has the
          * shortest stencil because the extension starts at mu = 40 T. */
+        offset = 0;
         const double coordinate
               = NRPYL_NC_RECOIL_WARM_MATERIAL_MU_FIRST
                 - T * abs_eta * NRPYL_NC_RECOIL_WARM_MATERIAL_INV_MU_STEP;
@@ -138,6 +140,7 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
             NRPYL_NC_RECOIL_COLD_ETA_COUNT, &j, eta_weights);
     }
     else if(eta[s] > NRPYL_NC_RECOIL_COLD_ETA_MAX) {
+      offset = 0;
       nc_weights(
             T * eta[s] * NRPYL_NC_RECOIL_COLD_DEGENERATE_INV_MU_STEP,
             NRPYL_NC_RECOIL_COLD_DEGENERATE_MU_COUNT, &j, eta_weights);
@@ -156,8 +159,10 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
     for(int u = 0; u < 4; ++u) {
       for(int v = 0; v < 4; ++v) {
         const double w = temperature_weights[u] * eta_weights[v];
-        const float *proton = rows[u][j + v][0][sign];
-        const float *neutron = rows[u][j + v][1][sign];
+        /* Preserve the logical stencil on the constant dilute prefix. */
+        const int column = j + v > offset ? j + v - offset : 0;
+        const float *proton = rows[u][column][0][sign];
+        const float *neutron = rows[u][column][1][sign];
         result[s][0][0] += w * proton[0];
         result[s][0][1] += w * proton[1];
         result[s][1][0] += w * neutron[0];
@@ -170,7 +175,7 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
    * Only temperature interpolation and the average over signs remain.
    */
   const int center
-        = (cold ? NRPYL_NC_RECOIL_COLD_ETA_COUNT : NRPYL_NC_RECOIL_ETA_COUNT) / 2;
+        = (cold ? NRPYL_NC_RECOIL_COLD_ETA_COUNT : NRPYL_NC_RECOIL_ETA_COUNT) / 2 - skip;
   for(int u = 0; u < 4; ++u) {
     const double w = 0.5 * temperature_weights[u];
     for(int target = 0; target < 2; ++target) {

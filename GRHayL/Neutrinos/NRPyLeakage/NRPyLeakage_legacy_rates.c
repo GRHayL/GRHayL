@@ -71,13 +71,14 @@ validate_raw_species(const ghl_nrpyleakage_legacy_species_raw_rates *restrict r)
    * positive validated Fermi integrals, nonnegative blocking populations and
    * beta moments, and normalized fractions. EnsureFinite has already rejected
    * every nonfinite channel product before this check. Only the independently
-   * formed equilibrium moments and mean underflow still need validation.
-   * The mean cannot overflow: for positive degeneracy F2 >= 1 and finite J
-   * bounds T*F3 when T >= 1 (T < 1 already bounds it by finite F3). For the
-   * exponential tail F3/F2 <= 4, while successful T^5 evaluation bounds T.
+   * formed equilibrium moments still need validation. Both fitted branches
+   * give F3/F2 > 1, so multiplying the ratio by positive T cannot underflow
+   * to zero. Finite J bounds the mean on the positive-degeneracy branch
+   * for T >= 1. In the dilute tail F3/F2 <= 4 and the heavy flavor at
+   * zero degeneracy bounds T through its own equilibrium energy density.
    */
-  const bool invalid = !robust_isfinite(r->n_eq_cgs) || !robust_isfinite(r->J_eq_mev_cgs)
-                       || r->mean_energy_mev <= 0.0;
+  const bool invalid
+        = !robust_isfinite(r->n_eq_cgs) || !robust_isfinite(r->J_eq_mev_cgs);
   if(invalid) {
     return ghl_error_nrpyleakage_nonfinite_output;
   }
@@ -201,8 +202,8 @@ static ghl_error_codes_t compute_kernel(
         = (channel_mask & ghl_nrpyleakage_legacy_channel_nucleon_scattering) != 0;
 
   nrpyl_fermi_integrals leptons[2];
+  const double eta_e = compute_pair ? mu_e * (1.0 / T) : 0.;
   if(compute_pair) {
-    const double eta_e = mu_e * (1.0 / T);
     for(int i = 0; i < 2; ++i) {
       const double z = i == 0 ? eta_e : -eta_e;
       const ghl_error_codes_t f3 = evaluate_fermi_dirac_integral(3, z, &leptons[i].F3);
@@ -260,9 +261,10 @@ static ghl_error_codes_t compute_kernel(
   double plasmon_energy_coefficient = 0.0;
   if(compute_pair) {
     const nrpyl_annihilation_factors pair = nrpyl_compute_annihilation_factors(
-          leptons[0].F3, leptons[0].F4, leptons[1].F3, leptons[1].F4, tmp_26, pow(T, 9));
+          T, eta_e, leptons[0].F3, leptons[0].F4, leptons[1].F3, leptons[1].F4, tmp_26,
+          pow(T, 9));
     const double tmp_21 = pair.blocking_exponent;
-    const double tmp_28 = pair.phase_space * tmp_26;
+    const double tmp_28 = pair.number_rate;
     double tmp_29_factor_anue, tmp_29_factor_nue;
     if(!legacy_pair_vacancies(
              tmp_21, eta, &tmp_29_factor_nue, &tmp_29_factor_anue, &pair_N_nux_factor)) {
@@ -326,9 +328,17 @@ static ghl_error_codes_t compute_kernel(
     r->neutrino_degeneracy = s == ghl_nrpyleakage_legacy_nux ? 0.0 : eta[s];
     r->F2 = fd[s].F2;
     r->F3 = fd[s].F3;
-    r->n_eq_cgs = number_scale * r->F2;
-    r->J_eq_mev_cgs = energy_scale * r->F3;
-    r->mean_energy_mev = T * r->F3 / r->F2;
+    if(r->neutrino_degeneracy < log(DBL_MIN)) {
+      r->n_eq_cgs
+            = exp(nrpyl_material_log_equilibrium(T, r->neutrino_degeneracy, r->F2, 2));
+      r->J_eq_mev_cgs
+            = exp(nrpyl_material_log_equilibrium(T, r->neutrino_degeneracy, r->F3, 3));
+    }
+    else {
+      r->n_eq_cgs = number_scale * r->F2;
+      r->J_eq_mev_cgs = energy_scale * r->F3;
+    }
+    r->mean_energy_mev = T * (r->F3 / r->F2);
     if(compute_scattering) {
       /* Cancel the dilute fugacity before applying the opacity scale. */
       r->F4 = fd[s].F4;

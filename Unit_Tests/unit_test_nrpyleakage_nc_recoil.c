@@ -131,6 +131,10 @@ static void check_prepared_recoil(void) {
                                { .334, 74. },
                                { .25, 105. },
                                { .333, 76. },
+                               { .099, 250. },
+                               { .1, 250. },
+                               { .1, 262.5 },
+                               { .100001, 250. },
                                { .100001, 246.6 },
                                { .616, 40.01 } };
   double factors[3][2][2];
@@ -174,7 +178,7 @@ static void check_prepared_recoil(void) {
     }
   }
   const double outside[][2]
-        = { { .25, 105.01 }, { .1, 250. }, { .15, 200. }, { .15, 250. }, { 1., 50. } };
+        = { { .25, 105.01 }, { .1, 262.51 }, { .15, 200. }, { .15, 250. }, { 1., 50. } };
   for(size_t i = 0; i < sizeof outside / sizeof *outside; ++i) {
     if(nrpyl_nc_recoil_prepared(outside[i][0], outside[i][1], factors)
        != ghl_error_nrpyleakage_blocking) {
@@ -331,9 +335,11 @@ int main(int argc, char **argv) {
 
 #if NRPyLeakage_enable_nc_recoil_form_factors
   check_stencil_bounds(
-        NRPYL_NC_RECOIL_T_COUNT, NRPYL_NC_RECOIL_ETA_COUNT, nrpyl_nc_factor);
+        NRPYL_NC_RECOIL_T_COUNT, NRPYL_NC_RECOIL_ETA_COUNT - NRPYL_NC_RECOIL_ETA_SKIP,
+        nrpyl_nc_factor);
   check_stencil_bounds(
-        NRPYL_NC_RECOIL_COLD_T_COUNT, NRPYL_NC_RECOIL_COLD_ETA_COUNT,
+        NRPYL_NC_RECOIL_COLD_T_COUNT,
+        NRPYL_NC_RECOIL_COLD_ETA_COUNT - NRPYL_NC_RECOIL_COLD_ETA_SKIP,
         nrpyl_nc_factor_cold);
   double f_repeat[3][2][2];
   /*

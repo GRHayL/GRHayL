@@ -19,14 +19,14 @@ To regenerate and compare the high-degeneracy material tables, run
 out=$(mktemp -d)
 gen=tools/generate_nc_recoil_table.py
 prefix=GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil
-python3 "$gen" --cold-degenerate --cold-degenerate-max-mu 24.66 --output "$out/cold_degenerate.h"
+python3 "$gen" --cold-degenerate --output "$out/cold_degenerate.h"
 python3 "$gen" --warm-material --output "$out/warm_material.h"
 for name in cold_degenerate warm_material; do
     cmp "$out/$name.h" "${prefix}_$name.h" || exit 1
 done
 ```
 
-The cold chemical-potential grid rounds the requested limit up to a third of an MeV and adds two upper stencil nodes. Warm rows use the same spacing in $\mu=T|\eta|$ and descend from the upper stencil knot for 26.25 MeV. Each row stops after the last knot needed for cubic interpolation above $\mu=40T$. The evaluator reuses the dilute endpoint for negative degeneracies. Above $\eta=80$ the generator splits the integral around the Fermi surface. Use `--cold` for the ordinary cold table and omit the grid option for the public warm table.
+Both material grids cover 26.25 MeV. The cold grid includes two stencil nodes above the last admitted knot. Warm rows use the same spacing in $\mu=T|\eta|$ and descend from the upper stencil knot for 26.25 MeV. Each row stops after the last knot needed for cubic interpolation above $\mu=40T$. The evaluator reuses the dilute endpoint for negative degeneracies. Above $\eta=80$ the generator splits the integral around the Fermi surface. Use `--cold` for the ordinary cold table and omit the grid option for the public warm table.
 
 Evidence (generated evidence): `generate_nc_recoil_table.py::warm_header`; corroboration: `NRPyLeakage_nc_recoil_warm_material.h::nrpyl_nc_warm_offset`, `NRPyLeakage_nc_recoil_cold_degenerate.h::nrpyl_nc_factor_cold_degenerate`.
 
@@ -77,7 +77,7 @@ Evidence (generated evidence): `NRPyLeakage_coherent_reference_ratio.h::nrpyl_co
 
 For recoil, use 161 equally spaced log-temperature nodes from $0.1$ to $50\,\mathrm{MeV}$ and 241 degeneracy nodes from $-40$ to $40$. The cold table uses four equally spaced linear-temperature nodes from $0.01$ to $0.1\,\mathrm{MeV}$ and adds 22 nodes at spacing $1/3$ to each end of the degeneracy grid. Evaluate each target and both interference signs using Horowitz Eq. 12 and the Appendix B form factors. Integrate over scattering cosine with 32 Gauss–Legendre nodes on $[-1,1]$ using the transport weight $1-\mu$. Divide by the zero-transfer Born angular integral $4(v_0^2+5a_0^2)/3$ in the same normalization, where $v_0$ and $a_0$ are the zero-transfer vector and axial factors.
 
-For each grey moment, integrate the transport ratio with 120 Gauss–Legendre nodes on $[0,\max(0,\eta)+65]$ in $x=E/T$. Use weights $x^4 f_{\rm FD}$ and $x^5 f_{\rm FD}$ and divide each integral by the integral of its weight with the same nodes. Evaluate in double precision. To reproduce the original node rounding, round the natural log of each positive factor to nine significant decimal digits, exponentiate, then emit the result to nine significant digits with a C float suffix. Array order is temperature, degeneracy, proton/neutron, antineutrino/neutrino (indices 0 and 1), and number/energy. Keep one degeneracy node per line.
+For each grey moment, integrate the transport ratio with 120 Gauss–Legendre nodes on $[0,\max(0,\eta)+65]$ in $x=E/T$. Use weights $x^4 f_{\rm FD}$ and $x^5 f_{\rm FD}$ and divide each integral by the integral of its weight with the same nodes. Evaluate in double precision. To reproduce the original node rounding, round the natural log of each positive factor to nine significant decimal digits, exponentiate, then emit the result to nine significant digits with a C float suffix. Array order is temperature, degeneracy, proton/neutron, antineutrino/neutrino (indices 0 and 1), and number/energy. For the ordinary tables the generator verifies the constant binary32 prefix at every temperature and retains one copy. Interpolation maps the omitted 63 warm or 115 cold columns to that copy while preserving the original grid weights.
 
 Evidence (generated evidence): `NRPyLeakage_nc_recoil_form_factors_table.h::nrpyl_nc_factor`; corroboration: `NRPyLeakage_nc_recoil_cold_table.h::nrpyl_nc_factor_cold`.
 

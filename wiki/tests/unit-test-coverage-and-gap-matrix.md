@@ -28,7 +28,7 @@ Evidence (descriptive behavior): `unit_test_nrpyleakage_physics.c`; corroboratio
 
 ### Cross-Cutting Error Keys, Helpers, And Run-Mode Gaps
 
-- **Error keys (`unit_test_code_error.c`).** Keys 0–90 require nonzero exits, with expected HDF5 skips. Keys 86–88 and 91–94 use direct enum aborts. The latter require exact statuses and diagnostics. See [Expected Failure And Error Keys](expected-failure-and-error-keys.md).
+- **Error keys (`unit_test_code_error.c`).** Keys 0–90 require matching pass markers and exit codes, including exit 1 for HDF5 skips. Keys 86–88 and 91–94 use direct enum aborts. The latter require exact statuses and diagnostics. See [Expected Failure And Error Keys](expected-failure-and-error-keys.md).
 - **Test-only helpers & generators:** Helper C/H files under `Unit_Tests/` and `ghl_unit_tests.h` are not installed production API; `make datagen` compiles generators without running them; ET_Legacy tests do not verify `implementations/GRHayLib/` Cactus integration.
 
 ## Sources

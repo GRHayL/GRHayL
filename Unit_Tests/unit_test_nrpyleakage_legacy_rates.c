@@ -887,16 +887,12 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
         memcmp(&blocking_staged, &blocking_untouched, sizeof(blocking_staged)) == 0,
         "overflowing blocking density changed raw output", 3127);
 
-  /*
-   * A positive FD moment can be representable while its product with T
-   * underflows. The strict raw mean energy must stay positive, so reject this
-   * finite-input endpoint without publishing the partially computed rates.
-   */
+  /* T times F3 underflows even though the mean energy is representable. */
   ghl_nrpyleakage_legacy_thermo_state cold_thermo;
   require_error(
         NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
               1.0e-4, 0.50, 1.0e-30, 0.0, 0.0, 0.0, 0.0, 0.50, 0.50, &cold_thermo),
-        ghl_success, "cold thermo with nonrepresentable mean energy", 3124);
+        ghl_success, "cold dilute thermo", 3124);
   const double cold_eta[ghl_nrpyleakage_legacy_species_count] = { -700.0, 0.0, 0.0 };
   const ghl_nrpyleakage_legacy_raw_rates cold_untouched
         = { .nux_single_species_multiplicity = 41 };
@@ -904,11 +900,10 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
   require_error(
         NRPyLeakage_compute_legacy_raw_rates_from_thermo(
               &cold_thermo, cold_eta, &cold_staged),
-        ghl_error_nrpyleakage_nonfinite_output,
-        "strict rejection of underflowing mean energy", 3124);
+        ghl_success, "cold dilute mean energy", 3124);
   require_condition(
-        memcmp(&cold_staged, &cold_untouched, sizeof(cold_staged)) == 0,
-        "underflowing mean energy changed raw output", 3124);
+        provider_values_close(cold_staged.species[0].mean_energy_mev / 1.e-30, 3.),
+        "incorrect dilute mean energy", 3124);
 
   /*
    * Keep the first FD group and all Fermi factors representable, then make a
@@ -1117,7 +1112,7 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
 }
 
 static void test_dilute_scattering(void) {
-  const double eta[3] = { 735., -735., 0. };
+  const double eta[3] = { 742., -742., 0. };
   const ghl_nrpyleakage_legacy_thermo_state state
         = { .rho = 1.e-10, .T = .01, .Ye = .1, .X_n = .9, .X_p = .1 };
   ghl_nrpyleakage_legacy_raw_rates raw;
@@ -1131,11 +1126,12 @@ static void test_dilute_scattering(void) {
               && provider_values_close(
                     r->kappa_s_N_proton_cgs / r->kappa_s_E_proton_cgs, .6),
         "dilute scattering ratio", 3130);
-  const double scale = 4. * M_PI / NRPyLeakage_hc3;
+  const double density = (8. * M_PI / NRPyLeakage_hc3) * 1.e-6 * exp(-371.) * exp(-371.);
   require_condition(
         r->n_eq_cgs > 0. && r->J_eq_mev_cgs > 0.
-              && provider_values_close(r->n_eq_cgs, scale * 1.e-6 * r->F2)
-              && provider_values_close(r->J_eq_mev_cgs, scale * 1.e-8 * r->F3),
+              && fabs(r->n_eq_cgs / density - 1.) < 3.e-13
+              && fabs(r->J_eq_mev_cgs / density - .03) < 1.e-14
+              && provider_values_close(r->mean_energy_mev, .03),
         "dilute equilibrium densities", 3130);
 }
 

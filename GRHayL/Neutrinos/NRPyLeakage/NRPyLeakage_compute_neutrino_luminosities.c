@@ -128,8 +128,8 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
   NRPYLEAKAGE_FD_OR_RETURN(positron_F4, 4, -tmp_1);
   NRPYLEAKAGE_FD_OR_RETURN(positron_F3, 3, -tmp_1);
   const nrpyl_annihilation_factors pair = nrpyl_compute_annihilation_factors(
-        electron_F3, tmp_2, positron_F3, positron_F4, T8, pow(T, 9));
-  const double pair_prefactor = pair.phase_space * T8;
+        T, tmp_1, electron_F3, tmp_2, positron_F3, positron_F4, T8, pow(T, 9));
+  const double pair_prefactor = pair.number_rate;
   const double tmp_38
         = (electron_brems ? brems_energy : 0.0)
           + NRPYL_ENABLED(
@@ -157,7 +157,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
   const double tmp_40 = nue_fd.F5;
   const double tmp_41 = nue_fd.F3;
   const double tmp_42 = nrpyl_nucleon_opacity_scale(T, rho_cgs);
-  const double tmp_43 = tmp_40 * tmp_42 / tmp_41;
+  const double tmp_43 = tmp_42 * nrpyl_moment_ratio(tmp_6, tmp_40, tmp_41, 20.);
   const double tmp_45 = nrpyl_free_neutron_strength(B_n);
   const double tmp_46 = ((NRPyLeakage_C_V - 1) * (NRPyLeakage_C_V - 1));
   const double tmp_47 = nrpyl_free_proton_strength(B_p);
@@ -181,7 +181,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
   }
   const double tmp_55 = anue_fd.F5;
   const double tmp_56 = anue_fd.F3;
-  const double tmp_57 = tmp_55 / tmp_56;
+  const double tmp_57 = nrpyl_moment_ratio(tmp_14, tmp_55, tmp_56, 20.);
   const double tmp_60 = heavy_fd.F3;
   const double tmp_61 = heavy_fd.F5 / tmp_60;
   // Free energy emission rate of a single heavy-lepton species. It is both the

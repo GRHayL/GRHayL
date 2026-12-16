@@ -129,6 +129,8 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
      && (error == ghl_error_nrpyleakage_medium_invalid
          || (error == ghl_success
              && (!nrpyl_isnormal(coherent_prefactor_cgs)
+                 || (split_coherent
+                     && !nrpyl_material_all_normal(coherent_components, 2))
                  || !nrpyl_isnormal(coherent_prefactor_cgs * T * T))))) {
     /* At unit density a trace mass fraction can lose all significant
      * bits before multiplication by rho T^2. Scale the reference density
@@ -232,16 +234,14 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
                                : 0.0)
                         + decay_tail[0].emission.number;
   const double tmp_16 = tmp_16_fd;
-  const double tmp_17 = (1.0 / (tmp_16));
   const double tmp_18 = tmp_18_fd;
   const double tmp_19 = tmp_19_fd;
-  const double tmp_20 = (1.0 / (tmp_19));
   const double tmp_26 = pow(T, 8);
   const double T9 = pow(T, 9);
-  const nrpyl_annihilation_factors pair
-        = nrpyl_compute_annihilation_factors(tmp_16, tmp_2, tmp_19, tmp_18, tmp_26, T9);
+  const nrpyl_annihilation_factors pair = nrpyl_compute_annihilation_factors(
+        T, tmp_1, tmp_16, tmp_2, tmp_19, tmp_18, tmp_26, T9);
   const double tmp_21 = pair.blocking_exponent;
-  const double tmp_28 = pair.phase_space * tmp_26;
+  const double tmp_28 = pair.number_rate;
   const double pair_odds[2]
         = { NRPYL_ENABLED(config, pair_nue_anue, exp(tmp_21 + tmp_6)),
             NRPYL_ENABLED(config, pair_nue_anue, exp(tmp_15 + tmp_21)) };
@@ -318,7 +318,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
     }
   }
   const double tmp_44 = nue_fd.F4;
-  const double tmp_45 = tmp_44 / tmp_43;
+  const double tmp_45 = nrpyl_moment_ratio(tmp_6, tmp_44, tmp_43, 12.);
   const double tmp_47 = ((NRPyLeakage_C_V - 1) * (NRPyLeakage_C_V - 1));
   const double tmp_48 = nrpyl_free_proton_strength(B_p);
   const double tmp_49 = tmp_42 * tmp_48;
@@ -341,7 +341,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
                         + decay_tail[1].emission.number;
   const double tmp_60 = anue_fd.F2;
   const double tmp_61 = anue_fd.F4;
-  const double tmp_62 = tmp_42 * tmp_61 / tmp_60;
+  const double tmp_62 = tmp_42 * nrpyl_moment_ratio(tmp_15, tmp_61, tmp_60, 12.);
   const double tmp_63 = anue_fd.F5;
   double tmp_65 = NRPYL_ENABLED(
                         config, scatter_neutrons,
@@ -379,7 +379,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
                    : 0.0)
           + decay_tail[0].emission.energy;
   const double tmp_78 = nue_fd.F3;
-  const double tmp_79 = tmp_51 / tmp_78;
+  const double tmp_79 = nrpyl_moment_ratio(tmp_6, tmp_51, tmp_78, 20.);
   double tmp_81
         = NRPYL_ENABLED(
                 config, scatter_protons,
@@ -398,7 +398,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
                    : 0.0)
           + decay_tail[1].emission.energy;
   const double tmp_83 = anue_fd.F3;
-  const double tmp_84 = tmp_63 / tmp_83;
+  const double tmp_84 = nrpyl_moment_ratio(tmp_15, tmp_63, tmp_83, 20.);
   double tmp_86
         = NRPYL_ENABLED(
                 config, scatter_protons,
@@ -516,9 +516,8 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
       double elastic[2], scalable[2];
       for(int m = 0; m < 2; ++m) {
         const double denom = m ? fermi[s].F3 : fermi[s].F2;
-        const double moment = eta[s] < -40.0 && !nrpyl_isnormal(denom)
-                                    ? (m ? 20.0 : 12.0)
-                                    : (m ? fermi[s].F5 : fermi[s].F4) / denom;
+        const double moment = nrpyl_moment_ratio(
+              eta[s], m ? fermi[s].F5 : fermi[s].F4, denom, m ? 20. : 12.);
         const double n
               = scatter_neutrons
                       ? NRPYL_WM_SCATTER(wm_sc, tmp_41 * tmp_42 * moment, s, m, 1)
@@ -771,10 +770,11 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
       }
     }
     if(config->pair_nue_anue && !log_annihilation) {
-      const double asymmetry = medium && medium->disable_pair_energy_asymmetry
-                                     ? 0.0
-                                     : NRPyLeakage_pair_vacuum_energy_asymmetry(
-                                             tmp_2 * tmp_17, tmp_18 * tmp_20);
+      const double asymmetry
+            = medium && medium->disable_pair_energy_asymmetry
+                    ? 0.0
+                    : NRPyLeakage_pair_vacuum_energy_asymmetry(
+                            tmp_2 * (1. / tmp_16), tmp_18 * (1. / tmp_19));
       if(robust_isfinite(asymmetry)) {
         packet.annihilation_vacuum = (ghl_nrpyleakage_pair_vacuum){
           .unblocking = { medium && medium->disable_pair_vacancy ? 0.0 : pair_odds[0],

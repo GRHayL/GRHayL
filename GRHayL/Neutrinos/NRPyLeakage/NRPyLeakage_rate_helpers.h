@@ -1,6 +1,7 @@
 #ifndef NRPYLEAKAGE_RATE_HELPERS_H_
 #define NRPYLEAKAGE_RATE_HELPERS_H_
 
+#include <float.h>
 #include <math.h>
 
 #include "ghl_nrpyleakage.h"
@@ -25,6 +26,20 @@ static inline double nrpyl_log_add(double a, double b) {
 /* Negative log of the vacancy for log odds x. */
 static inline double nrpyl_softplus(double x) {
   return x >= 34. ? x : fmax(x, 0.) + log1p(exp(-fabs(x)));
+}
+
+static inline double nrpyl_material_log_fermi(int order, double eta, double fd) {
+  if(eta < -40.0 && !nrpyl_isnormal(fd)) {
+    /* At eta < -40 the next fugacity term is below binary64 precision. */
+    return lgamma(order + 1.0) + eta;
+  }
+  return log(fd);
+}
+
+static inline double
+nrpyl_material_log_equilibrium(double T, double eta, double fd, int order) {
+  return log(4.0 * M_PI / NRPyLeakage_hc3) + (order + 1) * log(T)
+         + nrpyl_material_log_fermi(order, eta, fd);
 }
 
 /* Complete Fermi integrals of orders 2 through 5 at one degeneracy. */
@@ -112,15 +127,29 @@ nrpyl_bremsstrahlung_energy_rate(const double T, const double number_rate) {
   return NRPyLeakage_Brems_C2 * T * number_rate / NRPyLeakage_Brems_C1;
 }
 
+/* Vacuum annihilation with the dilute F3 fugacity kept in log space. */
+static inline double nrpyl_log_pair_number(
+      double log_T,
+      double z,
+      double dense_F3,
+      double d3,
+      double weak_strength) {
+  return log((16. / 9.) * NRPyLeakage_beta * weak_strength * M_PI * M_PI
+             / (NRPyLeakage_hc3 * NRPyLeakage_hc3))
+         + log(dense_F3) + log(6.) - log1p(d3) + 8. * log_T - z;
+}
+
 /* Common factors of the generated electron-positron annihilation rates.
  * The callers apply weak strengths and neutrino blocking for each flavor.
  */
 typedef struct {
-  double prefactor, electron_phase_space, phase_space;
+  double prefactor, electron_phase_space, phase_space, number_rate;
   double blocking_exponent, mean_energy;
 } nrpyl_annihilation_factors;
 
 static inline nrpyl_annihilation_factors nrpyl_compute_annihilation_factors(
+      double T,
+      double eta_e,
       double electron_F3,
       double electron_F4,
       double positron_F3,
@@ -130,6 +159,18 @@ static inline nrpyl_annihilation_factors nrpyl_compute_annihilation_factors(
   const double pi2 = M_PI * M_PI;
   const double hc3_squared = NRPyLeakage_hc3 * NRPyLeakage_hc3;
   const double inv_hc3_squared = 1.0 / hc3_squared;
+  /* The weak prefactor times the dilute F3 can underflow well before
+   * the dimensional rate does. Factor out the Boltzmann fugacity before
+   * taking either reciprocal. Leave prefactor zero for log extraction. */
+  if(fabs(eta_e) > log(6. * NRPyLeakage_beta / DBL_MIN)) {
+    const double dense3 = eta_e > 0. ? electron_F3 : positron_F3;
+    const double dense4 = eta_e > 0. ? electron_F4 : positron_F4;
+    const double mean = .5 * (dense4 / dense3 + 4.);
+    const double log_rate = nrpyl_log_pair_number(log(T), fabs(eta_e), dense3, 0., 1.);
+    return (nrpyl_annihilation_factors){ .number_rate = exp(log_rate),
+                                         .blocking_exponent = -mean,
+                                         .mean_energy = T * mean };
+  }
   const double inv_electron_F3 = 1.0 / electron_F3;
   const double inv_positron_F3 = 1.0 / positron_F3;
   const double electron_phase_space = electron_F3 * pi2 * inv_hc3_squared;
@@ -139,6 +180,7 @@ static inline nrpyl_annihilation_factors nrpyl_compute_annihilation_factors(
     .prefactor = prefactor,
     .electron_phase_space = electron_phase_space,
     .phase_space = prefactor * electron_phase_space,
+    .number_rate = prefactor * electron_phase_space * T8,
     .blocking_exponent
     = -0.5 * inv_electron_F3 * electron_F4 - 0.5 * positron_F4 * inv_positron_F3,
     .mean_energy = (1.0 / 64.0) * hc3_squared * inv_electron_F3 * inv_positron_F3

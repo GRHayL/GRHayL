@@ -73,10 +73,8 @@ ghl_error_codes_t nrpyl_pair_extract_log_annihilation_weighted(
   }
   const double mean_pair = .5 * mean[0] + .5 * mean[1];
   const double log_T = log(T);
-  const double log_vacuum_N = log((16. / 9.) * NRPyLeakage_beta * weak_strength * M_PI
-                                  * M_PI / (NRPyLeakage_hc3 * NRPyLeakage_hc3))
-                              + log(lepton_F3[dense]) + log(6.) - log1p(d3) + 8. * log_T
-                              - z;
+  const double log_vacuum_N
+        = nrpyl_log_pair_number(log_T, z, lepton_F3[dense], d3, weak_strength);
   const double log_vacuum_E = log_vacuum_N + log_T + log(mean_pair);
   const double odds[2] = { eta_nu[0] - mean_pair, eta_nu[1] - mean_pair };
   const double suppression = nrpyl_softplus(odds[0]) + nrpyl_softplus(odds[1]);
