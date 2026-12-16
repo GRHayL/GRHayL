@@ -75,11 +75,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
   const double tmp_4 = exp(-tau->nue[0]);
   const double tmp_6
         = NRPyLeakage_eta_nue_0 * tmp_4 + (1 - tmp_4) * (-muhat * tmp_0 + tmp_1);
-  const double tmp_7 = ((NRPyLeakage_alpha) * (NRPyLeakage_alpha));
-  const double tmp_8 = M_PI / NRPyLeakage_hc3;
-  const double tmp_10 = 8 * NRPyLeakage_N_A * NRPyLeakage_beta
-                        * ((T) * (T) * (T) * (T) * (T)) * rho_cgs * tmp_8
-                        * ((3.0 / 8.0) * tmp_7 + 1.0 / 8.0);
+  const double tmp_10 = nrpyl_beta_emission_scale(T, rho_cgs);
   const bool electron_brems = config->brems_nui_anui || config->brems_nue_anue;
   const bool heavy_brems = config->brems_nui_anui || config->brems_nux_anux;
   double brems_energy = 0.0;
@@ -165,7 +161,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
   const double tmp_45 = nrpyl_free_neutron_strength(B_n);
   const double tmp_46 = ((NRPyLeakage_C_V - 1) * (NRPyLeakage_C_V - 1));
   const double tmp_47 = nrpyl_free_proton_strength(B_p);
-  const double tmp_49 = 4 * ((T) * (T) * (T) * (T)) * tmp_8;
+  const double tmp_49 = nrpyl_equilibrium_energy_scale(T);
   const double tmp_52
         = NRPyLeakage_units_cgs_to_geom_Q * W * ((alpha) * (alpha))
           * sqrt(

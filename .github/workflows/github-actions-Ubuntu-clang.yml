@@ -281,7 +281,7 @@ jobs:
         if: matrix.test-function == 'nrpyleakage_optically_thin_gas'
         run: |
           CC=clang ./configure --disable-nc-grey-recoil-form-factors --prefix="$PWD" \
-            --cflags='-fprofile-instr-generate -fcoverage-mapping -DNRPYL_DISABLE_DECAY_AVX2'
+            --cflags='-fprofile-instr-generate -fcoverage-mapping'
           make tests install
       - name: Run standalone NRPyLeakage tests
         if: matrix.test-function == 'nrpyleakage_optically_thin_gas' || (matrix.test-function == 'nrpyleakage_luminosities' && matrix.os == 'ubuntu-24.04')
@@ -289,14 +289,6 @@ jobs:
           NC_RECOIL: ${{ matrix.test-function == 'nrpyleakage_optically_thin_gas' && 'disabled' || 'enabled' }}
         run: |
           LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH:-}" bash .github/run_nrpyleakage_tests.sh enabled "$NC_RECOIL"
-      - name: Exercise AVX2 decay on runners without native AVX2
-        if: matrix.test-function == 'nrpyleakage_luminosities' && matrix.os == 'ubuntu-24.04'
-        run: |
-          if ! grep -qw avx2 /proc/cpuinfo; then
-            sudo apt-get install -y qemu-user-static
-            LD_LIBRARY_PATH="$PWD/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-              qemu-x86_64-static -cpu max ./test/unit_test_nrpyleakage_material_rates
-          fi
       - name: Copy test data to working directory
         run: |
           curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/Neutrinos/${{ matrix.test-function }}_unperturbed.bin

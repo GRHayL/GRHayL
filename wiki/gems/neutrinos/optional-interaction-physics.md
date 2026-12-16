@@ -22,6 +22,10 @@ Here $\rho$ is the mass density in cgs units, $m_u$ is the atomic mass unit, and
 
 Evidence (descriptive behavior): `NRPyLeakage_coherent_scattering.h::nrpyl_coherent_scattering_coefficients`.
 
+For a trace mass fraction, $C$ can be subnormal even when the grey opacity is normal. The material evaluator recomputes $C$ at a scaled reference density and restores $\rho/\rho_{\mathrm{ref}}$ and $T^2$ in logarithms before rounding each opacity.
+
+Evidence (descriptive behavior): `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c::coherent_log_scale`.
+
 The grey averages use $T^2 F_4/F_2$ for number and $T^2 F_5/F_3$ for energy. The evaluator linearly interpolates the ratio table for $-20\le\eta\le12$, uses the dilute ratios 12 and 20 below that interval, and uses reflected Fermi–Dirac polynomials above it. When the added scattering is appreciable along an optically thick path, it shortens the transport mean free path and can slow diffusion when optical depths are recomputed. The elastic terms leave local free emission and beta rates unchanged. [Coherent scattering implementation](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_scattering.h) · [Burrows, Reddy & Thompson](https://arxiv.org/abs/astro-ph/0404432)
 
 Evidence (descriptive behavior): `NRPyLeakage_coherent_ratio.c::nrpyl_coherent_moment_ratio`.
@@ -49,7 +53,7 @@ The correction uses stationary free targets. It substitutes the weak Dirac, Paul
 
 Four-node Lagrange interpolation uses one-sided stencils at the boundaries. The public query covers $0.1\le T\le50$ MeV and $|\eta|\le40$ on a logarithmic temperature grid. Configured optical-depth and material calls also cover $0.01\le T\le0.1$ MeV and $|\eta|\le47\tfrac13$ on a linear temperature grid. The grids share knots at $0.1$ MeV. The cold evaluator recognizes the StellarCollapse value $\exp(-2\log 10)$ MeV at the lower edge.
 
-All LTE material calls use opposite electron-flavor degeneracies and share the extension. In the cold interval the positive leg uses a chemical-potential grid through $T|\eta|=74/3$ MeV. Above $0.1$ MeV the packed positive grid covers $T|\eta|\le74/3$ MeV plus two rectangles extending to $|\eta|=229/3$ at $T\le0.33336917350776035$ MeV and $|\eta|=116$ at $T\le0.22606837525844431$ MeV. The negative leg uses the stored dilute limit. The evaluator checks positivity and finiteness and rejects extrapolation.
+All LTE material calls use opposite electron-flavor degeneracies and share the extension. In the cold interval the positive leg uses a chemical-potential grid through $T|\eta|=74/3$ MeV. Above $0.1$ MeV the packed positive grid extends the $|\eta|\le40$ domain through $T|\eta|\le26.25$ MeV. The negative leg uses the stored dilute limit. The evaluator checks positivity and finiteness and rejects extrapolation.
 
 Evidence (descriptive behavior): `NRPyLeakage_nc_recoil.c::nc_warm_material_domain`; corroboration: `NRPyLeakage_interactions.h::nrpyl_select_nc_recoil`.
 
@@ -98,11 +102,9 @@ to the corresponding electron-flavor charged-current coefficients.
 
 Evidence (descriptive behavior): `NRPyLeakage_interactions.h::nrpyl_selected_beta_source_moments`; corroboration: `NRPyLeakage_material_rates_private.h::nrpyl_material_fill_cc`.
 
-#### Guarded AVX2 Quadrature
+#### Nucleon Decay Quadrature
 
-The scalar and AVX2 paths use the same 16-point Gauss–Legendre rule and square the distance from each panel's upper edge to resolve the charged-lepton momentum threshold. Both refine hot windows. On supported x86-64 systems, bounded leakage windows can use vector exponentials. The ratio of the two vacancies to the two occupations is independent of energy, so the inverse integral also gives the blocked emission before normalization.
-
-The scalar path integrates material emission, blocked emission and inverse absorption together. It removes the largest occupation exponent for each channel and restores it in the logarithm of the moment. Thin panels resolve the endpoints and both Fermi edges. Beyond 48 thermal widths, panels grow geometrically with distance from the charged-lepton threshold. This bounds the work in wide cold windows. [Cost comparison conventions](implementation-flow.md#interaction-cost)
+All callers use the same 16-point Gauss–Legendre rule for material emission, blocked emission and inverse absorption. The quadrature squares the distance from the upper edge of each panel to resolve the charged-lepton momentum threshold. It refines the panels at high temperature. It removes the largest occupation exponent for each channel and restores it in the logarithm of the moment. Thin panels resolve the endpoints and both Fermi edges. Beyond 48 thermal widths, panels grow geometrically with distance from the charged-lepton threshold. This bounds the work in wide cold windows. [Cost comparison conventions](implementation-flow.md#interaction-cost)
 
 Evidence (descriptive behavior): `NRPyLeakage_nucleon_decay.c::decay_scalar`; corroboration: `NRPyLeakage_nucleon_decay.h::nrpyl_cc_decay_window`.
 
@@ -124,6 +126,7 @@ The [interaction-by-interaction reference comparisons](tests-and-reference-data.
 
 - [Decay window and moment declarations](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_decay.h)
 - [Decay quadrature](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_decay.c)
+- [Material scattering moments](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c)
 - [Coherent scattering evaluator](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_scattering.h)
 - [Coherent grey moment ratios](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_ratio.c)
 - [Material preparation and interaction selection](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_interactions.h)

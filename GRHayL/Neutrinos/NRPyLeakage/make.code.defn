@@ -21,5 +21,8 @@ SRCS = NRPyLeakage_coherent_ratio.c \
           NRPyLeakage_nc_recoil_private.h \
           NRPyLeakage_nucleon_blocking.h \
           NRPyLeakage_nucleon_decay.h \
+          ghl_pair_forward_blocking.h \
+          ghl_pair_number_source.h \
+          ghl_scaled_positive.h \
           NRPyLeakage_pair_range.h \
           NRPyLeakage_rate_helpers.h

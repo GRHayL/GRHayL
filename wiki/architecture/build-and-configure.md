@@ -33,8 +33,8 @@ Evidence (descriptive behavior): `configure::--buildtype`; corroboration: `confi
 
 `configure` starts at `GRHayL/make.code.defn`, parses `subdirs`, `sources`, `headers`, and `install_headers` via `scripts/parser` and `scripts/match_all.awk`, and writes `Makefile` rules; `make` (`make grhayl`) then compiles the listed C files into `<builddir>` and links `<builddir>/lib/libghl.so` (or host shared-library extension).
 
-- `configure` links headers listed in `install_headers`, plus `ghl_unit_tests.h` and `ghl_eos_functions_declaration.h`, into `<builddir>/include/ghl`. It writes `ghl_build_config.h` there with the selected recoil setting. The compiler finds the shared pair helpers through the source include path.
-- During `make install`, the generated `ghl_build_config.h` and headers listed under `install_headers` in `GRHayL/include/make.code.defn` are copied into `<prefix>/include/ghl`. The unit-test, internal EOS storage and shared pair helper headers are omitted. See the [Public API Map](public-api-map.md).
+- `configure` links headers listed in `install_headers`, plus `ghl_unit_tests.h` and `ghl_eos_functions_declaration.h`, into `<builddir>/include/ghl`. It writes `ghl_build_config.h` there with the selected recoil setting.
+- During `make install`, the generated `ghl_build_config.h` and headers listed under `install_headers` in `GRHayL/include/make.code.defn` are copied into `<prefix>/include/ghl`. The unit-test and internal EOS storage headers are omitted. See the [Public API Map](public-api-map.md).
 - `make install` also copies the versioned shared library and symlink into `<prefix>/lib` and installs `THIRD_PARTY_NOTICES` (FDINT BSD-3 notice) into `<prefix>/share/doc/grhayl`.
 
 Evidence (descriptive behavior): `GRHayL/include/make.code.defn::install_headers`; corroboration: `parser` and `configure::THIRD_PARTY_NOTICES`.

@@ -1,21 +1,5 @@
 #include "NRPyLeakage_nucleon_decay.h"
 
-/* glibc's x86-64 libmvec ABI is available through the usual -lm link. */
-#if defined(__GLIBC__) && defined(__x86_64__) && defined(__GNUC__) \
-      && !defined(NRPYL_DISABLE_DECAY_AVX2)
-#if __GLIBC_PREREQ(2, 22)
-#include <immintrin.h>
-#define NRPYL_HAVE_DECAY_AVX2 1
-#ifdef __cplusplus
-extern "C" {
-#endif
-extern __attribute__((target("avx2"))) __m256d _ZGVdN4v_exp(__m256d);
-#ifdef __cplusplus
-}
-#endif
-#endif
-#endif
-
 static const double nrpyl_decay_nodes[16] = {
   0.0052995325041750307, 0.0277124884633837,  0.067184398806084122, 0.1222977958224985,
   0.19106187779867811,   0.27099161117138632, 0.35919822461037054,  0.45249374508118129,
@@ -29,86 +13,8 @@ static const double nrpyl_decay_weights[16] = {
   0.062314485627767036, 0.047579255841246303, 0.031126761969323728, 0.013576229705877088
 };
 
-#ifdef NRPYL_HAVE_DECAY_AVX2
-/* Sixteen Gauss-Legendre nodes on [0,1], with the scalar endpoint transform.
- * Dispatch calls this only for ordinary scalar leakage moments. */
-static __attribute__((target("avx2"))) void nrpyl_cc_decay_avx2(
-      const double T,
-      const double lepton_edge_over_T,
-      const double eta_nu,
-      const double hi,
-      const int panels,
-      const double fd[2],
-      double emission[2],
-      double inverse[2]) {
-  const double width = hi / panels;
-  const __m256d one = _mm256_set1_pd(1.0), zero = _mm256_setzero_pd();
-  const __m256d negative = _mm256_set1_pd(-0.0);
-  const __m256d eta = _mm256_set1_pd(eta_nu);
-  const __m256d mass = _mm256_set1_pd(NRPyLeakage_m_e_c2 / T);
-  const __m256d twice_mass = mass + mass;
-  /* An occupation at z <= -40 rounds to unity throughout the window. */
-  const bool saturated_lepton = lepton_edge_over_T + hi <= -40.;
-  __m256d sum_number = zero, sum_energy = zero;
-  for(int panel = 0; panel < panels; ++panel) {
-    const double start = panel * width;
-    for(int i = 0; i < 16; i += 4) {
-      const __m256d u = _mm256_loadu_pd(nrpyl_decay_nodes + i);
-      const __m256d offset = _mm256_set1_pd(width) * u * u;
-      const __m256d x = _mm256_set1_pd(hi - start) - offset;
-      const __m256d excess = _mm256_set1_pd(start) + offset;
-      /* Phase space and both FD arguments are dimensionless here. */
-      const __m256d z = _mm256_set1_pd(lepton_edge_over_T) + excess, y = x - eta;
-      const __m256d phase
-            = (mass + excess) * _mm256_sqrt_pd(excess * (twice_mass + excess));
-      const __m256d pref = _mm256_loadu_pd(nrpyl_decay_weights + i) * _mm256_set1_pd(2.0)
-                           * _mm256_set1_pd(width) * u * x * x * phase;
-
-      /* Set the sign bit to evaluate both exponentials at -abs(argument).
-       * Build the occupation and vacancy without subtracting from one. */
-      const __m256d exp_y = _ZGVdN4v_exp(_mm256_or_pd(y, negative));
-      const __m256d pos_y = _mm256_cmp_pd(y, zero, _CMP_GT_OQ);
-      const __m256d norm_y = one / (one + exp_y);
-      const __m256d neutrino = _mm256_blendv_pd(one, exp_y, pos_y) * norm_y;
-      __m256d absorb;
-      if(saturated_lepton) {
-        absorb = pref * neutrino;
-      }
-      else {
-        const __m256d exp_z = _ZGVdN4v_exp(_mm256_or_pd(z, negative));
-        const __m256d pos_z = _mm256_cmp_pd(z, zero, _CMP_GT_OQ);
-        const __m256d norm_z = one / (one + exp_z);
-        const __m256d lepton = _mm256_blendv_pd(one, exp_z, pos_z) * norm_z;
-        absorb = pref * (neutrino * lepton);
-      }
-
-      sum_number += absorb;
-      sum_energy += absorb * x;
-    }
-  }
-  double number[4], energy[4];
-  _mm256_storeu_pd(number, sum_number);
-  _mm256_storeu_pd(energy, sum_energy);
-  double in = 0., ie = 0.;
-  for(int lane = 0; lane < 4; ++lane) {
-    in += number[lane];
-    ie += energy[lane];
-  }
-  /* z+y is independent of x. Over the guarded vector window this ratio
-   * and both products are representable. Apply it before normalization. */
-  if(emission) {
-    const double ratio = exp(lepton_edge_over_T + hi - eta_nu);
-    emission[0] = in * ratio;
-    emission[1] = ie * ratio;
-  }
-  inverse[0] = in / fd[0];
-  inverse[1] = ie / fd[1];
-}
-
-#endif
-
 /* The charged-lepton mass introduces a second small scale near the
- * endpoint for hot, narrow windows. Resolve it on both paths. */
+ * endpoint for hot, narrow windows. */
 static double decay_step(double T) {
   return fmin(NRPyLeakage_cc_quadrature_step, T > 10. ? .5 : 2.);
 }
@@ -244,24 +150,6 @@ ghl_error_codes_t nrpyl_cc_decay_integrate(
   if(eta >= -40. && !nrpyl_decay_normalization(eta, &fd[0], &fd[1])) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
-#ifdef NRPYL_HAVE_DECAY_AVX2
-  if(inverse && !material && T >= .1 && T <= 50. && hi >= 1.e-10 && hi <= 80.
-     && NRPyLeakage_cc_quadrature_step <= 2. && eta >= -40. && eta <= 256.) {
-    const double z0 = (NRPyLeakage_m_e_c2 + sign * mu_e) / T;
-    if(nrpyl_decay_vector_window(z0, hi, __builtin_cpu_supports("avx2"))) {
-      nrpyl_cc_decay_avx2(T, z0, eta, hi, panels, fd, emission, inverse);
-      if(logs) {
-        for(int i = 0; i < 2; ++i) {
-          logs[i][2] = log(inverse[i]);
-          if(emission) {
-            logs[i][1] = log(emission[i]);
-          }
-        }
-      }
-      return ghl_success;
-    }
-  }
-#endif
   double local[2][3];
   if(!logs) {
     logs = local;

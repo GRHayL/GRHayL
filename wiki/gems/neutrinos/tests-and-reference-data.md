@@ -66,7 +66,7 @@ Evidence (scientific/interface requirement): `.github/run_nrpyleakage_tests.sh::
 
 ### CI Workflow Selection
 
-The aggregate runner and selected Ubuntu GCC and Clang jobs run the focused suite. The Ubuntu Clang job without recoil compiles the scalar decay path with `NRPYL_DISABLE_DECAY_AVX2`. The Ubuntu 24.04 luminosity job also runs the material-rate test under QEMU when the host lacks AVX2, so the coverage check still sees the vector quadrature. Instrumented Linux jobs collect native GCC coverage with gcovr and Clang coverage with LLVM tools. Codecov targets 100% patch coverage. The Ubuntu Clang pull-request job combines feature configurations with the common error tests and requires 100% of changed executable lines and source branch outcomes. [Focused runner](../../../.github/run_nrpyleakage_tests.sh) · [Coverage action](../../../.github/actions/code-coverage/action.yml) · [Codecov policy](../../../codecov.yml)
+The aggregate runner and selected Ubuntu GCC and Clang jobs run the focused suite. Instrumented Linux jobs collect native GCC coverage with gcovr and Clang coverage with LLVM tools. Codecov targets 100% patch coverage. The Ubuntu Clang pull-request job combines feature configurations with the common error tests and requires 100% of changed executable lines and source branch outcomes. [Focused runner](../../../.github/run_nrpyleakage_tests.sh) · [Coverage action](../../../.github/actions/code-coverage/action.yml) · [Codecov policy](../../../codecov.yml)
 
 Evidence (CI behavior): `github-actions-Ubuntu-clang.yml::nrpyleakage-patch-coverage`; corroboration: `check_nrpyleakage_branches.py::main`.
 

@@ -970,6 +970,21 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
               &low_order),
         ghl_error_nrpyleakage_nonfinite_output, "scattering F5 overflow", 3131);
 
+  /* With both nucleons present the absorption moment requires F5. */
+  require_error(
+        NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
+              &thermo, high_eta, ghl_nrpyleakage_legacy_channel_charged_current,
+              &low_order),
+        ghl_error_nrpyleakage_nonfinite_output, "absorption F5 overflow", 3132);
+
+  /* F3 is still finite at this degeneracy, but the electron F4 overflows. */
+  endpoint.mu_e = 1.e65;
+  const double zero_eta[3] = { 0., 0., 0. };
+  require_error(
+        NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
+              &endpoint, zero_eta, ghl_nrpyleakage_legacy_channel_pair, &low_order),
+        ghl_error_nrpyleakage_nonfinite_output, "pair F4 overflow", 3133);
+
   /* A finite electron potential can overflow the pair FD polynomial.
    * Reject the result without publishing a partial record. */
   thermo.mu_e = 1.0e100;

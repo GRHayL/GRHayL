@@ -273,6 +273,17 @@ nrpyl_sanitize_sources(double *restrict R_source, double *restrict Q_source) {
   return replaced;
 }
 
+/* Apply the phase-space normalization before the dilute Fermi moments. */
+static inline double nrpyl_equilibrium_number_scale(double T) {
+  const double phase = M_PI / NRPyLeakage_hc3;
+  return 4. * (T * T * T) * phase;
+}
+
+static inline double nrpyl_equilibrium_energy_scale(double T) {
+  const double phase = M_PI / NRPyLeakage_hc3;
+  return 4. * (T * T * T * T) * phase;
+}
+
 /* Common cgs opacity scale N_A sigma_0 (k_B T)^2 rho / (m_e c^2)^2. */
 static inline double nrpyl_nucleon_opacity_scale(const double T, const double rho_cgs) {
   return NRPyLeakage_N_A * NRPyLeakage_sigma_0 * ((T) * (T)) * rho_cgs
@@ -295,6 +306,13 @@ static inline double nrpyl_free_proton_strength(const double B_p) {
 /* Charged-current strength of the electron-flavor absorption terms. */
 static inline double nrpyl_cc_strength(void) {
   return (3.0 / 4.0) * ((NRPyLeakage_alpha) * (NRPyLeakage_alpha)) + 1.0 / 4.0;
+}
+
+/* Common T^5 emission scale before target and beta moments. */
+static inline double nrpyl_beta_emission_scale(double T, double rho_cgs) {
+  const double phase = M_PI / NRPyLeakage_hc3;
+  return 8. * NRPyLeakage_N_A * NRPyLeakage_beta * (T * T * T * T * T) * rho_cgs * phase
+         * (0.5 * nrpyl_cc_strength());
 }
 
 /*

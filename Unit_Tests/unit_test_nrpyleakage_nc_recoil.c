@@ -127,6 +127,9 @@ static void check_prepared_recoil(void) {
                                { .334, 50. },
                                { .4, 50. },
                                { .226, 115. },
+                               { .227, 110. },
+                               { .334, 74. },
+                               { .25, 105. },
                                { .333, 76. },
                                { .100001, 246.6 },
                                { .616, 40.01 } };
@@ -171,7 +174,7 @@ static void check_prepared_recoil(void) {
     }
   }
   const double outside[][2]
-        = { { .1, 250. }, { .15, 200. }, { .15, 250. }, { 1., 50. } };
+        = { { .25, 105.01 }, { .1, 250. }, { .15, 200. }, { .15, 250. }, { 1., 50. } };
   for(size_t i = 0; i < sizeof outside / sizeof *outside; ++i) {
     if(nrpyl_nc_recoil_prepared(outside[i][0], outside[i][1], factors)
        != ghl_error_nrpyleakage_blocking) {

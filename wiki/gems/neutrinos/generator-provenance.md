@@ -26,7 +26,7 @@ for name in cold_degenerate warm_material; do
 done
 ```
 
-The cold chemical-potential grid rounds the requested limit up to a third of an MeV and adds two upper stencil nodes. Warm rows store only positive degeneracies through the largest cell accessed by any temperature stencil, including both original rectangular domains. The evaluator reuses the dilute endpoint for negative degeneracies. Above $\eta=80$ the generator splits the integral around the Fermi surface. Use `--cold` for the ordinary cold table and omit the grid option for the public warm table.
+The cold chemical-potential grid rounds the requested limit up to a third of an MeV and adds two upper stencil nodes. Warm rows use the same spacing in $\mu=T|\eta|$ and descend from the upper stencil knot for 26.25 MeV. Each row stops after the last knot needed for cubic interpolation above $\mu=40T$. The evaluator reuses the dilute endpoint for negative degeneracies. Above $\eta=80$ the generator splits the integral around the Fermi surface. Use `--cold` for the ordinary cold table and omit the grid option for the public warm table.
 
 Evidence (generated evidence): `generate_nc_recoil_table.py::warm_header`; corroboration: `NRPyLeakage_nc_recoil_warm_material.h::nrpyl_nc_warm_offset`, `NRPyLeakage_nc_recoil_cold_degenerate.h::nrpyl_nc_factor_cold_degenerate`.
 

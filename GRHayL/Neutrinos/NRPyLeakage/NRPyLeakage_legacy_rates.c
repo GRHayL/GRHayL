@@ -136,19 +136,25 @@ ghl_error_codes_t NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
 
 #define EnsureFinite(value) \
   ghl_nrpyleakage_legacy_record_nonfinite_rate((value), &rate_failure)
-#define EvaluateFermiDirac(out, k, z)                        \
-  do {                                                       \
-    (out) = 0.0;                                             \
-    const ghl_error_codes_t evaluation_err                   \
-          = evaluate_fermi_dirac_integral((k), (z), &(out)); \
-    helper_failure |= evaluation_err != ghl_success;         \
-  } while(0)
-#define EvaluateFermiFactor(out, x)                                              \
-  do {                                                                           \
-    (out) = 0.0;                                                                 \
-    const ghl_error_codes_t evaluation_err = evaluate_fermi_factor((x), &(out)); \
-    helper_failure |= evaluation_err != ghl_success;                             \
-  } while(0)
+
+/* Both pair channels require two electron-flavor vacancies and the
+ * zero-degeneracy vacancy for each heavy flavor. */
+static bool legacy_pair_vacancies(
+      double exponent,
+      const double eta[3],
+      double *nue,
+      double *anue,
+      double *nux) {
+  const double arguments[] = { eta[0] + exponent, eta[1] + exponent, exponent };
+  double *const factors[] = { nue, anue, nux };
+  for(int i = 0; i < 3; ++i) {
+    if(evaluate_fermi_factor(arguments[i], factors[i]) != ghl_success) {
+      return false;
+    }
+  }
+  return true;
+}
+
 static ghl_error_codes_t compute_kernel(
       const ghl_nrpyleakage_legacy_thermo_state *restrict thermo,
       const double eta[ghl_nrpyleakage_legacy_species_count],
@@ -194,17 +200,16 @@ static ghl_error_codes_t compute_kernel(
   const bool compute_scattering
         = (channel_mask & ghl_nrpyleakage_legacy_channel_nucleon_scattering) != 0;
 
-  double tmp_2_fd = 0.0, tmp_16_fd = 0.0, tmp_18_fd = 0.0, tmp_19_fd = 0.0;
-  bool helper_failure = false;
+  nrpyl_fermi_integrals leptons[2];
   if(compute_pair) {
-    const double tmp_0 = (1.0 / T);
-    const double tmp_1 = mu_e * tmp_0;
-    EvaluateFermiDirac(tmp_2_fd, 4, tmp_1);
-    EvaluateFermiDirac(tmp_16_fd, 3, tmp_1);
-    EvaluateFermiDirac(tmp_18_fd, 4, -tmp_1);
-    EvaluateFermiDirac(tmp_19_fd, 3, -tmp_1);
-    if(helper_failure) {
-      return ghl_error_nrpyleakage_nonfinite_output;
+    const double eta_e = mu_e * (1.0 / T);
+    for(int i = 0; i < 2; ++i) {
+      const double z = i == 0 ? eta_e : -eta_e;
+      const ghl_error_codes_t f3 = evaluate_fermi_dirac_integral(3, z, &leptons[i].F3);
+      const ghl_error_codes_t f4 = evaluate_fermi_dirac_integral(4, z, &leptons[i].F4);
+      if(f3 != ghl_success || f4 != ghl_success) {
+        return ghl_error_nrpyleakage_nonfinite_output;
+      }
     }
   }
   /* Absorption also needs the unshifted moments. Only scattering publishes
@@ -222,17 +227,8 @@ static ghl_error_codes_t compute_kernel(
       }
     }
   }
-  const double tmp_6 = eta[ghl_nrpyleakage_legacy_nue];
-  const double tmp_15 = eta[ghl_nrpyleakage_legacy_anue];
-  const double tmp_7 = ((NRPyLeakage_alpha) * (NRPyLeakage_alpha));
-  const double tmp_8 = M_PI / NRPyLeakage_hc3;
-  const double tmp_10 = 8 * NRPyLeakage_N_A * NRPyLeakage_beta
-                        * ((T) * (T) * (T) * (T) * (T)) * rho_cgs * tmp_8
-                        * ((3.0 / 8.0) * tmp_7 + 1.0 / 8.0);
-  nrpyl_beta_moments beta_nue_emission = { 0.0, 0.0 };
-  nrpyl_beta_moments beta_anue_emission = { 0.0, 0.0 };
-  nrpyl_beta_moments beta_nue_absorption = { 0.0, 0.0 };
-  nrpyl_beta_moments beta_anue_absorption = { 0.0, 0.0 };
+  const double beta_scale = nrpyl_beta_emission_scale(T, rho_cgs);
+  nrpyl_beta_moments emission[2] = { { 0 } }, absorption[2] = { { 0 } };
   /*
    * At an exact single-species endpoint these moments take their analytic
    * zero-product limit; do not form the divergent reaction shift.
@@ -240,24 +236,18 @@ static ghl_error_codes_t compute_kernel(
   if((X_n > 0.0) && (X_p > 0.0)) {
     const double reaction_shift
           = nrpyl_compute_reaction_shift(T, thermo->muhat, eta_n_minus_eta_p);
-    bool beta_failure = false;
-    err = nrpyl_compute_beta_emission_moments(
-          T, mu_e, tmp_6, 1, reaction_shift, &beta_nue_emission);
-    beta_failure |= err != ghl_success;
-    err = nrpyl_compute_beta_emission_moments(
-          T, mu_e, tmp_15, -1, reaction_shift, &beta_anue_emission);
-    beta_failure |= err != ghl_success;
-    err = nrpyl_compute_beta_absorption_moments_with_fermi(
-          T, mu_e, tmp_6, 1, reaction_shift, &fd[0], &beta_nue_absorption);
-    beta_failure |= err != ghl_success;
-    err = nrpyl_compute_beta_absorption_moments_with_fermi(
-          T, mu_e, tmp_15, -1, reaction_shift, &fd[1], &beta_anue_absorption);
-    beta_failure |= err != ghl_success;
-    if(beta_failure) {
-      return ghl_error_nrpyleakage_nonfinite_output;
+    for(int s = 0; s < 2; ++s) {
+      const int sign = s == ghl_nrpyleakage_legacy_nue ? 1 : -1;
+      const ghl_error_codes_t emit = nrpyl_compute_beta_emission_moments(
+            T, mu_e, eta[s], sign, reaction_shift, &emission[s]);
+      const ghl_error_codes_t absorb = nrpyl_compute_beta_absorption_moments_with_fermi(
+            T, mu_e, eta[s], sign, reaction_shift, &fd[s], &absorption[s]);
+      if(emit != ghl_success || absorb != ghl_success) {
+        return ghl_error_nrpyleakage_nonfinite_output;
+      }
     }
   }
-  const double tmp_11 = EnsureFinite(Y_pn * tmp_10 * beta_nue_emission.number);
+  const double tmp_11 = EnsureFinite(Y_pn * beta_scale * emission[0].number);
   const double tmp_12
         = compute_bremsstrahlung
                 ? EnsureFinite(nrpyl_bremsstrahlung_number_rate(T, rho_cgs, X_n, X_p))
@@ -270,14 +260,12 @@ static ghl_error_codes_t compute_kernel(
   double plasmon_energy_coefficient = 0.0;
   if(compute_pair) {
     const nrpyl_annihilation_factors pair = nrpyl_compute_annihilation_factors(
-          tmp_16_fd, tmp_2_fd, tmp_19_fd, tmp_18_fd, tmp_26, pow(T, 9));
+          leptons[0].F3, leptons[0].F4, leptons[1].F3, leptons[1].F4, tmp_26, pow(T, 9));
     const double tmp_21 = pair.blocking_exponent;
     const double tmp_28 = pair.phase_space * tmp_26;
     double tmp_29_factor_anue, tmp_29_factor_nue;
-    EvaluateFermiFactor(tmp_29_factor_anue, tmp_15 + tmp_21);
-    EvaluateFermiFactor(tmp_29_factor_nue, tmp_21 + tmp_6);
-    EvaluateFermiFactor(pair_N_nux_factor, tmp_21);
-    if(helper_failure) {
+    if(!legacy_pair_vacancies(
+             tmp_21, eta, &tmp_29_factor_nue, &tmp_29_factor_anue, &pair_N_nux_factor)) {
       return ghl_error_nrpyleakage_nonfinite_output;
     }
     pair_energy_coefficient = pair.mean_energy;
@@ -293,10 +281,9 @@ static ghl_error_codes_t compute_kernel(
     const double tmp_36 = plasmon.number_prefactor;
     plasmon_energy_coefficient = plasmon.mean_energy;
     double tmp_37_factor_anue, tmp_37_factor_nue;
-    EvaluateFermiFactor(tmp_37_factor_anue, tmp_15 + tmp_35);
-    EvaluateFermiFactor(tmp_37_factor_nue, tmp_35 + tmp_6);
-    EvaluateFermiFactor(plasmon_N_nux_factor, tmp_35);
-    if(helper_failure) {
+    if(!legacy_pair_vacancies(
+             tmp_35, eta, &tmp_37_factor_nue, &tmp_37_factor_anue,
+             &plasmon_N_nux_factor)) {
       return ghl_error_nrpyleakage_nonfinite_output;
     }
     tmp_37 = EnsureFinite(
@@ -309,9 +296,9 @@ static ghl_error_codes_t compute_kernel(
   const double opacity = nrpyl_nucleon_opacity_scale(T, rho_cgs);
   const double neutron = nrpyl_free_neutron_strength(B_n) * opacity;
   const double proton = nrpyl_free_proton_strength(B_p) * opacity;
-  const double number_scale = 4 * (T * T * T) * tmp_8;
-  const double energy_scale = 4 * (T * T * T * T) * tmp_8;
-  const double tmp_58 = EnsureFinite(Y_np * tmp_10 * beta_anue_emission.number);
+  const double number_scale = nrpyl_equilibrium_number_scale(T);
+  const double energy_scale = nrpyl_equilibrium_energy_scale(T);
+  const double tmp_58 = EnsureFinite(Y_np * beta_scale * emission[1].number);
   const double tmp_66 = compute_bremsstrahlung
                               ? EnsureFinite(nrpyl_bremsstrahlung_energy_rate(T, tmp_12))
                               : 0.0;
@@ -320,9 +307,9 @@ static ghl_error_codes_t compute_kernel(
   const double plasmon_E
         = compute_plasmon ? EnsureFinite(tmp_37 * plasmon_energy_coefficient) : 0.0;
   const double tmp_75 = tmp_66 + pair_E + plasmon_E;
-  const double beta_E_nue = EnsureFinite(T * Y_pn * tmp_10 * beta_nue_emission.energy);
+  const double beta_E_nue = EnsureFinite(T * Y_pn * beta_scale * emission[0].energy);
   const double tmp_76 = tmp_75 + beta_E_nue;
-  const double beta_E_anue = EnsureFinite(T * Y_np * tmp_10 * beta_anue_emission.energy);
+  const double beta_E_anue = EnsureFinite(T * Y_np * beta_scale * emission[1].energy);
   const double tmp_82 = tmp_75 + beta_E_anue;
   const double pair_E_nux
         = compute_pair ? EnsureFinite(pair_energy_coefficient * pair_N_nux) : 0.0;
@@ -369,13 +356,13 @@ static ghl_error_codes_t compute_kernel(
   nux->eta_N_plasmon_cgs = plasmon_N_nux;
   nux->eta_E_plasmon_mev_cgs = plasmon_E_nux;
   nue->kappa_a_N_cc_cgs
-        = EnsureFinite(nrpyl_cc_opacity(opacity, Y_np, beta_nue_absorption.number));
+        = EnsureFinite(nrpyl_cc_opacity(opacity, Y_np, absorption[0].number));
   nue->kappa_a_E_cc_cgs
-        = EnsureFinite(nrpyl_cc_opacity(opacity, Y_np, beta_nue_absorption.energy));
+        = EnsureFinite(nrpyl_cc_opacity(opacity, Y_np, absorption[0].energy));
   anue->kappa_a_N_cc_cgs
-        = EnsureFinite(nrpyl_cc_opacity(opacity, Y_pn, beta_anue_absorption.number));
+        = EnsureFinite(nrpyl_cc_opacity(opacity, Y_pn, absorption[1].number));
   anue->kappa_a_E_cc_cgs
-        = EnsureFinite(nrpyl_cc_opacity(opacity, Y_pn, beta_anue_absorption.energy));
+        = EnsureFinite(nrpyl_cc_opacity(opacity, Y_pn, absorption[1].energy));
 
   bool aggregate_invalid = false;
   aggregate_invalid |= !robust_isfinite(tmp_11 + tmp_38);
@@ -403,8 +390,6 @@ static ghl_error_codes_t compute_kernel(
   return status[aggregate_invalid];
 }
 #undef EnsureFinite
-#undef EvaluateFermiDirac
-#undef EvaluateFermiFactor
 
 ghl_error_codes_t NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
       const ghl_nrpyleakage_legacy_thermo_state *restrict thermo,

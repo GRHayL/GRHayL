@@ -43,7 +43,7 @@ typedef enum {
 } nrpyl_cc_decay_mode;
 
 /* All quadrature weights and occupations are nonnegative. Check both
- * moments before publishing either one, including on the vector path. */
+ * moments before publishing either one. */
 static inline ghl_error_codes_t nrpyl_decay_publish(
       double en,
       double ee,
@@ -113,12 +113,8 @@ static inline bool nrpyl_decay_normalization(double eta, double *F2, double *F3)
   return nrpyl_decay_positive(*F2) && nrpyl_decay_positive(*F3);
 }
 
-static inline bool nrpyl_decay_vector_window(double z0, double hi, bool avx2) {
-  return fabs(z0) <= 256.0 && fabs(z0 + hi) <= 256.0 && avx2;
-}
-
 /* logs[weight][mode] contains the dimensional-scale-free logarithms.
- * Supplying only logs requests all three modes on the scalar path. */
+ * Supplying only logs requests all three modes without exponentiating. */
 ghl_error_codes_t nrpyl_cc_decay_integrate(
       double T,
       double mu_e,

@@ -124,18 +124,23 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   double coherent_prefactor_cgs;
   error = nrpyl_coherent_scattering_coefficients(
         medium, rho_cgs, X_n, X_p, &coherent_prefactor_cgs, split_coherent);
-  double coherent_unit_density = 0.0;
+  double coherent_reference = 0.0, coherent_log_scale = 0.0;
   if(resolved != NULL && (has_heavy || has_alpha)
      && (error == ghl_error_nrpyleakage_medium_invalid
          || (error == ghl_success
              && (!nrpyl_isnormal(coherent_prefactor_cgs)
                  || !nrpyl_isnormal(coherent_prefactor_cgs * T * T))))) {
-    /*
-     * Validate the same composition and recover the coefficient at unit
-     * density before introducing the dimensional density and temperature.
-     */
+    /* At unit density a trace mass fraction can lose all significant
+     * bits before multiplication by rho T^2. Scale the reference density
+     * by a power of two to keep even binary64 trace fractions in range.
+     * Bound it for large Abar since the coefficient grows as rho Abar. */
+    const double reference_rho
+          = has_heavy && medium->has_Abar && medium->X_h > 0.
+                  ? fmin(ldexp(1., 128), DBL_MAX / fmax(1., medium->Abar))
+                  : ldexp(1., 128);
     error = nrpyl_coherent_scattering_coefficients(
-          medium, 1.0, X_n, X_p, &coherent_unit_density, split_coherent);
+          medium, reference_rho, X_n, X_p, &coherent_reference, split_coherent);
+    coherent_log_scale = log(rho_cgs) - log(reference_rho) + 2. * log(T);
     coherent_prefactor_cgs = 0.0;
   }
   if(error != ghl_success) {
@@ -159,11 +164,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   const double tmp_6 = resolved ? eta_lte
                                 : NRPyLeakage_eta_nue_0 * tmp_4
                                         + (1 - tmp_4) * (-muhat * tmp_0 + tmp_1);
-  const double tmp_7 = ((NRPyLeakage_alpha) * (NRPyLeakage_alpha));
-  const double tmp_8 = M_PI / NRPyLeakage_hc3;
-  const double tmp_10 = 8 * NRPyLeakage_N_A * NRPyLeakage_beta
-                        * ((T) * (T) * (T) * (T) * (T)) * rho_cgs * tmp_8
-                        * ((3.0 / 8.0) * tmp_7 + 1.0 / 8.0);
+  const double tmp_10 = nrpyl_beta_emission_scale(T, rho_cgs);
   const bool electron_brems = config->brems_nui_anui || config->brems_nue_anue;
   const bool heavy_brems = config->brems_nui_anui || config->brems_nux_anux;
   double brems_number = 0.0, brems_energy = 0.0;
@@ -271,9 +272,9 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   double coherent_opacity[3][2] = { { 0 } };
   double coherent_logs[3][2];
   double coherent_moments[3][2][2] = { 0 };
-  if(coherent_prefactor_cgs > 0.0 || coherent_unit_density > 0.0) {
-    if(coherent_unit_density > 0.0) {
-      const double log_scale = log(coherent_unit_density) + log(rho_cgs) + 2.0 * log(T);
+  if(coherent_prefactor_cgs > 0.0 || coherent_reference > 0.0) {
+    if(coherent_reference > 0.0) {
+      const double log_scale = log(coherent_reference) + coherent_log_scale;
       for(int s = 0; s < 3; ++s) {
         const double number
               = nrpyl_coherent_moment_ratio(eta[s], fermi[s].F4, fermi[s].F2, false);
@@ -282,7 +283,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
         if(split_coherent != NULL) {
           for(int i = 0; i < 2; ++i) {
             const double log_component
-                  = log(coherent_components[i]) + log(rho_cgs) + 2.0 * log(T);
+                  = log(coherent_components[i]) + coherent_log_scale;
             if(!nrpyl_material_from_log(
                      log_component + log(number), &coherent_moments[s][i][0])
                || !nrpyl_material_from_log(
@@ -333,7 +334,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
                                    tmp_42, Y_np, beta_nue_absorption.number))
                            : 0.0)
           + decay_tail[0].opacity.number;
-  const double tmp_55 = 4 * ((T) * (T) * (T)) * tmp_8;
+  const double tmp_55 = nrpyl_equilibrium_number_scale(T);
   const double tmp_58 = (beta_anue_emission.number != 0.0
                                ? EnsureFinite(Y_np * tmp_10 * beta_anue_emission.number)
                                : 0.0)
@@ -363,7 +364,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
                         config, scatter_neutrons,
                         EnsureFinite(NRPYL_WM_SCATTER(
                               wm_sc, tmp_41 * tmp_42 * tmp_71, 2, 1, 1)));
-  const double tmp_74 = 4 * ((T) * (T) * (T) * (T)) * tmp_8;
+  const double tmp_74 = nrpyl_equilibrium_energy_scale(T);
   const double pair_energy_raw = NRPYL_ENABLED(config, pair_nue_anue, tmp_29 * tmp_68);
   const double pair_energy_nue_anue = EnsureFinite(pair_energy_raw);
   const double plasmon_energy_raw
@@ -572,7 +573,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
            * The two contributions can both round to zero while their sum
            * is representable. Round only after combining in that regime.
            */
-          if(!nrpyl_isnormal(scalable[m]) && coherent_unit_density > 0.0
+          if(!nrpyl_isnormal(scalable[m]) && coherent_reference > 0.0
              && !nrpyl_is_negative_infinity(log_elastic)
              && !nrpyl_material_from_log(
                    nrpyl_log_add(coherent_logs[s][m], log_elastic), &scalable[m])) {

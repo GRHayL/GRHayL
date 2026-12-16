@@ -39,13 +39,10 @@ static inline int nc_temperature_weights(const double T, double w[4]) {
   return index;
 }
 
-/* Retain both original rectangles in addition to the chemical-potential
- * envelope. All three now use the same positive-degeneracy interpolation. */
+/* The extension is used only for |eta| > 40, so this bound also
+ * restricts T to the temperature rows generated for the warm table. */
 static inline bool nc_warm_material_domain(double T, double eta) {
-  return (T <= 0.33336917350776035 && eta <= 229.0 / 3.0)
-         || (T <= 0.22606837525844431 && eta <= 116.0)
-         || (T <= NRPYL_NC_RECOIL_WARM_MATERIAL_T_MAX
-             && T * eta <= NRPYL_NC_RECOIL_COLD_DEGENERATE_MU_MAX);
+  return T * eta <= NRPYL_NC_RECOIL_WARM_MATERIAL_MU_MAX;
 }
 
 static inline ghl_error_codes_t nrpyl_nc_grey_batch(
@@ -114,10 +111,11 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
         eta_weights[1] = eta_weights[2] = eta_weights[3] = 0.0;
       }
       else {
-        const double coordinate = abs_eta * NRPYL_NC_RECOIL_INV_ETA_STEP
-                                  - NRPYL_NC_RECOIL_WARM_MATERIAL_ETA_FIRST;
-        /* Rows shorten with increasing T. The hottest row bounds the
-         * common stencil and includes both upper eta knots. */
+        /* Rows run from high to low mu. The hottest row has the
+         * shortest stencil because the extension starts at mu = 40 T. */
+        const double coordinate
+              = NRPYL_NC_RECOIL_WARM_MATERIAL_MU_FIRST
+                - T * abs_eta * NRPYL_NC_RECOIL_WARM_MATERIAL_INV_MU_STEP;
         const int count = nrpyl_nc_warm_offset[i + 4] - nrpyl_nc_warm_offset[i + 3];
         nc_weights(coordinate, count, &j, eta_weights);
         for(int u = 0; u < 4; ++u) {

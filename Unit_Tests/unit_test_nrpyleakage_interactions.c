@@ -4,10 +4,10 @@
 
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_pair_range.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h"
+#include "../GRHayL/Neutrinos/NRPyLeakage/ghl_pair_forward_blocking.h"
+#include "../GRHayL/Neutrinos/NRPyLeakage/ghl_pair_number_source.h"
 #include "ghl_nrpyleakage_legacy_rates.h"
 #include "ghl_nrpyleakage_material.h"
-#include "ghl_pair_forward_blocking.h"
-#include "ghl_pair_number_source.h"
 #include "ghl_unit_tests.h"
 #include "neutrino_fixture_io.h"
 #include <stddef.h>

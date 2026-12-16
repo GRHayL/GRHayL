@@ -413,12 +413,6 @@ static void check_decay_quadrature(void) {
               1.e100, -1.e103, 0., 1, -2., nrpyl_cc_decay_material_emission, &n, &e)
         == ghl_success);
   REQUIRE(n == 0. && e == 0.);
-#if defined(__GLIBC__) && defined(__x86_64__) && defined(__GNUC__) \
-      && !defined(NRPYL_DISABLE_DECAY_AVX2)
-#if __GLIBC_PREREQ(2, 22)
-  REQUIRE(!nrpyl_decay_vector_window(0., 1., false));
-#endif
-#endif
   double emit[2], inverse[2], material[2];
   REQUIRE(
         nrpyl_cc_decay_joint_moments(0., 0., 0., 1, -2., emit, inverse, material)
@@ -439,8 +433,7 @@ static void check_decay_quadrature(void) {
   REQUIRE(emit[0] == 0. && emit[1] == 0. && material[0] == 0. && material[1] == 0.);
   REQUIRE(logs[0] == -INFINITY && logs[1] == -INFINITY);
 
-  /* Compare the joint and separate integrals on both sides of the vector
-   * dispatch limits, including saturated and dilute occupations. */
+  /* Compare joint and separate moments for saturated and dilute occupations. */
   const double states[][4]
         = { { 1., 0., 1., -2. },   { 1., -50., 0., -2. },  { 1., 0., -41., -2. },
             { 1., 0., 257., -2. }, { 51., 0., 0., -2. },   { 1., 0., 0., -81. },
@@ -822,7 +815,7 @@ static void check_scattering_range(const ghl_eos_parameters *eos) {
   REQUIRE(rates.species[2].scatter_e2.energy == smallest);
 
   // At this density the split coefficients must be assembled using their
-  // unit-density values. Compare each published contribution with its
+  // scaled coefficients. Compare each published contribution with its
   // single-channel result, allowing one quantum for the separately rounded sum.
   const ghl_nrpyleakage_config heavy = { .coherent_scattering = true };
   const ghl_nrpyleakage_config both
@@ -1136,6 +1129,53 @@ static void check_thermal_weights(const ghl_nrpyleakage_material_rates_v1 *rates
   REQUIRE(close_relative(
         heavy.scatter_e2.energy / heavy.scatter_e2.number, (F5 / F3) / (F4 / F2),
         2.e-13));
+}
+
+/**
+ * At fixed composition the heavy-nucleus opacity is linear in X_h.
+ * Scale a normal result to a trace abundance whose coefficient at
+ * unit density underflows before the density and T^2 factors enter.
+ */
+static void check_trace_scattering(void) {
+  const ghl_nrpyleakage_config config = { .coherent_scattering = true };
+  const ghl_nrpyleakage_composition state = { 5., 5., .7, .2 };
+  const double rho = 1.e15 / NRPyLeakage_units_geom_to_cgs_D;
+  ghl_nrpyleakage_medium medium = { .use_coherent_scattering = true,
+                                    .has_X_h = true,
+                                    .X_h = .1,
+                                    .has_Abar = true,
+                                    .Abar = 50.,
+                                    .has_Zbar = true,
+                                    .Zbar = 20. };
+  ghl_nrpyleakage_material_rates_v1 reference, trace;
+  ghl_abort_if_error(NRPyLeakage_compute_prepared_material_rates_v1(
+        &config, &medium, &state, rho, .2, 50., &reference, NULL));
+  medium.X_h = 1.e-305;
+  ghl_abort_if_error(NRPyLeakage_compute_prepared_material_rates_v1(
+        &config, &medium, &state, rho, .2, 50., &trace, NULL));
+  const ghl_nrpyleakage_moment_pair_v1 expected
+        = reference.species[0].scatter_heavy_nucleus;
+  const ghl_nrpyleakage_moment_pair_v1 actual = trace.species[0].scatter_heavy_nucleus;
+  if(!close_relative(actual.number, expected.number * 1.e-304, 5.e-13)
+     || !close_relative(actual.energy, expected.energy * 1.e-304, 5.e-13)) {
+    ghl_error(
+          "Trace heavy-nucleus opacity mismatch, expected (%.17e, %.17e), got (%.17e, "
+          "%.17e)\n",
+          expected.number * 1.e-304, expected.energy * 1.e-304, actual.number,
+          actual.energy);
+  }
+
+  /* A zero abundance needs no representative mass or charge. */
+  medium.X_h = 0.;
+  for(int i = 0; i < 2; ++i) {
+    medium.has_Abar = medium.has_Zbar = i != 0;
+    ghl_abort_if_error(NRPyLeakage_compute_prepared_material_rates_v1(
+          &config, &medium, &state, rho, .2, 50., &trace, NULL));
+    if(trace.species[0].scatter_heavy_nucleus.number != 0.
+       || trace.species[0].scatter_heavy_nucleus.energy != 0.) {
+      ghl_error("Nonzero heavy-nucleus opacity at X_h = 0\n");
+    }
+  }
 }
 
 static void check_scattering(const ghl_eos_parameters *eos, double rho) {
@@ -1840,6 +1880,7 @@ int main(void) {
               &none, NULL, &eos, rho, .2, 1., &rates, &packet)
         == ghl_error_nrpyleakage_nonfinite_output);
 
+  check_trace_scattering();
   check_scattering(&eos, rho);
   check_pair_range(&eos, rho);
   check_thermal_range(&eos, rho);

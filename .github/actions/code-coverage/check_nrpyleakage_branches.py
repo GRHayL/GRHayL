@@ -25,8 +25,6 @@ def in_scope(path):
     return path == CORE_ERRORS or path.startswith((
         "GRHayL/Neutrinos/NRPyLeakage/",
         "GRHayL/include/ghl_nrpyleakage",
-        "GRHayL/include/ghl_pair_",
-        "GRHayL/include/ghl_scaled_positive.h",
     ))
 
 
