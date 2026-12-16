@@ -101,20 +101,20 @@ static inline ghl_error_codes_t nrpyl_select_nc_recoil(
       double T,
       double eta_nue,
       double eta_anue,
-      bool prepared,
+      bool lte,
       double factors[3][2][2]) {
   const bool has_targets = (config->scatter_neutrons && B_n > 0.0)
                            || (config->scatter_protons && B_p > 0.0);
   const bool enabled
         = config->nc_recoil && !(medium != NULL && medium->disable_nc_recoil);
 #if NRPyLeakage_enable_nc_recoil_form_factors
-  if(prepared && has_targets && enabled) {
+  if(lte && has_targets && enabled) {
     return nrpyl_nc_recoil_prepared(T, eta_nue, factors);
   }
   return nrpyl_nc_recoil_for_active_targets(
         has_targets, !enabled, T, eta_nue, eta_anue, factors);
 #else
-  (void)prepared;
+  (void)lte;
   (void)T;
   (void)eta_nue;
   (void)eta_anue;
@@ -200,6 +200,7 @@ static ghl_error_codes_t nrpyl_recover_decay_tail(
       double eta,
       int sign,
       bool include_emission,
+      double logs[2][3],
       nrpyl_decay_tail *tail) {
   double log_targets[2];
   if(nrpyl_isnormal(state->Y_np) && nrpyl_isnormal(state->Y_pn)) {
@@ -220,13 +221,11 @@ static ghl_error_codes_t nrpyl_recover_decay_tail(
         = log(NRPyLeakage_N_A * NRPyLeakage_sigma_0 * nrpyl_cc_strength()
               / (NRPyLeakage_m_e_c2 * NRPyLeakage_m_e_c2))
           + log(state->rho_cgs) + 2.0 * log(T);
-  double moments[2][2];
-  for(int k = 0; k <= (int)include_emission; ++k) {
-    double ignored_number, ignored_energy;
-    const ghl_error_codes_t error = nrpyl_cc_decay_moments_with_logs(
-          T, state->mu_e, eta, sign, state->reaction_gap,
-          k == 0 ? nrpyl_cc_decay_inverse_absorption : nrpyl_cc_decay_blocked_emission,
-          &ignored_number, &ignored_energy, moments[k]);
+  double local[2][3];
+  if(!logs) {
+    logs = local;
+    const ghl_error_codes_t error = nrpyl_cc_decay_integrate(
+          T, state->mu_e, eta, sign, state->reaction_gap, NULL, NULL, NULL, logs);
     if(error != ghl_success) {
       return error;
     }
@@ -238,7 +237,7 @@ static ghl_error_codes_t nrpyl_recover_decay_tail(
   ghl_error_codes_t status = ghl_success;
   double opacity[2], correction[2];
   for(int k = 0; k < 2; ++k) {
-    const double value = scale + moments[0][k];
+    const double value = scale + logs[k][2];
     tail->log_opacity[k] = value;
     opacity[k] = nrpyl_pair_exp(value);
     const double geometric = nrpyl_pair_exp(value + log(units));
@@ -258,8 +257,8 @@ static ghl_error_codes_t nrpyl_recover_decay_tail(
           = log_opacity + log_targets[sign > 0] + 3.0 * log_T
             + log(4.0 * M_PI * NRPyLeakage_c_light / NRPyLeakage_hc3);
     tail->emission
-          = (nrpyl_beta_moments){ nrpyl_pair_exp(log_emission + moments[1][0]),
-                                  nrpyl_pair_exp(log_emission + log_T + moments[1][1]) };
+          = (nrpyl_beta_moments){ nrpyl_pair_exp(log_emission + logs[0][1]),
+                                  nrpyl_pair_exp(log_emission + log_T + logs[1][1]) };
     if(!robust_isfinite(tail->emission.number)
        || !robust_isfinite(tail->emission.energy)) {
       status = ghl_error_nrpyleakage_nonfinite_output;
@@ -298,14 +297,14 @@ static inline double nrpyl_effective_emission_with_decay(
     const double other_opacity = opacity - decay_opacity;
     log_opacity = tail->log_opacity[weight];
     if(other_opacity > 0.0) {
-      log_opacity = nrpyl_cc_log_add(log_opacity, log(other_opacity));
+      log_opacity = nrpyl_log_add(log_opacity, log(other_opacity));
     }
   }
   const double log_free_rate = log(free_rate);
   const double log_ratio = 2.0 * log(fabs(tau)) + log(6.0 / NRPyLeakage_c_light)
                            + log_free_rate - log_opacity
                            - log(fmax(phase_space, 1.0000000000000001e-15));
-  return nrpyl_pair_exp(log_free_rate - nrpyl_pair_softplus(log_ratio));
+  return nrpyl_pair_exp(log_free_rate - nrpyl_softplus(log_ratio));
 }
 
 static inline ghl_error_codes_t nrpyl_add_decay_pair(
@@ -320,10 +319,10 @@ static inline ghl_error_codes_t nrpyl_add_decay_pair(
   if(-sign * state->reaction_gap <= NRPyLeakage_m_e_c2) {
     return ghl_success;
   }
-  double forward[2], inverse[2];
-  const ghl_error_codes_t error = nrpyl_cc_decay_joint_moments(
+  double forward[2], inverse[2], logs[2][3];
+  const ghl_error_codes_t error = nrpyl_cc_decay_integrate(
         T, state->mu_e, eta, sign, state->reaction_gap, emission ? forward : NULL,
-        inverse, NULL);
+        inverse, NULL, logs);
   if(error != ghl_success) {
     return error;
   }
@@ -337,7 +336,7 @@ static inline ghl_error_codes_t nrpyl_add_decay_pair(
          && (!nrpyl_isnormal(forward[0]) || !nrpyl_isnormal(forward[1])
              || !nrpyl_isnormal(sign > 0 ? state->Y_pn : state->Y_np)))) {
     const ghl_error_codes_t recovery = nrpyl_recover_decay_tail(
-          medium, state, T, eta, sign, emission != NULL, tail);
+          medium, state, T, eta, sign, emission != NULL, logs, tail);
     /* Range failures leave a complete tail for final output sanitization.
      * Input and quadrature errors still leave public outputs untouched. */
     return recovery == ghl_error_nrpyleakage_nonfinite_output ? ghl_success : recovery;

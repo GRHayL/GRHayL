@@ -80,7 +80,8 @@ typedef struct {
  * @brief Evaluate local comoving material coefficients at one EOS state.
  *
  * Electron-flavor LTE degeneracies are +/- (mu_e - muhat)/T and the
- * representative heavy flavor has zero degeneracy. The returned moments
+ * representative heavy flavor has zero degeneracy. All material calls use
+ * the same LTE recoil domain for a given composition. The returned moments
  * are local rates and opacities before optical-depth suppression.
  *
  * NULL `config` selects the legacy interaction defaults. NULL `medium` supplies

@@ -5,7 +5,7 @@
 
 ## Summary
 
-During configuration, `configure` generates `ghl_build_config.h`. The `make install` target copies it and the public headers listed under `install_headers` in `GRHayL/include/make.code.defn`. Linkability requires a built definition or storage, and function-pointer callability requires compatible runtime initialization. `ghl_unit_tests.h` and `ghl_eos_functions_declaration.h` are not installed.
+During configuration, `configure` generates `ghl_build_config.h`. The `make install` target copies it and the public headers listed under `install_headers` in `GRHayL/include/make.code.defn`. Linkability requires a built definition or storage, and function-pointer callability requires compatible runtime initialization. The unit-test helpers, EOS storage declarations and internal pair arithmetic headers remain outside the installation.
 
 Evidence (descriptive behavior): `configure::GHL_BUILD_CONFIG`; corroboration: `GRHayL/include/make.code.defn::install_headers`.
 
@@ -38,6 +38,13 @@ Evidence (descriptive behavior): `GRHayL/include/make.code.defn::install_headers
 | [ghl_flux_source.h](../../GRHayL/include/ghl_flux_source.h) | Flux_Source (installed). (Ev: `ghl_flux_source.h`) | `GRHayL/Flux_Source/{,hybrid,hybrid_entropy,tabulated,tabulated_entropy}/`, `docs/raw/Flux_Source.dox`, hybrid/tabulated/ET_Legacy flux tests. | Legacy `void` names abort on error; `_checked` variants return `ghl_error_codes_t`; direct tabulated HLLE stays built without HDF5. |
 | [ghl_induction.h](../../GRHayL/include/ghl_induction.h) | Induction (installed). (Ev: `ghl_induction.h`) | `GRHayL/Induction/` + `Interpolators/`, `docs/raw/Induction.dox`, HLL/ccc/vvv/gauge tests. | Stencil and staggering conventions are caller-managed; `GRHayLib.h` aggregates it. |
 | [ghl_radiation.h](../../GRHayL/include/ghl_radiation.h) & [ghl_nrpyleakage.h](../../GRHayL/include/ghl_nrpyleakage.h) | Neutrinos / NRPyLeakage (both installed). (Ev: `ghl_radiation.h`) | `GRHayL/Neutrinos/NRPyLeakage/`, inline Doxygen group in `ghl_radiation.h`, [pair-rate documentation](../../docs/raw/NRPyLeakage_pair_rates.md), and NRPyLeakage tests. | `ghl_radiation.h` defines structs then includes `ghl_nrpyleakage.h`; configurable leakage and pair calls share those types. The [Neutrinos API](../gems/neutrinos/api-and-data.md) also documents the installed medium, material, recoil, and legacy-rate headers. |
+| [ghl_nrpyleakage_medium.h](../../GRHayL/include/ghl_nrpyleakage_medium.h) | Installed. (Ev: `ghl_nrpyleakage_medium.h`) | Interaction medium and pair selections. | Include directly. |
+| [ghl_nrpyleakage_material.h](../../GRHayL/include/ghl_nrpyleakage_material.h) | Installed. (Ev: `ghl_nrpyleakage_material.h`) | Local material rates and LTE composition. | Include directly. |
+| [ghl_nrpyleakage_legacy_rates.h](../../GRHayL/include/ghl_nrpyleakage_legacy_rates.h) | Installed. (Ev: `ghl_nrpyleakage_legacy_rates.h`) | Raw rates for supplied degeneracies. | Include directly. |
+| [ghl_nrpyleakage_nc_recoil.h](../../GRHayL/include/ghl_nrpyleakage_nc_recoil.h) | Installed. (Ev: `ghl_nrpyleakage_nc_recoil.h`) | Recoil factors for free nucleons. | Include directly. |
+| [ghl_pair_forward_blocking.h](../../GRHayL/include/ghl_pair_forward_blocking.h) | Internal, source only. (Ev: `ghl_pair_forward_blocking.h`) | Pair vacancy factors. | Shared implementation helper, excluded from Doxygen. |
+| [ghl_pair_number_source.h](../../GRHayL/include/ghl_pair_number_source.h) | Internal, source only. (Ev: `ghl_pair_number_source.h`) | Signed pair number balance. | Shared implementation helper, excluded from Doxygen. |
+| [ghl_scaled_positive.h](../../GRHayL/include/ghl_scaled_positive.h) | Internal, source only. (Ev: `ghl_scaled_positive.h`) | Scaled nonnegative arithmetic. | Shared implementation helper, excluded from Doxygen. |
 | [ghl_reconstruction.h](../../GRHayL/include/ghl_reconstruction.h) | Reconstruction (installed). (Ev: `ghl_reconstruction.h`) | `GRHayL/Reconstruction/{PLM,PPM,WENOZ}/`, `docs/raw/Reconstruction.dox` (read-only), PLM/WENOZ/ET_Legacy tests. | Built public API with no in-repo production caller; caller supplies stencils and face conventions. |
 
 Claim status: contested; contradiction: CONTR-0009. See [CONTR-0009](../contradictions.md#contr-0009).
@@ -50,6 +57,13 @@ Evidence (descriptive behavior): `GRHayLib.h::ghl_params`; corroboration: `ghl_r
 
 ## Sources
 
+- [ghl_nrpyleakage_medium.h](../../GRHayL/include/ghl_nrpyleakage_medium.h) - Interaction medium and pair selections
+- [ghl_nrpyleakage_material.h](../../GRHayL/include/ghl_nrpyleakage_material.h) - Local material rates and LTE composition
+- [ghl_nrpyleakage_legacy_rates.h](../../GRHayL/include/ghl_nrpyleakage_legacy_rates.h) - Raw rates for supplied degeneracies
+- [ghl_nrpyleakage_nc_recoil.h](../../GRHayL/include/ghl_nrpyleakage_nc_recoil.h) - Recoil factors for free nucleons
+- [ghl_pair_forward_blocking.h](../../GRHayL/include/ghl_pair_forward_blocking.h) - Pair vacancy factors
+- [ghl_pair_number_source.h](../../GRHayL/include/ghl_pair_number_source.h) - Signed pair number balance
+- [ghl_scaled_positive.h](../../GRHayL/include/ghl_scaled_positive.h) - Scaled nonnegative arithmetic
 - [Pair-rate documentation](../../docs/raw/NRPyLeakage_pair_rates.md)
 - [configure](../../configure) - generated build configuration header and installation rule
 - [GRHayL/include/make.code.defn](../../GRHayL/include/make.code.defn) - `install_headers` list

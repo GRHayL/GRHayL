@@ -351,7 +351,12 @@ static void check_decay_quadrature(void) {
   double n, e, logs[2], hi;
   int panels;
   const ghl_error_codes_t invalid = ghl_error_nrpyleakage_medium_invalid;
-  REQUIRE(nrpyl_cc_decay_phase_scaled(0., 1.) == 0.);
+  REQUIRE(!nrpyl_material_from_log(NAN, &n));
+  REQUIRE(
+        nrpyl_cc_decay_joint_moments(
+              1., 0., 0., 1, -NRPyLeakage_m_e_c2 - 1.e-12, NULL, logs, NULL)
+        == ghl_success);
+  REQUIRE(logs[0] > 0. && logs[1] > 0.);
   const double bad_windows[][6]
         = { { 0., 0., 0., 1., -2., 2. },          { INFINITY, 0., 0., 1., -2., 2. },
             { 1., NAN, 0., 1., -2., 2. },         { 1., 0., INFINITY, 1., -2., 2. },
@@ -464,7 +469,8 @@ static void check_decay_quadrature(void) {
         const double *joint
               = mode == nrpyl_cc_decay_blocked_emission ? joint_emit : joint_inverse;
         REQUIRE(
-              close_relative(n, joint[0], 6.e-6) && close_relative(e, joint[1], 6.e-6));
+              close_relative(n, joint[0], 5.e-12)
+              && close_relative(e, joint[1], 5.e-12));
       }
       REQUIRE(close_relative(n, pair[0], 1.e-11) && close_relative(e, pair[1], 1.e-11));
       REQUIRE(
@@ -476,15 +482,36 @@ static void check_decay_quadrature(void) {
             && close_relative(exp(logs[1]), pair[1], 1.e-11));
     }
   }
+  /* Independent 120-point Gauss-Legendre integration in sqrt(hi-x),
+   * split about both Fermi edges. A blocked rate can vanish in linear
+   * units while its logarithm still contributes to detailed balance. */
+  const double cold[][8]
+        = { { 150., 0., -4980.886785199491, -4980.990463381053, 18.420028473146896,
+              -4979.788372973448, -4979.842815694364, 18.419818320238633 },
+            { 50., 5000., 41.95732465654086, 34.06872027574155, 9.615752595373932,
+              50.09982161048464, 42.58591346714404, 9.903434273032124 },
+            { 40., 3000., 42.268558246799394, 41.99552975627645, -2980.924961754638,
+              50.55943306895719, 50.42078279169906, -2980.218395311024 },
+            { 60., 7000., 41.503011849276405, -2958.0044928662123, 16.533122936921842,
+              49.44841744197105, -2949.4031118442945, 16.568520401835592 } };
+  for(size_t i = 0; i < sizeof cold / sizeof *cold; ++i) {
+    double values[2][3];
+    ghl_abort_if_error(nrpyl_cc_decay_integrate(
+          .01, cold[i][0], cold[i][1], -1, 100., NULL, NULL, NULL, values));
+    for(int w = 0; w < 2; ++w) {
+      for(int m = 0; m < 3; ++m) {
+        REQUIRE(fabs(values[w][m] - cold[i][2 + 3 * w + m]) < 5.e-12);
+      }
+    }
+  }
   /* Antineutrino energy moment just inside the upper edge of one panel.
    * Reference from independent high-precision integration in E_nu/T. */
   REQUIRE(
         nrpyl_cc_decay_joint_moments(
               50., 700., -10., -1, 100.51099894949617, emit, inverse, NULL)
         == ghl_success);
-  REQUIRE(close_relative(emit[1], 2.3043638853905516e-6, 6.e-6));
-  /* F3 overflows in the log fallback and in the ordinary traversal when
-   * the quadrature prefactor itself rounds to zero. */
+  REQUIRE(close_relative(emit[1], 2.3043638853905516e-6, 5.e-12));
+  /* F3 must remain finite even when the linear phase space underflows. */
   REQUIRE(
         nrpyl_cc_decay_joint_moments(1.e100, 0., 1.e100, 1, -2., emit, inverse, material)
         == invalid);
@@ -513,7 +540,9 @@ static void check_decay_range(void) {
         nrpyl_selected_beta_source_moments(
               &cfg, &medium, 0., &state, 0., 0., &fermi, &fermi, &a, &b, &c, &d, tails)
         == invalid);
-  REQUIRE(nrpyl_recover_decay_tail(&medium, &state, 0., 0., 1, true, tails) == invalid);
+  REQUIRE(
+        nrpyl_recover_decay_tail(&medium, &state, 0., 0., 1, true, NULL, tails)
+        == invalid);
   /* An underflowed population must be reconstructed from the fractions. */
   for(int i = 0; i < 2; i++) {
     tails[0] = (nrpyl_decay_tail){ 0 };
@@ -528,7 +557,7 @@ static void check_decay_range(void) {
   }
   state.rho_cgs = 0.;
   REQUIRE(
-        nrpyl_recover_decay_tail(&medium, &state, 1., 0., 1, true, tails)
+        nrpyl_recover_decay_tail(&medium, &state, 1., 0., 1, true, NULL, tails)
         == ghl_error_nrpyleakage_blocking);
   state.Y_np = state.Y_pn = .5;
   state.rho_cgs = 1.e12;
@@ -557,20 +586,22 @@ static void check_decay_range(void) {
   state.rho_cgs = DBL_MAX;
   state.reaction_gap = -3.e8;
   REQUIRE(
-        nrpyl_recover_decay_tail(&medium, &state, 1.e8, 0., 1, false, tails)
+        nrpyl_recover_decay_tail(&medium, &state, 1.e8, 0., 1, false, NULL, tails)
         == overflow);
   state.reaction_gap = -3.e12;
   REQUIRE(
-        nrpyl_recover_decay_tail(&medium, &state, 1.e12, 0., 1, false, tails)
+        nrpyl_recover_decay_tail(&medium, &state, 1.e12, 0., 1, false, NULL, tails)
         == overflow);
   state.reaction_gap = -3.;
-  REQUIRE(nrpyl_recover_decay_tail(&medium, &state, 1., 0., 1, true, tails) == overflow);
+  REQUIRE(
+        nrpyl_recover_decay_tail(&medium, &state, 1., 0., 1, true, NULL, tails)
+        == overflow);
   /* The extra temperature factor overflows only the energy moment. */
   state.rho_cgs = 1.e232;
   state.reaction_gap = -3.e10;
   state.mu_e = 1.e13;
   REQUIRE(
-        nrpyl_recover_decay_tail(&medium, &state, 1.e10, 0., 1, true, tails)
+        nrpyl_recover_decay_tail(&medium, &state, 1.e10, 0., 1, true, NULL, tails)
         == overflow);
 
   REQUIRE(isfinite(tails->emission.number) && isinf(tails->emission.energy));
@@ -1376,6 +1407,15 @@ static void check_material_selector_limits(const ghl_eos_parameters *eos) {
         tail.scatter_recoil_applied && tail.species[2].scatter_e2.energy == 0.
         && tail.species[2].scatter_fixed.energy > 0.
         && tail.species[2].scatter_fixed.energy == tail.species[2].scatter_free.energy);
+  /* The source of the composition cannot change the LTE recoil domain. */
+  muhat = 6.49;
+  const ghl_nrpyleakage_composition composition = { muhat, mu_e, X_n, X_p };
+  ghl_abort_if_error(NRPyLeakage_compute_material_rates_v1(
+        &recoil, NULL, eos, 1.e-6, .2, .01, &standard, NULL));
+  ghl_abort_if_error(NRPyLeakage_compute_prepared_material_rates_v1(
+        &recoil, NULL, &composition, 1.e-6, .2, .01, &tail, NULL));
+  REQUIRE(!memcmp(standard.species, tail.species, sizeof tail.species));
+  muhat = 0.;
 #else
   check_range_failure(eos, &recoil, NULL, 1.e-6, 3., ghl_error_nrpyleakage_blocking);
 #endif

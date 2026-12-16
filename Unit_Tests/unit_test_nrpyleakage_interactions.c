@@ -4,6 +4,7 @@
 
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_pair_range.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h"
+#include "ghl_nrpyleakage_legacy_rates.h"
 #include "ghl_nrpyleakage_material.h"
 #include "ghl_pair_forward_blocking.h"
 #include "ghl_pair_number_source.h"
@@ -812,6 +813,22 @@ static void check_material_fd_failures(void) {
       trace_fd_calls = false;
     }
   }
+  /* Legacy absorption and scattering share the grouped moments. */
+  const ghl_nrpyleakage_legacy_thermo_state legacy_state
+        = { .rho = 1.e-5, .T = 1., .Ye = .1, .X_n = .7, .X_p = .2 };
+  const double eta[3] = { 0 };
+  ghl_nrpyleakage_legacy_raw_rates raw;
+  failed_fd_call = 1;
+  fd_call = 0;
+  trace_fd_calls = true;
+  require(
+        NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
+              &legacy_state, eta, ghl_nrpyleakage_legacy_channel_nucleon_scattering,
+              &raw)
+              == ghl_error_nrpyleakage_nonfinite_output,
+        "legacy grouped Fermi error");
+  trace_fd_calls = false;
+  failed_fd_call = 0;
   corrupt_positron_moment = true;
   require(
         evaluate_configured_leakage(2, pair_only, 3.)
@@ -1231,7 +1248,34 @@ static void check_pair_extraction_selection(void) {
   const ghl_neutrino_opacities sentinel = { .nux = { 1., 2. } };
   const ghl_nrpyleakage_pair_coefficients initial = { .n_eq = { 5., 6. } };
   for(int sign = -1; sign <= 1; sign += 2) {
-    test_mue = sign * 800.;
+    /* A rounded fugacity need not imply an empty dimensional population. */
+    const double gaps[] = { 745., 760., 795. };
+    for(size_t i = 0; i < sizeof gaps / sizeof gaps[0]; ++i) {
+      test_mue = test_muhat + sign * gaps[i];
+      ghl_neutrino_opacities kappa;
+      ghl_nrpyleakage_pair_coefficients recovered;
+      double R, Q;
+      ghl_abort_if_error(
+            NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coefficients(
+                  &brems_only, NULL, &eos, 1.e-5, .1, 1., &thick, &kappa, &R, &Q,
+                  &recovered));
+      const int dilute = sign > 0;
+      const double n = exp(log(8. * M_PI / NRPyLeakage_hc3) - gaps[i]);
+      const double J = exp(log(24. * M_PI / NRPyLeakage_hc3) - gaps[i]);
+      close_value(recovered.n_eq[dilute], n, "dilute pair number density");
+      close_value(recovered.J_eq[dilute], J, "dilute pair energy density");
+    }
+    /* With T=.01 MeV the energy density rounds to zero first. */
+    test_mue = test_muhat + sign * 8.;
+    ghl_neutrino_opacities k;
+    ghl_nrpyleakage_pair_coefficients empty;
+    double r, q;
+    require(
+          NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coefficients(
+                &brems_only, NULL, &eos, 1.e-5, .1, .01, &thick, &k, &r, &q, &empty)
+                == ghl_error_nrpyleakage_pair_invalid,
+          "empty pair energy accepted");
+    test_mue = sign * 850.;
     ghl_neutrino_opacities opacity = sentinel;
     ghl_nrpyleakage_pair_coefficients packet = initial;
     double R = 3., Q = 4.;

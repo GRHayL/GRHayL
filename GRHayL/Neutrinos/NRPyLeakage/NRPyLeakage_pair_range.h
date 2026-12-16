@@ -4,11 +4,7 @@
 #include "ghl_nrpyleakage.h"
 #include "ghl_pair_forward_blocking.h"
 
-/* Negative log of the vacancy for log odds x. */
-static inline double nrpyl_pair_softplus(double x) {
-  /* For x >= 34, log1p(exp(-x)) is below half the spacing of x. */
-  return x >= 34. ? x : fmax(x, 0.) + log1p(exp(-fabs(x)));
-}
+#include "NRPyLeakage_rate_helpers.h"
 
 ghl_error_codes_t nrpyl_pair_extract_log_annihilation_weighted(
       double T,

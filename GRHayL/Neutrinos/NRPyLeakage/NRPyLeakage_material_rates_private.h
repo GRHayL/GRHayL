@@ -15,13 +15,6 @@ static bool nrpyl_material_all_normal(const double *values, size_t count) {
   return true;
 }
 
-static double nrpyl_material_log_add(double a, double b) {
-  if(nrpyl_is_negative_infinity(a)) {
-    return b;
-  }
-  return fmax(a, b) + log1p(exp(-fabs(a - b)));
-}
-
 /*
  * Convert only after the dimensional factors and the range-limited moment
  * have been combined. A positive result smaller than binary64 permits
@@ -60,6 +53,10 @@ static bool nrpyl_material_equilibrium(
       double scale,
       int order,
       double *out) {
+  /* Only a dilute, nonnegative moment may lose its fugacity to underflow. */
+  if(!robust_isfinite(fd) || fd < 0.0 || (fd == 0.0 && eta >= -40.0)) {
+    return false;
+  }
   if(nrpyl_isnormal(fd) && nrpyl_isnormal(scale)) {
     const double value = scale * fd;
     if(nrpyl_isnormal(value)) {
@@ -102,14 +99,13 @@ static bool nrpyl_material_shifted_logs(double a, double b, double eta, double l
   const double l2 = log(fermi.F2), l3 = log(fermi.F3);
   const double l4 = log(fermi.F4), l5 = log(fermi.F5);
   const double log2 = log(2.0), log3 = log(3.0);
-  const double log_linear = nrpyl_material_log_add(la, lb);
-  const double log_quadratic = nrpyl_material_log_add(2.0 * la, 2.0 * lb);
-  const double number = nrpyl_material_log_add(
-        l4, nrpyl_material_log_add(log2 + log_linear + l3, log_quadratic + l2));
-  const double energy = nrpyl_material_log_add(
-        nrpyl_material_log_add(l5, nrpyl_material_log_add(log3 + la, log2 + lb) + l4),
-        nrpyl_material_log_add(
-              nrpyl_material_log_add(log3 + 2.0 * la, 2.0 * lb) + l3, 3.0 * la + l2));
+  const double log_linear = nrpyl_log_add(la, lb);
+  const double log_quadratic = nrpyl_log_add(2.0 * la, 2.0 * lb);
+  const double number
+        = nrpyl_log_add(l4, nrpyl_log_add(log2 + log_linear + l3, log_quadratic + l2));
+  const double energy = nrpyl_log_add(
+        nrpyl_log_add(l5, nrpyl_log_add(log3 + la, log2 + lb) + l4),
+        nrpyl_log_add(nrpyl_log_add(log3 + 2.0 * la, 2.0 * lb) + l3, 3.0 * la + l2));
   logs[0] = number + fugacity;
   logs[1] = energy + fugacity;
   return robust_isfinite(logs[0]) && robust_isfinite(logs[1]);
@@ -143,9 +139,8 @@ static bool nrpyl_material_capture_logs(
   }
   const double emission_mean = exp(unblocked[1] - unblocked[0]);
   const double absorption_mean = exp(incoming[1] - incoming[0]);
-  const double log_neutrino_vacancy = -nrpyl_pair_softplus(eta - emission_mean);
-  const double log_lepton_vacancy
-        = -nrpyl_pair_softplus(eta_e - (absorption_mean + shift));
+  const double log_neutrino_vacancy = -nrpyl_softplus(eta - emission_mean);
+  const double log_lepton_vacancy = -nrpyl_softplus(eta_e - (absorption_mean + shift));
   blocked[0] = unblocked[0] + log_neutrino_vacancy;
   blocked[1] = unblocked[1] + log_neutrino_vacancy;
   absorption[0]
@@ -391,28 +386,11 @@ static ghl_error_codes_t nrpyl_material_fill_cc(
     return ghl_success;
   }
 
-  double blocked[2] = { 0 }, unblocked[2] = { 0 }, inverse[2] = { 0 };
-  ghl_error_codes_t error = nrpyl_cc_decay_joint_moments(
-        T, state->mu_e, eta, sign, state->reaction_gap, blocked, inverse, unblocked);
-  double logs[2][3];
-  double (*log_moments)[3] = NULL;
-  const double moments[]
-        = { blocked[0], blocked[1], unblocked[0], unblocked[1], inverse[0], inverse[1] };
-  if(error != ghl_success
-     || !nrpyl_material_all_normal(moments, sizeof moments / sizeof *moments)) {
-    for(int mode = nrpyl_cc_decay_material_emission;
-        mode <= nrpyl_cc_decay_inverse_absorption; ++mode) {
-      double log_decay[2], number, energy;
-      error = nrpyl_cc_decay_moments_with_logs(
-            T, state->mu_e, eta, sign, state->reaction_gap, (nrpyl_cc_decay_mode)mode,
-            &number, &energy, log_decay);
-      if(error != ghl_success) {
-        return error;
-      }
-      logs[0][mode] = log_decay[0];
-      logs[1][mode] = log_decay[1];
-    }
-    log_moments = logs;
+  double log_moments[2][3];
+  ghl_error_codes_t error = nrpyl_cc_decay_integrate(
+        T, state->mu_e, eta, sign, state->reaction_gap, NULL, NULL, NULL, log_moments);
+  if(error != ghl_success) {
+    return error;
   }
   const double emit = sign > 0 ? state->Y_pn : state->Y_np;
   const double absorb = sign > 0 ? state->Y_np : state->Y_pn;
@@ -420,10 +398,8 @@ static ghl_error_codes_t nrpyl_material_fill_cc(
   error = nrpyl_material_publish_cc(
         T, eta, fermi, state->rho_cgs, emit, absorb, state->log_targets[sign > 0],
         state->log_targets[sign < 0], emission_scale, opacity_scale,
-        out->capture_relaxation_eligible, lte,
-        (nrpyl_beta_moments){ blocked[0], blocked[1] },
-        (nrpyl_beta_moments){ unblocked[0], unblocked[1] },
-        (nrpyl_beta_moments){ inverse[0], inverse[1] }, log_moments, &decay);
+        out->capture_relaxation_eligible, lte, (nrpyl_beta_moments){ 0 },
+        (nrpyl_beta_moments){ 0 }, (nrpyl_beta_moments){ 0 }, log_moments, &decay);
   if(error != ghl_success) {
     return error;
   }

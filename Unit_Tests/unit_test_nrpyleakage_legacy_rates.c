@@ -947,16 +947,31 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
         memcmp(&plasmon_staged, &cold_untouched, sizeof(plasmon_staged)) == 0,
         "plasmon helper failure changed raw output", 3129);
 
-  /*
-   * The inputs are finite thermodynamic states. The first case makes the
-   * generated FD polynomial overflow; the strict wrapper must report that
-   * loss of a positive FD moment without publishing a partial record.
-   */
   ghl_nrpyleakage_legacy_thermo_state thermo;
   require_error(
         NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
               1.0e-4, 0.50, 1.0, 0.0, 0.0, 0.0, 0.0, 0.50, 0.50, &thermo),
         ghl_success, "finite thermo with overflowing FD moment", 3120);
+  /* At a single-nucleon endpoint absorption vanishes. F5 overflows
+   * while the equilibrium moments remain finite, so only scattering
+   * requires rejection. */
+  ghl_nrpyleakage_legacy_thermo_state endpoint = thermo;
+  endpoint.X_n = 1.;
+  endpoint.X_p = 0.;
+  const double high_eta[3] = { 1.e60, 0., 0. };
+  ghl_nrpyleakage_legacy_raw_rates low_order;
+  require_error(
+        NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
+              &endpoint, high_eta, 0, &low_order),
+        ghl_success, "unused F5 overflow", 3131);
+  require_error(
+        NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
+              &endpoint, high_eta, ghl_nrpyleakage_legacy_channel_nucleon_scattering,
+              &low_order),
+        ghl_error_nrpyleakage_nonfinite_output, "scattering F5 overflow", 3131);
+
+  /* A finite electron potential can overflow the pair FD polynomial.
+   * Reject the result without publishing a partial record. */
   thermo.mu_e = 1.0e100;
   const double eta[ghl_nrpyleakage_legacy_species_count] = { 0.0, 0.0, 0.0 };
   const ghl_nrpyleakage_legacy_raw_rates untouched
@@ -1086,7 +1101,31 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
         "nonfinite reaction shift changed raw output", 3125);
 }
 
+static void test_dilute_scattering(void) {
+  const double eta[3] = { 735., -735., 0. };
+  const ghl_nrpyleakage_legacy_thermo_state state
+        = { .rho = 1.e-10, .T = .01, .Ye = .1, .X_n = .9, .X_p = .1 };
+  ghl_nrpyleakage_legacy_raw_rates raw;
+  require_error(
+        NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
+              &state, eta, ghl_nrpyleakage_legacy_channel_nucleon_scattering, &raw),
+        ghl_success, "dilute scattering", 3130);
+  const ghl_nrpyleakage_legacy_species_raw_rates *r = &raw.species[1];
+  require_condition(
+        provider_values_close(r->kappa_s_N_neutron_cgs / r->kappa_s_E_neutron_cgs, .6)
+              && provider_values_close(
+                    r->kappa_s_N_proton_cgs / r->kappa_s_E_proton_cgs, .6),
+        "dilute scattering ratio", 3130);
+  const double scale = 4. * M_PI / NRPyLeakage_hc3;
+  require_condition(
+        r->n_eq_cgs > 0. && r->J_eq_mev_cgs > 0.
+              && provider_values_close(r->n_eq_cgs, scale * 1.e-6 * r->F2)
+              && provider_values_close(r->J_eq_mev_cgs, scale * 1.e-8 * r->F3),
+        "dilute equilibrium densities", 3130);
+}
+
 int main(void) {
+  test_dilute_scattering();
   test_normalize_free_fractions();
   test_masked_kernel_validation();
   test_nrpyleakage_raw_kernel();

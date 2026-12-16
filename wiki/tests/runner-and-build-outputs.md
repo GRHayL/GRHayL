@@ -48,6 +48,7 @@ Evidence (descriptive behavior): `configure::GHL_DISABLE_HDF5`; corroboration: `
 
 ## Sources
 
+- [NRPyLeakage error checks](../../.github/run_nrpyleakage_error_tests.sh)
 - [configure](../../configure) - target discovery and `--disable-hdf5` filtering
 - [.github/run_tests.sh](../../.github/run_tests.sh) - broad replay script, downloads, `code_error_workdir`, `pyghl append`, `EXIT` cleanup
 - [.github/con2prim-testdata-ref](../../.github/con2prim-testdata-ref) - Con2Prim/Core TestData reference pin

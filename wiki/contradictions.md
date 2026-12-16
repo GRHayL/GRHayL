@@ -19,7 +19,7 @@ Active source discrepancies and unreconciled drift are tracked below. Recording 
 | CONTR-0003 | contested | [Ref](tests/reference-data-and-test-drivers.md), [Run](tests/runner-and-build-outputs.md), [ET](tests/et-legacy-comparison.md) | `Test_Data` vs `TestData`. |
 | CONTR-0004 | contested | [RefData](tests/reference-data-and-test-drivers.md); [ET](tests/et-legacy-comparison.md) | `README.md` states fixed `input * (1 + 1e-14)`; `data_gen/*.c` use test-specific random scales. |
 | CONTR-0005 | contested | [CI](architecture/ci-workflows.md); [GRHayLib](implementations/grhaylib-verification.md) | Implementation-only edits can select Ubuntu GCC jobs, which exercise standalone GRHayL. |
-| CONTR-0006 | contested | [CI Workflows](architecture/ci-workflows.md) | Coverage action runs on Ubuntu clang (missing-file comment) and commented Intel/macOS-GCC collection bodies. |
+| CONTR-0006 | contested | [CI Workflows](architecture/ci-workflows.md) | Selected Intel and macOS GCC jobs invoke the coverage action despite commented collection steps. |
 | CONTR-0009 | contested | [Atmosphere](gems/atmosphere.md); [API](architecture/public-api-map.md) | `ghl_set_prims_to_radial_falloff_atm` is declared with incomplete source, omitted from manifest/tests. |
 | CONTR-0010 | contested | [TabLayout](gems/eos/tabulated-table-layout.md); [Errors](tests/expected-failure-and-error-keys.md) | `unit_test_code_error.c` reinitializes one live `tab_eos` without freeing table memory. |
 | CONTR-0011 | contested | [Metric ADM](core/metric-adm.md) | `ghl_initialize_metric` divides by `fabs(detgamma)`; determinant-enforced init warns (`void`) on negative det. |
@@ -67,7 +67,7 @@ Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::changed-paths`; corrobor
 
 ### CONTR-0006
 
-- Competing sources & authority: `.github/workflows/github-actions-*.yml` invoking `.github/actions/code-coverage/action.yml` on Ubuntu clang, selected Ubuntu Intel, and macOS GCC jobs versus active Linux clang `llvm-profdata`/`llvm-cov` steps carrying a missing-file comment and commented-out Intel/macOS collection bodies inside `code-coverage/action.yml`. Action shell steps decide actual collection; [CI Workflows](architecture/ci-workflows.md) is `contested`.
+- Competing sources & authority: `.github/workflows/github-actions-*.yml` invoking `.github/actions/code-coverage/action.yml` on selected Ubuntu Intel and macOS GCC jobs versus commented collection commands for those targets in `code-coverage/action.yml`. Linux Clang actively runs `llvm-profdata` and `llvm-cov`. Action shell steps decide actual collection; [CI Workflows](architecture/ci-workflows.md) is `contested`.
 - Recheck trigger: edits to `.github/actions/code-coverage/action.yml` or coverage job steps in `.github/workflows/github-actions-*.yml`.
 - Resolution check: inspect `code-coverage/action.yml` and every workflow job invoking it, verifying active collection commands or removal of no-op invocations.
 

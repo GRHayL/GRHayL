@@ -23,11 +23,11 @@ Evidence (descriptive behavior): `nrpyleakage_main.h::main`; corroboration: `run
 | `classifier_fallback` | Portable floating-point classification. (Ev: `unit_test_nrpyleakage_classifier_fallback.c::main`) |
 | `interactions` | Configuration and composition selection, legacy defaults, coherent opacity additions, pair extraction and cold irradiation. (Ev: `unit_test_nrpyleakage_interactions.c::main`) |
 | `legacy_rates` | Historical channel-rate compatibility and failure handling. (Ev: `unit_test_nrpyleakage_legacy_rates.c::main`) |
-| `material_rates` | Number and energy coefficients, capture eligibility, scattering groups, pair packet, and unchanged outputs on failure. Decay checks compare joint and separate quadrature, exercise the logarithmic fallback, and verify subnormal opacities. (Ev: `unit_test_nrpyleakage_material_rates.c::main`) |
+| `material_rates` | Number and energy coefficients, capture eligibility, scattering groups, pair packet, and unchanged outputs on failure. Decay checks compare joint and separate quadrature, exercise wide-window log moments, and verify subnormal opacities. (Ev: `unit_test_nrpyleakage_material_rates.c::main`) |
 | `nc_recoil` | Number and energy factors, target and species selections, domain limits, and disabled-build behavior. (Ev: `unit_test_nrpyleakage_nc_recoil.c::main`) |
 | `archived_kernels` | Independent angular, WeakRates, NuLib, pair, and nucleon decay reference panels, including supported historical reference data file versions. (Ev: `unit_test_nrpyleakage_archived_kernels.c::main`) |
 
-`unit_test_code_error` separately exercises invalid Fermi keys and abort handling for leakage error codes. `--disable-hdf5` omits the inherited SLy4 replay executables. The focused suite still checks table-free calculations and disabled-EOS statuses. The recoil build option independently selects the table-backed or unsupported-query path.
+`unit_test_code_error` checks invalid Fermi keys and leakage error handling. The [error-key guide](../../tests/expected-failure-and-error-keys.md) covers the dedicated checks for 91–94. Without HDF5, the focused suite checks table-free calculations and disabled-EOS behavior. The inherited SLy4 executables require HDF5.
 
 Evidence (descriptive behavior): `configure::unit_test_nrpyleakage_optically_thin_gas`; corroboration: `unit_test_nrpyleakage_classifier_fallback.c::main`.
 
@@ -78,7 +78,7 @@ Evidence (CI behavior): `github-actions-Ubuntu-clang.yml::nrpyleakage-patch-cove
 - [Unit_Tests/unit_test_nrpyleakage_optically_thin_gas.c](../../../Unit_Tests/unit_test_nrpyleakage_optically_thin_gas.c) - optically thin RK4 replay and lookup-failure injection
 - [Unit_Tests/unit_test_nrpyleakage_constant_density_sphere.c](../../../Unit_Tests/unit_test_nrpyleakage_constant_density_sphere.c) - `check_sphere_caller_neighbor_order`, sphere replay
 - [Unit_Tests/unit_test_nrpyleakage_luminosities.c](../../../Unit_Tests/unit_test_nrpyleakage_luminosities.c) - `luminosity_pert_test_fail`, luminosity replay
-- [Unit_Tests/unit_test_code_error.c](../../../Unit_Tests/unit_test_code_error.c) - Fermi-Dirac invalid keys `2`/`3`, blocking/nonfinite keys `86`/`87`
+- [Unit_Tests/unit_test_code_error.c](../../../Unit_Tests/unit_test_code_error.c) - Fermi-Dirac invalid keys `2`/`3`, blocking/nonfinite keys `86`/`87`, medium and pair errors `91`–`94`
 - [GRHayL/GRHayL_Core/initialize_eos.c](../../../GRHayL/GRHayL_Core/initialize_eos.c) - `ghl_initialize_tabulated_eos_functions_and_params`
 - [configure](../../../configure) - `--disable-hdf5` test exclusions
 - [.github/run_tests.sh](../../../.github/run_tests.sh) - local aggregate SLy4/reference download and invocation

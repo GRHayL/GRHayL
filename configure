@@ -856,12 +856,13 @@ if [ -L "${builddir}"/include/ghl ]; then
 fi
 mkdir -p "${builddir}"/include/ghl
 rm -f "${builddir}"/include/ghl/*
-ln -s "$(pwd)"/GRHayL/include/*.h "${builddir}"/include/ghl
+# Keep shared implementation helpers on the source include path. Retain
+# the historical build-only test and EOS declarations.
+for header in $ihds GRHayL/include/ghl_unit_tests.h GRHayL/include/ghl_eos_functions_declaration.h; do
+    ln -s "$(pwd)/$header" "${builddir}"/include/ghl
+done
 green "DONE\n"
 printf "Writing configured public feature header... "
-# Replace the symlink before writing the configured header so configure
-# cannot overwrite the default header in the source tree.
-rm -f "${builddir}/include/ghl/ghl_build_config.h"
 cat <<EOF > "${builddir}/include/ghl/ghl_build_config.h"
 #ifndef GHL_BUILD_CONFIG_H_
 #define GHL_BUILD_CONFIG_H_

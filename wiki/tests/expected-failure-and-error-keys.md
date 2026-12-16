@@ -1,11 +1,11 @@
 # Expected Failure And Error Keys
 
-> Inverted exit-code protocol, `GHL_DISABLE_HDF5` skip sets, and subsystem key ranges (`0`–`90`) in `Unit_Tests/unit_test_code_error.c`. · Status: confirmed
+> Inverted exit-code protocol, `GHL_DISABLE_HDF5` skip sets, and subsystem key ranges (`0`–`94`) in `Unit_Tests/unit_test_code_error.c`. · Status: confirmed
 > Up: [Tests](index.md)
 
 ## Summary
 
-`Unit_Tests/unit_test_code_error.c` verifies GRHayL error-code paths over integer keys `0`–`90` using an inverted process-status protocol: matched errors exit nonzero through `ghl_abort_if_error`, whereas unexpected internal setup failures exit `0` so `.github/run_tests.sh` reports `Failed to fail!`. Under `GHL_DISABLE_HDF5`, HDF5-dependent keys exit as expected skips rather than running tabulated code.
+`Unit_Tests/unit_test_code_error.c` covers keys `0`–`94`. The main loop expects nonzero exits for keys 0–90, including HDF5 skips. A separate script checks exact exits and diagnostics for keys 91–94.
 
 ## Detail
 
@@ -20,6 +20,10 @@ Claim status: contested; contradiction: CONTR-0010. See [CONTR-0010](../contradi
 - Under `GHL_DISABLE_HDF5`, keys `6..32`, `34..60`, `63`, `66`, `69..85`, and `89..90` take expected-skip exits.
 
 Evidence (descriptive behavior): `unit_test_code_error.c::expect_error_code`; corroboration: `unit_test_code_error.c::fail_test` and `run_tests.sh::Failed to fail!`.
+
+The runner then invokes [the NRPyLeakage error script](../../.github/run_nrpyleakage_error_tests.sh). Keys 91–94 call `ghl_abort_if_error` directly before the HDF5 skip logic. The script checks exit codes 53–56 respectively and a diagnostic substring for each key. The focused no-HDF5 runner also executes these checks.
+
+Evidence (CI behavior): `run_nrpyleakage_error_tests.sh::check_diagnostic`; corroboration: `unit_test_code_error.c::main`, `run_nrpyleakage_tests.sh::run_nrpyleakage_error_tests.sh`.
 
 ### Error-Key Ranges By Subsystem
 
@@ -36,10 +40,13 @@ Evidence (descriptive behavior): `unit_test_code_error.c::expect_error_code`; co
 | `83..85` | `ghl_c2p_nn_load_hdf5` null EOS (`83`), empty path (`84`), and `enable_neural_net_c2p` on `SLy4` lacking `grhayl_nn_c2p` (`85`). | [Neural-Network Primitive Guess](../gems/con2prim/neural-network-primitive-guess.md) |
 | `86..88` | Direct enum abort checks for NRPyLeakage blocking/nonfinite errors (`86`, `87`) and `ghl_error_invalid_hlle_wavespeeds` (`88`). | [Errors, IO, Debug, And Utilities](../core/errors-io-debug-utilities.md) |
 | `89`, `90` | Tabulated `ghl_tabulated_Newman1D_energy` (`89`) and `ghl_tabulated_Palenzuela1D_energy` (`90`) returning `ghl_error_table_bisection` on over-range `tau`. | [Recovery Flow](../gems/con2prim/recovery-flow.md) |
+| `91..94` | Missing composition, invalid medium, invalid pair data and pair number overflow. | [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md) |
 
 ## Sources
 
-- [Unit_Tests/unit_test_code_error.c](../../Unit_Tests/unit_test_code_error.c) - keys `0`–`90`, `expect_error_code`, `pass_test`, `fail_test`, `GHL_DISABLE_HDF5` skips
+- [NRPyLeakage error checks](../../.github/run_nrpyleakage_error_tests.sh)
+- [Focused runner](../../.github/run_nrpyleakage_tests.sh)
+- [Unit_Tests/unit_test_code_error.c](../../Unit_Tests/unit_test_code_error.c) - keys `0`–`94`, `expect_error_code`, `pass_test`, `fail_test`, `GHL_DISABLE_HDF5` skips
 - [.github/run_tests.sh](../../.github/run_tests.sh) - `code_error_workdir` loop and `Failed to fail!` check
 
 ## See Also

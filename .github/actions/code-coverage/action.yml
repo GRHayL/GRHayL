@@ -71,7 +71,7 @@ runs:
           "$LLVM_COV" export ./build/lib/libghl.so \
             -instr-profile=coverage.profdata -format=text -skip-functions > "$report-library.json"
           sources=(GRHayL/Neutrinos/NRPyLeakage/*.[ch] build/include/ghl/ghl_nrpyleakage*.h
-                   build/include/ghl/ghl_pair_*.h build/include/ghl/ghl_scaled_positive.h
+                   GRHayL/include/ghl_pair_*.h GRHayL/include/ghl_scaled_positive.h
                    GRHayL/GRHayL_Core/abort_if_error.c)
           "$LLVM_COV" show ./build/lib/libghl.so "${objects[@]}" \
             -instr-profile=coverage.profdata -show-branches=count "${sources[@]}" > "$report.txt"

@@ -57,15 +57,9 @@ static ghl_error_codes_t evaluate_fermi_factor(const double x, double *const fac
   if(!robust_isfinite(x)) {
     return ghl_error_nrpyleakage_nonfinite_output;
   }
-  if(x > 0.0) {
-    const double exp_neg_x = exp(-x);
-    if(exp_neg_x == 0.0) {
-      return ghl_error_nrpyleakage_nonfinite_output;
-    }
-    *factor = exp_neg_x / (1.0 + exp_neg_x);
-  }
-  else {
-    *factor = 1.0 / (1.0 + exp(x));
+  *factor = nrpyl_fermi_vacancy(x);
+  if(*factor == 0.0) {
+    return ghl_error_nrpyleakage_nonfinite_output;
   }
   return ghl_success;
 }
@@ -213,6 +207,21 @@ static ghl_error_codes_t compute_kernel(
       return ghl_error_nrpyleakage_nonfinite_output;
     }
   }
+  /* Absorption also needs the unshifted moments. Only scattering publishes
+   * F4 and F5, so do not reject unused high-order moments on other masks. */
+  nrpyl_fermi_integrals fd[3];
+  for(int s = 0; s < 3; ++s) {
+    const double z = s == ghl_nrpyleakage_legacy_nux ? 0.0 : eta[s];
+    if(nrpyl_fermi_moments(z, &fd[s]) != ghl_success) {
+      return ghl_error_nrpyleakage_nonfinite_output;
+    }
+    const double moments[] = { fd[s].F2, fd[s].F3, fd[s].F4, fd[s].F5 };
+    for(int k = 0; k < (compute_scattering ? 4 : 2); ++k) {
+      if(!robust_isfinite(moments[k]) || moments[k] <= 0.) {
+        return ghl_error_nrpyleakage_nonfinite_output;
+      }
+    }
+  }
   const double tmp_6 = eta[ghl_nrpyleakage_legacy_nue];
   const double tmp_15 = eta[ghl_nrpyleakage_legacy_anue];
   const double tmp_7 = ((NRPyLeakage_alpha) * (NRPyLeakage_alpha));
@@ -238,11 +247,11 @@ static ghl_error_codes_t compute_kernel(
     err = nrpyl_compute_beta_emission_moments(
           T, mu_e, tmp_15, -1, reaction_shift, &beta_anue_emission);
     beta_failure |= err != ghl_success;
-    err = nrpyl_compute_beta_absorption_moments(
-          T, mu_e, tmp_6, 1, reaction_shift, &beta_nue_absorption);
+    err = nrpyl_compute_beta_absorption_moments_with_fermi(
+          T, mu_e, tmp_6, 1, reaction_shift, &fd[0], &beta_nue_absorption);
     beta_failure |= err != ghl_success;
-    err = nrpyl_compute_beta_absorption_moments(
-          T, mu_e, tmp_15, -1, reaction_shift, &beta_anue_absorption);
+    err = nrpyl_compute_beta_absorption_moments_with_fermi(
+          T, mu_e, tmp_15, -1, reaction_shift, &fd[1], &beta_anue_absorption);
     beta_failure |= err != ghl_success;
     if(beta_failure) {
       return ghl_error_nrpyleakage_nonfinite_output;
@@ -297,61 +306,15 @@ static ghl_error_codes_t compute_kernel(
           = EnsureFinite(tmp_36 * tmp_47 * plasmon_N_nux_factor * plasmon_N_nux_factor);
   }
   const double tmp_38 = tmp_12 + tmp_29 + tmp_37;
-  const double tmp_41 = nrpyl_free_neutron_strength(B_n);
-  const double tmp_42 = nrpyl_nucleon_opacity_scale(T, rho_cgs);
-  double tmp_43_fd = 0.0, tmp_44_fd = 0.0, tmp_51_fd = 0.0, tmp_60_fd = 0.0,
-         tmp_61_fd = 0.0, tmp_63_fd = 0.0, tmp_70_fd, tmp_71_fd = 0.0, tmp_78_fd,
-         tmp_83_fd, tmp_87_fd4 = 0.0, tmp_87_fd2;
-  EvaluateFermiDirac(tmp_43_fd, 2, tmp_6);
-  EvaluateFermiDirac(tmp_60_fd, 2, tmp_15);
-  EvaluateFermiDirac(tmp_70_fd, 3, 0);
-  EvaluateFermiDirac(tmp_78_fd, 3, tmp_6);
-  EvaluateFermiDirac(tmp_83_fd, 3, tmp_15);
-  EvaluateFermiDirac(tmp_87_fd2, 2, 0);
-  if(compute_scattering) {
-    EvaluateFermiDirac(tmp_44_fd, 4, tmp_6);
-    EvaluateFermiDirac(tmp_51_fd, 5, tmp_6);
-    EvaluateFermiDirac(tmp_61_fd, 4, tmp_15);
-    EvaluateFermiDirac(tmp_63_fd, 5, tmp_15);
-    EvaluateFermiDirac(tmp_71_fd, 5, 0);
-    EvaluateFermiDirac(tmp_87_fd4, 4, 0);
-  }
-  if(helper_failure) {
-    return ghl_error_nrpyleakage_nonfinite_output;
-  }
-  const double tmp_43 = tmp_43_fd;
-  const double tmp_44 = tmp_44_fd;
-  const double tmp_45 = compute_scattering ? tmp_44_fd / tmp_43 : 0.0;
-  const double tmp_48 = nrpyl_free_proton_strength(B_p);
-  const double tmp_49 = tmp_42 * tmp_48;
-  const double tmp_51 = tmp_51_fd;
-  const double nue_N_p = compute_scattering ? EnsureFinite(tmp_45 * tmp_49) : 0.0;
-  const double nue_N_n
-        = compute_scattering ? EnsureFinite(tmp_41 * tmp_42 * tmp_45) : 0.0;
-  const double nue_N_cc
-        = EnsureFinite(nrpyl_cc_opacity(tmp_42, Y_np, beta_nue_absorption.number));
-  const double tmp_53 = nue_N_p + nue_N_n + nue_N_cc;
-  const double tmp_55 = 4 * ((T) * (T) * (T)) * tmp_8;
+  const double opacity = nrpyl_nucleon_opacity_scale(T, rho_cgs);
+  const double neutron = nrpyl_free_neutron_strength(B_n) * opacity;
+  const double proton = nrpyl_free_proton_strength(B_p) * opacity;
+  const double number_scale = 4 * (T * T * T) * tmp_8;
+  const double energy_scale = 4 * (T * T * T * T) * tmp_8;
   const double tmp_58 = EnsureFinite(Y_np * tmp_10 * beta_anue_emission.number);
-  const double tmp_60 = tmp_60_fd;
-  const double tmp_61 = tmp_61_fd;
-  const double tmp_62 = compute_scattering ? tmp_42 * tmp_61_fd / tmp_60_fd : 0.0;
-  const double tmp_63 = tmp_63_fd;
-  const double anue_N_n = compute_scattering ? EnsureFinite(tmp_41 * tmp_62) : 0.0;
-  const double anue_N_p = compute_scattering ? EnsureFinite(tmp_48 * tmp_62) : 0.0;
-  const double anue_N_cc
-        = EnsureFinite(nrpyl_cc_opacity(tmp_42, Y_pn, beta_anue_absorption.number));
-  const double tmp_65 = anue_N_n + anue_N_p + anue_N_cc;
   const double tmp_66 = compute_bremsstrahlung
                               ? EnsureFinite(nrpyl_bremsstrahlung_energy_rate(T, tmp_12))
                               : 0.0;
-  const double tmp_70 = tmp_70_fd;
-  const double tmp_71 = compute_scattering ? tmp_71_fd / tmp_70_fd : 0.0;
-  const double nux_E_p = compute_scattering ? EnsureFinite(tmp_49 * tmp_71) : 0.0;
-  const double nux_E_n
-        = compute_scattering ? EnsureFinite(tmp_41 * tmp_42 * tmp_71) : 0.0;
-  const double tmp_73 = nux_E_p + nux_E_n;
-  const double tmp_74 = 4 * ((T) * (T) * (T) * (T)) * tmp_8;
   const double pair_E
         = compute_pair ? EnsureFinite(tmp_29 * pair_energy_coefficient) : 0.0;
   const double plasmon_E
@@ -359,29 +322,8 @@ static ghl_error_codes_t compute_kernel(
   const double tmp_75 = tmp_66 + pair_E + plasmon_E;
   const double beta_E_nue = EnsureFinite(T * Y_pn * tmp_10 * beta_nue_emission.energy);
   const double tmp_76 = tmp_75 + beta_E_nue;
-  const double tmp_78 = tmp_78_fd;
-  const double tmp_79 = compute_scattering ? tmp_51_fd / tmp_78_fd : 0.0;
-  const double nue_E_p = compute_scattering ? EnsureFinite(tmp_49 * tmp_79) : 0.0;
-  const double nue_E_n
-        = compute_scattering ? EnsureFinite(tmp_41 * tmp_42 * tmp_79) : 0.0;
-  const double nue_E_cc
-        = EnsureFinite(nrpyl_cc_opacity(tmp_42, Y_np, beta_nue_absorption.energy));
-  const double tmp_81 = nue_E_p + nue_E_n + nue_E_cc;
   const double beta_E_anue = EnsureFinite(T * Y_np * tmp_10 * beta_anue_emission.energy);
   const double tmp_82 = tmp_75 + beta_E_anue;
-  const double tmp_83 = tmp_83_fd;
-  const double tmp_84 = compute_scattering ? tmp_63_fd / tmp_83_fd : 0.0;
-  const double anue_E_p = compute_scattering ? EnsureFinite(tmp_49 * tmp_84) : 0.0;
-  const double anue_E_n
-        = compute_scattering ? EnsureFinite(tmp_41 * tmp_42 * tmp_84) : 0.0;
-  const double anue_E_cc
-        = EnsureFinite(nrpyl_cc_opacity(tmp_42, Y_pn, beta_anue_absorption.energy));
-  const double tmp_86 = anue_E_p + anue_E_n + anue_E_cc;
-  const double tmp_87 = compute_scattering ? tmp_87_fd4 / tmp_87_fd2 : 0.0;
-  const double nux_N_p = compute_scattering ? EnsureFinite(tmp_49 * tmp_87) : 0.0;
-  const double nux_N_n
-        = compute_scattering ? EnsureFinite(tmp_41 * tmp_42 * tmp_87) : 0.0;
-  const double nux_N = nux_N_p + nux_N_n;
   const double pair_E_nux
         = compute_pair ? EnsureFinite(pair_energy_coefficient * pair_N_nux) : 0.0;
   const double plasmon_E_nux
@@ -392,20 +334,25 @@ static ghl_error_codes_t compute_kernel(
   ghl_nrpyleakage_legacy_species_raw_rates *const nue = &result->species[0];
   ghl_nrpyleakage_legacy_species_raw_rates *const anue = &result->species[1];
   ghl_nrpyleakage_legacy_species_raw_rates *const nux = &result->species[2];
-  const double F2[3] = { tmp_43, tmp_60, tmp_87_fd2 };
-  const double F3[3] = { tmp_78, tmp_83, tmp_70 };
-  const double F4[3] = { tmp_44, tmp_61, tmp_87_fd4 };
-  const double F5[3] = { tmp_51, tmp_63, tmp_71_fd };
   for(int s = 0; s < 3; ++s) {
     ghl_nrpyleakage_legacy_species_raw_rates *const r = &result->species[s];
     r->neutrino_degeneracy = s == ghl_nrpyleakage_legacy_nux ? 0.0 : eta[s];
-    r->F2 = F2[s];
-    r->F3 = F3[s];
-    r->F4 = F4[s];
-    r->F5 = F5[s];
-    r->n_eq_cgs = 4 * M_PI * ((T) * (T) * (T)) * F2[s] / NRPyLeakage_hc3;
-    r->J_eq_mev_cgs = 4 * M_PI * ((T) * (T) * (T) * (T)) * F3[s] / NRPyLeakage_hc3;
-    r->mean_energy_mev = T * F3[s] / F2[s];
+    r->F2 = fd[s].F2;
+    r->F3 = fd[s].F3;
+    r->n_eq_cgs = number_scale * r->F2;
+    r->J_eq_mev_cgs = energy_scale * r->F3;
+    r->mean_energy_mev = T * r->F3 / r->F2;
+    if(compute_scattering) {
+      /* Cancel the dilute fugacity before applying the opacity scale. */
+      r->F4 = fd[s].F4;
+      r->F5 = fd[s].F5;
+      const double number = r->F4 / r->F2;
+      const double energy = r->F5 / r->F3;
+      r->kappa_s_N_neutron_cgs = EnsureFinite(neutron * number);
+      r->kappa_s_N_proton_cgs = EnsureFinite(proton * number);
+      r->kappa_s_E_neutron_cgs = EnsureFinite(neutron * energy);
+      r->kappa_s_E_proton_cgs = EnsureFinite(proton * energy);
+    }
     r->eta_N_brems_cgs = tmp_12;
     r->eta_E_brems_mev_cgs = tmp_66;
   }
@@ -421,22 +368,14 @@ static ghl_error_codes_t compute_kernel(
   nux->eta_E_pair_mev_cgs = pair_E_nux;
   nux->eta_N_plasmon_cgs = plasmon_N_nux;
   nux->eta_E_plasmon_mev_cgs = plasmon_E_nux;
-  nue->kappa_s_N_neutron_cgs = nue_N_n;
-  nue->kappa_s_N_proton_cgs = nue_N_p;
-  nue->kappa_a_N_cc_cgs = nue_N_cc;
-  nue->kappa_s_E_neutron_cgs = nue_E_n;
-  nue->kappa_s_E_proton_cgs = nue_E_p;
-  nue->kappa_a_E_cc_cgs = nue_E_cc;
-  anue->kappa_s_N_neutron_cgs = anue_N_n;
-  anue->kappa_s_N_proton_cgs = anue_N_p;
-  anue->kappa_a_N_cc_cgs = anue_N_cc;
-  anue->kappa_s_E_neutron_cgs = anue_E_n;
-  anue->kappa_s_E_proton_cgs = anue_E_p;
-  anue->kappa_a_E_cc_cgs = anue_E_cc;
-  nux->kappa_s_N_neutron_cgs = nux_N_n;
-  nux->kappa_s_N_proton_cgs = nux_N_p;
-  nux->kappa_s_E_neutron_cgs = nux_E_n;
-  nux->kappa_s_E_proton_cgs = nux_E_p;
+  nue->kappa_a_N_cc_cgs
+        = EnsureFinite(nrpyl_cc_opacity(opacity, Y_np, beta_nue_absorption.number));
+  nue->kappa_a_E_cc_cgs
+        = EnsureFinite(nrpyl_cc_opacity(opacity, Y_np, beta_nue_absorption.energy));
+  anue->kappa_a_N_cc_cgs
+        = EnsureFinite(nrpyl_cc_opacity(opacity, Y_pn, beta_anue_absorption.number));
+  anue->kappa_a_E_cc_cgs
+        = EnsureFinite(nrpyl_cc_opacity(opacity, Y_pn, beta_anue_absorption.energy));
 
   bool aggregate_invalid = false;
   aggregate_invalid |= !robust_isfinite(tmp_11 + tmp_38);
@@ -445,23 +384,16 @@ static ghl_error_codes_t compute_kernel(
   aggregate_invalid |= !robust_isfinite(tmp_76);
   aggregate_invalid |= !robust_isfinite(tmp_82);
   aggregate_invalid |= !robust_isfinite(eta_E_nux);
-  aggregate_invalid |= !robust_isfinite(tmp_53);
-  aggregate_invalid |= !robust_isfinite(tmp_65);
-  aggregate_invalid |= !robust_isfinite(nux_N);
-  aggregate_invalid |= !robust_isfinite(tmp_81);
-  aggregate_invalid |= !robust_isfinite(tmp_86);
-  aggregate_invalid |= !robust_isfinite(tmp_73);
-  aggregate_invalid |= !robust_isfinite(tmp_43 * tmp_55);
-  aggregate_invalid |= !robust_isfinite(tmp_55 * tmp_60);
-  aggregate_invalid |= !robust_isfinite(tmp_87_fd2 * tmp_55);
-  aggregate_invalid |= !robust_isfinite(tmp_74 * tmp_78);
-  aggregate_invalid |= !robust_isfinite(tmp_74 * tmp_83);
-  aggregate_invalid |= !robust_isfinite(tmp_70 * tmp_74);
   if(rate_failure) {
     return ghl_error_nrpyleakage_nonfinite_output;
   }
   for(int i = 0; i < ghl_nrpyleakage_legacy_species_count; ++i) {
-    const ghl_error_codes_t err = validate_raw_species(&result->species[i]);
+    const ghl_nrpyleakage_legacy_species_raw_rates *r = &result->species[i];
+    aggregate_invalid |= !robust_isfinite(
+          r->kappa_s_N_proton_cgs + r->kappa_s_N_neutron_cgs + r->kappa_a_N_cc_cgs);
+    aggregate_invalid |= !robust_isfinite(
+          r->kappa_s_E_proton_cgs + r->kappa_s_E_neutron_cgs + r->kappa_a_E_cc_cgs);
+    const ghl_error_codes_t err = validate_raw_species(r);
     if(err != ghl_success) {
       return err;
     }

@@ -6,6 +6,27 @@
 #include "ghl_nrpyleakage.h"
 #include "ghl_nrpyleakage_nc_recoil.h"
 
+/* Dilute Takahashi fit denominators shared by the moments and pair tail. */
+static inline double nrpyl_fermi_d3(double z) {
+  return 0.055899999999999998 * exp(0.90690000000000004 * z);
+}
+
+static inline double nrpyl_fermi_d4(double z) {
+  return 0.0287 * exp(0.92569999999999997 * z);
+}
+
+static inline double nrpyl_log_add(double a, double b) {
+  if(nrpyl_is_negative_infinity(a)) {
+    return b;
+  }
+  return fmax(a, b) + log1p(exp(-fabs(a - b)));
+}
+
+/* Negative log of the vacancy for log odds x. */
+static inline double nrpyl_softplus(double x) {
+  return x >= 34. ? x : fmax(x, 0.) + log1p(exp(-fabs(x)));
+}
+
 /* Complete Fermi integrals of orders 2 through 5 at one degeneracy. */
 typedef struct {
   double F2, F3, F4, F5;

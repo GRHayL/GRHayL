@@ -20,14 +20,14 @@ static inline double nrpyl_fermi_moment_3(double z, bool high, double fugacity) 
   return high ? ((1.0 / 4.0) * ((z) * (z) * (z) * (z)) + 4.9348000000000001 * ((z) * (z))
                  + 11.3644)
                       / (1 + exp(-1.9038999999999999 * z))
-              : 6 * fugacity / (0.055899999999999998 * exp(0.90690000000000004 * z) + 1);
+              : 6 * fugacity / (nrpyl_fermi_d3(z) + 1);
 }
 
 static inline double nrpyl_fermi_moment_4(double z, bool high, double fugacity) {
   return high ? ((1.0 / 5.0) * ((z) * (z) * (z) * (z) * (z))
                  + 6.5796999999999999 * ((z) * (z) * (z)) + 45.457599999999999 * z)
                       / (1 - exp(-1.9483999999999999 * z))
-              : 24 * fugacity / (0.0287 * exp(0.92569999999999997 * z) + 1);
+              : 24 * fugacity / (nrpyl_fermi_d4(z) + 1);
 }
 
 static inline double nrpyl_fermi_moment_5(double z, bool high, double fugacity) {

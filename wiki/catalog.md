@@ -69,5 +69,5 @@ Search this table with `rg -n -i -F '<term>' wiki/catalog.md` when router titles
 | [Reference Data And Test Drivers](tests/reference-data-and-test-drivers.md) | Perturbation tolerances, binary replay, driver rules. | ghl_pert_test_fail, TestData |
 | [HDF5 Sample Tables](tests/hdf5-sample-tables.md) | Tracked Hempel SFHo, generated simple_table.h5, SLy4/LS220. | simple_table.h5, SLy4, LS220, HDF5 table |
 | [ET Legacy Comparison](tests/et-legacy-comparison.md) | ET_Legacy regression drivers and pinned TestData ref. | et-legacy-testdata-ref, ET_Legacy |
-| [Expected Failure And Error Keys](tests/expected-failure-and-error-keys.md) | unit_test_code_error.c keys 0..90 and error paths. | unit_test_code_error, error keys, ghl_error_codes_t |
+| [Expected Failure And Error Keys](tests/expected-failure-and-error-keys.md) | unit_test_code_error.c keys 0..94 and error paths. | unit_test_code_error, error keys, ghl_error_codes_t |
 | [Unit Test Coverage And Gap Matrix](tests/unit-test-coverage-and-gap-matrix.md) | Module-by-module test coverage and unverified gaps. | coverage matrix, test gaps, untested paths, no-HDF5 |

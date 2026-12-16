@@ -189,4 +189,3 @@ inverse losses even at low radiation occupation because forward emission
 is thermally suppressed. Optical depth alone cannot determine that limit.
 A stiff implicit collision update requires a model for the omitted inverse
 reaction and a solver that preserves the appropriate equilibrium.
-`Unit_Tests/nrpyleakage_reference/README.md`

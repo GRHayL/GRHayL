@@ -13,26 +13,22 @@ No Python or NRPy+ generator for NRPyLeakage resides under `GRHayL/Neutrinos/`; 
 
 Run the offline quadrature generator from the repository root with Python 3,
 NumPy and SciPy. The C build uses the checked-in headers directly.
-To regenerate and compare the three material and extension tables, run
+To regenerate and compare the high-degeneracy material tables, run
 
 ```sh
 out=$(mktemp -d)
 gen=tools/generate_nc_recoil_table.py
 prefix=GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil
 python3 "$gen" --cold-degenerate --cold-degenerate-max-mu 24.66 --output "$out/cold_degenerate.h"
-python3 "$gen" --warm-extended --output "$out/warm_extended.h"
 python3 "$gen" --warm-material --output "$out/warm_material.h"
-for name in cold_degenerate warm_extended warm_material; do
+for name in cold_degenerate warm_material; do
     cmp "$out/$name.h" "${prefix}_$name.h" || exit 1
 done
 ```
 
-The cold grid rounds the requested maximum of `T * eta` up to the next
-one-third MeV node and includes two further interpolation nodes. The warm
-extension retains the original energy quadrature. The wider warm material
-grid resolves the Fermi surface with split quadrature at high degeneracy.
-Use `--cold` for the original cold table and omit the grid option for the
-original logarithmic temperature table.
+The cold chemical-potential grid rounds the requested limit up to a third of an MeV and adds two upper stencil nodes. Warm rows store only positive degeneracies through the largest cell accessed by any temperature stencil, including both original rectangular domains. The evaluator reuses the dilute endpoint for negative degeneracies. Above $\eta=80$ the generator splits the integral around the Fermi surface. Use `--cold` for the ordinary cold table and omit the grid option for the public warm table.
+
+Evidence (generated evidence): `generate_nc_recoil_table.py::warm_header`; corroboration: `NRPyLeakage_nc_recoil_warm_material.h::nrpyl_nc_warm_offset`, `NRPyLeakage_nc_recoil_cold_degenerate.h::nrpyl_nc_factor_cold_degenerate`.
 
 ### Authority Order And External Notebook Roles
 
@@ -89,6 +85,9 @@ Check the stored floats, common warm/cold knots, and independent interpolation c
 
 ## Sources
 
+- [Recoil generator](../../../tools/generate_nc_recoil_table.py)
+- [Cold chemical-potential grid](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_cold_degenerate.h)
+- [Packed warm grid](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_warm_material.h)
 - [Coherent ratio table](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_reference_ratio.h) - binary32 Fermi–Dirac ratios
 - [Coherent ratio evaluation](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_ratio.c) - sampled degeneracy interval and interpolation
 - [Warm recoil table](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_form_factors_table.h) - warm recoil grid and factors

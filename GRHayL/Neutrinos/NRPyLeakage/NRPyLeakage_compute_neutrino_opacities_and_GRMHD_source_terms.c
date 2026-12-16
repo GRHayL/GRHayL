@@ -26,8 +26,8 @@ static ghl_nrpyleakage_moment_pair_v1 nrpyl_plasmon_logs(
   const double log_number
         = log(weak_strength * M_PI * M_PI * M_PI * NRPyLeakage_beta
               / (3. * NRPyLeakage_alpha_fs * NRPyLeakage_hc3 * NRPyLeakage_hc3))
-          + 8. * log_T + 6. * log(g) + log1p(g) - g - nrpyl_pair_softplus(eta_nue - x)
-          - nrpyl_pair_softplus(eta_anue - x);
+          + 8. * log_T + 6. * log(g) + log1p(g) - g - nrpyl_softplus(eta_nue - x)
+          - nrpyl_softplus(eta_anue - x);
   return (ghl_nrpyleakage_moment_pair_v1){ log_number, log_number + log_T + log(x) };
 }
 
@@ -199,7 +199,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
   double wm_sc[3][2][2];
   error = nrpyl_select_nc_recoil(
         config, medium, resolved ? X_n : B_n, resolved ? X_p : B_p, T, tmp_6, tmp_15,
-        prepared != NULL, wm_sc);
+        resolved != NULL, wm_sc);
   if(error != ghl_success) {
     return error;
   }
@@ -556,7 +556,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
           const double log_scale = log(NRPyLeakage_N_A * NRPyLeakage_sigma_0
                                        / (NRPyLeakage_m_e_c2 * NRPyLeakage_m_e_c2))
                                    + log(rho_cgs) + 2.0 * log(T);
-          log_elastic = log_scale + log(moment) + nrpyl_material_log_add(log_n, log_p);
+          log_elastic = log_scale + log(moment) + nrpyl_log_add(log_n, log_p);
           if(!nrpyl_material_from_log(log_elastic, &elastic[m])) {
             return ghl_error_nrpyleakage_nonfinite_output;
           }
@@ -575,8 +575,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
           if(!nrpyl_isnormal(scalable[m]) && coherent_unit_density > 0.0
              && !nrpyl_is_negative_infinity(log_elastic)
              && !nrpyl_material_from_log(
-                   nrpyl_material_log_add(coherent_logs[s][m], log_elastic),
-                   &scalable[m])) {
+                   nrpyl_log_add(coherent_logs[s][m], log_elastic), &scalable[m])) {
             return ghl_error_nrpyleakage_nonfinite_output;
           }
         }
@@ -676,14 +675,19 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
      */
     ghl_nrpyleakage_pair_coefficients packet
           = { .eta_N = { tmp_29, tmp_37, electron_brems_number },
-              .n_eq = { tmp_43 * tmp_55, tmp_55 * tmp_60 },
-              .J_eq = { tmp_74 * tmp_78, tmp_74 * tmp_83 },
               .pair_inverse = medium ? medium->pair_inverse : ghl_pair_inverse_default };
 
-    if(resolved != NULL) {
-      for(int s = 0; s < 2; ++s) {
+    for(int s = 0; s < 2; ++s) {
+      if(resolved != NULL) {
         packet.n_eq[s] = resolved->species[s].equilibrium.number;
         packet.J_eq[s] = resolved->species[s].equilibrium.energy;
+      }
+      else if(
+            !nrpyl_material_equilibrium(
+                  T, eta[s], fermi[s].F2, tmp_55, 2, &packet.n_eq[s])
+            || !nrpyl_material_equilibrium(
+                  T, eta[s], fermi[s].F3, tmp_74, 3, &packet.J_eq[s])) {
+        return ghl_error_nrpyleakage_pair_invalid;
       }
     }
     if(!ghl_pair_inverse_valid(packet.pair_inverse)) {
@@ -707,9 +711,8 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
          * Reuse the ordinary numerator and spectral mean when only
          * the blocking denominator lost range.
          */
-        const double log_half = -.5
-                                * (nrpyl_pair_softplus(tmp_6 + tmp_35)
-                                   + nrpyl_pair_softplus(tmp_15 + tmp_35));
+        const double log_half
+              = -.5 * (nrpyl_softplus(tmp_6 + tmp_35) + nrpyl_softplus(tmp_15 + tmp_35));
         const double vacancy_half = exp(log_half);
         const double first = (NRPyLeakage_C_V * NRPyLeakage_C_V) * tmp_36 * vacancy_half;
         const double weighted = first * tmp_69;
@@ -761,10 +764,8 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
       packet.eta_E[0][c] = packet.eta_E[1][c] = energy[c];
     }
     for(int species = 0; species < 2; ++species) {
-      if(!robust_isfinite(packet.n_eq[species]) || packet.n_eq[species] < 0.0
-         || !robust_isfinite(packet.J_eq[species]) || packet.J_eq[species] < 0.0
-         || (active && !logs
-             && (packet.n_eq[species] == 0.0 || packet.J_eq[species] == 0.0))) {
+      /* Equilibrium recovery already checked finiteness and sign. */
+      if(active && !logs && (packet.n_eq[species] == 0. || packet.J_eq[species] == 0.)) {
         return ghl_error_nrpyleakage_pair_invalid;
       }
     }

@@ -28,7 +28,7 @@ static void expect_blocking(
       const double eta_nue,
       const double eta_anue,
       double f[3][2][2],
-      const double before[3][2][2]) {
+      double before[3][2][2]) {
   expect_recoil_status(T, eta_nue, eta_anue, f, ghl_error_nrpyleakage_blocking);
   if(f != NULL && memcmp(before, f, sizeof(double[3][2][2])) != 0) {
     ghl_error(
@@ -125,7 +125,11 @@ static void check_prepared_recoil(void) {
                                { .13, 130. },
                                { .333, 50. },
                                { .334, 50. },
-                               { .4, 50. } };
+                               { .4, 50. },
+                               { .226, 115. },
+                               { .333, 76. },
+                               { .100001, 246.6 },
+                               { .616, 40.01 } };
   double factors[3][2][2];
   /* At the shared 0.1 MeV knot, in-range degeneracies use the same
    * interpolation stencil as the public warm table. */

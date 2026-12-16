@@ -1,7 +1,7 @@
 #ifndef GHL_PAIR_FORWARD_BLOCKING_H_
 #define GHL_PAIR_FORWARD_BLOCKING_H_
 
-#include "ghl_nrpyleakage.h"
+#include <ghl_nrpyleakage.h>
 #include <float.h>
 #include <math.h>
 

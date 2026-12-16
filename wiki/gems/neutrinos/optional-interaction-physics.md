@@ -28,7 +28,7 @@ Evidence (descriptive behavior): `NRPyLeakage_coherent_ratio.c::nrpyl_coherent_m
 
 #### Coherent Heavy-Nucleus Scattering
 
-Neutrons contribute most of the weak charge of a neutron-rich nucleus, so a large coherent charge can compensate for having fewer nuclei per baryon. The contribution depends on the EOS heavy-nucleus fraction and representative mass and charge. It is most relevant in cooler, subnuclear matter where nuclei can survive or assemble, such as parts of the remnant envelope or an outer disk. In hot, dissociated regions the heavy mass fraction can be too small to compete with free-nucleon scattering. Cusinato et al. identify the low heavy-nucleus abundance as a reason this contribution is small in the merger conditions they consider. Including it as an option makes the opacity respond to nuclei-rich material where that hierarchy can differ. [Cusinato et al., Sect. 2.3.1](https://doi.org/10.1140/epja/s10050-022-00743-5) · [Lu & Quataert, Sect. 1](https://doi.org/10.1093/mnras/stad1336)
+Coherent weak charge can compensate for the low number density of heavy nuclei in cool subnuclear matter. Hot dissociated regions generally have too few nuclei for a large contribution. The EOS determines the fraction, mass and charge. [Cusinato et al., Sect. 2.3.1](https://doi.org/10.1140/epja/s10050-022-00743-5) · [Lu & Quataert, Sect. 1](https://doi.org/10.1093/mnras/stad1336)
 
 Enable the channel through the medium selection and supply $X_h$ and, for positive $X_h$, the representative $A$ and $Z$ from the same EOS state as the free fractions. A point nucleus retains full coherence at all energies. A finite nuclear weak radius reduces coherence as the momentum transfer resolves the nucleus. Ion correlations can also change scattering, especially at small momentum transfer. Both effects are outside this model. [Composition requirements](api-and-data.md#interaction-selection) · [Burrows, Reddy & Thompson](https://arxiv.org/abs/astro-ph/0404432)
 
@@ -36,7 +36,7 @@ Evidence (scientific/interface requirement): `NRPyLeakage_coherent_scattering.h:
 
 #### Coherent Alpha-Particle Scattering
 
-Spin-zero alpha particles contribute coherent vector scattering with their own weak charge and EOS mass fraction $X_a$. They can assemble from free neutrons and protons as disk material cools and expands, where the temperature permits bound light nuclei and the proton abundance permits their formation. The small alpha weak charge gives much less enhancement per target than a neutron-rich heavy nucleus. In the merger regions where scattering matters most, alpha targets are typically much less numerous than free neutrons, making this channel usually subdominant. Its value is to include the independently varying alpha opacity when the EOS predicts appreciable $X_a$, including compositions with few heavy nuclei. The code requires explicit config and medium opt-ins and uses the same point-target and independent-ion assumptions as the heavy channel. [Foucart, Sect. 3.2.3](https://doi.org/10.1007/s41115-023-00016-y) · [Lu & Quataert, Sect. 1](https://doi.org/10.1093/mnras/stad1336)
+Spin-zero helium-4 adds vector scattering when the EOS predicts appreciable $X_a$. Its smaller weak charge usually gives less enhancement than heavy nuclei. Enable both configuration and medium flags. The same point-target and independent-ion assumptions apply. [Foucart, Sect. 3.2.3](https://doi.org/10.1007/s41115-023-00016-y) · [Lu & Quataert, Sect. 1](https://doi.org/10.1093/mnras/stad1336)
 
 Evidence (descriptive behavior): `NRPyLeakage_interactions.h::nrpyl_prepare_material`.
 
@@ -47,21 +47,11 @@ Chiesa et al. compare weak rates with and without microphysical corrections on m
 
 The correction uses stationary free targets. It substitutes the weak Dirac, Pauli, and axial form factors of Horowitz Appendix B into Eq. 12 with the kinematics of Eqs. 13–14. For incident energy $E$, scattering cosine $\mu$, and nucleon mass energy $M$, use $e=E/M$, outgoing energy fraction $r=1/[1+e(1-\mu)]$, and form-factor argument $\tau=e^2r(1-\mu)/2$. The angular transport integral is normalized to the zero-transfer Born transport cross section with $g_A=1.25$, $\sin^2\theta_W=0.23$, and $M=939\,\mathrm{MeV}$ for both targets. For $x=E/T$, the number and energy averages use $x^4 f_{\mathrm{FD}}(x,\eta)$ and $x^5 f_{\mathrm{FD}}(x,\eta)$. The representative heavy flavor uses the arithmetic neutrino–antineutrino average at zero degeneracy. [Horowitz, Appendix B](https://arxiv.org/abs/astro-ph/0109209)
 
-The factor tables use four-node Lagrange interpolation along each axis, with one-sided stencils at the edges. The warm grid uses logarithmic temperature and linear degeneracy. The public query covers $0.1\le T\le50\,\mathrm{MeV}$ and $|\eta|\le40$. Configured leakage and material calls also use a uniform-temperature cold grid from $0.01$ to $0.1\,\mathrm{MeV}$, with $|\eta|\le47\tfrac{1}{3}$. The grids share stored factors at their common $0.1\,\mathrm{MeV}$ knots. The cold evaluator also recognizes the StellarCollapse representation $\exp(-2\log 10)\,\mathrm{MeV}$ of the lower temperature knot. The evaluator checks positivity and finiteness and performs no extrapolation. The factors correct grey neutral-current scattering opacity.
+Four-node Lagrange interpolation uses one-sided stencils at the boundaries. The public query covers $0.1\le T\le50$ MeV and $|\eta|\le40$ on a logarithmic temperature grid. Configured optical-depth and material calls also cover $0.01\le T\le0.1$ MeV and $|\eta|\le47\tfrac13$ on a linear temperature grid. The grids share knots at $0.1$ MeV. The cold evaluator recognizes the StellarCollapse value $\exp(-2\log 10)$ MeV at the lower edge.
 
-The prepared material interfaces take opposite electron-flavor LTE degeneracies.
-They use extra interpolation stencils at high degeneracy. For $0.01 \le T
-\le 0.1$ MeV and $|\eta| > 47\tfrac{1}{3}$, the positive leg uses a
-chemical-potential grid through $T |\eta| = 24\tfrac{2}{3}$ MeV. The
-negative leg uses the stored Maxwell–Boltzmann limit. Above 0.1 MeV,
-the signed tables cover the union of three regions. The first two extend
-to $|\eta| = 76\tfrac{1}{3}$ and $116$, each with its own upper temperature.
-The last requires $|\eta| \le 246\tfrac{2}{3}$ and
-$T |\eta| \le 24\tfrac{2}{3}$ MeV. The evaluator enforces the temperature
-bounds of each table. The public factor query and the ordinary leakage
-calls keep their original domains.
+All LTE material calls use opposite electron-flavor degeneracies and share the extension. In the cold interval the positive leg uses a chemical-potential grid through $T|\eta|=74/3$ MeV. Above $0.1$ MeV the packed positive grid covers $T|\eta|\le74/3$ MeV plus two rectangles extending to $|\eta|=229/3$ at $T\le0.33336917350776035$ MeV and $|\eta|=116$ at $T\le0.22606837525844431$ MeV. The negative leg uses the stored dilute limit. The evaluator checks positivity and finiteness and rejects extrapolation.
 
-Evidence (descriptive behavior): `NRPyLeakage_nc_recoil.c::nrpyl_nc_recoil_prepared`.
+Evidence (descriptive behavior): `NRPyLeakage_nc_recoil.c::nc_warm_material_domain`; corroboration: `NRPyLeakage_interactions.h::nrpyl_select_nc_recoil`.
 
 Charged-current weak magnetism and scattering-induced spectral energy redistribution are outside this implementation. [Recoil implementation](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil.c) · [Interaction selection](api-and-data.md#interaction-selection)
 
@@ -89,7 +79,7 @@ The configurable calls retain this mechanism, offer a zero-shift comparison, and
 
 Evidence (descriptive behavior): `NRPyLeakage_material_rates_private.h::nrpyl_material_publish_cc`; corroboration: `ghl_nrpyleakage_material.h::NRPyLeakage_compute_material_rates_v1`.
 
-#### Nucleon Decay And Inverse Decay
+### Nucleon Decay And Inverse Decay
 
 The scalar EOS reaction gap can open a beta-decay window for
 $n \leftrightarrow p+e^-+\bar\nu_e$ or
@@ -108,32 +98,13 @@ to the corresponding electron-flavor charged-current coefficients.
 
 Evidence (descriptive behavior): `NRPyLeakage_interactions.h::nrpyl_selected_beta_source_moments`; corroboration: `NRPyLeakage_material_rates_private.h::nrpyl_material_fill_cc`.
 
-##### Guarded AVX2 Quadrature
+#### Guarded AVX2 Quadrature
 
-The AVX2 quadrature limits each panel to a width of 1.875 in $E_\nu/T$.
-A smaller configured step takes precedence. This limits the energy-moment
-error near the upper edge of a single panel at high temperature.
-The AVX2 leakage evaluator sets the charged-lepton occupation to one when
-its Fermi argument stays at or below `-32` across the entire decay window.
-The relative error from this replacement is bounded by $e^{-32}$ before
-floating-point rounding. The product of the two vacancies divided by the
-product of the two occupations is an energy-independent exponential.
-The evaluator uses that ratio to recover blocked forward emission from
-the unnormalized inverse moment, preserving both reaction directions.
-Number and energy sums accumulate in vector registers. The quadrature
-nodes, weights, and endpoint transformation are shared with the ordinary
-AVX2 evaluation. The scalar evaluator handles material rates that request
-unblocked emission and leakage states outside the AVX2 domain.
-[Decay implementation](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_decay.h)
+The scalar and AVX2 paths use the same 16-point Gauss–Legendre rule and square the distance from each panel's upper edge to resolve the charged-lepton momentum threshold. Both refine hot windows. On supported x86-64 systems, bounded leakage windows can use vector exponentials. The ratio of the two vacancies to the two occupations is independent of energy, so the inverse integral also gives the blocked emission before normalization.
 
-For the earlier cold LS220 comparison at $T=0.1$ and $0.5$ MeV with thin optical depths,
-decay and inverse decay added about 35% for opacities, 18% for opacities plus
-matter sources, and 22% for luminosities, in units of the corresponding
-public NRPyLeakage call. These increments compare decay enabled and disabled
-within the same build. The opacity-only increment exceeded the 30% budget.
-Very wide windows at low temperature can fall outside the shortcut and
-require many integration panels.
-[Cost comparison conventions](implementation-flow.md#interaction-cost)
+The scalar path integrates material emission, blocked emission and inverse absorption together. It removes the largest occupation exponent for each channel and restores it in the logarithm of the moment. Thin panels resolve the endpoints and both Fermi edges. Beyond 48 thermal widths, panels grow geometrically with distance from the charged-lepton threshold. This bounds the work in wide cold windows. [Cost comparison conventions](implementation-flow.md#interaction-cost)
+
+Evidence (descriptive behavior): `NRPyLeakage_nucleon_decay.c::decay_scalar`; corroboration: `NRPyLeakage_nucleon_decay.h::nrpyl_cc_decay_window`.
 
 ### Grey Electron-Flavor Pair Sources
 
@@ -151,6 +122,8 @@ The [interaction-by-interaction reference comparisons](tests-and-reference-data.
 
 ## Sources
 
+- [Decay window and moment declarations](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_decay.h)
+- [Decay quadrature](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_decay.c)
 - [Coherent scattering evaluator](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_scattering.h)
 - [Coherent grey moment ratios](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_ratio.c)
 - [Material preparation and interaction selection](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_interactions.h)

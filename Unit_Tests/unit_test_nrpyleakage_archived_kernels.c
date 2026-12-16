@@ -524,8 +524,8 @@ static double nucleon_decay_moments(replay *r) {
           = fmax(decay_scalar_error, compare(r, scalar[k], analytic[k], 5.e-12));
     decay_scalar_error
           = fmax(decay_scalar_error, compare(r, scalar[k], nurates[k], 5.e-12));
-    maximum = fmax(maximum, compare(r, computed[k], analytic[k], 6.e-6));
-    maximum = fmax(maximum, compare(r, computed[k], nurates[k], 6.e-6));
+    maximum = fmax(maximum, compare(r, computed[k], analytic[k], 5.e-12));
+    maximum = fmax(maximum, compare(r, computed[k], nurates[k], 5.e-12));
   }
   return maximum;
 }

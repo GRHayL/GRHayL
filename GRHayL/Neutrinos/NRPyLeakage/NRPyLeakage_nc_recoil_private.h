@@ -12,7 +12,7 @@ extern "C" {
 /* Convert table order [target][moment] to the provider's [moment][target]
  * only after all interpolated factors pass validation. */
 static inline ghl_error_codes_t
-nrpyl_nc_publish_factors(const double result[3][2][2], double out[3][2][2]) {
+nrpyl_nc_publish_factors(double result[3][2][2], double out[3][2][2]) {
   for(int s = 0; s < 3; ++s) {
     for(int target = 0; target < 2; ++target) {
       for(int k = 0; k < 2; ++k) {
@@ -32,11 +32,11 @@ nrpyl_nc_publish_factors(const double result[3][2][2], double out[3][2][2]) {
   return ghl_success;
 }
 
-/* Prepared LTE rates use opposite degeneracies and additional material tables. */
+/* All LTE material rates use opposite degeneracies and additional material tables. */
 ghl_error_codes_t
 nrpyl_nc_recoil_prepared(double T, double eta, double factors[3][2][2]);
 
-/* Material leakage calls use recoil factors down to 0.01 MeV. */
+/* Optical-depth leakage calls use recoil factors down to 0.01 MeV. */
 ghl_error_codes_t nrpyl_nc_recoil_factors_extended(
       double T,
       double eta_nue,

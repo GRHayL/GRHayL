@@ -7,7 +7,6 @@
 #include "NRPyLeakage_nc_recoil_cold_table.h"
 #include "NRPyLeakage_nc_recoil_form_factors_table.h"
 #include "NRPyLeakage_nc_recoil_private.h"
-#include "NRPyLeakage_nc_recoil_warm_extended.h"
 #include "NRPyLeakage_nc_recoil_warm_material.h"
 #include "NRPyLeakage_rate_helpers.h"
 
@@ -40,36 +39,20 @@ static inline int nc_temperature_weights(const double T, double w[4]) {
   return index;
 }
 
-/* The narrower warm domains reuse the leading columns of the material and
- * extended grids, with their original one-sided boundary stencils. */
-#define NRPYL_NC_RECOIL_TAIL_T_MAX           0.33336917350776035
-#define NRPYL_NC_RECOIL_TAIL_ETA_MAX         (229.0 / 3.0)
-#define NRPYL_NC_RECOIL_TAIL_ETA_COUNT       112
-#define NRPYL_NC_RECOIL_SUPPLEMENT_T_MAX     0.20917158534934227
-#define NRPYL_NC_RECOIL_SUPPLEMENT_ETA_MAX   (284.0 / 3.0)
-#define NRPYL_NC_RECOIL_SUPPLEMENT_ETA_COUNT 59
-
-static inline void nc_warm_stencil(
-      const double abs_eta,
-      const int temperature_index,
-      const int first,
-      const int count,
-      const int stride,
-      const float table[][stride][2][2][2],
-      int *index,
-      double weights[4],
-      const float (*rows[4])[2][2][2]) {
-  nc_weights(abs_eta * NRPYL_NC_RECOIL_INV_ETA_STEP - first, count, index, weights);
-  for(int u = 0; u < 4; ++u) {
-    rows[u] = table[temperature_index + u];
-  }
+/* Retain both original rectangles in addition to the chemical-potential
+ * envelope. All three now use the same positive-degeneracy interpolation. */
+static inline bool nc_warm_material_domain(double T, double eta) {
+  return (T <= 0.33336917350776035 && eta <= 229.0 / 3.0)
+         || (T <= 0.22606837525844431 && eta <= 116.0)
+         || (T <= NRPYL_NC_RECOIL_WARM_MATERIAL_T_MAX
+             && T * eta <= NRPYL_NC_RECOIL_COLD_DEGENERATE_MU_MAX);
 }
 
 static inline ghl_error_codes_t nrpyl_nc_grey_batch(
       const double T,
       const double eta[2],
       const double minimum_T,
-      const bool prepared,
+      const bool lte,
       double out[3][2][2]) {
   if(!robust_isfinite(T) || T < minimum_T || T > 50.0) {
     return ghl_error_nrpyleakage_blocking;
@@ -78,8 +61,8 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
   const double eta_limit = cold_material ? NRPYL_NC_RECOIL_COLD_ETA_MAX : 40.0;
   bool beyond_warm_grid = false;
   for(int s = 0; s < 2; ++s) {
-    if(!robust_isfinite(eta[s]) || (!prepared && fabs(eta[s]) > eta_limit)
-       || (prepared && cold_material && fabs(eta[s]) > eta_limit
+    if(!robust_isfinite(eta[s]) || (!lte && fabs(eta[s]) > eta_limit)
+       || (lte && cold_material && fabs(eta[s]) > eta_limit
            && T * fabs(eta[s]) > NRPYL_NC_RECOIL_COLD_DEGENERATE_MU_MAX)) {
       return ghl_error_nrpyleakage_blocking;
     }
@@ -121,37 +104,25 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
       }
     }
     else if(!cold) {
-      const bool positive_eta = eta[s] > 0.0;
-      if(T <= NRPYL_NC_RECOIL_TAIL_T_MAX && abs_eta <= NRPYL_NC_RECOIL_TAIL_ETA_MAX) {
-        nc_warm_stencil(
-              abs_eta, i, NRPYL_NC_RECOIL_WARM_MATERIAL_ETA_FIRST,
-              NRPYL_NC_RECOIL_TAIL_ETA_COUNT, NRPYL_NC_RECOIL_WARM_MATERIAL_ETA_COUNT,
-              nrpyl_nc_factor_warm_material[positive_eta], &j, eta_weights, rows);
+      if(!nc_warm_material_domain(T, abs_eta)) {
+        return ghl_error_nrpyleakage_blocking;
       }
-      else if(
-            T <= NRPYL_NC_RECOIL_WARM_EXTENDED_T_MAX
-            && abs_eta <= NRPYL_NC_RECOIL_WARM_EXTENDED_ETA_MAX) {
-        const int count = T <= NRPYL_NC_RECOIL_SUPPLEMENT_T_MAX
-                                      && abs_eta <= NRPYL_NC_RECOIL_SUPPLEMENT_ETA_MAX
-                                ? NRPYL_NC_RECOIL_SUPPLEMENT_ETA_COUNT
-                                : NRPYL_NC_RECOIL_WARM_EXTENDED_ETA_COUNT;
-        nc_warm_stencil(
-              abs_eta, i, NRPYL_NC_RECOIL_WARM_EXTENDED_ETA_FIRST, count,
-              NRPYL_NC_RECOIL_WARM_EXTENDED_ETA_COUNT,
-              nrpyl_nc_factor_warm_extended[positive_eta], &j, eta_weights, rows);
-      }
-      else if(
-            T <= NRPYL_NC_RECOIL_WARM_MATERIAL_T_MAX
-            && abs_eta <= NRPYL_NC_RECOIL_WARM_MATERIAL_ETA_MAX
-            && T * abs_eta <= NRPYL_NC_RECOIL_COLD_DEGENERATE_MU_MAX) {
-        nc_warm_stencil(
-              abs_eta, i, NRPYL_NC_RECOIL_WARM_MATERIAL_ETA_FIRST,
-              NRPYL_NC_RECOIL_WARM_MATERIAL_ETA_COUNT,
-              NRPYL_NC_RECOIL_WARM_MATERIAL_ETA_COUNT,
-              nrpyl_nc_factor_warm_material[positive_eta], &j, eta_weights, rows);
+      if(eta[s] < 0.0) {
+        /* The eta=-40 knot is already the binary32 dilute limit. */
+        j = 0;
+        eta_weights[0] = 1.0;
+        eta_weights[1] = eta_weights[2] = eta_weights[3] = 0.0;
       }
       else {
-        return ghl_error_nrpyleakage_blocking;
+        const double coordinate = abs_eta * NRPYL_NC_RECOIL_INV_ETA_STEP
+                                  - NRPYL_NC_RECOIL_WARM_MATERIAL_ETA_FIRST;
+        /* Rows shorten with increasing T. The hottest row bounds the
+         * common stencil and includes both upper eta knots. */
+        const int count = nrpyl_nc_warm_offset[i + 4] - nrpyl_nc_warm_offset[i + 3];
+        nc_weights(coordinate, count, &j, eta_weights);
+        for(int u = 0; u < 4; ++u) {
+          rows[u] = nrpyl_nc_factor_warm_material + nrpyl_nc_warm_offset[i + u];
+        }
       }
     }
     else if(abs_eta <= 42.0) {
@@ -220,7 +191,7 @@ static inline ghl_error_codes_t nc_recoil_factors(
       const double eta_nue,
       const double eta_anue,
       const double minimum_T,
-      const bool prepared,
+      const bool lte,
       double factors[3][2][2]) {
   /* The table requires the standard GRHayL baseline constants. */
   if(factors == NULL || NRPyLeakage_WM_ga != 1.25 || NRPyLeakage_WM_sinthw2 != 0.23
@@ -228,7 +199,7 @@ static inline ghl_error_codes_t nc_recoil_factors(
     return ghl_error_nrpyleakage_blocking;
   }
   const double eta[2] = { eta_nue, eta_anue };
-  return nrpyl_nc_grey_batch(T, eta, minimum_T, prepared, factors);
+  return nrpyl_nc_grey_batch(T, eta, minimum_T, lte, factors);
 }
 
 ghl_error_codes_t

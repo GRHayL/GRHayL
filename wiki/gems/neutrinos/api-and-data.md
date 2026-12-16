@@ -33,9 +33,9 @@ Evidence (scientific/interface requirement): `ghl_radiation.h::ghl_neutrino_opac
 
 `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coefficients` extracts an optical-depth-dependent packet alongside leakage outputs. The explicit evaluator `NRPyLeakage_compute_pair_sources` consumes a packet, supplied radiation moments, and base opacities that exclude the additional inverse-pair extinction. `NRPyLeakage_compute_pair_sources_with_number_scale` also accepts a positive number-source unit conversion factor. See the [public declarations](../../../GRHayL/include/ghl_nrpyleakage.h) and [pair conventions](optional-interaction-physics.md#grey-electron-flavor-pair-sources).
 
-A transport rate backend can reuse the legacy grey kernel with caller-supplied thermochemistry, spectral degeneracies, and a channel mask. This preserves the historical rate convention when selecting components for transport. The material-rate v1 interface evaluates the EOS state with its own LTE spectral anchor. [Legacy raw-rate inputs and outputs](../../../GRHayL/include/ghl_nrpyleakage_legacy_rates.h)
+The [legacy kernel](../../../GRHayL/include/ghl_nrpyleakage_legacy_rates.h) uses caller-supplied thermochemistry, degeneracies and channel mask. Material v1 uses LTE degeneracies.
 
-A port needs the EOS callback and the species, units, metric, finite-value, and writeback conventions documented here. The application handles mesh traversal, global optical-depth iteration, spatial transport, metric projections where needed, and time integration.
+The host handles mesh traversal, optical-depth iteration, transport, metric projections and time integration.
 
 Evidence (descriptive behavior): `ghl_nrpyleakage.h::NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms`; corroboration: `ghl_nrpyleakage.h::NRPYLEAKAGE_FD_OR_RETURN`.
 
@@ -87,7 +87,7 @@ if(status != ghl_success) {
 
 ### Local Material Rates
 
-Call `NRPyLeakage_compute_material_rates_v1` with optional configuration and medium pointers, an initialized tabulated EOS, geometrized rest-mass density, dimensionless electron fraction, and temperature in MeV. Supply a rates output and optionally a pair packet output. Both use the same comoving LTE anchor. Electron-flavor degeneracies are $\pm(\mu_e-\widehat\mu)/T$ and the representative heavy flavor has zero degeneracy. The material calculation uses no optical depth. Include the installed material header. [Material-rate declarations](../../../GRHayL/include/ghl_nrpyleakage_material.h)
+Pass configuration and medium pointers (optional), tabulated EOS, geometric rest-mass density, electron fraction and temperature in MeV to [`NRPyLeakage_compute_material_rates_v1`](../../../GRHayL/include/ghl_nrpyleakage_material.h). Rates and the optional pair packet use LTE degeneracies $\pm(\mu_e-\widehat\mu)/T$ and zero for heavy flavors. Optical depth is absent.
 
 Evidence (descriptive behavior): `ghl_nrpyleakage_material.h::NRPyLeakage_compute_material_rates_v1`.
 
@@ -112,7 +112,7 @@ if(material_status != ghl_success) {
 }
 ```
 
-If the EOS has already supplied `muhat`, `mu_e`, `X_n` and `X_p` at these coordinates, pass them as `ghl_nrpyleakage_composition` to `NRPyLeakage_compute_prepared_material_rates_v1`. `NRPyLeakage_compute_prepared_material_rates_log_lte` also returns natural logarithms of the electron-flavor LTE moments and plasmon emissivities in material units. Disabled plasmon emissivities have logarithm minus infinity. All prepared calls require an HDF5-enabled build, even when the composition is supplied.
+Pass `muhat`, `mu_e`, `X_n` and `X_p` in `ghl_nrpyleakage_composition` to `NRPyLeakage_compute_prepared_material_rates_v1` to skip lookup. Both variants use the [same LTE recoil domain](optional-interaction-physics.md#free-nucleon-recoil-and-weak-magnetism). Prepared calls require HDF5. `NRPyLeakage_compute_prepared_material_rates_log_lte` adds natural logs of electron-flavor LTE moments and plasmon emissivities in material units. Disabled plasmon terms have log minus infinity.
 
 If an equilibrium density rounds to zero, use the logarithms for detailed balance. A successful log-LTE call can return pair coefficients that the ordinary pair-source routines reject, even in vacuum. Number emission requires positive equilibrium number densities for both species. Energy emission requires positive equilibrium energy density for the emitting species and positive equilibrium number density for its partner. Active annihilation requires both equilibrium moments for both species.
 
@@ -120,7 +120,7 @@ Call `NRPyLeakage_compute_prepared_relaxation_rates_v1` when only stimulated cap
 
 Evidence (scientific/interface requirement): `ghl_nrpyleakage_material.h::NRPyLeakage_compute_prepared_material_rates_v1`; corroboration: `ghl_nrpyleakage_material.h::NRPyLeakage_compute_prepared_material_rates_log_lte`.
 
-Null configuration and medium pointers select leakage defaults. Configure individual channels with the public flags and masks, including the free-target and inverse-pair selections. Disabled terms are zero, and sufficiently small positive rates can round to zero. Ordinary absorption and stimulated relaxation have separate outputs. Use the latter only when `capture_relaxation_eligible` is true. Its slope is the unblocked emissivity divided by the LTE moment and the speed of light. Disabling blocking clears eligibility and both slopes. Disabling the capture shift also clears them for configured capture. A decay-only configuration retains eligibility with the shift switch set because decay uses the EOS gap. The `capture_selected` flags record the requested electron-flavor channels even at zero target abundance. The material coefficients are available to radiation calling codes for their own closure and evolution.
+Null configuration and medium pointers use leakage defaults. Disabled terms vanish. Positive rates can round to zero. Use stimulated relaxation only when `capture_relaxation_eligible` holds. The slope equals unblocked emissivity divided by the LTE moment and light speed. Disabling blocking or the shift for active capture clears eligibility and both slopes. Decay alone always uses the EOS gap. `capture_selected` records requested channels even at zero abundance.
 
 Evidence (scientific/interface requirement): `ghl_nrpyleakage_material.h::ghl_nrpyleakage_cc_rates_v1`; corroboration: `NRPyLeakage_material_rates_private.h::nrpyl_material_cc_moment`.
 
@@ -143,7 +143,7 @@ Evidence (normative rule): `configure::no-ftz`; corroboration: `ghl_nrpyleakage.
 
 - **Fermi–Dirac helper.** Supports keys 0 through 5. An unsupported key sets the result to zero and returns `ghl_error_invalid_fermi_dirac_integral_key`.
 - **EOS-dependent leakage.** No-HDF5 builds return `ghl_error_used_disabled_hdf5` before table access. EOS callback errors are propagated. The opacity, combined-source, and luminosity calls retain final sanitizers that replace nonfinite outputs with numerical fallback values and return `ghl_error_nrpyleakage_nonfinite_output`. A successful result can also include intermediate `EnsureFinite` fallbacks.
-- **Material rates.** A missing EOS (or composition for prepared rates), a null rates pointer and invalid basic thermodynamic inputs return `ghl_error_nrpyleakage_medium_invalid`. With HDF5 enabled, a wrong EOS type or missing chemistry callback returns `ghl_error_invalid_eos_type`. Valid calls in a no-HDF5 build return `ghl_error_used_disabled_hdf5`. The routine propagates EOS errors and reports missing or invalid composition with `ghl_error_nrpyleakage_medium_unavailable` or `ghl_error_nrpyleakage_medium_invalid` where applicable. A blocking or recoil domain failure can return `ghl_error_nrpyleakage_blocking` and an unrepresentable material coefficient can return `ghl_error_nrpyleakage_nonfinite_output`. Requested outputs are unchanged on any error. Keep inputs and outputs disjoint.
+- **Material rates.** Missing inputs or invalid states give `ghl_error_nrpyleakage_medium_invalid`. Valid calls without HDF5 give `ghl_error_used_disabled_hdf5`. An invalid EOS type or missing chemistry callback gives `ghl_error_invalid_eos_type`. EOS errors propagate. Missing composition, unsupported recoil and unrepresentable coefficients can give `ghl_error_nrpyleakage_medium_unavailable`, `ghl_error_nrpyleakage_blocking` and `ghl_error_nrpyleakage_nonfinite_output`, respectively. Keep arguments disjoint. Errors preserve outputs.
 - **Recoil query.** An unsupported build, incompatible weak constants, or an invalid or out-of-domain state returns `ghl_error_nrpyleakage_blocking` and preserves the factor array. A configured leakage request with active recoil targets can also return this error. The caller controls logging for recoil errors.
 - **Pair interfaces.** The combined leakage/packet extractor and explicit evaluator publish outputs only on success. Invalid pair data or masks can return `ghl_error_nrpyleakage_pair_invalid`. Keep inputs and outputs disjoint and check the status before consuming either output.
 - **Optical-depth stencil.** The routine returns `void` and relies on the caller to supply valid stencil data.

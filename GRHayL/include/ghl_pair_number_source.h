@@ -1,7 +1,7 @@
 #ifndef GHL_PAIR_NUMBER_SOURCE_H_
 #define GHL_PAIR_NUMBER_SOURCE_H_
 
-#include "ghl_nrpyleakage.h"
+#include <ghl_nrpyleakage.h>
 #include "ghl_scaled_positive.h"
 
 /* Only plasmon decay and bremsstrahlung have inverse reactions here. */

@@ -93,7 +93,7 @@ Add an exact local path here only when no Source Map `Glob pattern` covers it.
 | `https://zenodo.org/records/14811397` | background | Zenodo record 14811397 (EOS/CompOSE table archive). | frozen | partial | External EOS dataset provenance cited by StellarCollapse adapter. |
 | `https://arxiv.org/abs/2412.04570` | background | Dense-matter neutrino rates preprint. | frozen | partial | Neutrinos physics and reference comparisons. |
 | `https://arxiv.org/abs/astro-ph/0109209` | background | Horowitz weak magnetism and recoil preprint. | frozen | partial | Neutrinos physics and reference comparisons. |
-| `https://arxiv.org/abs/astro-ph/0404432` | background | Neutrino pair rates in dense matter preprint. | frozen | partial | Neutrinos physics and reference comparisons. |
+| `https://arxiv.org/abs/astro-ph/0404432` | background | Burrows, Reddy and Thompson, Neutrino Opacities in Nuclear Matter. | frozen | partial | Neutrinos physics and reference comparisons. |
 | `https://doi.org/10.1007/s41115-023-00016-y` | background | Compact-object neutrino transport review. | frozen | partial | Neutrinos physics and reference comparisons. |
 | `https://doi.org/10.1093/mnras/stab2861` | background | Neutrino microphysics in neutron star merger remnants. | frozen | partial | Neutrinos physics and reference comparisons. |
 | `https://doi.org/10.1093/mnras/stad1336` | background | Neutrino transport and interaction reference. | frozen | partial | Neutrinos physics and reference comparisons. |

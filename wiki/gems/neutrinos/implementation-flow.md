@@ -38,6 +38,8 @@ Time each optional capability through the complete public leakage call on matche
 
 ## Sources
 
+- [Legacy channel rates](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_legacy_rates.c)
+- [Decay integral](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_decay.c)
 - [Installed header manifest](../../../GRHayL/include/make.code.defn) - public headers
 - [Recoil implementation](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil.c) - table evaluator and build guard
 - [Explicit pair sources](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_pair_sources.c) - supplied-moment calculation

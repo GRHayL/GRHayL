@@ -63,8 +63,8 @@ ghl_error_codes_t nrpyl_pair_extract_log_annihilation_weighted(
      || !robust_isfinite(eta_nu[1])) {
     return ghl_error_nrpyleakage_pair_invalid;
   }
-  const double d3 = .055899999999999998 * exp(-.90690000000000004 * z);
-  const double d4 = .0287 * exp(-.92569999999999997 * z);
+  const double d3 = nrpyl_fermi_d3(-z);
+  const double d4 = nrpyl_fermi_d4(-z);
   double mean[2];
   mean[dilute] = 4. * (1. + d3) / (1. + d4);
   mean[dense] = lepton_F4[dense] / lepton_F3[dense];
@@ -79,7 +79,7 @@ ghl_error_codes_t nrpyl_pair_extract_log_annihilation_weighted(
                               - z;
   const double log_vacuum_E = log_vacuum_N + log_T + log(mean_pair);
   const double odds[2] = { eta_nu[0] - mean_pair, eta_nu[1] - mean_pair };
-  const double suppression = nrpyl_pair_softplus(odds[0]) + nrpyl_pair_softplus(odds[1]);
+  const double suppression = nrpyl_softplus(odds[0]) + nrpyl_softplus(odds[1]);
   const double log_N = log_vacuum_N - suppression;
   const double log_E = log_vacuum_E - suppression;
   packet->eta_N[0] = nrpyl_pair_exp(log_N);
