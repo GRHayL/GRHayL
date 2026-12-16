@@ -5,6 +5,11 @@
 #include "ghl_nrpyleakage_medium.h"
 #include <limits.h>
 
+/* Capabilities of the public M1 parameter and rate structures. */
+#define GHL_M1_HAS_HR98 0
+#define GHL_M1_HAS_COVARIANCE_LIMIT 0
+#define GHL_M1_HAS_AXIAL_FLUX 1
+
 #ifdef __cplusplus
 extern "C" {
 #endif
