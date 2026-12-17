@@ -2,9 +2,6 @@
 #define NRPYLEAKAGE_PAIR_RANGE_H_
 
 #include "ghl_nrpyleakage.h"
-#include "ghl_pair_forward_blocking.h"
-
-#include "NRPyLeakage_rate_helpers.h"
 
 ghl_error_codes_t nrpyl_pair_extract_log_annihilation_weighted(
       double T,

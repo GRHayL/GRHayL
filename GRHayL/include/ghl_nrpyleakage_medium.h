@@ -41,13 +41,23 @@ typedef struct ghl_nrpyleakage_medium {
    * interpolation tolerance, or by 1e-9 when alpha scattering is enabled.
    */
   bool use_coherent_scattering;
-  bool has_X_h, has_Abar, has_Zbar;
-  double X_h, Abar, Zbar;
-  /**
-   * Enable elastic scattering on spin-zero alpha particles. Set `has_X_a`
-   * and supply the helium-4 mass fraction `X_a` from the same EOS state.
-   */
-  bool use_alpha_scattering, has_X_a;
+  /** True when the EOS supplied the heavy-nucleus mass fraction. */
+  bool has_X_h;
+  /** True when the EOS supplied the mean heavy-nucleus mass number. */
+  bool has_Abar;
+  /** True when the EOS supplied the mean heavy-nucleus charge number. */
+  bool has_Zbar;
+  /** Heavy-nucleus mass fraction. */
+  double X_h;
+  /** Mean heavy-nucleus mass number. */
+  double Abar;
+  /** Mean heavy-nucleus charge number. */
+  double Zbar;
+  /** Enable elastic scattering on spin-zero alpha particles. */
+  bool use_alpha_scattering;
+  /** True when the EOS supplied X_a for the same thermodynamic state. */
+  bool has_X_a;
+  /** Helium-4 mass fraction required for alpha scattering. */
   double X_a;
   /** Veto recoil selected by the leakage configuration. */
   bool disable_nc_recoil;
@@ -57,8 +67,10 @@ typedef struct ghl_nrpyleakage_medium {
   bool disable_reaction_shift;
   /** Inverse plasmon and bremsstrahlung selection for electron flavors. */
   unsigned int pair_inverse;
-  /** Omit the radiation-dependent forward vacancy gain or energy split. */
-  bool disable_pair_vacancy, disable_pair_energy_asymmetry;
+  /** Omit the radiation-dependent forward vacancy gain. */
+  bool disable_pair_vacancy;
+  /** Split annihilation energy equally between the two species. */
+  bool disable_pair_energy_asymmetry;
   /** Opt in to nucleon decay and inverse decay using the EOS reaction gap. */
   bool use_decay;
 } ghl_nrpyleakage_medium;
@@ -72,7 +84,10 @@ typedef struct ghl_nrpyleakage_medium {
  * magnitude less than one. Zero initialization gives a unit forward factor.
  */
 typedef struct ghl_nrpyleakage_pair_vacuum {
-  double unblocking[2], energy_asymmetry;
+  /** Equilibrium occupation odds for each species. */
+  double unblocking[2];
+  /** Fractional vacuum energy shift of the electron neutrino. */
+  double energy_asymmetry;
 } ghl_nrpyleakage_pair_vacuum;
 
 #endif // GHL_NRPYLEAKAGE_MEDIUM_H_

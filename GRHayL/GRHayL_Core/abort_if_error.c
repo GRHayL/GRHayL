@@ -117,7 +117,7 @@ void ghl_abort_if_error(const ghl_error_codes_t error) {
           "numerically.\n");
     GHL_CASE_ERROR(
           ghl_error_nrpyleakage_nonfinite_output,
-          "NRPyLeakage replaced one or more non-finite outputs.\n");
+          "NRPyLeakage computed a result outside the representable range.\n");
     GHL_CASE_ERROR(
           ghl_error_invalid_neos,
           "Hybrid EOS piece count is outside the supported range.\n");

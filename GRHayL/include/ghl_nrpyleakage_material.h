@@ -12,7 +12,9 @@ extern "C" {
  * @brief Number and energy moments of a material coefficient.
  */
 typedef struct {
+  /** Number moment or number-weighted coefficient. */
   double number;
+  /** Energy moment or energy-weighted coefficient. */
   double energy;
 } ghl_nrpyleakage_moment_pair_v1;
 
@@ -21,13 +23,17 @@ typedef struct {
  * @brief Charged-current material rates for one electron flavor.
  */
 typedef struct {
-  /** Blocked and unblocked emissivities in cm^-3 s^-1 and MeV cm^-3 s^-1. */
-  ghl_nrpyleakage_moment_pair_v1 eta_blocked, eta_unblocked;
+  /** Blocked number and energy emissivities in cm^-3 s^-1 and MeV cm^-3 s^-1. */
+  ghl_nrpyleakage_moment_pair_v1 eta_blocked;
+  /** Unblocked number and energy emissivities in cm^-3 s^-1 and MeV cm^-3 s^-1. */
+  ghl_nrpyleakage_moment_pair_v1 eta_unblocked;
+  /** Ordinary number- and energy-weighted absorption opacities in cm^-1. */
+  ghl_nrpyleakage_moment_pair_v1 kappa_absorption;
   /**
-   * Ordinary absorption and stimulated relaxation, each in cm^-1.
-   * Use the relaxation coefficient when `capture_relaxation_eligible` is true.
+   * Stimulated relaxation opacities in cm^-1.
+   * Use when `capture_relaxation_eligible` is true.
    */
-  ghl_nrpyleakage_moment_pair_v1 kappa_absorption, kappa_relaxation;
+  ghl_nrpyleakage_moment_pair_v1 kappa_relaxation;
 } ghl_nrpyleakage_cc_rates_v1;
 
 /**
@@ -37,18 +43,19 @@ typedef struct {
 typedef struct {
   /** Number density in cm^-3 and energy density in MeV cm^-3. */
   ghl_nrpyleakage_moment_pair_v1 equilibrium;
+  /** Transport opacities proportional to E^2 in cm^-1. */
+  ghl_nrpyleakage_moment_pair_v1 scatter_e2;
+  /** Recoil-corrected free-nucleon opacities in cm^-1, zero without recoil. */
+  ghl_nrpyleakage_moment_pair_v1 scatter_fixed;
   /**
-   * Number- and energy-weighted transport opacities in cm^-1.
-   * scatter_e2 is the pure E^2 group. scatter_fixed includes the entire
-   * recoil-corrected free-nucleon group when recoil is selected.
+   * Free-nucleon opacities in cm^-1. With weak magnetism and recoil these
+   * are included in scatter_fixed. Otherwise they are included in scatter_e2.
    */
-  ghl_nrpyleakage_moment_pair_v1 scatter_e2, scatter_fixed;
-  /**
-   * Contributions already counted in the groups above. With recoil,
-   * scatter_free includes weak magnetism and recoil. The nuclear terms
-   * are elastic and proportional to E^2. Units are cm^-1 for both weights.
-   */
-  ghl_nrpyleakage_moment_pair_v1 scatter_free, scatter_heavy_nucleus, scatter_alpha;
+  ghl_nrpyleakage_moment_pair_v1 scatter_free;
+  /** Elastic heavy-nucleus contribution already in scatter_e2, in cm^-1. */
+  ghl_nrpyleakage_moment_pair_v1 scatter_heavy_nucleus;
+  /** Elastic alpha-particle contribution already in scatter_e2, in cm^-1. */
+  ghl_nrpyleakage_moment_pair_v1 scatter_alpha;
 } ghl_nrpyleakage_species_rates_v1;
 
 /**
@@ -129,7 +136,14 @@ ghl_error_codes_t NRPyLeakage_compute_material_rates_v1(
  * electron chemical potential in MeV. X_n and X_p are free mass fractions.
  */
 typedef struct {
-  double muhat, mu_e, X_n, X_p;
+  /** Neutron minus proton chemical potential in MeV. */
+  double muhat;
+  /** Electron chemical potential including rest mass in MeV. */
+  double mu_e;
+  /** Free neutron mass fraction. */
+  double X_n;
+  /** Free proton mass fraction. */
+  double X_p;
 } ghl_nrpyleakage_composition;
 
 /**
@@ -190,7 +204,9 @@ ghl_error_codes_t NRPyLeakage_compute_prepared_relaxation_rates_v1(
  * Plasmon emissivities use cm^-3 s^-1 and MeV cm^-3 s^-1.
  */
 typedef struct {
+  /** Logarithms of equilibrium densities in cm^-3 and MeV cm^-3 by species. */
   ghl_nrpyleakage_moment_pair_v1 equilibrium[2];
+  /** Logarithms of plasmon emissivities in cm^-3 s^-1 and MeV cm^-3 s^-1. */
   ghl_nrpyleakage_moment_pair_v1 plasmon;
 } ghl_nrpyleakage_log_lte;
 

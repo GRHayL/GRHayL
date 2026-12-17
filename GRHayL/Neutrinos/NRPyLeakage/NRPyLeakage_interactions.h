@@ -4,7 +4,6 @@
 #include "NRPyLeakage_coherent_scattering.h"
 #include "NRPyLeakage_nc_recoil_private.h"
 #include "NRPyLeakage_nucleon_decay.h"
-#include "NRPyLeakage_pair_range.h"
 #include "NRPyLeakage_rate_helpers.h"
 #include "ghl_nrpyeos_tabulated.h"
 

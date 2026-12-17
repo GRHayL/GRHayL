@@ -91,7 +91,7 @@ ghl_error_codes_t NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
                              || (T <= 0.0) || !robust_isfinite(Ye) || (Ye < 0.0)
                              || (Ye > 1.0);
   if(invalid_input) {
-    return ghl_error_nrpyleakage_nonfinite_output;
+    return ghl_error_nrpyleakage_medium_invalid;
   }
 
   ghl_nrpyleakage_legacy_thermo_state candidate = { .rho = rho,
@@ -108,17 +108,14 @@ ghl_error_codes_t NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
                             candidate.mu_n,  candidate.X_n,  candidate.X_p };
   for(size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i) {
     if(!robust_isfinite(values[i])) {
-      return ghl_error_nrpyleakage_nonfinite_output;
+      return ghl_error_nrpyleakage_medium_invalid;
     }
   }
-  double normalized_X_n, normalized_X_p;
-  if(ghl_nrpyleakage_normalize_nucleon_fractions(
-           candidate.X_n, candidate.X_p, &normalized_X_n, &normalized_X_p)
-     != ghl_success) {
-    return ghl_error_nrpyleakage_nonfinite_output;
+  const ghl_error_codes_t err = ghl_nrpyleakage_normalize_nucleon_fractions(
+        X_n, X_p, &candidate.X_n, &candidate.X_p);
+  if(err != ghl_success) {
+    return err;
   }
-  candidate.X_n = normalized_X_n;
-  candidate.X_p = normalized_X_p;
   *thermo = candidate;
   return ghl_success;
 }
@@ -157,12 +154,12 @@ static ghl_error_codes_t compute_kernel(
                              | ghl_nrpyleakage_legacy_channel_bremsstrahlung
                              | ghl_nrpyleakage_legacy_channel_plasmon;
   if((channel_mask & ~valid_channels) != 0) {
-    return ghl_error_nrpyleakage_nonfinite_output;
+    return ghl_error_nrpyleakage_medium_invalid;
   }
   bool rate_failure = false;
   for(int s = 0; s < ghl_nrpyleakage_legacy_species_count; ++s) {
     if(!robust_isfinite(eta[s])) {
-      return ghl_error_nrpyleakage_nonfinite_output;
+      return ghl_error_nrpyleakage_medium_invalid;
     }
   }
 
@@ -170,15 +167,16 @@ static ghl_error_codes_t compute_kernel(
   const double mu_e = thermo->mu_e;
   const double rho_cgs = thermo->rho * NRPyLeakage_units_geom_to_cgs_D;
   double X_n, X_p;
-  if(ghl_nrpyleakage_normalize_nucleon_fractions(thermo->X_n, thermo->X_p, &X_n, &X_p)
-     != ghl_success) {
-    return ghl_error_nrpyleakage_nonfinite_output;
+  ghl_error_codes_t err = ghl_nrpyleakage_normalize_nucleon_fractions(
+        thermo->X_n, thermo->X_p, &X_n, &X_p);
+  if(err != ghl_success) {
+    return err;
   }
   double B_n, B_p, Y_np, Y_pn, eta_n_minus_eta_p;
-  ghl_error_codes_t err = NRPyLeakage_compute_nucleon_blocking(
+  err = NRPyLeakage_compute_nucleon_blocking(
         rho_cgs, T, X_n, X_p, &B_n, &B_p, &Y_np, &Y_pn, &eta_n_minus_eta_p);
   if(err != ghl_success) {
-    return ghl_error_nrpyleakage_nonfinite_output;
+    return err;
   }
   *result = (ghl_nrpyleakage_legacy_raw_rates){ 0 };
   result->nux_single_species_multiplicity = 1;
@@ -401,13 +399,13 @@ ghl_error_codes_t NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
             thermo->mu_p, thermo->mu_n, thermo->X_n, thermo->X_p };
   for(size_t i = 0; i < sizeof(state_values) / sizeof(state_values[0]); ++i) {
     if(!robust_isfinite(state_values[i])) {
-      return ghl_error_nrpyleakage_nonfinite_output;
+      return ghl_error_nrpyleakage_medium_invalid;
     }
   }
   const bool invalid_state = (thermo->rho <= 0.0) || (thermo->T <= 0.0)
                              || (thermo->Ye < 0.0) || (thermo->Ye > 1.0);
   if(invalid_state) {
-    return ghl_error_nrpyleakage_nonfinite_output;
+    return ghl_error_nrpyleakage_medium_invalid;
   }
   ghl_error_codes_t err = compute_kernel(thermo, eta, channel_mask, &result);
   if(err != ghl_success) {

@@ -46,7 +46,7 @@ Evidence (CI behavior): `github-actions-MacOS-gcc.yml::macos-tests`; corroborati
 
 - `.github/actions/OS_setup/action.yml` on Linux runners deletes each regular file under `/etc/apt/sources.list.d` that contains `packages.microsoft.com` or `dl.google.com`, then installs compiler and HDF5 dependencies.
 - `.github/actions/compile_GRHayL/action.yml` runs `configure`, `make tests datagen`, and `make install` (data generators are compiled only, not executed).
-- On Linux the coverage action writes `coverage.xml` with gcovr for GCC and `coverage.lcov` with LLVM tools for Clang. It uploads native compiler coverage to Codecov and retains reports for focused NRPyLeakage jobs. The Intel and macOS collection bodies in the composite action are commented out.
+- On Linux the coverage action writes `coverage.xml` with gcovr for GCC and `coverage.lcov` with LLVM tools for Clang. It uploads native compiler coverage to Codecov and retains reports for focused NRPyLeakage jobs. When a named Clang configuration includes test binaries, Codecov also receives the library-only LCOV report. Only pull requests publish the additional reports used by the NRPyLeakage patch checker. The Intel and macOS collection bodies in the composite action are commented out.
 - `codecov.yml` defines per-gem components, ignores test paths, targets 100% global patch coverage, defers notifications until explicit finalization, and documents validation via `curl -X POST --data-binary @codecov.yml https://codecov.io/validate`. Codecov receives only the C coverage collected by `code-coverage`; the Ubuntu-GCC `compose-regularized-eos` job enforces 100% Python line and branch coverage with `coverage report --fail-under=100` and uploads no report.
 
 Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::compose-regularized-eos`.
@@ -75,7 +75,8 @@ Inspect workflow YAML without executing shell commands using PyYAML's `BaseLoade
 python3 -c 'import pathlib, yaml
 for p in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
     d = yaml.load(p.read_text(), Loader=yaml.BaseLoader)
-    print(p, sorted(d["on"]), sorted(d["jobs"]))'
+    events = d["on"]
+    print(p, [events] if isinstance(events, str) else sorted(events), sorted(d["jobs"]))'
 ```
 
 ## Sources

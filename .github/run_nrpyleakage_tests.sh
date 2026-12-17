@@ -49,7 +49,7 @@ else
   curl -fL --retry 5 -o "$manifest" "$url/SHA256SUMS"
 fi
 
-if [[ ! -r $manifest ]]; then
+if [[ -z ${NEUTRINO_FIXTURE_DIR:-} && ! -r $manifest ]]; then
   echo "Missing NRPyLeakage reference data manifest: $manifest" >&2
   exit 1
 fi
@@ -60,13 +60,17 @@ if [[ -z ${NEUTRINO_FIXTURE_DIR:-} ]]; then
 fi
 
 for name in "${required[@]}"; do
+  if [[ ! -r $fixtures/$name ]]; then
+    echo "Missing NRPyLeakage reference file: $fixtures/$name" >&2
+    exit 1
+  fi
+  # Local binary-only directories may omit the TestData manifest.
+  if [[ ! -e $manifest ]]; then
+    continue
+  fi
   expected=$(awk -v name="$name" '$2 == name {print $1}' "$manifest")
   if [[ ! $expected =~ ^[0-9a-f]{64}$ ]]; then
     echo "Expected one SHA-256 entry for $name in $manifest" >&2
-    exit 1
-  fi
-  if [[ ! -r $fixtures/$name ]]; then
-    echo "Missing NRPyLeakage reference file: $fixtures/$name" >&2
     exit 1
   fi
   if ! (cd "$fixtures" && printf '%s  %s\n' "$expected" "$name" | "${checksum[@]}" -c --status); then

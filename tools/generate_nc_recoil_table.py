@@ -212,13 +212,11 @@ def main():
                     signs.append('{' + ','.join(literals) + '}')
                 targets.append('{' + ','.join(signs) + '}')
             entries.append('{' + ','.join(targets) + '},')
-        if args.cold_degenerate:
-            lines.append(' {' + ''.join(entries) + '},\n')
-        else:
+        if not args.cold_degenerate:
             if not np.all(np.reshape(dilute, (-1, 8)) == dilute[:8]):
                 raise ValueError('nonconstant dilute prefix')
             entries = entries[skip:]
-            lines.append('  {\n    ' + '\n    '.join(entries) + '\n  },\n')
+        lines.append('  {\n    ' + '\n    '.join(entries) + '\n  },\n')
     lines.append('};\n')
     args.output.write_text(''.join(lines))
 

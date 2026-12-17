@@ -5,13 +5,6 @@
 #include "ghl_nrpyleakage.h"
 #include "ghl_scaled_positive.h"
 
-/* Only plasmon decay and bremsstrahlung have inverse reactions here. */
-static inline bool nrpyl_pair_inverse_enabled(unsigned int selection, int process) {
-  return (process == ghl_nrpyleakage_pair_plasmon
-          || process == ghl_nrpyleakage_pair_bremsstrahlung)
-         && (selection & (1u << process)) == 0;
-}
-
 /*
  * A reciprocal loss can cancel either forward channel. Subtract it from
  * the larger gain first, so a smaller independent gain survives cancellation.
@@ -131,9 +124,11 @@ static inline double ghl_pair_number_source_scaled_times(
       double eq_a,
       double scale) {
   ghl_scaled_positive shared = { 0 }, only_forward = { 0 };
-  for(int c = 1; c < 3; ++c) {
+  // Annihilation contributes only to the forward gain.
+  for(int c = ghl_nrpyleakage_pair_plasmon; c <= ghl_nrpyleakage_pair_bremsstrahlung;
+      ++c) {
     const ghl_scaled_positive term = ghl_scaled_positive_from_double(eta[c]);
-    if(nrpyl_pair_inverse_enabled(selection, c)) {
+    if((selection & (1u << c)) == 0) {
       shared = ghl_scaled_positive_add(shared, term);
     }
     else {
@@ -186,8 +181,8 @@ static inline double ghl_pair_moment_source(
       double second,
       double first_eq,
       double second_eq) {
-  const bool plasmon = nrpyl_pair_inverse_enabled(selection, 1);
-  const bool brems = nrpyl_pair_inverse_enabled(selection, 2);
+  const bool plasmon = (selection & ghl_pair_inverse_disable_plasmon) == 0;
+  const bool brems = (selection & ghl_pair_inverse_disable_bremsstrahlung) == 0;
   const double only_forward = (plasmon ? 0.0 : eta[1]) + (brems ? 0.0 : eta[2]);
   const double reciprocal = (plasmon ? eta[1] : 0.0) + (brems ? eta[2] : 0.0);
   const double forward_emission = forward * eta[0];
@@ -266,8 +261,8 @@ static inline double ghl_pair_extinction(
       double J_eq,
       double partner,
       double partner_eq) {
-  const double pl = nrpyl_pair_inverse_enabled(selection, 1) ? eta[1] : 0.0;
-  const double br = nrpyl_pair_inverse_enabled(selection, 2) ? eta[2] : 0.0;
+  const double pl = (selection & ghl_pair_inverse_disable_plasmon) ? 0.0 : eta[1];
+  const double br = (selection & ghl_pair_inverse_disable_bremsstrahlung) ? 0.0 : eta[2];
   return ghl_pair_extinction_terms(pl, br, J_eq, partner, partner_eq);
 }
 #endif

@@ -5,7 +5,6 @@
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_pair_range.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/ghl_pair_forward_blocking.h"
-#include "../GRHayL/Neutrinos/NRPyLeakage/ghl_pair_number_source.h"
 #include "ghl_nrpyleakage_material.h"
 #include "ghl_unit_tests.h"
 #include "neutrino_fixture_io.h"
@@ -1863,7 +1862,7 @@ static void check_forward_pair_number_range(void) {
                 &coefficients, &rad, &base, &source, &transport)
                 == ghl_success,
           "forward pair number across binary exponents");
-    close_value(source.number_source, .5, "forward pair number gain");
+    close_value(source.number_source, .5, "annihilation has no inverse number source");
   }
   // Only the partner's occupation ratio is subnormal here.
   const ghl_nrpyleakage_pair_coefficients reciprocal
@@ -1896,10 +1895,6 @@ static void check_pair_forward_ratios(void) {
   close_value(
         ghl_pair_log_vacancy(log(3.), occupied_limit, 1.), log(.25),
         "unit occupation bound preserves the equilibrium vacancy");
-  require(
-        !nrpyl_pair_inverse_enabled(
-              ghl_pair_inverse_default, ghl_nrpyleakage_pair_annihilation),
-        "annihilation has no inverse number source");
 
   const ghl_nrpyleakage_pair_vacuum vac
         = { .unblocking = { 1., 3. }, .energy_asymmetry = 0.25 };
@@ -2900,7 +2895,7 @@ int main(int argc, char **argv) {
   else if(argc != 1) {
     fprintf(
           stderr,
-          "Usage: %s [DEFAULT_FIXTURE.bin [COLD_PAIR_FIXTURE.bin] | "
+          "Usage: %s [DEFAULT_REFERENCE.bin [COLD_PAIR_REFERENCE.bin] | "
           "--cold-pair-reference REFERENCE.bin]\n",
           argv[0]);
     return 2;

@@ -1,17 +1,20 @@
 # Standalone NRPyLeakage references
 
-The TestData repository stores the independent binary files, SHA-256
-manifest, case maps, provenance, and license in `Neutrinos/`.
-Each binary stores an eight-byte identifier and a little-endian 64-bit
-case count. V1 stores one endpoint per case. V2 and V3 store adjacent
-baseline and perturbed endpoints. The V3 NuLib and WeakRates panels retain
-the first occurrence of each distinct complete pair.
+The focused tests read binary reference data from TestData's `Neutrinos/`
+directory. The required files depend on the HDF5 and recoil settings.
+
+The versioned reference files start with an eight-byte identifier and a
+little-endian 64-bit case count. V1 stores one endpoint per case. V2 and V3
+store adjacent baseline and perturbed endpoints. The V3 NuLib and WeakRates
+panels retain the first occurrence of each distinct complete pair.
 
 The focused runner uses the full commit SHA in
 [neutrino-replay-testdata-ref](../../.github/neutrino-replay-testdata-ref).
-The runner downloads the required reference files and the SHA-256 manifest from
-`Neutrinos/` at that revision. The readers also accept v1 and v2 reference files
-for local historical replays. CI downloads the SLy4 EOS table separately.
+The runner verifies downloads against the manifest from that revision.
+For local data it checks the required files and verifies their checksums
+when the directory contains `SHA256SUMS`.
+The readers also accept V1 and V2 files for direct historical replays.
+CI downloads the SLy4 EOS table separately.
 The [SLy4 replay script](../../.github/download_nrpyleakage_data.sh) checks
 the unperturbed and perturbed luminosity files by Git blob ID so both
 use the same dilute scattering limit.
@@ -34,8 +37,7 @@ use the same dilute scattering limit.
 | `nucleon_decay_leakage_unperturbed`, `nucleon_decay_leakage_perturbed` | Independent high-precision public-API checks of both electron flavors, including the threshold, transparent emission, diffusion, and subnormal rates. |
 
 Set `NEUTRINO_FIXTURE_DIR` to use the `Neutrinos/` directory of a local
-TestData checkout. The runner checks every required file against that
-directory's `SHA256SUMS`. The directory also contains `PROVENANCE.md`.
+TestData checkout.
 Both hosted and local replays require the decay moment file and, with HDF5 enabled,
 both public leakage files. The runner compares both endpoints with independent
 values and applies the inherited luminosity perturbation check and
@@ -108,3 +110,40 @@ The eight input fields in each record match the pinned state exactly.
 NuRates uses massless phase space from `AbsOpacitySingleLep` and evaluates
 the charged-lepton vacancy at the representative energy. Fixed target
 factors cancel in the ratio. Both comparisons use a 1% relative tolerance.
+
+## Additional channel tests
+
+Use TestData revision `807c8a58783cb9bbc4ad1cdc3df57aa8d330de60` for the
+five files listed below and `stimulated_cc_reference.bin`. The focused CI
+download omits these files. Build with HDF5 and NC recoil enabled.
+
+```sh
+data=../TestData/Neutrinos
+export LD_LIBRARY_PATH="$PWD/build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+./test/unit_test_nrpyleakage_archived_kernels "$data" --channels
+./test/unit_test_nrpyleakage_nc_recoil "$data/nc_recoil_independent.bin" \
+  "$data/nc_recoil_cold_reference.bin" "$data/nc_recoil_warm_independent.bin"
+```
+
+The capture test checks both slope ratios against exact FD and NuRates
+values before applying the FD fit correction. The prepared material tests
+use the chemical potentials and free fractions stored in the fixtures.
+They need no EOS table. Rest-frame damping and half-equilibrium sources
+are derived from the material rates. The M1 tests exercise the collision
+and spectral opacity routines directly.
+
+| File stem | Header | Records |
+| --- | --- | --- |
+| `coherent_fd_midpoints_reference` | GHLCFM01 | 2,048 interpolation midpoints with degeneracy, F4/F2 and F5/F3 |
+| `nc_recoil_warm_independent` | GHLNCW02 | 1,429 temperature pairs in the same layout as `nc_recoil_independent.bin` |
+| `material_ls220_comparison` | GHLMLS01 | 168 states with density, T, Ye, muhat, mu_e, X_n and X_p |
+| `thermal_channels_comparison` | GHLTHC01 | 144 states with density, T, Ye and mu_e/T |
+| `two_energy_comparison` | GHLTEC01 | 15 states with T and mu_e/T at density 10¹² g/cm³ and Ye = 0.1 |
+
+Densities are in g/cm³ and temperatures and chemical potentials in MeV.
+Each comparison stores binary64 inputs followed by pairs of grey outputs
+and reference values. The regression tolerance for grey outputs is 1e-10
+relative. The reader reports differences from external models separately.
+In the two-energy panel the first six pairs give number and two energy
+gains at amplitudes 0 and 0.5. The last four give BRT06 inverse number and
+energy extinction at amplitudes 0.5 and 1.

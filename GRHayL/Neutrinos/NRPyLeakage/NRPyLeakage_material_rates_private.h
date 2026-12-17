@@ -2,7 +2,6 @@
 #define NRPYLEAKAGE_MATERIAL_RATES_PRIVATE_H_
 
 #include "NRPyLeakage_interactions.h"
-#include "NRPyLeakage_pair_range.h"
 #include "ghl_nrpyleakage_material.h"
 
 /** Check each factor for underflow or overflow before forming the product. */

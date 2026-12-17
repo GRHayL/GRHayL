@@ -58,13 +58,23 @@ runs:
         fi
         "$LLVM_COV" export ./build/lib/libghl.so "${objects[@]}" \
           -instr-profile=coverage.profdata -format=lcov > coverage.lcov
-        if [[ -n "$NRPYLEAKAGE_CONFIGURATION" ]]; then
-          report="nrpyleakage-$NRPYLEAKAGE_CONFIGURATION"
-          cp coverage.lcov "$report.lcov"
-          # Keep normal binary64 line mappings alongside the combined export,
-          # which also includes a test compiled with portable classifiers.
+        if [[ -z "$NRPYLEAKAGE_CONFIGURATION" ]]; then
+          exit 0
+        fi
+        report="nrpyleakage-$NRPYLEAKAGE_CONFIGURATION"
+        # Preserve the library's binary64 line mappings when the combined
+        # report also includes the test compiled with portable classifiers.
+        if (( ${#objects[@]} )); then
           "$LLVM_COV" export ./build/lib/libghl.so \
             -instr-profile=coverage.profdata -format=lcov > "$report-library.lcov"
+        fi
+        if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+          cp coverage.lcov "$report.lcov"
+          # The errors job already measures only the library. The patch
+          # checker reads both filenames for every configuration.
+          if (( ${#objects[@]} == 0 )); then
+            cp coverage.lcov "$report-library.lcov"
+          fi
           "$LLVM_COV" export ./build/lib/libghl.so "${objects[@]}" \
             -instr-profile=coverage.profdata -format=text > "$report.json"
           "$LLVM_COV" export ./build/lib/libghl.so \
@@ -79,7 +89,9 @@ runs:
       shell: bash
 
     - uses: actions/upload-artifact@v4
-      if: runner.os == 'Linux' && inputs.compiler == 'clang' && inputs.nrpyleakage-configuration != ''
+      if: >-
+        github.event_name == 'pull_request' && runner.os == 'Linux' &&
+        inputs.compiler == 'clang' && inputs.nrpyleakage-configuration != ''
       with:
         name: nrpyleakage-coverage-${{ inputs.nrpyleakage-configuration }}
         path: |
@@ -146,5 +158,10 @@ runs:
 
     - uses: codecov/codecov-action@v5
       with:
-        files: ${{ runner.os == 'Linux' && (inputs.compiler == 'gcc' && 'coverage.xml' || inputs.compiler == 'clang' && (inputs.nrpyleakage-configuration != '' && format('coverage.lcov,nrpyleakage-{0}-library.lcov', inputs.nrpyleakage-configuration) || 'coverage.lcov')) || '' }}
+        files: >-
+          ${{ runner.os == 'Linux' && (inputs.compiler == 'gcc' && 'coverage.xml' ||
+              inputs.compiler == 'clang' && (inputs.nrpyleakage-tests == 'true' &&
+              inputs.nrpyleakage-configuration != '' &&
+              format('coverage.lcov,nrpyleakage-{0}-library.lcov', inputs.nrpyleakage-configuration) ||
+              'coverage.lcov')) || '' }}
         disable_search: ${{ runner.os == 'Linux' && (inputs.compiler == 'gcc' || inputs.compiler == 'clang') }}

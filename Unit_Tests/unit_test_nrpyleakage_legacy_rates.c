@@ -450,8 +450,8 @@ static void test_nrpyleakage_raw_kernel(void) {
     require_error(
           NRPyLeakage_compute_legacy_raw_rates_from_thermo(
                 &thermo, invalid_eta, &staged),
-          ghl_error_nrpyleakage_nonfinite_output,
-          "direct NRPyLeakage invalid degeneracy", 3074 + invalid_species);
+          ghl_error_nrpyleakage_medium_invalid, "direct NRPyLeakage invalid degeneracy",
+          3074 + invalid_species);
     require_condition(
           memcmp(&staged, &untouched, sizeof(staged)) == 0,
           "invalid NRPyLeakage degeneracy changed output", 3074 + invalid_species);
@@ -462,7 +462,7 @@ static void test_nrpyleakage_raw_kernel(void) {
   staged = untouched;
   require_error(
         NRPyLeakage_compute_legacy_raw_rates_from_thermo(&invalid_thermo, eta, &staged),
-        ghl_error_nrpyleakage_nonfinite_output, "direct NRPyLeakage invalid temperature",
+        ghl_error_nrpyleakage_medium_invalid, "direct NRPyLeakage invalid temperature",
         3075);
   require_condition(
         memcmp(&staged, &untouched, sizeof(staged)) == 0,
@@ -479,7 +479,7 @@ static void test_nrpyleakage_raw_kernel(void) {
                 1.0e-4, 0.20, 8.0, 12.0, 18.0, 5.0, 20.0,
                 invalid_fractions[case_index][0], invalid_fractions[case_index][1],
                 &thermo),
-          ghl_error_nrpyleakage_nonfinite_output,
+          ghl_error_nrpyleakage_blocking,
           "NRPyLeakage out-of-range free-nucleon fraction", 3076 + (int)case_index);
     require_condition(
           memcmp(&thermo, &thermo_before, sizeof(thermo)) == 0,
@@ -520,7 +520,7 @@ static void test_nrpyleakage_supported_thermo_boundaries(void) {
                 invalid_inputs[i].rho, invalid_inputs[i].Ye, invalid_inputs[i].T, 12.0,
                 8.0, 5.0, 20.0, 0.66, 0.34, &staged);
     require_error(
-          error, ghl_error_nrpyleakage_nonfinite_output, invalid_inputs[i].label,
+          error, ghl_error_nrpyleakage_medium_invalid, invalid_inputs[i].label,
           3130 + (int)i);
     require_condition(
           memcmp(&staged, &untouched, sizeof(staged)) == 0,
@@ -561,7 +561,7 @@ static void test_nrpyleakage_supported_thermo_boundaries(void) {
                 invalid_eos_quantities[i].mu_e, invalid_eos_quantities[i].mu_p,
                 invalid_eos_quantities[i].mu_n, invalid_eos_quantities[i].X_n,
                 invalid_eos_quantities[i].X_p, &staged),
-          ghl_error_nrpyleakage_nonfinite_output, invalid_eos_quantities[i].label,
+          ghl_error_nrpyleakage_medium_invalid, invalid_eos_quantities[i].label,
           3140 + (int)i);
     require_condition(
           memcmp(&staged, &untouched, sizeof(staged)) == 0,
@@ -623,8 +623,8 @@ static void test_nrpyleakage_supported_thermo_boundaries(void) {
                 1.0e-4, 0.34, 8.0, 12.0, 8.0, 5.0, 20.0,
                 rejected_adjacent_compositions[i].X_n,
                 rejected_adjacent_compositions[i].X_p, &staged),
-          ghl_error_nrpyleakage_nonfinite_output,
-          rejected_adjacent_compositions[i].label, 3154 + (int)i);
+          ghl_error_nrpyleakage_blocking, rejected_adjacent_compositions[i].label,
+          3154 + (int)i);
     require_condition(
           memcmp(&staged, &untouched, sizeof(staged)) == 0,
           "adjacent out-of-envelope composition changed thermodynamic output",
@@ -692,7 +692,7 @@ static void test_nrpyleakage_boundary_paths(void) {
   raw = untouched;
   require_error(
         NRPyLeakage_compute_legacy_raw_rates_from_thermo(&invalid_thermo, eta, &raw),
-        ghl_error_nrpyleakage_nonfinite_output, "nonfinite raw thermo state", 3104);
+        ghl_error_nrpyleakage_medium_invalid, "nonfinite raw thermo state", 3104);
   require_condition(
         memcmp(&raw, &untouched, sizeof(raw)) == 0,
         "nonfinite raw thermo state changed output", 3104);
@@ -705,8 +705,7 @@ static void test_nrpyleakage_boundary_paths(void) {
   require_error(
         NRPyLeakage_compute_legacy_raw_rates_from_thermo(
               &invalid_composition, eta, &raw),
-        ghl_error_nrpyleakage_nonfinite_output, "out-of-range raw nucleon composition",
-        3105);
+        ghl_error_nrpyleakage_blocking, "out-of-range raw nucleon composition", 3105);
   require_condition(
         memcmp(&raw, &untouched, sizeof(raw)) == 0,
         "out-of-range raw composition changed output", 3105);
@@ -732,7 +731,7 @@ static void test_masked_kernel_validation(void) {
   require_error(
         NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
               &thermo, eta, -1, &raw),
-        ghl_error_nrpyleakage_nonfinite_output, "unknown raw channels", 3803);
+        ghl_error_nrpyleakage_medium_invalid, "unknown raw channels", 3803);
   const double invalid_states[][3] = {
     { 0.0, 8.0, 0.5 }, { 1.e-4, 0.0, 0.5 }, { 1.e-4, 8.0, -0.1 }, { 1.e-4, 8.0, 1.1 }
   };
@@ -743,7 +742,7 @@ static void test_masked_kernel_validation(void) {
     bad.Ye = invalid_states[i][2];
     require_error(
           NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(&bad, eta, 0, &raw),
-          ghl_error_nrpyleakage_nonfinite_output, "invalid masked thermodynamics",
+          ghl_error_nrpyleakage_medium_invalid, "invalid masked thermodynamics",
           3806 + (int)i);
   }
   // With beta endpoint populations, density can be tiny while the positive FD
@@ -862,7 +861,7 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
   require_error(
         NRPyLeakage_compute_legacy_raw_rates_from_thermo(
               &blocking_failure_thermo, blocking_failure_eta, &blocking_staged),
-        ghl_error_nrpyleakage_nonfinite_output,
+        ghl_error_nrpyleakage_blocking,
         "strict rejection of overflowing blocking density", 3127);
   require_condition(
         memcmp(&blocking_staged, &blocking_untouched, sizeof(blocking_staged)) == 0,

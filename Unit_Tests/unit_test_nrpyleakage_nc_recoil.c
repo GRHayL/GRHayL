@@ -234,14 +234,18 @@ static void check_stencil_bounds(
   }
 }
 
-static void check_reference(const char *path, bool cold) {
-  // Independent invariant A/B/C cross section with Sachs form factors, angular
-  // integration, and FD quadrature split at the Fermi edge.
-  const unsigned int cases = cold ? 6 : 5;
+/**
+ * Check all species, moments and targets against independent angular and
+ * Fermi-Dirac quadrature. Cold pairs can vary degeneracy at fixed temperature.
+ */
+static void check_reference(
+      const char *path,
+      const char *magic,
+      const unsigned int cases,
+      const bool cold) {
   const double tolerance = 3.836e-5;
   FILE *fixture = fopen_with_check(path, "rb");
-  const unsigned int endpoints
-        = neutrino_fixture_endpoints(fixture, cold ? "GHLNCC01" : "GHLNCR01", cases);
+  const unsigned int endpoints = neutrino_fixture_endpoints(fixture, magic, cases);
   if(!endpoints) {
     ghl_error("Invalid NC recoil reference header in %s\n", path);
   }
@@ -313,8 +317,8 @@ static void check_reference(const char *path, bool cold) {
 int main(int argc, char **argv) {
 #if NRPyLeakage_enable_nc_recoil_form_factors
   check_prepared_recoil();
-  if(argc > 3) {
-    fprintf(stderr, "Usage: %s [REFERENCE.bin [COLD.bin]]\n", argv[0]);
+  if(argc > 4) {
+    fprintf(stderr, "Usage: %s [REFERENCE.bin [COLD.bin [WARM.bin]]]\n", argv[0]);
     return 2;
   }
 #else
@@ -409,9 +413,12 @@ int main(int argc, char **argv) {
   expect_recoil_status(.1, 40., -40., f, ghl_success);
 
   if(argc >= 2) {
-    check_reference(argv[1], false);
-    if(argc == 3) {
-      check_reference(argv[2], true);
+    check_reference(argv[1], "GHLNCR01", 5, false);
+    if(argc >= 3) {
+      check_reference(argv[2], "GHLNCC01", 6, true);
+    }
+    if(argc == 4) {
+      check_reference(argv[3], "GHLNCW01", 1429, false);
     }
   }
   // Repeated interpolation at the same state must give identical bits.

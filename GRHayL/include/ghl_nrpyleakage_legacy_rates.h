@@ -27,6 +27,8 @@ typedef enum {
 /**
  * @ingroup Neutrinos
  * @brief Validate and normalize free nucleon fractions using the legacy tolerance.
+ * @retval ghl_error_nrpyleakage_medium_invalid An output pointer is NULL.
+ * @retval ghl_error_nrpyleakage_blocking A fraction is nonfinite or out of tolerance.
  */
 ghl_error_codes_t NRPyLeakage_normalize_free_fractions(
       double X_n,
@@ -42,50 +44,82 @@ typedef enum {
 } ghl_nrpyleakage_legacy_species_t;
 
 typedef struct {
+  /** Rest-mass density in GRHayL geometric units. */
   double rho;
+  /** Temperature in MeV. */
   double T;
+  /** Electron fraction. */
   double Ye;
+  /** Neutron minus proton chemical potential in MeV. */
   double muhat;
+  /** Electron chemical potential including rest mass in MeV. */
   double mu_e;
+  /** Proton chemical potential in MeV. */
   double mu_p;
+  /** Neutron chemical potential in MeV. */
   double mu_n;
+  /** Free neutron mass fraction. */
   double X_n;
+  /** Free proton mass fraction. */
   double X_p;
 } ghl_nrpyleakage_legacy_thermo_state;
 
 typedef struct {
+  /** Neutrino chemical potential divided by temperature, zero for heavy flavors. */
   double neutrino_degeneracy;
+  /** Second-order Fermi-Dirac integral. */
   double F2;
+  /** Third-order Fermi-Dirac integral. */
   double F3;
-  /** Both higher moments are zero when nucleon scattering is unselected. */
+  /** Fourth-order Fermi-Dirac integral, zero without nucleon scattering. */
   double F4;
+  /** Fifth-order Fermi-Dirac integral, zero without nucleon scattering. */
   double F5;
 
+  /** Equilibrium number density in cm^-3. */
   double n_eq_cgs;
+  /** Equilibrium energy density in MeV cm^-3. */
   double J_eq_mev_cgs;
+  /** Mean neutrino energy in MeV. */
   double mean_energy_mev;
 
+  /** Beta capture number emissivity in cm^-3 s^-1. */
   double eta_N_beta_cgs;
+  /** Electron-positron annihilation number emissivity in cm^-3 s^-1. */
   double eta_N_pair_cgs;
+  /** Plasmon decay number emissivity in cm^-3 s^-1. */
   double eta_N_plasmon_cgs;
+  /** Bremsstrahlung number emissivity in cm^-3 s^-1. */
   double eta_N_brems_cgs;
 
+  /** Beta capture energy emissivity in MeV cm^-3 s^-1. */
   double eta_E_beta_mev_cgs;
+  /** Electron-positron annihilation energy emissivity in MeV cm^-3 s^-1. */
   double eta_E_pair_mev_cgs;
+  /** Plasmon decay energy emissivity in MeV cm^-3 s^-1. */
   double eta_E_plasmon_mev_cgs;
+  /** Bremsstrahlung energy emissivity in MeV cm^-3 s^-1. */
   double eta_E_brems_mev_cgs;
 
+  /** Number-weighted charged-current absorption opacity in cm^-1. */
   double kappa_a_N_cc_cgs;
+  /** Energy-weighted charged-current absorption opacity in cm^-1. */
   double kappa_a_E_cc_cgs;
 
+  /** Number-weighted neutron scattering opacity in cm^-1. */
   double kappa_s_N_neutron_cgs;
+  /** Number-weighted proton scattering opacity in cm^-1. */
   double kappa_s_N_proton_cgs;
+  /** Energy-weighted neutron scattering opacity in cm^-1. */
   double kappa_s_E_neutron_cgs;
+  /** Energy-weighted proton scattering opacity in cm^-1. */
   double kappa_s_E_proton_cgs;
 } ghl_nrpyleakage_legacy_species_raw_rates;
 
 typedef struct {
+  /** Rates indexed by legacy neutrino species. */
   ghl_nrpyleakage_legacy_species_raw_rates species[ghl_nrpyleakage_legacy_species_count];
+  /** One physical heavy-lepton species per reported heavy-flavor rate. */
   int nux_single_species_multiplicity;
 } ghl_nrpyleakage_legacy_raw_rates;
 
@@ -95,6 +129,9 @@ typedef struct {
  *
  * Density is in GRHayL geometric units. Temperature and chemical potentials
  * are in MeV. The output is unchanged on error.
+ * @retval ghl_error_nrpyleakage_medium_invalid A pointer is NULL, an input is
+ * nonfinite, density or temperature is nonpositive, or Ye is outside [0,1].
+ * @retval ghl_error_nrpyleakage_blocking A finite free fraction is out of tolerance.
  */
 ghl_error_codes_t NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
       double rho,
@@ -111,6 +148,7 @@ ghl_error_codes_t NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
 /**
  * @ingroup Neutrinos
  * @brief Evaluate legacy grey rates with all channels enabled.
+ * Error codes and output handling follow the masked evaluator.
  * @see NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask()
  */
 ghl_error_codes_t NRPyLeakage_compute_legacy_raw_rates_from_thermo(
@@ -129,6 +167,14 @@ ghl_error_codes_t NRPyLeakage_compute_legacy_raw_rates_from_thermo(
  * thermal and scattering channels contribute zero. Equilibrium moments and
  * beta/Kirchhoff diagnostics are available for all masks. The output is
  * unchanged on error.
+ *
+ * @retval ghl_error_nrpyleakage_medium_invalid A required pointer is NULL, an
+ * input is nonfinite, rho or T is nonpositive, Ye is outside [0,1], or the
+ * channel mask contains an unknown bit.
+ * @retval ghl_error_nrpyleakage_blocking Free fraction normalization or
+ * nucleon blocking failed, including overflow of the density in cgs units.
+ * @retval ghl_error_nrpyleakage_nonfinite_output A calculated moment or rate
+ * is outside the representable range.
  */
 ghl_error_codes_t NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
       const ghl_nrpyleakage_legacy_thermo_state *restrict thermo,

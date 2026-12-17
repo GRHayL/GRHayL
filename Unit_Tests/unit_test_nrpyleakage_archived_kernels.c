@@ -1,6 +1,9 @@
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_scattering.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_decay.h"
 #include "nrpyleakage_reference_replay.h"
+#ifndef GHL_DISABLE_HDF5
+#include "nrpyleakage_channel_comparisons.h"
+#endif
 
 static double heavy_nucleus(replay *r) {
   const double rho = read_varied_input(r);
@@ -688,6 +691,16 @@ static void run_decay_leakage(const char *directory) {
 int main(int argc, char **argv) {
   const bool decay = argc == 3 && strcmp(argv[2], "--nucleon-decay") == 0;
 #ifndef GHL_DISABLE_HDF5
+  if(argc == 3 && strcmp(argv[2], "--channels") == 0) {
+    run(argv[1], "coherent_fd_midpoints_reference.bin", "GHLCFM01", 2048, 0,
+        coherent_midpoint);
+    run(argv[1], "stimulated_cc_reference.bin", "GHLSCC01", 6, 0, matched_capture);
+    run(argv[1], "material_ls220_comparison.bin", "GHLMLS01", 168, 0, ls220_opacities);
+    run(argv[1], "thermal_channels_comparison.bin", "GHLTHC01", 144, 0,
+        thermal_channels);
+    run(argv[1], "two_energy_comparison.bin", "GHLTEC01", 15, 0, two_energy);
+    return 0;
+  }
   if(argc == 3 && strcmp(argv[2], "--comparisons") == 0) {
     run(argv[1], "alpha_scattering_grey_reference.bin", "GHLAGY01", 3, 0,
         alpha_scattering_grey);
@@ -713,7 +726,9 @@ int main(int argc, char **argv) {
   }
 #endif
   if(argc != 2 && !decay) {
-    fprintf(stderr, "Usage: %s FIXTURE_DIR [--nucleon-decay|--comparisons]\n", argv[0]);
+    fprintf(
+          stderr, "Usage: %s FIXTURE_DIR [--nucleon-decay|--comparisons|--channels]\n",
+          argv[0]);
     return 2;
   }
   run(argv[1], "heavy_nucleus_angular_reference.bin", "GHLHNA01", 315, 0, heavy_nucleus);

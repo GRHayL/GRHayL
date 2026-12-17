@@ -20,15 +20,25 @@
  * the corresponding switches in both the configuration and the medium.
  */
 typedef struct ghl_nrpyleakage_config {
+  /** Enable electron capture and inverse electron-neutrino absorption. */
   bool beta_nue;
+  /** Enable positron capture and inverse electron-antineutrino absorption. */
   bool beta_anue;
+  /** Enable electron-positron annihilation into electron-flavor pairs. */
   bool pair_nue_anue;
+  /** Enable electron-positron annihilation into heavy-lepton pairs. */
   bool pair_nux_anux;
+  /** Enable plasmon decay into electron-flavor pairs. */
   bool plasmon_nue_anue;
+  /** Enable plasmon decay into heavy-lepton pairs. */
   bool plasmon_nux_anux;
+  /** Enable bremsstrahlung for all flavors, overriding both flavor switches. */
   bool brems_nui_anui;
+  /** Enable scattering on free neutrons. */
   bool scatter_neutrons;
+  /** Enable scattering on free protons. */
   bool scatter_protons;
+  /** Enable heavy-nucleus scattering when the medium also selects it. */
   bool coherent_scattering;
   /** Enable coherent alpha scattering when the medium also selects it. */
   bool alpha_scattering;
@@ -38,11 +48,10 @@ typedef struct ghl_nrpyleakage_config {
    * to suppress the correction.
    */
   bool nc_recoil;
-  /**
-   * Select bremsstrahlung by flavor when the all-flavor brems_nui_anui
-   * switch is false. A true all-flavor switch includes both groups.
-   */
-  bool brems_nue_anue, brems_nux_anux;
+  /** Enable electron-flavor bremsstrahlung when brems_nui_anui is false. */
+  bool brems_nue_anue;
+  /** Enable heavy-lepton bremsstrahlung when brems_nui_anui is false. */
+  bool brems_nux_anux;
   /** Enable nucleon decay and inverse decay when `medium->use_decay` is true. */
   bool nucleon_decay;
 } ghl_nrpyleakage_config;
@@ -69,9 +78,15 @@ typedef enum {
  * fluid state, optical depths, interaction selection, or medium inputs change.
  */
 typedef struct ghl_nrpyleakage_pair_coefficients {
+  /** Number emissivity per pair member and process in cm^-3 s^-1. */
   double eta_N[ghl_nrpyleakage_pair_process_count];
+  /** Energy emissivity per species and process in MeV cm^-3 s^-1. */
   double eta_E[2][ghl_nrpyleakage_pair_process_count];
-  double n_eq[2], J_eq[2];
+  /** Equilibrium number density of each species in cm^-3. */
+  double n_eq[2];
+  /** Equilibrium energy density of each species in MeV cm^-3. */
+  double J_eq[2];
+  /** Vacancy and energy-splitting corrections for annihilation. */
   ghl_nrpyleakage_pair_vacuum annihilation_vacuum;
   /** Bitwise combination of ghl_pair_inverse_option_t for electron-flavor losses. */
   unsigned int pair_inverse;
@@ -87,7 +102,12 @@ typedef struct ghl_nrpyleakage_pair_coefficients {
    * `eta_N` and `eta_E`. The energy asymmetry remains in `annihilation_vacuum`.
    */
   bool has_log_annihilation;
-  double log_annihilation_number, log_annihilation_energy, log_annihilation_odds[2];
+  /** Natural log of the forward number emissivity in cm^-3 s^-1. */
+  double log_annihilation_number;
+  /** Natural log of the mean energy emissivity per member in MeV cm^-3 s^-1. */
+  double log_annihilation_energy;
+  /** Natural log of each species' equilibrium occupation odds. */
+  double log_annihilation_odds[2];
 } ghl_nrpyleakage_pair_coefficients;
 
 /**
@@ -97,7 +117,10 @@ typedef struct ghl_nrpyleakage_pair_coefficients {
  * `n` is a number density [cm^-3] and `J` is an energy density [MeV cm^-3].
  */
 typedef struct ghl_nrpyleakage_pair_radiation {
-  double n[2], J[2];
+  /** Comoving number density per species in cm^-3. */
+  double n[2];
+  /** Comoving energy density per species in MeV cm^-3. */
+  double J[2];
   /**
    * Upper bound on the occupation over each species' spectrum.
    *
@@ -120,8 +143,12 @@ typedef struct ghl_nrpyleakage_pair_radiation {
  * opposite energy exchange to the fluid.
  */
 typedef struct ghl_nrpyleakage_pair_sources {
+  /** Net number source per member in cm^-3 s^-1 or the requested units. */
   double number_source;
-  double energy_source[2], extinction[2];
+  /** Net energy source per species in MeV cm^-3 s^-1. */
+  double energy_source[2];
+  /** Inverse pair reaction rate coefficient per species in s^-1. */
+  double extinction[2];
 } ghl_nrpyleakage_pair_sources;
 
 /**

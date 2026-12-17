@@ -1601,7 +1601,7 @@ static void check_coherent_domain(void) {
  */
 int main(int argc, char **argv) {
   if(argc > 2) {
-    fprintf(stderr, "Usage: %s [ALPHA_FIXTURE.bin]\n", argv[0]);
+    fprintf(stderr, "Usage: %s [ALPHA_REFERENCE.bin]\n", argv[0]);
     return 2;
   }
   check_point_alpha_scattering(argc == 2 ? argv[1] : NULL);
