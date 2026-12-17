@@ -36,16 +36,16 @@ typedef struct ghl_nrpyleakage_medium {
    * neutron and proton fractions. Enabled nuclear fractions accept the same
    * interpolation roundoff at zero and one as the free nucleon fractions.
    * For positive `X_h` after clamping, also set `has_Abar` and
-   * `has_Zbar` and supply the mean mass and charge numbers. The scattering
-   * term adds transport opacity. The free and enabled nuclear fractions
-   * must sum to at most one, up to the EOS interpolation tolerance.
+   * `has_Zbar` and supply the mean mass and charge numbers. The sum of the
+   * free and enabled nuclear mass fractions may exceed one by at most the
+   * interpolation tolerance, or by 1e-9 when alpha scattering is enabled.
    */
   bool use_coherent_scattering;
   bool has_X_h, has_Abar, has_Zbar;
   double X_h, Abar, Zbar;
   /**
-   * Independent spin-zero alpha elastic scattering. X_a is an explicit
-   * alpha mass fraction for helium-4.
+   * Enable elastic scattering on spin-zero alpha particles. Set `has_X_a`
+   * and supply the helium-4 mass fraction `X_a` from the same EOS state.
    */
   bool use_alpha_scattering, has_X_a;
   double X_a;

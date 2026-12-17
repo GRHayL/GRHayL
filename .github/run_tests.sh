@@ -7,20 +7,16 @@ if [[ ${1:-} != --macos-ci ]]; then
   make tests datagen
 fi
 
-LD_LIBRARY_PATH="$(pwd)/build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-export LD_LIBRARY_PATH
 repo_root=$(pwd)
+export LD_LIBRARY_PATH="$repo_root/build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export DYLD_LIBRARY_PATH="$repo_root/build/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
 
 echo "$LD_LIBRARY_PATH"
 
 created_paths=()
-created_directories=()
 cleanup_created_paths() {
   if [[ ${created_paths[*]-} ]]; then
     rm -f -- "${created_paths[@]}"
-  fi
-  if [[ ${created_directories[*]-} ]]; then
-    rm -rf -- "${created_directories[@]}"
   fi
 }
 trap cleanup_created_paths EXIT
@@ -59,7 +55,7 @@ decompress_bz2() {
 et_legacy_testdata_ref=$(cat .github/et-legacy-testdata-ref)
 general_testdata_ref=$et_legacy_testdata_ref
 if [[ ${1:-} == --macos-ci ]]; then
-  # Preserve the refs used by the macOS workflows for the unpinned fixtures.
+  # Use the main branch for unpinned TestData files on macOS.
   general_testdata_ref=main
 fi
 test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${et_legacy_testdata_ref}"
@@ -100,7 +96,7 @@ download_test_data ET_Legacy/ET_Legacy_flux_source_output_pert.bin
 ./test/unit_test_ET_Legacy_reconstruction
 ./test/unit_test_ET_Legacy_flux_source
 
-# These coupled fixtures must match the generator replay and CI consumers.
+# Use the same Con2Prim reference files as the data generator and CI tests.
 con2prim_testdata_ref=$(cat .github/con2prim-testdata-ref)
 test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}"
 download_test_data con2prim/metric_Bfield_initial_data.bin
@@ -169,14 +165,14 @@ fi
 download_file https://stellarcollapse.org/EOS/SLy4_3335_rho391_temp163_ye66.h5.bz2
 decompress_bz2 SLy4_3335_rho391_temp163_ye66.h5.bz2
 
-download_test_data Neutrinos/nrpyleakage_optically_thin_gas_unperturbed.bin
-download_test_data Neutrinos/nrpyleakage_optically_thin_gas_perturbed.bin
-
-download_test_data Neutrinos/nrpyleakage_constant_density_sphere_unperturbed.bin
-download_test_data Neutrinos/nrpyleakage_constant_density_sphere_perturbed.bin
-
-download_test_data Neutrinos/nrpyleakage_luminosities_unperturbed.bin
-download_test_data Neutrinos/nrpyleakage_luminosities_perturbed.bin
+for test_name in nrpyleakage_optically_thin_gas nrpyleakage_constant_density_sphere nrpyleakage_luminosities; do
+  for file in "${test_name}_"{unperturbed,perturbed}.bin; do
+    if [[ ! -f $file ]]; then
+      created_paths+=("$file")
+    fi
+  done
+  bash .github/download_nrpyleakage_data.sh "$test_name" "$general_testdata_ref"
+done
 
 if [[ ${1:-} == --macos-ci ]]; then
   ./test/unit_test_nrpyleakage_physics
@@ -215,26 +211,7 @@ download_test_data con2prim/con2prim_tabulated_Noble2D_Pmag_vs_Wm1_unperturbed.b
 download_test_data con2prim/con2prim_tabulated_Noble2D_rho_vs_T_perturbed.bin
 download_test_data con2prim/con2prim_tabulated_Noble2D_Pmag_vs_Wm1_perturbed.bin
 
-# The malformed-table cases create and remove test.h5 in the current directory.
-code_error_workdir=$(mktemp -d)
-created_directories+=("$code_error_workdir")
-ln -s "$repo_root/SLy4_3335_rho391_temp163_ye66.h5" \
-  "$code_error_workdir/SLy4_3335_rho391_temp163_ye66.h5"
-for i in {0..90}; do
-  status=0
-  output=$(cd "$code_error_workdir" && "$repo_root/test/unit_test_code_error" "$i") || status=$?
-  printf '%s\n' "$output"
-  # pass_test exits 1. expect_error_code reports the enum before aborting.
-  expected=1
-  if [[ "$output" =~ returned\ expected\ error\ code\ ([0-9]+) ]]; then
-    expected=${BASH_REMATCH[1]}
-  fi
-  if [[ "$output" != *"Test $i passed: "* || "$status" != "$expected" ]]; then
-    echo "Error test $i failed (exit $status, expected $expected and a pass marker)" >&2
-    exit 1
-  fi
-done
-bash .github/run_nrpyleakage_error_tests.sh
+bash .github/run_code_error_tests.sh
 
 pyghl append SLy4_3335_rho391_temp163_ye66.h5
 ./test/unit_test_con2prim_tabulated SLy4_3335_rho391_temp163_ye66.h5 1

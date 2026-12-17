@@ -102,10 +102,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities_with_config(
   if(error != ghl_success) {
     return error;
   }
-  // At an exact single-species endpoint these moments take their analytic
-  // zero-product limit. Skip the divergent reaction shift. The
-  // absorption calculation uses the unshifted Fermi integrals below.
-  // Pass the evaluated integrals to the absorption helper.
+  // Reuse the unshifted Fermi integrals for scattering and absorption.
   nrpyl_fermi_integrals nue_fd;
   nrpyl_fermi_moments(tmp_6, &nue_fd);
   nrpyl_fermi_integrals anue_fd;

@@ -11,18 +11,14 @@
 #include "ghl_scaled_positive.h"
 
 /*
- * Instantaneous isotropic grey electron-flavor pair sources. This pure helper
- * uses the ordinary grey equations as its base:
- *   R   = sum of forward number gains minus enabled plasmon and brems losses,
- *   K_s = sum_{plasmon,brems} eta_E[s][c]/J_eq[s] * n_partner/n_eq[partner],
- *   Q_s = sum_c eta_E[s][c] - K_s*J[s],
- * and copies the base opacities, adding K_s/c converted to inverse GRHayL
- * length to the electron energy slots.
+ * Compute isotropic grey sources for electron neutrinos and antineutrinos.
+ * Subtract inverse plasmon and bremsstrahlung losses from the shared number
+ * emissivity. For species s, sum over the enabled inverse reactions c to get
  *
- * Check the pointers, scalar inputs, and required equilibrium moments
- * before writing either output. An inactive coefficient contributes zero
- * even when its equilibrium moments vanish. An empty partner gives zero
- * inverse loss.
+ *   K_s = sum_c eta_E[s][c] / J_eq[s] * n_partner / n_eq[partner].
+ *
+ * Subtract K_s J[s] from the forward energy emissivity and add K_s/c to
+ * the energy opacity after conversion to inverse GRHayL length.
  */
 
 static bool nrpyl_pair_input_invalid(const double x) {
@@ -124,10 +120,8 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
     return ghl_error_nrpyleakage_pair_invalid;
   }
 
-  /*
-   * Check that the supplied scalars and base opacities are finite and
-   * nonnegative before writing either output.
-   */
+  // Check that the supplied scalars and base opacities are finite and nonnegative before
+  // writing either output.
   for(int c = 0; c < ghl_nrpyleakage_pair_process_count; ++c) {
     if(nrpyl_pair_input_invalid(coefficients->eta_N[c])
        || nrpyl_pair_input_invalid(coefficients->eta_E[0][c])
@@ -161,12 +155,8 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
             coefficients->eta_E[1][0] > 0.0 || coefficients->eta_E[1][1] > 0.0
                   || coefficients->eta_E[1][2] > 0.0 };
 
-  /*
-   * Corresponding positive equilibrium targets are required for every active
-   * coefficient, including under an empty actual partner, so the transport
-   * boundary stays consistent. Inactive coefficients may carry zero targets.
-   * These checks precede the empty-partner shortcut below.
-   */
+  // Require positive equilibrium densities for every active coefficient, even when the
+  // actual partner density vanishes.
   if(number_active && !(coefficients->n_eq[0] > 0.0 && coefficients->n_eq[1] > 0.0)) {
     return ghl_error_nrpyleakage_pair_invalid;
   }
@@ -231,10 +221,8 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
   const double *eta_N = coefficients->eta_N;
   const double *eta_E[2] = { coefficients->eta_E[0], coefficients->eta_E[1] };
   if(scale_forward) {
-    /*
-     * Apply the emissivity before rounding the enhanced gain to binary64.
-     * The vacancy product alone may overflow even for a small final gain.
-     */
+    // Apply the emissivity before rounding the enhanced gain to binary64. The vacancy
+    // product alone may overflow even for a small final gain.
     const ghl_scaled_positive weight = ghl_scaled_positive_multiply(
           ghl_scaled_positive_from_double(vacancy[0]),
           ghl_scaled_positive_from_double(vacancy[1]));
@@ -271,10 +259,8 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
                               mean_energy * (1. - split) };
     if(nrpyl_isnormal(gains[0]) && nrpyl_isnormal(gains[1])
        && nrpyl_isnormal(gains[2])) {
-      /*
-       * The logarithms recovered ordinary forward coefficients. Use the
-       * same reciprocal fast path as an ordinary material packet.
-       */
+      // All three gains are normal. Use the same inverse rates as for coefficients
+      // supplied in linear units.
       memcpy(forward_number, eta_N, sizeof forward_number);
       memcpy(forward_energy, coefficients->eta_E, sizeof forward_energy);
       forward_number[0] = gains[0];
@@ -311,10 +297,8 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
     }
   }
 
-  /*
-   * Use scaled arithmetic if a positive intermediate leaves the normal
-   * range or a result is nonfinite.
-   */
+  // Use scaled arithmetic if a positive intermediate leaves the normal range or a result
+  // is nonfinite.
   number_source = ghl_pair_moment_source(
         selection, eta_N, forward_ratios[0], radiation->n[0], radiation->n[1],
         coefficients->n_eq[0], coefficients->n_eq[1]);
@@ -323,10 +307,8 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
   }
   if(number_scale != 1.0 && !nrpyl_isnormal(number_source)
      && (eta_N[0] != 0.0 || eta_N[1] != 0.0 || eta_N[2] != 0.0)) {
-    /*
-     * A linear coefficient can also lose a representable gain or loss
-     * when its population factor is applied and rounded in CGS.
-     */
+    // A linear coefficient can also lose a representable gain or loss when its
+    // population factor is applied and rounded in CGS.
     const ghl_scaled_positive forward = ghl_scaled_positive_multiply(
           ghl_scaled_positive_from_double(eta_N[0]),
           ghl_scaled_positive_from_double(forward_ratios[0]));
@@ -353,10 +335,8 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
   }
 
 publish:;
-  /*
-   * K_s/c converted to inverse GRHayL length; the folded conversion ratio
-   * keeps this addition range-safe for every finite extinction.
-   */
+  // Convert K_s/c to inverse GRHayL length. Divide the length unit by c first to avoid
+  // overflow for large finite K_s.
   const double kappa_per_rate = NRPyLeakage_units_geom_to_cgs_L / NRPyLeakage_c_light;
   const double kappa_nue_energy
         = base_opacities->nue[1] + extinction[0] * kappa_per_rate;
@@ -366,7 +346,7 @@ publish:;
     return ghl_error_nrpyleakage_nonfinite_output;
   }
 
-  /* Write both outputs after all checks succeed. */
+  // Write both outputs after all checks succeed.
   const double final_number_source = number_source * final_number_scale;
   if(!robust_isfinite(final_number_source)) {
     return ghl_error_nrpyleakage_pair_number_range;

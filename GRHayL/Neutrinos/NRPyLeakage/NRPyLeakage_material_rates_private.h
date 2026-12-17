@@ -5,7 +5,7 @@
 #include "NRPyLeakage_pair_range.h"
 #include "ghl_nrpyleakage_material.h"
 
-/* A linear product can conceal a range-limited intermediate. */
+/** Check each factor for underflow or overflow before forming the product. */
 static inline bool nrpyl_material_all_normal(const double *values, size_t count) {
   for(size_t i = 0; i < count; ++i) {
     if(!nrpyl_isnormal(values[i])) {
@@ -15,10 +15,10 @@ static inline bool nrpyl_material_all_normal(const double *values, size_t count)
   return true;
 }
 
-/*
- * Convert only after the dimensional factors and the range-limited moment
- * have been combined. A positive result smaller than binary64 permits
- * rounds to zero. A nonrepresentable LTE target is rejected by the caller.
+/**
+ * Exponentiate after combining the moment and its dimensional factors.
+ * Allow underflow to zero. The caller checks whether the requested LTE
+ * density must be positive.
  */
 static inline bool nrpyl_material_from_log(double logarithm, double *value) {
   if(nrpyl_is_negative_infinity(logarithm)) {
@@ -39,7 +39,7 @@ static inline bool nrpyl_material_equilibrium(
       double scale,
       int order,
       double *out) {
-  /* Only a dilute, nonnegative moment may lose its fugacity to underflow. */
+  // Only a dilute, nonnegative moment may lose its fugacity to underflow.
   if(!robust_isfinite(fd) || fd < 0.0 || (fd == 0.0 && eta >= -40.0)) {
     return false;
   }
@@ -53,7 +53,7 @@ static inline bool nrpyl_material_equilibrium(
   return nrpyl_material_from_log(nrpyl_material_log_equilibrium(T, eta, fd, order), out);
 }
 
-/*
+/**
  * A shifted Boltzmann moment has a common fugacity. Take it out before
  * combining terms so neither F2 nor the raw emissivity need round first.
  */
@@ -78,10 +78,8 @@ nrpyl_material_shifted_logs(double a, double b, double eta, double logs[2]) {
     return true;
   }
 
-  /*
-   * The same positive polynomial can exceed binary64 before it is
-   * multiplied by a dilute target or the dimensional prefactor.
-   */
+  // The same positive polynomial can exceed binary64 before it is multiplied by a dilute
+  // target or the dimensional prefactor.
   const double la = nrpyl_log_positive_fraction(a), lb = nrpyl_log_positive_fraction(b);
   const double l2 = log(fermi.F2), l3 = log(fermi.F3);
   const double l4 = log(fermi.F4), l5 = log(fermi.F5);
@@ -98,7 +96,7 @@ nrpyl_material_shifted_logs(double a, double b, double eta, double logs[2]) {
   return robust_isfinite(logs[0]) && robust_isfinite(logs[1]);
 }
 
-/*
+/**
  * The inherited capture averages use a representative-energy vacancy for
  * each direction. Keep those definitions on the range-recovery path.
  */
@@ -187,10 +185,8 @@ static inline bool nrpyl_material_cc_moment(
   const bool absorbs = !nrpyl_is_negative_infinity(log_absorb_target);
   const double log_unblocked
         = emits ? log_emission + (logs ? logs[0] : log(unblocked)) : -INFINITY;
-  /*
-   * A subnormal population can be published, but its rounded value can
-   * lose most of the precision of the stimulated slope.
-   */
+  // A subnormal population can be published, but its rounded value can lose most of the
+  // precision of the stimulated slope.
   const double log_equilibrium
         = !eligible ? 0.0
           : nrpyl_isnormal(equilibrium)
@@ -246,8 +242,10 @@ static inline ghl_error_codes_t nrpyl_material_publish_cc(
   return ghl_success;
 }
 
-/* Evaluate only the stimulated slopes for balanced capture. Leave the
- * logarithmic range handling and any decay contributions to fill_cc. */
+/**
+ * Evaluate only the stimulated slopes for balanced capture. Use
+ * nrpyl_material_fill_cc() for logarithmic evaluation and nucleon decay.
+ */
 static inline bool nrpyl_material_capture_slopes(
       const nrpyl_material_state *state,
       double T,

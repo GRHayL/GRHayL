@@ -22,18 +22,15 @@ ghl_nrpyleakage_legacy_record_nonfinite_rate(const double x, bool *const rate_fa
 }
 
 /*
- * The generated approximation is positive for every finite argument.  Do not
- * replace a caller's finite degeneracy with a tail value: a finite positive
- * polynomial can still be evaluated accurately at large positive arguments.
- * Conversely, an overflow or an underflow to zero means that the required
- * positive intermediate is not representable, so report the rate failure.
+ * The Fermi integrals are positive for finite degeneracy. Reject overflow
+ * and underflow to zero in the legacy rates.
  */
 static ghl_error_codes_t
 evaluate_fermi_dirac_integral(const int k, const double z, double *const integral) {
   if(!robust_isfinite(z)) {
     return ghl_error_nrpyleakage_nonfinite_output;
   }
-  /* Call sites supply a local output and one of the supported keys 2--5. */
+  // Call sites supply a local output and one of the supported keys 2--5.
   (void)NRPyLeakage_Fermi_Dirac_integrals(k, z, integral);
   const bool invalid_integral = !robust_isfinite(*integral) || (*integral <= 0.0);
   if(invalid_integral) {
@@ -43,16 +40,10 @@ evaluate_fermi_dirac_integral(const int k, const double z, double *const integra
 }
 
 /*
- * Evaluate 1/(exp(x)+1) without forming an overflowing exp(x).  A positive
- * finite x whose reciprocal tail underflows cannot be represented as a
- * nonzero binary64 result; return an explicit microphysics failure instead of
- * silently turning that tail into a different rate.
+ * Evaluate 1/(exp(x) + 1) with nonpositive exponential arguments.
+ * Reject a vacancy that underflows to zero.
  */
 static ghl_error_codes_t evaluate_fermi_factor(const double x, double *const factor) {
-  /*
-   * All callers provide a local output. With finite x, these exponentials
-   * have nonpositive arguments and cannot overflow.
-   */
   *factor = 0.0;
   if(!robust_isfinite(x)) {
     return ghl_error_nrpyleakage_nonfinite_output;
@@ -67,15 +58,12 @@ static ghl_error_codes_t evaluate_fermi_factor(const double x, double *const fac
 static ghl_error_codes_t
 validate_raw_species(const ghl_nrpyleakage_legacy_species_raw_rates *restrict r) {
   /*
-   * Channel products are nonnegative: their factors are positive constants,
-   * positive validated Fermi integrals, nonnegative blocking populations and
-   * beta moments, and normalized fractions. EnsureFinite has already rejected
-   * every nonfinite channel product before this check. Only the independently
-   * formed equilibrium moments still need validation. Both fitted branches
-   * give F3/F2 > 1, so multiplying the ratio by positive T cannot underflow
-   * to zero. Finite J bounds the mean on the positive-degeneracy branch
-   * for T >= 1. In the dilute tail F3/F2 <= 4 and the heavy flavor at
-   * zero degeneracy bounds T through its own equilibrium energy density.
+   * EnsureFinite checks the channel products separately. Check the two
+   * equilibrium moments here. The fitted ratio F3/F2 exceeds one, so
+   * T F3/F2 cannot underflow to zero for positive T. At positive degeneracy
+   * the equilibrium energy density bounds the mean energy for T >= 1 MeV.
+   * In the dilute limit F3/F2 <= 4, and the heavy-lepton energy density at
+   * zero degeneracy bounds T.
    */
   const bool invalid
         = !robust_isfinite(r->n_eq_cgs) || !robust_isfinite(r->J_eq_mev_cgs);
@@ -138,8 +126,10 @@ ghl_error_codes_t NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
 #define EnsureFinite(value) \
   ghl_nrpyleakage_legacy_record_nonfinite_rate((value), &rate_failure)
 
-/* Both pair channels require two electron-flavor vacancies and the
- * zero-degeneracy vacancy for each heavy flavor. */
+/*
+ * Both pair channels require two electron-flavor vacancies and the
+ * zero-degeneracy vacancy for each heavy flavor.
+ */
 static bool legacy_pair_vacancies(
       double exponent,
       const double eta[3],
@@ -213,8 +203,8 @@ static ghl_error_codes_t compute_kernel(
       }
     }
   }
-  /* Absorption also needs the unshifted moments. Only scattering publishes
-   * F4 and F5, so do not reject unused high-order moments on other masks. */
+  // Absorption also needs the unshifted moments. Only scattering publishes F4 and F5, so
+  // do not reject unused high-order moments on other masks.
   nrpyl_fermi_integrals fd[3];
   for(int s = 0; s < 3; ++s) {
     const double z = s == ghl_nrpyleakage_legacy_nux ? 0.0 : eta[s];
@@ -228,10 +218,8 @@ static ghl_error_codes_t compute_kernel(
   }
   const double beta_scale = nrpyl_beta_emission_scale(T, rho_cgs);
   nrpyl_beta_moments emission[2] = { { 0 } }, absorption[2] = { { 0 } };
-  /*
-   * At an exact single-species endpoint these moments take their analytic
-   * zero-product limit; do not form the divergent reaction shift.
-   */
+  // At an exact single-species endpoint these moments take their analytic zero-product
+  // limit; do not form the divergent reaction shift.
   if((X_n > 0.0) && (X_p > 0.0)) {
     const double reaction_shift
           = nrpyl_compute_reaction_shift(T, thermo->muhat, eta_n_minus_eta_p);
@@ -338,7 +326,7 @@ static ghl_error_codes_t compute_kernel(
     }
     r->mean_energy_mev = T * (r->F3 / r->F2);
     if(compute_scattering) {
-      /* Cancel the dilute fugacity before applying the opacity scale. */
+      // Cancel the dilute fugacity before applying the opacity scale.
       r->F4 = fd[s].F4;
       r->F5 = fd[s].F5;
       const double number = r->F4 / r->F2;
@@ -425,7 +413,7 @@ ghl_error_codes_t NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
   if(err != ghl_success) {
     return err;
   }
-  /* Kernel evaluation validates every published raw species. */
+  // Kernel evaluation validates every published raw species.
   *raw = result;
   return ghl_success;
 }

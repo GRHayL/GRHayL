@@ -6,13 +6,11 @@
 double NRPyLeakage_pair_vacuum_energy_asymmetry(
       const double mean_e_minus,
       const double mean_e_plus) {
-  /*
-   * The angle average of the chiral final-state distribution puts half
-   * of the electron-positron mean-energy difference into the pair split.
-   */
+  // The angle average of the chiral final-state distribution puts half of the
+  // electron-positron mean-energy difference into the pair split.
   const double weight
         = 2.0 * NRPyLeakage_C_V * NRPyLeakage_C_A / NRPyLeakage_C1pC2_nue_anue;
-  /* A common energy unit cancels in the split, even if the sum overflows. */
+  // A common energy unit cancels in the split, even if the sum overflows.
   if(mean_e_minus > DBL_MAX / 2.0 || mean_e_plus > DBL_MAX / 2.0) {
     const double scale = fmax(mean_e_minus, mean_e_plus);
     return weight

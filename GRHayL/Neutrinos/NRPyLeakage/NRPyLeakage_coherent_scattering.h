@@ -6,7 +6,7 @@
 #include <float.h>
 #include <math.h>
 
-/* Use the dilute limit when the fugacity is below DBL_MIN. */
+/** Use the dilute limit when the fugacity is below DBL_MIN. */
 static inline double nrpyl_moment_ratio(
       const double eta,
       const double numerator,
@@ -15,13 +15,13 @@ static inline double nrpyl_moment_ratio(
   return eta < log(DBL_MIN) ? dilute_ratio : numerator / denominator;
 }
 
-/*
+/**
  * Coherent scattering weights number by F4/F2 and energy by F5/F3.
  * Their dilute limits are 12 and 20, respectively.
  */
 double nrpyl_coherent_moment_ratio(double eta, bool energy);
 
-/*
+/**
  * Multiply the coherent coefficient by the selected grey FD moment ratio.
  * The caller supplies C T² so both moments reuse the same temperature factor.
  */
@@ -37,15 +37,17 @@ typedef struct {
   bool lost_range;
 } nrpyl_coherent_components;
 
-/*
- * Coherent elastic vector scattering on a representative heavy nucleus.
- * kappa_tr(E)=C_h E^2 [cm^-1], E in MeV, n_h=rho X_h/(m_u A).
- * Qw=A-(2-4sin²theta_W)Z. Weighting by (1-mu) gives sigma0 Qw²/24;
- * the total cross section has /16. nuX_WeakRates uses the latter and
- * neutron-only charge A-Z; this deliberate difference is documented.
- * Grey moments: C_h T² F4/F2 (number), C_h T² F5/F3 (energy).
- * No form factors, ion correlations, recoil or emissivity are included.
- * The coefficient is unchanged on error. Disabled channels require no EOS inputs.
+/**
+ * Compute the transport coefficient C for coherent scattering on heavy
+ * nuclei and alpha particles. For energy E in MeV, kappa_tr = C E^2 in cm^-1.
+ * A heavy nucleus has number density rho X_h/(m_u A) and weak charge
+ * Qw = A - (2 - 4 sin^2(theta_W)) Z. Weighting the differential cross section
+ * by 1 - mu gives sigma_0 Qw^2/24. nuX_WeakRates uses the total cross section
+ * sigma_0 Qw^2/16 with Qw = A - Z.
+ *
+ * The point-target model omits form factors, ion correlations, recoil and
+ * emission. Disabled channels require no composition data. On error,
+ * coefficient_cgs is unchanged.
  */
 static inline ghl_error_codes_t nrpyl_coherent_scattering_coefficients(
       const ghl_nrpyleakage_medium *restrict m,
@@ -71,8 +73,7 @@ static inline ghl_error_codes_t nrpyl_coherent_scattering_coefficients(
   }
   double X_h = heavy ? m->X_h : 0.0;
   double X_a = alpha ? m->X_a : 0.0;
-  const double gamma_64 = 64.0 * DBL_EPSILON / (1.0 - 64.0 * DBL_EPSILON);
-  const double fraction_roundoff = 27.0 * gamma_64;
+  const double fraction_roundoff = nrpyl_fraction_roundoff();
   if(!robust_isfinite(X_h) || X_h < -fraction_roundoff || X_h > 1.0 + fraction_roundoff
      || !robust_isfinite(X_a) || X_a < -fraction_roundoff
      || X_a > 1.0 + fraction_roundoff || !robust_isfinite(X_n) || X_n < 0.0 || X_n > 1.0
@@ -82,10 +83,8 @@ static inline ghl_error_codes_t nrpyl_coherent_scattering_coefficients(
   }
   X_h = fmin(1.0, fmax(0.0, X_h));
   X_a = fmin(1.0, fmax(0.0, X_a));
-  /*
-   * LS220's separately tabulated alpha fraction needs a larger sum
-   * tolerance than the interpolation envelope for free and heavy fractions.
-   */
+  // LS220's separately tabulated alpha fraction needs a larger sum tolerance than the
+  // interpolation envelope for free and heavy fractions.
   const double tolerance = alpha ? 1.0e-9 : fraction_roundoff;
   if(X_n + X_p + X_h + X_a > 1.0 + tolerance) {
     return ghl_error_nrpyleakage_medium_invalid;
@@ -99,8 +98,8 @@ static inline ghl_error_codes_t nrpyl_coherent_scattering_coefficients(
        || m->Zbar < 0.0 || m->Zbar > m->Abar) {
       return ghl_error_nrpyleakage_medium_invalid;
     }
-    /* Round the charge contribution before subtraction so exact
-     * cancellation is independent of multiply-add contraction. */
+    // Round the charge contribution before subtraction so exact cancellation is
+    // independent of multiply-add contraction.
     const double charge = (2.0 - 4.0 * NRPyLeakage_sinthw2) * m->Zbar;
     Qw = m->Abar - charge;
     if(Qw != 0.) {
@@ -117,8 +116,8 @@ static inline ghl_error_codes_t nrpyl_coherent_scattering_coefficients(
                         / (24.0 * NRPyLeakage_m_e_c2 * NRPyLeakage_m_e_c2);
   }
   const double result = heavy_coefficient + alpha_coefficient;
-  /* A zero abundance or weak charge gives exact zero. A zero product
-   * with positive abundance and nonzero charge needs range recovery. */
+  // A zero abundance or weak charge gives exact zero. A zero product with positive
+  // abundance and nonzero charge needs range recovery.
   if(components != NULL) {
     components->coefficient[0] = heavy_coefficient;
     components->coefficient[1] = alpha_coefficient;

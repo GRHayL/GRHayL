@@ -19,8 +19,8 @@ static ghl_nrpyleakage_moment_pair_v1 nrpyl_plasmon_logs(
       const double eta_anue,
       double weak_strength) {
   const double g = NRPyLeakage_gamma_0 * hypot(M_PI / sqrt(3.), eta_e);
-  /* Keep the logarithms finite even when exp(-g) underflows. Only the
-   * callers that request linear emissivities exponentiate these rates. */
+  // Keep the logarithms finite even when exp(-g) underflows. Only the callers that
+  // request linear emissivities exponentiate these rates.
   const double x = 1. + .5 * g * (g / (g + 1.));
   const double log_T = log(T);
   const double log_number
@@ -154,10 +154,8 @@ static ghl_error_codes_t nrpyl_pair_packet(
     const int channel = ghl_nrpyleakage_pair_plasmon;
     if(nrpyl_isnormal(r->plasmon.number_prefactor * NRPyLeakage_alpha_fs)
        && nrpyl_isnormal(r->T8) && r->plasmon.gamma <= -log(DBL_MIN)) {
-      /*
-       * Reuse the ordinary numerator and spectral mean when only
-       * the blocking denominator lost range.
-       */
+      // Reuse the ordinary numerator and spectral mean when only the blocking
+      // denominator lost range.
       const double log_half
             = -.5
               * (nrpyl_softplus(eta[0] + r->plasmon.blocking_exponent)
@@ -214,7 +212,7 @@ static ghl_error_codes_t nrpyl_pair_packet(
     packet.eta_E[0][c] = packet.eta_E[1][c] = energy[c];
   }
   for(int species = 0; species < 2; ++species) {
-    /* Equilibrium recovery already checked finiteness and sign. */
+    // Equilibrium recovery already checked finiteness and sign.
     if(active && !log_lte
        && (packet.n_eq[species] == 0. || packet.J_eq[species] == 0.)) {
       return ghl_error_nrpyleakage_pair_invalid;
@@ -555,8 +553,10 @@ static ghl_error_codes_t nrpyl_leakage_sources(
   return ghl_success;
 }
 
-/* Material scattering needs the separate nuclear contributions as well as
- * the total. Keep its logarithm when the total may round to zero. */
+/*
+ * Material scattering needs the separate nuclear contributions as well as
+ * the total. Keep its logarithm when the total may round to zero.
+ */
 typedef struct {
   double opacity[3][2], logs[3][2];
   bool recovered;
@@ -579,20 +579,20 @@ static ghl_error_codes_t nrpyl_material_nuclei(
   double coefficient = 0.;
   ghl_error_codes_t error = nrpyl_coherent_scattering_coefficients(
         medium, rho_cgs, state->X_n, state->X_p, &coefficient, &components);
-  /* Only a range failure after composition validation can be retried. */
+  // Only a range failure after composition validation can be retried.
   double log_scale = 0., linear[2] = { 0 };
   if(components.lost_range
      || (coefficient > 0. && !nrpyl_isnormal(coefficient * T * T))) {
-    /* Keep a normal partner on the same arithmetic path as a call
-     * with that target alone, even when the other target needs scaling. */
+    // Keep a normal partner on the same arithmetic path as a call with that target
+    // alone, even when the other target needs scaling.
     for(int i = 0; i < 2; ++i) {
       const double c = components.coefficient[i];
       if(nrpyl_isnormal(c)) {
         linear[i] = c * T * T;
       }
     }
-    /* Scale trace abundances before multiplication by rho T^2. Bound the
-     * reference density for large Abar since the coefficient grows as rho Abar. */
+    // Scale trace abundances before multiplication by rho T^2. Bound the reference
+    // density for large Abar since the coefficient grows as rho Abar.
     const double reference_rho
           = heavy && medium->X_h > 0.
                   ? fmin(ldexp(1., 128), DBL_MAX / fmax(1., medium->Abar))
@@ -641,8 +641,8 @@ static ghl_error_codes_t nrpyl_material_nuclei(
       }
       else if(nuclei->recovered && component != coefficient) {
         const double log_component = log(component) + log_scale;
-        /* Each nonnegative contribution is bounded by the total
-         * already checked for overflow above. */
+        // Each nonnegative contribution is bounded by the total already checked for
+        // overflow above.
         targets[i]->number = nrpyl_pair_exp(log_component + log_ratio[0]);
         targets[i]->energy = nrpyl_pair_exp(log_component + log_ratio[1]);
       }
@@ -773,8 +773,8 @@ static ghl_error_codes_t nrpyl_material_rates(
       return ghl_error_nrpyleakage_nonfinite_output;
     }
     if(logs && s < 2) {
-      /* The equilibrium checks above already validate each Fermi moment.
-       * For a vanishing dilute population the finite eta supplies log(F). */
+      // The equilibrium checks above already validate each Fermi moment. For a vanishing
+      // dilute population the finite eta supplies log(F).
       logs->equilibrium[s] = (ghl_nrpyleakage_moment_pair_v1){
         nrpyl_material_log_equilibrium(T, eta[s], fermi[s].F2, 2),
         nrpyl_material_log_equilibrium(T, eta[s], fermi[s].F3, 3)
@@ -804,10 +804,8 @@ static ghl_error_codes_t nrpyl_material_rates(
       };
       if(!nrpyl_material_all_normal(linear, sizeof linear / sizeof *linear)
          && (scatter_neutrons || scatter_protons)) {
-        /*
-         * Restore the target and spectral weights before rounding. The
-         * bare scale, or either weighted product, can lose range first.
-         */
+        // Restore the target and spectral weights before rounding. The bare scale, or
+        // either weighted product, can lose range first.
         const double log_n
               = scatter_neutrons
                       ? (nrpyl_isnormal(B_n) ? log(B_n) : material.log_scattering[0])
@@ -835,10 +833,8 @@ static ghl_error_codes_t nrpyl_material_rates(
       scalable[m] = nuclei.opacity[s][m];
       if(!recoil) {
         scalable[m] += elastic[m];
-        /*
-         * The two contributions can both round to zero while their sum
-         * is representable. Round only after combining in that regime.
-         */
+        // The two contributions can both round to zero while their sum is representable.
+        // Round only after combining in that regime.
         if(!nrpyl_isnormal(scalable[m]) && nuclei.recovered
            && !nrpyl_is_negative_infinity(log_elastic)
            && !nrpyl_material_from_log(

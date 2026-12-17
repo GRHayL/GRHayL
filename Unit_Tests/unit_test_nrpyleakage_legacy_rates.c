@@ -99,7 +99,7 @@ static bool same_nrpyleakage_raw_rates(
 }
 
 static double nrpyleakage_fraction_roundoff_envelope(void) {
-  /* Use the fraction-sum tolerance in ghl_nrpyleakage_normalize_nucleon_fractions(). */
+  // Compute the interpolation bound independently for each mass fraction.
   const double gamma_64 = 64.0 * DBL_EPSILON / (1.0 - 64.0 * DBL_EPSILON);
   return 27.0 * gamma_64;
 }
@@ -178,10 +178,8 @@ static void test_nrpyleakage_raw_kernel(void) {
         same_nrpyleakage_raw_rates(&roundoff_raw, &normalized_raw),
         "roundoff composition raw rates differ from exact normalized rates", 3071);
 
-  /*
-   * Compare the legacy rate fields with the corresponding leakage helpers
-   * to check channel prefactors and unit conversions.
-   */
+  // Compare the legacy rate fields with the corresponding leakage helpers to check
+  // channel prefactors and unit conversions.
   const double rho_cgs = thermo.rho * NRPyLeakage_units_geom_to_cgs_D;
   double B_n, B_p, Y_np, Y_pn, eta_n_minus_eta_p;
   require_error(
@@ -394,11 +392,8 @@ static void test_nrpyleakage_raw_kernel(void) {
         doubled_raw.species[0].eta_E_brems_mev_cgs / raw.species[0].eta_E_brems_mev_cgs,
         4.0, "bremsstrahlung energy rate is not quadratic in density", 3073);
 
-  /*
-   * Exact one-species endpoints must take the helper's analytic zero-product
-   * limit.  DBL_MAX chemical shifts make any accidental reaction-shift
-   * evaluation observable as a failure without changing the endpoint oracle.
-   */
+  // At a single-species endpoint the charged-current products vanish. Use DBL_MAX to
+  // detect an unintended evaluation of the reaction shift.
   const struct {
     const char *label;
     double X_n;
@@ -494,10 +489,7 @@ static void test_nrpyleakage_raw_kernel(void) {
 }
 
 static void test_nrpyleakage_supported_thermo_boundaries(void) {
-  /*
-   * Check that invalid EOS quantities leave the supplied thermodynamic
-   * state unchanged.
-   */
+  // Check that invalid EOS quantities leave the supplied thermodynamic state unchanged.
   const ghl_nrpyleakage_legacy_thermo_state untouched = { .rho = 31.0,
                                                           .T = 33.0,
                                                           .Ye = 0.34,
@@ -705,10 +697,8 @@ static void test_nrpyleakage_boundary_paths(void) {
         memcmp(&raw, &untouched, sizeof(raw)) == 0,
         "nonfinite raw thermo state changed output", 3104);
 
-  /*
-   * The public raw interface accepts a finite thermodynamic record but still
-   * enforces nucleon-fraction normalization at the kernel boundary.
-   */
+  // The public raw interface accepts a finite thermodynamic record but still enforces
+  // nucleon-fraction normalization at the kernel boundary.
   ghl_nrpyleakage_legacy_thermo_state invalid_composition = thermo;
   invalid_composition.X_n = 1.0 + 1.0e-6;
   raw = untouched;
@@ -756,10 +746,8 @@ static void test_masked_kernel_validation(void) {
           ghl_error_nrpyleakage_nonfinite_output, "invalid masked thermodynamics",
           3806 + (int)i);
   }
-  /*
-   * With beta endpoint populations, density can be tiny while the positive
-   * FD equilibrium moments overflow independently of every channel rate.
-   */
+  // With beta endpoint populations, density can be tiny while the positive FD
+  // equilibrium moments overflow independently of every channel rate.
   const double large_eta[] = { 1.e44, 1.e15 };
   for(size_t i = 0; i < sizeof(large_eta) / sizeof(large_eta[0]); ++i) {
     ghl_nrpyleakage_legacy_thermo_state hot = thermo;
@@ -772,10 +760,8 @@ static void test_masked_kernel_validation(void) {
           ghl_error_nrpyleakage_nonfinite_output, "overflowing FD equilibrium moment",
           3810 + (int)i);
   }
-  /*
-   * A finite electron potential can overflow its squared plasmon argument.
-   * The pure-neutron endpoint avoids an unrelated beta shift failure.
-   */
+  // A finite electron potential can overflow its squared plasmon argument. The
+  // pure-neutron endpoint avoids an unrelated beta shift failure.
   thermo.mu_e = DBL_MAX;
   require_error(
         NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
@@ -787,10 +773,8 @@ static void test_masked_kernel_validation(void) {
 }
 
 static void test_nrpyleakage_rate_overflow(void) {
-  /*
-   * The strict raw interface must reject an intermediate rate overflow and
-   * leave the output record unchanged.
-   */
+  // The strict raw interface must reject an intermediate rate overflow and leave the
+  // output record unchanged.
   ghl_nrpyleakage_legacy_thermo_state thermo;
   require_error(
         NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
@@ -812,10 +796,9 @@ static void test_nrpyleakage_rate_overflow(void) {
 
 static void test_nrpyleakage_kernel_representability_edges(void) {
   /*
-   * With mu_e/T = 800, the disabled pair-channel F3(-mu_e/T) tail is below
-   * binary64 range. The full raw interface still rejects that requested
-   * channel set, while a zero mask needs only the finite equilibrium moments
-   * and unmasked beta/Kirchhoff diagnostics.
+   * At mu_e/T = 800, F3(-mu_e/T) underflows. Only the all-channel call
+   * needs this integral. A zero mask still requires the equilibrium moments
+   * and the beta and Kirchhoff diagnostics.
    */
   ghl_nrpyleakage_legacy_thermo_state cold_degenerate_thermo;
   require_error(
@@ -863,10 +846,8 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
           "zero-mask cold raw channel fields are nonzero", 3128);
   }
 
-  /*
-   * The public state remains finite, but the cgs density conversion can
-   * overflow before the canonical blocking helper is entered.
-   */
+  // The public state remains finite, but the cgs density conversion can overflow before
+  // the canonical blocking helper is entered.
   ghl_nrpyleakage_legacy_thermo_state blocking_failure_thermo;
   require_error(
         NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
@@ -887,7 +868,7 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
         memcmp(&blocking_staged, &blocking_untouched, sizeof(blocking_staged)) == 0,
         "overflowing blocking density changed raw output", 3127);
 
-  /* T times F3 underflows even though the mean energy is representable. */
+  // T times F3 underflows even though the mean energy is representable.
   ghl_nrpyleakage_legacy_thermo_state cold_thermo;
   require_error(
         NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
@@ -905,11 +886,8 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
         provider_values_close(cold_staged.species[0].mean_energy_mev / 1.e-30, 3.),
         "incorrect dilute mean energy", 3124);
 
-  /*
-   * Keep the first FD group and all Fermi factors representable, then make a
-   * later species moment underflow.  The adapter must collect that later
-   * helper failure and leave the output record unchanged.
-   */
+  // Underflow a later species moment while the first group and all blocking factors
+  // remain finite. Check that the output is unchanged.
   ghl_nrpyleakage_legacy_thermo_state late_fd_thermo;
   require_error(
         NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
@@ -926,10 +904,8 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
         memcmp(&late_fd_staged, &cold_untouched, sizeof(late_fd_staged)) == 0,
         "later nonpositive FD moment changed raw output", 3126);
 
-  /*
-   * The pair channel is disabled, leaving the plasmon Fermi factor as the
-   * first unrepresentable helper result for this finite degeneracy.
-   */
+  // The pair channel is disabled, leaving the plasmon Fermi factor as the first
+  // unrepresentable helper result for this finite degeneracy.
   const double plasmon_tail_eta[ghl_nrpyleakage_legacy_species_count]
         = { 800.0, 0.0, 0.0 };
   ghl_nrpyleakage_legacy_raw_rates plasmon_staged = cold_untouched;
@@ -965,14 +941,14 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
               &low_order),
         ghl_error_nrpyleakage_nonfinite_output, "scattering F5 overflow", 3131);
 
-  /* With both nucleons present the absorption moment requires F5. */
+  // With both nucleons present the absorption moment requires F5.
   require_error(
         NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
               &thermo, high_eta, ghl_nrpyleakage_legacy_channel_charged_current,
               &low_order),
         ghl_error_nrpyleakage_nonfinite_output, "absorption F5 overflow", 3132);
 
-  /* F3 is still finite at this degeneracy, but the electron F4 overflows. */
+  // F3 is still finite at this degeneracy, but the electron F4 overflows.
   endpoint.mu_e = 1.e65;
   const double zero_eta[3] = { 0., 0., 0. };
   require_error(
@@ -980,8 +956,8 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
               &endpoint, zero_eta, ghl_nrpyleakage_legacy_channel_pair, &low_order),
         ghl_error_nrpyleakage_nonfinite_output, "pair F4 overflow", 3133);
 
-  /* A finite electron potential can overflow the pair FD polynomial.
-   * Reject the result without publishing a partial record. */
+  // A finite electron potential can overflow the pair FD polynomial. Reject the result
+  // without publishing a partial record.
   thermo.mu_e = 1.0e100;
   const double eta[ghl_nrpyleakage_legacy_species_count] = { 0.0, 0.0, 0.0 };
   const ghl_nrpyleakage_legacy_raw_rates untouched
@@ -995,11 +971,8 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
         memcmp(&staged, &untouched, sizeof(staged)) == 0,
         "overflowing FD moment changed raw output", 3120);
 
-  /*
-   * The low-z approximation is a finite caller path too.  At z=-1000 its
-   * positive FD approximation underflows to zero, so the strict evaluator
-   * takes its nonpositive-integral guard before any raw field is published.
-   */
+  // At z = -1000 the dilute Fermi integral underflows to zero. The legacy evaluator must
+  // reject the result and preserve the rates.
   thermo.mu_e = -1000.0;
   staged = untouched;
   require_error(
@@ -1010,11 +983,8 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
         memcmp(&staged, &untouched, sizeof(staged)) == 0,
         "nonpositive FD moment changed raw output", 3120);
 
-  /*
-   * A finite density/temperature pair can still make mu_e/T nonrepresentable
-   * at the first FD call.  This exercises the finite-input wrapper's
-   * nonfinite FD-argument guard rather than the caller-side state validation.
-   */
+  // Finite EOS inputs can still produce an infinite mu_e/T. Check that the first Fermi
+  // integral rejects this argument.
   require_error(
         NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
               1.0e-4, 0.50, 1.0e-4, 0.0, DBL_MAX, 0.0, 0.0, 0.50, 0.50, &thermo),
@@ -1028,11 +998,8 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
         memcmp(&staged, &untouched, sizeof(staged)) == 0,
         "nonfinite FD argument changed raw output", 3121);
 
-  /*
-   * eta_nue enters the first blocking factor directly.  At 1000 the
-   * exp(-x) tail rounds to zero, so the strict kernel has to reject that
-   * unsupported nonzero factor instead of silently changing the rate.
-   */
+  // At eta_nue = 1000, the first vacancy underflows to zero. The legacy evaluator must
+  // reject the rate.
   require_error(
         NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
               1.0e-4, 0.20, 8.0, 12.0, 18.0, 5.0, 20.0, 0.70, 0.20, &thermo),
@@ -1047,12 +1014,7 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
         memcmp(&staged, &untouched, sizeof(staged)) == 0,
         "underflowing FD factor changed raw output", 3122);
 
-  /*
-   * Exercise the representable positive-x branch of the Fermi blocking
-   * factor.  The extreme case above deliberately stops before assigning the
-   * factor; this moderate degeneracy must reach the finite assignment and
-   * publish a positive pair rate.
-   */
+  // At eta_nue = 10, both the vacancy and the pair rate remain positive.
   const double positive_factor_eta[ghl_nrpyleakage_legacy_species_count]
         = { 10.0, 0.0, 0.0 };
   ghl_nrpyleakage_legacy_raw_rates positive_factor_rates = untouched;
@@ -1067,12 +1029,8 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
                        > 0.0,
         "representable positive FD factor did not produce a pair rate", 3122);
 
-  /*
-   * The equilibrium moments are products of positive FD moments and powers
-   * of T.  At this finite positive temperature, the generated pair-energy
-   * ratio is 0/0 before the raw moments can be published; preserve the caller
-   * record while that strict representability failure is reported.
-   */
+  // At T = 1e-100 MeV both terms in the pair-energy ratio underflow. Reject the
+  // resulting 0/0 without changing the output.
   require_error(
         NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
               1.0e-4, 0.50, 1.0e-100, 0.0, 0.0, 0.0, 0.0, 0.50, 0.50, &thermo),
@@ -1086,12 +1044,8 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
         memcmp(&staged, &untouched, sizeof(staged)) == 0,
         "nonrepresentable pair ratio changed raw output", 3123);
 
-  /*
-   * A finite EOS state can still make the canonical reaction-energy shift
-   * nonfinite: use the smallest representable neutron fraction to produce a
-   * large negative kinetic degeneracy difference, then add it to DBL_MAX.
-   * Check that the raw rate call reports the error and preserves its output.
-   */
+  // With X_n = DBL_MIN the kinetic degeneracy difference is negative. Subtracting T
+  // (eta_n - eta_p) from DBL_MAX overflows the reaction shift.
   ghl_nrpyleakage_legacy_thermo_state shift_failure_thermo;
   require_error(
         NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(

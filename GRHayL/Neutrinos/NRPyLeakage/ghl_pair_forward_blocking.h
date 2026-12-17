@@ -14,7 +14,7 @@ static inline bool ghl_pair_vacuum_valid(const ghl_nrpyleakage_pair_vacuum *v) {
 
 /* Subtract the populations before dividing to retain the difference near LTE. */
 static inline double ghl_pair_dilution(const double n, const double n_eq) {
-  /* A dilute LTE population can round to zero in transport units. */
+  // A dilute LTE population can round to zero in transport units.
   if(n_eq == 0.0) {
     return n == 0.0 ? 1.0 : 0.0;
   }
@@ -58,8 +58,10 @@ static inline double ghl_pair_log_vacancy(
   return log_vacancy;
 }
 
-/* Retain each log vacancy for callers rescaling an already blocked
- * moment. Subtracting the summed LTE weight can lose a small gain. */
+/*
+ * Retain each log vacancy for callers rescaling an already blocked
+ * moment. Subtracting the summed LTE weight can lose a small gain.
+ */
 static inline double ghl_pair_log_forward_weight(
       const double odds[2],
       const double dilution[2],

@@ -8,7 +8,7 @@
 
 /*
  * (c) Leo Werneck
- * Compute GRMHD source terms following Ruffert et al. (1996)
+ * Compute neutrino opacities following Ruffert et al. (1996)
  * https://adsabs.harvard.edu/pdf/1996A%26A...311..532R
  */
 ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
@@ -83,8 +83,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
   nrpyl_decay_tail decay_tail[2] = { 0 };
   nrpyl_beta_moments beta_nue_absorption = { 0.0, 0.0 };
   nrpyl_beta_moments beta_anue_absorption = { 0.0, 0.0 };
-  // At an exact single-species endpoint these moments take their analytic
-  // zero-product limit; do not form the divergent reaction shift.
+  // At a single-species endpoint, skip the divergent shift unless q is set to zero.
   if(nrpyl_evaluate_beta_targets(medium, X_n, X_p)) {
     // Scattering already evaluated the unshifted integrals that absorption needs.
     error = nrpyl_selected_absorption_moments(
@@ -203,7 +202,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
       kappa->nux[j] += NRPyLeakage_units_geom_to_cgs_L * coherent_opacity[2][j];
     }
   }
-  /* The legacy opacity API floors nonfinite opacity components. */
+  // The legacy opacity API floors nonfinite opacity components.
   return nrpyl_sanitize_opacities(kappa) ? ghl_error_nrpyleakage_nonfinite_output
                                          : ghl_success;
 }

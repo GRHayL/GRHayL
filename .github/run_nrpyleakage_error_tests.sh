@@ -13,7 +13,7 @@ check_diagnostic() {
   fi
 }
 
-# Each abort runs in its own process so LLVM can save its coverage profile.
+# Run each error case separately so LLVM can write its coverage profile on exit.
 check_diagnostic 91 53 'requires additional EOS composition data'
 check_diagnostic 92 54 'invalid EOS composition data or reaction inputs'
 check_diagnostic 93 55 'Invalid NRPyLeakage pair coefficients'

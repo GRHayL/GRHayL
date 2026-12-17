@@ -96,7 +96,7 @@ run(const char *directory,
     double (*test)(replay *)) {
   replay r = open_replay(directory, name);
   r.endpoints = neutrino_fixture_layout(r.file, magic, count, count_v3, &count);
-  /* The original LS220 capture format counts pairs even in version 1. */
+  // The original LS220 capture format counts pairs even in version 1.
   if(r.endpoints == 1 && strcmp(magic, "GHLCCT01") == 0) {
     r.endpoints = 2;
   }
@@ -229,7 +229,7 @@ static degenerate_pair_record read_degenerate_pair(replay *r) {
   read_number_and_energy(r, forward_upper);
   read_number_and_energy(r, nurates);
   for(int m = 0; m < 2; ++m) {
-    /* Forward emission contributes less than 0.1% of inverse loss here. */
+    // Forward emission contributes less than 0.1% of inverse loss here.
     if(!(inverse[0] <= free_number && inverse[m] > 0. && forward_upper[m] >= 0.
          && forward_upper[m] < .001 * inverse[m] && nurates[m] < 0.)) {
       ghl_error(

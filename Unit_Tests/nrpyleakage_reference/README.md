@@ -11,8 +11,10 @@ The focused runner uses the full commit SHA in
 [neutrino-replay-testdata-ref](../../.github/neutrino-replay-testdata-ref).
 The runner downloads the required reference files and the SHA-256 manifest from
 `Neutrinos/` at that revision. The readers also accept v1 and v2 reference files
-for local historical replays. The separate SLy4 EOS table and legacy reference files
-use the existing CI downloads.
+for local historical replays. CI downloads the SLy4 EOS table separately.
+The [SLy4 replay script](../../.github/download_nrpyleakage_data.sh) checks
+the unperturbed and perturbed luminosity files by Git blob ID so both
+use the same dilute scattering limit.
 
 [Canonical reference data provenance](https://github.com/GRHayL/TestData/blob/176ef77dc907722e484db3dc58469443ca6ff146/Neutrinos/PROVENANCE.md) ·
 [TestData license](https://github.com/GRHayL/TestData/blob/main/LICENSE)
@@ -41,26 +43,42 @@ relative roundoff allowance to the public outputs. The public pairs vary
 density at roundoff scale. The archived moment comparison tests the
 response to a larger change in the reaction gap.
 
-Build the library and focused executables from a configured GRHayL root
+From the GRHayL root, configure and build the library and focused tests.
 
 ```sh
 ./configure --noomp --enable-nc-grey-recoil-form-factors
-make grhayl test/unit_test_nrpyleakage_archived_kernels \
+make grhayl test/unit_test_code_error \
+  test/unit_test_nrpyleakage_archived_kernels \
   test/unit_test_nrpyleakage_classifier_fallback \
   test/unit_test_nrpyleakage_interactions test/unit_test_nrpyleakage_legacy_rates \
   test/unit_test_nrpyleakage_material_rates \
   test/unit_test_nrpyleakage_nc_recoil \
   test/unit_test_nrpyleakage_physics
-LD_LIBRARY_PATH="$PWD/build/lib" bash .github/run_nrpyleakage_tests.sh enabled enabled
-NEUTRINO_FIXTURE_DIR=../TestData/Neutrinos LD_LIBRARY_PATH="$PWD/build/lib" \
+```
+
+Run the tests with the configured HDF5 and recoil modes, in that order.
+For a build with `--disable-hdf5`, change the first argument to `disabled`.
+For `--disable-nc-grey-recoil-form-factors`, change the second to `disabled`.
+
+```sh
+LD_LIBRARY_PATH="$PWD/build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
   bash .github/run_nrpyleakage_tests.sh enabled enabled
 ```
 
-Pass the configured HDF5 and recoil modes in that order (`enabled` or
-`disabled`). Without HDF5, the runner exercises the pure pair evaluator,
-table-free kernels and disabled-EOS errors. With recoil enabled, the runner verifies both
-recoil files and compares the extended material grids with direct quadrature
-of the invariant cross section. With recoil disabled, the recoil test checks the unsupported-query error and preservation of caller outputs.
+To use a local checkout of the pinned TestData revision, run this command
+instead.
+
+```sh
+NEUTRINO_FIXTURE_DIR=../TestData/Neutrinos \
+  LD_LIBRARY_PATH="$PWD/build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+  bash .github/run_nrpyleakage_tests.sh enabled enabled
+```
+
+Without HDF5, the runner exercises the pure pair evaluator, table-free kernels
+and disabled-EOS errors. With recoil enabled, the runner verifies both recoil
+files and compares the extended material grids with direct quadrature of the
+invariant cross section. With recoil disabled, the recoil test checks the
+unsupported-query error and preservation of caller outputs.
 
 The material-rate executable exercises the public interface in the
 standalone suite. It checks the separate number and energy coefficients,
@@ -76,7 +94,8 @@ TestData revision to the archived kernel test. The focused runner downloads
 only a subset of that directory.
 
 ```sh
-./test/unit_test_nrpyleakage_archived_kernels /path/to/TestData/Neutrinos --comparisons
+LD_LIBRARY_PATH="$PWD/build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+  ./test/unit_test_nrpyleakage_archived_kernels ../TestData/Neutrinos --comparisons
 ```
 
 For the two LS220 temperature pairs, `material_capture_reference.bin` supplies

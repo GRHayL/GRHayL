@@ -42,10 +42,12 @@ static void expect_blocking(
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_cold_table.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_form_factors_table.h"
 
-/* Integrate the invariant A, B, C cross section with Sachs form factors
+/*
+ * Integrate the invariant A, B, C cross section with Sachs form factors
  * independently of the tabulated angular kernel. Use eight-point Gauss-
  * Legendre quadrature in cos(theta) and on intervals of width two in E/T.
- * sign = 0 averages the neutrino and antineutrino cross sections. */
+ * sign = 0 averages the neutrino and antineutrino cross sections.
+ */
 static void
 recoil_reference(double T, double eta, int sign, int target, double factors[2]) {
   const double nodes[] = { -.9602898564975363, -.7966664774136267, -.5255324099163290,
@@ -79,7 +81,7 @@ recoil_reference(double T, double eta, int sign, int target, double factors[2]) 
         integral
               += weights[j] * z * r * r * (A + su * (sign * B + su * C)) / (2. * e * e);
       }
-      /* Cancel exp(eta) in both integrals for a dilute species. */
+      // Cancel exp(eta) in both integrals for a dilute species.
       double weight
             = weights[i] * pow(x, 4)
               * (eta < 0. ? exp(-x) / (1. + exp(eta - x)) : 1. / (1. + exp(x - eta)));
@@ -96,7 +98,7 @@ recoil_reference(double T, double eta, int sign, int target, double factors[2]) 
 }
 
 static void check_prepared_recoil(void) {
-  /* Sample both sides of changes in the temperature and degeneracy grids. */
+  // Sample both sides of changes in the temperature and degeneracy grids.
   const double points[][2] = { { exp(-2. * log(10.)), 41. },
                                { .05, 41.9 },
                                { .05, 42.1 },
@@ -138,8 +140,8 @@ static void check_prepared_recoil(void) {
                                { .100001, 246.6 },
                                { .616, 40.01 } };
   double factors[3][2][2];
-  /* At the shared 0.1 MeV knot, in-range degeneracies use the same
-   * interpolation stencil as the public warm table. */
+  // At the shared 0.1 MeV knot, in-range degeneracies use the same interpolation stencil
+  // as the public warm table.
   double warm[3][2][2];
   ghl_abort_if_error(NRPyLeakage_compute_nc_recoil_factors(.1, 5., -5., warm));
   ghl_abort_if_error(nrpyl_nc_recoil_prepared(.1, 5., factors));
@@ -233,10 +235,8 @@ static void check_stencil_bounds(
 }
 
 static void check_reference(const char *path, bool cold) {
-  /*
-   * Independent invariant A/B/C cross section with Sachs form factors,
-   * angular integration, and FD quadrature split at the Fermi edge.
-   */
+  // Independent invariant A/B/C cross section with Sachs form factors, angular
+  // integration, and FD quadrature split at the Fermi edge.
   const unsigned int cases = cold ? 6 : 5;
   const double tolerance = 3.836e-5;
   FILE *fixture = fopen_with_check(path, "rb");
@@ -342,10 +342,8 @@ int main(int argc, char **argv) {
         NRPYL_NC_RECOIL_COLD_ETA_COUNT - NRPYL_NC_RECOIL_COLD_ETA_SKIP,
         nrpyl_nc_factor_cold);
   double f_repeat[3][2][2];
-  /*
-   * The StellarCollapse log-temperature coordinate and the decimal knot
-   * denote the same material state. A neighboring colder value is invalid.
-   */
+  // The StellarCollapse log-temperature coordinate and the decimal knot denote the same
+  // material state. A neighboring colder value is invalid.
   const double eos_knot = exp(-2.0 * log(10.0));
   const double eta = 47.31711077087367;
   if(nrpyl_nc_recoil_factors_extended(.01, -eta, eta, f) != ghl_success
@@ -356,17 +354,15 @@ int main(int argc, char **argv) {
      || memcmp(f, f_repeat, sizeof f) != 0) {
     ghl_error("Invalid material recoil at the StellarCollapse cold knot\n");
   }
-  /*
-   * Both calls use the cold table at the shared temperature knot. Moving
-   * one flavor across the extended stencil must only affect that flavor.
-   */
+  // Both calls use the cold table at the shared temperature knot. Moving one flavor
+  // across the extended stencil must only affect that flavor.
   if(nrpyl_nc_recoil_factors_extended(.1, 5., 43., f) != ghl_success
      || nrpyl_nc_recoil_factors_extended(.1, 5., 41., f_repeat) != ghl_success
      || !memcmp(f[1], f_repeat[1], sizeof f[1]) || memcmp(f[0], f_repeat[0], sizeof f[0])
      || memcmp(f[2], f_repeat[2], sizeof f[2])) {
     ghl_error("Extended recoil stencil changed the interior partner at T=0.1 MeV\n");
   }
-  /* Interior valid state: finite, positive, sign-ordered factors. */
+  // Interior valid state: finite, positive, sign-ordered factors.
   expect_recoil_status(10., 0., 0., f, ghl_success);
   for(int m = 0; m < 2; m++) {
     for(int t = 0; t < 2; t++) {
@@ -382,7 +378,7 @@ int main(int argc, char **argv) {
               "%.17g\n",
               m, t, f[0][m][t], f[1][m][t]);
       }
-      /* Heavy eta=0 group is the arithmetic neutrino/antineutrino mean. */
+      // Heavy eta=0 group is the arithmetic neutrino/antineutrino mean.
       const double expected = 0.5 * (f[0][m][t] + f[1][m][t]);
       const double tolerance = 1e-14;
       if(!(fabs(f[2][m][t] - expected) < tolerance)) {
@@ -406,7 +402,7 @@ int main(int argc, char **argv) {
           f[0][0][0], f[0][0][1], f[0][1][0], f[0][1][1]);
   }
 
-  /* Accepted endpoints and opposite corners. */
+  // Accepted endpoints and opposite corners.
   expect_recoil_status(.1, -40., 40., f, ghl_success);
   expect_recoil_status(50., 40., -40., f, ghl_success);
   expect_recoil_status(50., -40., 40., f, ghl_success);
@@ -418,8 +414,7 @@ int main(int argc, char **argv) {
       check_reference(argv[2], true);
     }
   }
-  /* Bounded direct interpolation: repeated identical calls are required to
-     be bit-identical (no adaptive quadrature state at runtime). */
+  // Repeated interpolation at the same state must give identical bits.
   expect_recoil_status(
         36.04236612423494, 36.851742264769186, 36.851742264769186, f_repeat,
         ghl_success);
@@ -432,8 +427,7 @@ int main(int argc, char **argv) {
   }
 
   memcpy(f, before, sizeof f);
-  /* Out-of-domain just outside bounds and at +-10^3, NaN/Inf, all
-     transactional with unchanged output. */
+  // Out-of-range temperatures, invalid degeneracies and NaNs must leave f unchanged.
   const double bad[11][3]
         = { { .099, 0, 0 }, { 50.01, 0, 0 },    { 1, -40.01, 0 },  { 1, 0, 40.01 },
             { 1e3, 0, 0 },  { -1e3, 0, 0 },     { 1, -1e3, 1e3 },  { 1, 1e3, -1e3 },
@@ -442,7 +436,7 @@ int main(int argc, char **argv) {
     expect_blocking(bad[k][0], bad[k][1], bad[k][2], f, before);
   }
 #else
-  /* Disabled build: always blocking, output untouched. */
+  // A disabled build returns the blocking error and leaves the output unchanged.
   expect_blocking(10., 0., 0., f, before);
   expect_blocking(50., 40., -40., f, before);
   expect_blocking(1e3, 1e3, 1e3, f, before);

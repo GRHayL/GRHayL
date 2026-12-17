@@ -123,7 +123,7 @@ static void check_prepared_rates(void) {
     REQUIRE(close_relative(logs.plasmon.energy, reference[i][2], 1.e-14));
   }
 
-  /* Decay alone can satisfy detailed balance even with capture shifts off. */
+  // Decay alone can satisfy detailed balance even with capture shifts off.
   ghl_nrpyleakage_medium medium = { .use_decay = true, .disable_reaction_shift = true };
   for(int mask = 0; mask < 4; ++mask) {
     const ghl_nrpyleakage_config config
@@ -161,8 +161,10 @@ static void check_prepared_rates(void) {
 #endif
 }
 
-/* Compare the slope-only path to the full evaluator, including all cases
- * where ordinary absorption and blocked emission must also be returned. */
+/*
+ * Compare the slope-only path to the full evaluator, including all cases
+ * where ordinary absorption and blocked emission must also be returned.
+ */
 static void check_prepared_relaxation(void) {
   const ghl_nrpyleakage_config capture = { .beta_nue = true, .beta_anue = true };
   const ghl_nrpyleakage_composition state = { 2., 4., .6, .3 };
@@ -225,8 +227,10 @@ static void check_prepared_relaxation(void) {
   REQUIRE(!rates.capture_selected[0] && !rates.capture_selected[1]);
 }
 
-/* Probe range guards independently of the EOS. Rejected shortcuts must
- * leave the destination untouched for the logarithmic evaluator. */
+/*
+ * Probe range guards independently of the EOS. Rejected shortcuts must
+ * leave the destination untouched for the logarithmic evaluator.
+ */
 static void check_capture_slope_guards(void) {
   for(int i = 0; i < 10; ++i) {
     nrpyl_material_state state = { .Y_np = .5, .Y_pn = .5 };
@@ -273,8 +277,10 @@ static void check_capture_slope_guards(void) {
   }
 }
 
-/* Vary mu_e across underflow of exp(eta-a) and exp(eta). Changing muhat
- * also tests a normal denominator and a vanishing reaction threshold. */
+/*
+ * Vary mu_e across underflow of exp(eta-a) and exp(eta). Changing muhat
+ * also tests a normal denominator and a vanishing reaction threshold.
+ */
 static void check_dilute_absorption(void) {
   const ghl_nrpyleakage_config capture = { .beta_nue = true };
   const double potentials[][2]
@@ -293,7 +299,7 @@ static void check_dilute_absorption(void) {
     const double energy = 20. + 12. * a + 8. * b + 3. * a * a + b * b + a * a * a / 3.;
     const double vacancy
           = 1. / (1. + exp(state.mu_e / T - (3. * energy / number + shift)));
-    /* n_b sigma_0 (T/m_e)^2 (1 + 3 g_A^2) Y_np / 4 in inverse centimeters. */
+    // n_b sigma_0 (T/m_e)^2 (1 + 3 g_A^2) Y_np / 4 in inverse centimeters.
     const double scale = 9.837602739914227e-11 * exp(-a) * vacancy;
     ghl_nrpyleakage_material_rates_v1 rates[2];
     ghl_nrpyleakage_log_lte logs;
@@ -316,8 +322,8 @@ static void check_prepared_lte_limits(void) {
   ghl_nrpyleakage_pair_coefficients pair;
   ghl_nrpyleakage_log_lte logs;
 
-  /* At T = 1 MeV the dilute F2 and F3 limits are 2 exp(eta) and
-   * 6 exp(eta). Both populations round to zero, but the slope is finite. */
+  // At T = 1 MeV the dilute F2 and F3 limits are 2 exp(eta) and 6 exp(eta). Both
+  // populations round to zero, but the slope is finite.
   ghl_abort_if_error(NRPyLeakage_compute_prepared_material_rates_log_lte(
         &capture, NULL, &composition, 1.e-6, .3, 1., &rates, &pair, &logs));
   REQUIRE(pair.n_eq[0] == 0. && pair.J_eq[0] == 0.);
@@ -330,8 +336,8 @@ static void check_prepared_lte_limits(void) {
         isfinite(rates.capture[0].kappa_relaxation.number)
         && rates.capture[0].kappa_relaxation.number > 0.);
 
-  /* The ordinary interface requires positive populations. A rejected call
-   * must leave both previously computed outputs intact. */
+  // The ordinary interface requires positive populations. A rejected call must leave
+  // both previously computed outputs intact.
   const ghl_nrpyleakage_material_rates_v1 saved = rates;
   const ghl_nrpyleakage_pair_coefficients saved_pair = pair;
   REQUIRE(
@@ -374,7 +380,7 @@ static void check_decay_quadrature(void) {
   REQUIRE(nrpyl_cc_decay_integrate(1., 0., 1.e90, 1, -2., NULL, NULL, logs) == invalid);
   REQUIRE(!nrpyl_decay_normalization(1.e110, &n, &e));
   REQUIRE(!nrpyl_decay_normalization(-1000., &n, &e));
-  /* An invalid component must not leave a partially updated pair. */
+  // An invalid component must not leave a partially updated pair.
   inverse[0] = inverse[1] = 7.;
   for(int i = 0; i < 2; i++) {
     double bad = i ? -1. : INFINITY;
@@ -385,7 +391,7 @@ static void check_decay_quadrature(void) {
         nrpyl_cc_decay_integrate(1.e100, -1.e103, 0., 1, -2., NULL, NULL, logs)
         == ghl_success);
   REQUIRE(exp(logs[0][0]) == 0. && exp(logs[1][0]) == 0.);
-  /* Independent integral in sqrt(1-x), with both edges at x=0.9999. */
+  // Independent integral in sqrt(1-x), with both edges at x=0.9999.
   REQUIRE(
         nrpyl_cc_decay_integrate(
               1., NRPyLeakage_m_e_c2 + .0001, .9999, -1, NRPyLeakage_m_e_c2 + 1., NULL,
@@ -405,7 +411,7 @@ static void check_decay_quadrature(void) {
   REQUIRE(nrpyl_cc_decay_integrate(1., 0., 0., 1, 0., NULL, NULL, logs) == ghl_success);
   REQUIRE(logs[0][0] == -INFINITY && logs[1][0] == -INFINITY);
 
-  /* Compare published rates to the log moments used by material rates. */
+  // Compare published rates to the log moments used by material rates.
   const double states[][4]
         = { { 1., 0., 1., -2. },   { 1., -50., 0., -2. },  { 1., 0., -41., -2. },
             { 1., 0., 257., -2. }, { 51., 0., 0., -2. },   { 1., 0., 0., -81. },
@@ -448,14 +454,14 @@ static void check_decay_quadrature(void) {
       }
     }
   }
-  /* Antineutrino energy moment just inside the upper edge of one panel.
-   * Reference from independent high-precision integration in E_nu/T. */
+  // Antineutrino energy moment just inside the upper edge of one panel. Reference from
+  // independent high-precision integration in E_nu/T.
   REQUIRE(
         nrpyl_cc_decay_integrate(
               50., 700., -10., -1, 100.51099894949617, emit, inverse, logs)
         == ghl_success);
   REQUIRE(close_relative(emit[1], 2.3043638853905516e-6, 5.e-12));
-  /* F3 must remain finite even when the linear phase space underflows. */
+  // F3 must remain finite even when the linear phase space underflows.
   REQUIRE(
         nrpyl_cc_decay_integrate(1.e100, 0., 1.e100, 1, -2., emit, inverse, logs)
         == invalid);
@@ -485,7 +491,7 @@ static void check_decay_range(void) {
               &cfg, &medium, 0., &state, 0., 0., &fermi, &fermi, &a, &b, &c, &d, tails)
         == invalid);
   double logs[2][3];
-  /* An underflowed population must be reconstructed from the fractions. */
+  // An underflowed population must be reconstructed from the fractions.
   for(int i = 0; i < 2; i++) {
     tails[0] = (nrpyl_decay_tail){ 0 };
     state.Y_np = i ? .5 : 0.;
@@ -512,7 +518,7 @@ static void check_decay_range(void) {
     REQUIRE(nrpyl_add_decay_pair(&medium, &state, 1., 0., 1, &a, &b, tails) == invalid);
     REQUIRE(isinf(*bad[i]));
   }
-  /* Reject overflow in every rate accumulated on top of capture. */
+  // Reject overflow in every rate accumulated on top of capture.
   for(int i = 0; i < 8; i++) {
     ghl_nrpyleakage_material_rates_v1 rates = { 0 };
     ghl_nrpyleakage_cc_rates_v1 *cc = &rates.capture[0];
@@ -526,7 +532,7 @@ static void check_decay_range(void) {
                 &cfg, &medium, &state, 1., 0., &fermi, 0, 1., 1., &rates)
           == overflow);
   }
-  /* In geometric units the opacity overflows before the cgs value. */
+  // In geometric units the opacity overflows before the cgs value.
   state.rho_cgs = DBL_MAX;
   state.reaction_gap = -3.e8;
   ghl_abort_if_error(nrpyl_cc_decay_integrate(
@@ -545,7 +551,7 @@ static void check_decay_range(void) {
         1., state.mu_e, 0., 1, state.reaction_gap, NULL, NULL, logs));
   REQUIRE(
         nrpyl_recover_decay_tail(&medium, &state, 1., 1, true, logs, tails) == overflow);
-  /* The extra temperature factor overflows only the energy moment. */
+  // The extra temperature factor overflows only the energy moment.
   state.rho_cgs = 1.e232;
   state.reaction_gap = -3.e10;
   state.mu_e = 1.e13;
@@ -557,7 +563,7 @@ static void check_decay_range(void) {
 
   REQUIRE(isfinite(tails->emission.number) && isinf(tails->emission.energy));
 
-  /* Choose a density with normal number opacity and subnormal energy opacity. */
+  // Choose a density with normal number opacity and subnormal energy opacity.
   state.reaction_gap = -1.;
   state.mu_e = 0.;
   double inverse[2];
@@ -575,8 +581,8 @@ static void check_decay_range(void) {
   REQUIRE(tails->recovered && isnormal(tails->opacity.number));
   REQUIRE(fpclassify(tails->opacity.energy) == FP_SUBNORMAL);
 
-  /* At a narrow endpoint energy has an additional power of x. Sweep the
-   * Fermi tail through underflow for each direction. */
+  // At a narrow endpoint energy has an additional power of x. Sweep the Fermi tail
+  // through underflow for each direction.
   for(int sign = -1; sign <= 1; sign += 2) {
     state.rho_cgs = 1.e12;
     for(int mu = 695; mu <= 750; mu++) {
@@ -593,8 +599,8 @@ static void check_decay_range(void) {
     }
     REQUIRE(tails->recovered);
   }
-  /* The diffusion ratio exceeds DBL_MAX even though the rate is normal.
-   * Evaluate the diffusion limit directly, without the large ratio. */
+  // The diffusion ratio exceeds DBL_MAX even though the rate is normal. Evaluate the
+  // diffusion limit directly, without the large ratio.
   const nrpyl_decay_tail ordinary = { 0 };
   const double limited
         = nrpyl_effective_emission_with_decay(1.e42, 1.e8, 1.e-296, 1.e35, &ordinary, 1);
@@ -624,8 +630,8 @@ static void check_decay_output_fallbacks(const ghl_eos_parameters *eos) {
   ghl_neutrino_luminosities lum = { NAN, NAN, NAN };
   double R = NAN, Q = NAN;
 
-  /* A dilute inverse reaction forces tail recovery. Only the energy
-   * emissivity overflows, so the signed number source must survive. */
+  // A dilute inverse reaction forces tail recovery. Only the energy emissivity
+  // overflows, so the signed number source must survive.
   X_n = X_p = .5;
   const double T = 1.e50;
   muhat = -3. * T;
@@ -643,7 +649,7 @@ static void check_decay_output_fallbacks(const ghl_eos_parameters *eos) {
         == overflow);
   REQUIRE(lum.nue == 0. && lum.anue == 0. && lum.nux == 0.);
 
-  /* Overflow both inverse moments while leaving the other flavors inactive. */
+  // Overflow both inverse moments while leaving the other flavors inactive.
   allow_large_rho = true;
   muhat = -3.e106;
   mu_e = 0.;
@@ -737,10 +743,8 @@ static void check_scattering_range(const ghl_eos_parameters *eos) {
         NRPyLeakage_compute_material_rates_v1(
               &cfg, &bare, eos, smallest, .2, 3., &rates, NULL)
         == ghl_success);
-  /*
-   * Independent zero-degeneracy F4/F2 and F5/F3 integrals give 0.547
-   * and 0.879 binary64 subnormal quanta. Both round to one quantum.
-   */
+  // Independent zero-degeneracy F4/F2 and F5/F3 integrals give 0.547 and 0.879 binary64
+  // subnormal quanta. Both round to one quantum.
   REQUIRE(rates.species[2].scatter_e2.number == smallest);
   REQUIRE(rates.species[2].scatter_e2.energy == smallest);
 
@@ -753,7 +757,7 @@ static void check_scattering_range(const ghl_eos_parameters *eos) {
         NRPyLeakage_compute_material_rates_v1(
               &alpha, &alpha_targets, eos, smallest, .2, 10., &rates, NULL)
         == ghl_success);
-  /* The two exact coherent moments are 0.572 and 0.920 subnormal quanta. */
+  // The two exact coherent moments are 0.572 and 0.920 subnormal quanta.
   REQUIRE(rates.species[2].scatter_e2.number == smallest);
   REQUIRE(rates.species[2].scatter_e2.energy == smallest);
 
@@ -765,10 +769,8 @@ static void check_scattering_range(const ghl_eos_parameters *eos) {
         NRPyLeakage_compute_material_rates_v1(
               &mixed, &alpha_targets, eos, smallest, .2, 3.5, &rates, NULL)
         == ghl_success);
-  /*
-   * Independently rounded number contributions vanish separately, but
-   * their group is 0.522 subnormal quanta and must round to one.
-   */
+  // Independently rounded number contributions vanish separately, but their group is
+  // 0.522 subnormal quanta and must round to one.
   REQUIRE(rates.species[2].scatter_e2.number == smallest);
   REQUIRE(rates.species[2].scatter_e2.energy == smallest);
 
@@ -842,7 +844,7 @@ static void check_scattering_range(const ghl_eos_parameters *eos) {
         = (1.e271 * X_n) * 1.e48
           * (NRPyLeakage_units_geom_to_cgs_D * NRPyLeakage_N_A * NRPyLeakage_sigma_0)
           * strength / (NRPyLeakage_m_e_c2 * NRPyLeakage_m_e_c2);
-  /* Independent FD integrals here differ from the inherited FD fits. */
+  // Independent FD integrals here differ from the inherited FD fits.
   REQUIRE(close_relative(
         rates.species[2].scatter_e2.number, scaled * 12.93941766505998, 2.e-3));
   REQUIRE(close_relative(
@@ -885,19 +887,15 @@ static void check_material_range_errors(const ghl_eos_parameters *eos) {
   allow_large_rho = true;
   mu_e = muhat = 0.;
   X_n = X_p = .3;
-  /*
-   * Distinguish overflow in the number coefficient from overflow only
-   * after multiplying by the mean energy. The test supplies a synthetic EOS.
-   */
+  // Distinguish overflow in the number coefficient from overflow only after multiplying
+  // by the mean energy. The test supplies a synthetic EOS.
   check_range_failure(eos, &brems, &bare, 1.e103, 1.e20, range);
   check_range_failure(eos, &brems, &bare, 1.e86, 1.e20, range);
   check_range_failure(eos, &scatter, &bare, 1.e271, 1.e24, range);
   check_range_failure(eos, &capture, &bare, 1.e130, 1.e30, range);
   check_range_failure(eos, &capture, &bare, 1.e100, 1.e30, range);
-  /*
-   * Charge-current emissivity before blocking can overflow even when
-   * blocked gain is finite. Separately, a target can absorb with no gain.
-   */
+  // Charged-current emissivity before blocking can overflow even when blocked gain is
+  // finite. Separately, a target can absorb with no gain.
   muhat = -200.e30;
   check_range_failure(eos, &capture, &bare, 1.e130, 1.e30, range);
   muhat = 0.;
@@ -911,10 +909,8 @@ static void check_material_range_errors(const ghl_eos_parameters *eos) {
   heavy.Abar = 56.;
   heavy.Zbar = 26.;
   X_n = .6;
-  /*
-   * The coherent and free factors are finite individually. The larger
-   * density first overflows their number sum, the smaller their energy sum.
-   */
+  // The coherent and free factors are finite individually. The larger density first
+  // overflows their number sum, the smaller their energy sum.
   check_range_failure(eos, &mixed_scatter, &heavy, 1.36e289, 1.e10, range);
   check_range_failure(eos, &mixed_scatter, &heavy, 8.48e288, 1.e10, range);
   const ghl_nrpyleakage_config split_scatter
@@ -949,10 +945,8 @@ static void check_material_range_errors(const ghl_eos_parameters *eos) {
   check_range_failure(eos, &heavy_only, &heavy, rho, T, range);
   check_range_failure(eos, &split_scatter, &heavy, rho, T, range);
 
-  /*
-   * The bare nucleon scale overflows, but both weighted contributions
-   * fit individually. Their combined energy must still be rejected.
-   */
+  // The bare nucleon scale overflows, but both weighted contributions fit individually.
+  // Their combined energy must still be rejected.
   const double nucleon_scale
         = rho * (NRPyLeakage_units_geom_to_cgs_D * NRPyLeakage_N_A * NRPyLeakage_sigma_0)
           / (NRPyLeakage_m_e_c2 * NRPyLeakage_m_e_c2);
@@ -982,17 +976,15 @@ static void check_material_range_errors(const ghl_eos_parameters *eos) {
   check_range_failure(eos, &mixed_scatter, &mixed_targets, rho, T_mixed, range);
   X_n = X_p = .3;
   // Distinguish overflow in the grey mean from overflow already in
-  // the temperature-weighted coefficient. Both failures are transactional.
+  // the temperature-weighted coefficient. Both errors leave the outputs unchanged.
   check_range_failure(
         eos, &mixed_scatter, &heavy, 1.e250, 1.e30,
         ghl_error_nrpyleakage_medium_invalid);
   check_range_failure(eos, &mixed_scatter, &heavy, 1.e252, 1.e30, range);
   check_range_failure(eos, &none, &bare, 1.e-5, 1.e75, range);
   check_range_failure(eos, &none, &bare, 1.e-5, 1.e95, range);
-  /*
-   * Electron-flavor forward gain overflows at a finite LTE population.
-   * Ask for the packet so the late validation must preserve both outputs.
-   */
+  // Electron-flavor forward gain overflows at a finite LTE population. Ask for the
+  // packet so the late validation must preserve both outputs.
   const ghl_nrpyleakage_config pair_only = { .pair_nue_anue = true };
   check_range_failure(eos, &pair_only, &bare, 1.e-5, 1.e40, range);
   const ghl_nrpyleakage_config heavy_pair = { .pair_nux_anux = true };
@@ -1051,10 +1043,8 @@ static void check_material_range_errors(const ghl_eos_parameters *eos) {
   mu_e = muhat = 0.;
   const ghl_nrpyleakage_config both = { .beta_nue = true, .beta_anue = true };
   const ghl_nrpyleakage_medium unshifted = { .disable_reaction_shift = true };
-  /*
-   * Single-target endpoint has exactly zero gain for one flavor and
-   * exactly zero absorption for the other in the unshifted closure.
-   */
+  // Single-target endpoint has exactly zero gain for one flavor and exactly zero
+  // absorption for the other in the unshifted closure.
   X_n = .3;
   X_p = 0.;
   REQUIRE(
@@ -1123,7 +1113,7 @@ static void check_trace_scattering(void) {
           actual.energy);
   }
 
-  /* A normal alpha contribution must not hide a subnormal heavy component. */
+  // A normal alpha contribution must not hide a subnormal heavy component.
   ghl_nrpyleakage_config mixed = config;
   mixed.alpha_scattering = true;
   medium.use_alpha_scattering = medium.has_X_a = true;
@@ -1138,7 +1128,7 @@ static void check_trace_scattering(void) {
         trace.species[0].scatter_heavy_nucleus.energy
         == (expected.energy * 10.) * medium.X_h);
 
-  /* A zero abundance needs no representative mass or charge. */
+  // A zero abundance needs no representative mass or charge.
   medium.X_h = 0.;
   for(int i = 0; i < 2; ++i) {
     medium.has_Abar = medium.has_Zbar = i != 0;
@@ -1195,8 +1185,8 @@ static void check_scattering(const ghl_eos_parameters *eos, double rho) {
           !nuclei.scatter_recoil_applied && !nuclei.capture_selected[0]
           && !nuclei.capture_selected[1]);
   }
-  /* An absent target or zero weak charge must not trigger log(0),
-   * even when its partner is a trace abundance. */
+  // An absent target or zero weak charge must not trigger log(0), even when its partner
+  // is a trace abundance.
   const double cases[][4]
         = { { 0., .2, 56., 26. }, { .1, 0., 56., 26. },      { 0., 0., 56., 26. },
             { .1, .2, 27., 25. }, { 1.e-320, .2, 56., 26. }, { 0., 1.e-320, 56., 26. } };
@@ -1306,10 +1296,8 @@ static void check_pair_range(const ghl_eos_parameters *eos, double rho) {
   REQUIRE(sources.energy_source[0] > 0. && sources.energy_source[1] > 0.);
   REQUIRE(sources.extinction[0] == 0. && sources.extinction[1] == 0.);
 
-  /*
-   * The heavy channel has a different weak coefficient but the same
-   * dilute-leg range problem. Its dimensional number gain survives here.
-   */
+  // The heavy channel has a different weak coefficient but the same dilute-leg range
+  // problem. Its dimensional number gain survives here.
   mu_e = muhat = 7.86;
   REQUIRE(
         NRPyLeakage_compute_material_rates_v1(
@@ -1453,7 +1441,7 @@ static void check_material_selector_limits(const ghl_eos_parameters *eos) {
         tail.scatter_recoil_applied && tail.species[2].scatter_e2.energy == 0.
         && tail.species[2].scatter_fixed.energy > 0.
         && tail.species[2].scatter_fixed.energy == tail.species[2].scatter_free.energy);
-  /* The source of the composition cannot change the LTE recoil domain. */
+  // The source of the composition cannot change the LTE recoil domain.
   muhat = 6.49;
   const ghl_nrpyleakage_composition composition = { muhat, mu_e, X_n, X_p };
   ghl_abort_if_error(NRPyLeakage_compute_material_rates_v1(
@@ -1552,7 +1540,7 @@ static void check_material_capture_limits(const ghl_eos_parameters *eos) {
           standard.capture[0].kappa_absorption.energy * vacancy_ratio, 2.e-6));
   }
 
-  // Synthetic EOS values isolate representability and the transactional return.
+  // Check that overflow with synthetic EOS inputs leaves the outputs unchanged.
   allow_large_rho = true;
   mu_e = 1.e32;
   muhat = -4.e31;
@@ -1823,10 +1811,8 @@ int main(void) {
         NRPyLeakage_compute_material_rates_v1(
               &capture_only, &diagnostic, &eos, rho, .2, 1., &rates, NULL)
         == ghl_success);
-  /*
-   * Static population weights make the Boltzmann limit calculable
-   * independently of the kinetic-nucleon inversion.
-   */
+  // Static population weights make the Boltzmann limit calculable independently of the
+  // kinetic-nucleon inversion.
   const ghl_nrpyleakage_medium static_targets
         = { .disable_reaction_shift = true, .disable_nucleon_blocking = true };
   REQUIRE(

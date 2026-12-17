@@ -127,10 +127,8 @@ static inline double ghl_scaled_positive_difference_times(
       const ghl_scaled_positive left,
       const ghl_scaled_positive right,
       const double scale) {
-  /*
-   * An exact zero has no meaningful exponent. Aligning a tiny nonzero
-   * operand with the zero sentinel can underflow before scaling.
-   */
+  // An exact zero has no meaningful exponent. Aligning a tiny nonzero operand with the
+  // zero sentinel can underflow before scaling.
   if(right.mantissa == 0.0) {
     return ghl_scaled_to_double_times(left.mantissa, left.exponent, scale);
   }

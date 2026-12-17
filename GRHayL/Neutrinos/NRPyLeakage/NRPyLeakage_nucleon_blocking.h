@@ -634,9 +634,9 @@ static inline double nrpyl_compute_reaction_shift(
   return muhat - T * eta_n_minus_eta_p;
 }
 
-/*
- * The shifted endpoint has zero rate. With q=0, capture on the remaining
- * target is finite.
+/**
+ * At a single-species endpoint the shifted rate vanishes. If the reaction
+ * shift is disabled, evaluate capture on the remaining target.
  */
 static inline bool nrpyl_evaluate_beta_targets(
       const ghl_nrpyleakage_medium *medium,
@@ -651,8 +651,10 @@ nrpyl_capture_shift(const ghl_nrpyleakage_medium *medium, double gap) {
   return medium && medium->disable_reaction_shift ? 0.0 : gap;
 }
 
-/* Capture and decay share the same thermodynamic inputs and flavor sign.
- * Classify the temperature before comparing it with zero. */
+/**
+ * Capture and decay share the same thermodynamic inputs and flavor sign.
+ * Classify the temperature before comparing it with zero.
+ */
 static inline bool
 nrpyl_valid_beta_inputs(double T, double mu_e, double eta_nu, int sign, double q) {
   return robust_isfinite(T) && T > 0.0 && robust_isfinite(mu_e)
@@ -735,14 +737,9 @@ static inline ghl_error_codes_t nrpyl_compute_beta_emission_moments(
 /**
  * @brief Compute absorption moments, optionally reusing unshifted Fermi integrals.
  *
- * Identical to nrpyl_compute_beta_absorption_moments() except for the optional
- * `unshifted` integrals. A caller that already holds \f$F_2\f$--\f$F_5\f$ at
- * `eta_nu` passes them to supply the normalization and, when the threshold
- * vanishes, the shifted moments, instead of evaluating them again. Without a
- * threshold the shifted and unshifted integrals coincide. `NULL` evaluates the
- * integrals here. The only error of `NRPyLeakage_Fermi_Dirac_integrals()` is an
- * unsupported key, and the literal keys 2 and 3 used here are supported, so its
- * status returns are discarded.
+ * Use the supplied Fermi integrals at `eta_nu` to normalize the absorption
+ * moments. If the threshold vanishes, the same integrals give the numerator.
+ * With `unshifted == NULL`, evaluate the required integrals here.
  *
  * @param[in] T Temperature in MeV.
  * @param[in] mu_e Electron chemical potential in MeV.
@@ -787,8 +784,8 @@ static inline ghl_error_codes_t nrpyl_compute_beta_absorption_moments_with_fermi
     (void)NRPyLeakage_Fermi_Dirac_integrals(3, eta_nu, &F3);
   }
 
-  /* With no threshold, the same rounded fugacity multiplies both moments
-   * and their denominators. Keep the leakage ratios while it is nonzero. */
+  // With no threshold, the same rounded fugacity multiplies both moments and their
+  // denominators. Keep the leakage ratios while it is nonzero.
   if(moments->number == 0.0 || (a > 0.0 && eta_nu - a < log(DBL_MIN))) {
     /*
      * Subnormal exp(eta_nu - a) loses relative precision before it vanishes.
@@ -821,7 +818,7 @@ static inline ghl_error_codes_t nrpyl_compute_beta_absorption_moments_with_fermi
   const double mean_energy_over_T = moments->energy / moments->number;
   const double lepton_energy_over_T = mean_energy_over_T + shift;
   const double vacancy = nrpyl_fermi_vacancy(sign * mu_e / T - lepton_energy_over_T);
-  /* Normalize each moment before applying the charged-lepton vacancy. */
+  // Normalize each moment before applying the charged-lepton vacancy.
   moments->number = (moments->number / F2) * vacancy;
   moments->energy = (moments->energy / F3) * vacancy;
   return nrpyl_validate_beta_moments(moments);
@@ -876,13 +873,8 @@ static inline ghl_error_codes_t nrpyl_validate_blocking_outputs(
 /**
  * Normalize free-nucleon mass fractions at the interpolation boundary.
  *
- * NRPyEOS evaluates an eight-corner trilinear polynomial in coefficient
- * form.  Expanding that expression gives 27 signed corner contributions,
- * each bounded by one for in-cell coordinates and fractions in [0,1].  Its
- * path has fewer than 64 rounded additions and multiplications, so
- * 27*gamma_64 is a conservative absolute forward-error bound.  Normalize
- * only that table/interpolation noise; larger excursions remain errors.
- * This includes the -8.24e-17 neutron fraction present in SLy4.
+ * Clamp only deviations within nrpyl_fraction_roundoff(), such as the
+ * neutron mass fraction of -8.24e-17 in SLy4. Reject larger deviations.
  *
  * @param[in] X_n Free-neutron mass fraction.
  * @param[in] X_p Free-proton mass fraction.
@@ -896,8 +888,7 @@ static inline ghl_error_codes_t ghl_nrpyleakage_normalize_nucleon_fractions(
       const double X_p,
       double *restrict normalized_X_n,
       double *restrict normalized_X_p) {
-  const double gamma_64 = 64.0 * DBL_EPSILON / (1.0 - 64.0 * DBL_EPSILON);
-  const double fraction_roundoff = 27.0 * gamma_64;
+  const double fraction_roundoff = nrpyl_fraction_roundoff();
   if(!robust_isfinite(X_n) || X_n < -fraction_roundoff || X_n > 1.0 + fraction_roundoff
      || !robust_isfinite(X_p) || X_p < -fraction_roundoff
      || X_p > 1.0 + fraction_roundoff) {
@@ -1151,7 +1142,7 @@ static inline ghl_error_codes_t nrpyl_prepare_nucleon_targets(
         physical_X_n, physical_X_p, *B_n, *B_p, Y_np, Y_pn);
 }
 
-/* The blocking-only path needs no copies of the normalized fractions. */
+/** The blocking-only path needs no copies of the normalized fractions. */
 static inline ghl_error_codes_t NRPyLeakage_compute_nucleon_blocking(
       const double rho_cgs,
       const double T,

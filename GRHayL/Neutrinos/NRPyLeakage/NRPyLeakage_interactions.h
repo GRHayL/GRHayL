@@ -23,7 +23,7 @@ typedef struct {
   double log_scattering[2];
 } nrpyl_material_state;
 
-/*
+/**
  * Prepare the common EOS quantities and free-nucleon populations for the
  * generated leakage opacity, source, and luminosity expressions.
  */
@@ -74,7 +74,7 @@ static inline ghl_error_codes_t nrpyl_prepare_material(
   return nrpyl_finish_material(medium, rho, T, capture_logs, scattering_logs, material);
 }
 
-/* Filter per-call medium inputs before evaluating any optional channel. */
+/** Filter per-call medium inputs before evaluating any optional channel. */
 static inline const ghl_nrpyleakage_medium *nrpyl_select_medium(
       const ghl_nrpyleakage_config *restrict config,
       const ghl_nrpyleakage_medium *restrict medium,
@@ -92,7 +92,7 @@ static inline const ghl_nrpyleakage_medium *nrpyl_select_medium(
   return selected;
 }
 
-/* Legacy leakage uses unity recoil factors on active free targets. */
+/** Legacy leakage uses unity recoil factors on active free targets. */
 static inline ghl_error_codes_t nrpyl_select_nc_recoil(
       const ghl_nrpyleakage_config *config,
       const ghl_nrpyleakage_medium *medium,
@@ -123,11 +123,13 @@ static inline ghl_error_codes_t nrpyl_select_nc_recoil(
 #endif
 }
 
-/* Keep the generated expressions lazy when the selected channel is disabled. */
+/** Skip the rate calculation for a disabled channel. */
 #define NRPYL_ENABLED(config, field, expression) ((config)->field ? (expression) : 0.0)
 
-/* Shared thermal inputs. Electron-flavor rates feed leakage and the optional
- * pair packet. Material rates always include the selected heavy flavors. */
+/**
+ * Shared thermal inputs. Electron-flavor rates feed leakage and the optional
+ * pair packet. Material rates always include the selected heavy flavors.
+ */
 typedef struct {
   double T8, T9, F3[2], F4[2];
   nrpyl_annihilation_factors pair;
@@ -184,8 +186,10 @@ static inline ghl_error_codes_t nrpyl_prepare_pair_rates(
   return ghl_success;
 }
 
-/* Leakage uses the free energy of one heavy species in both the
- * numerator and the loss time of the diffusion suppression. */
+/**
+ * Leakage uses the free energy of one heavy species in both the
+ * numerator and the loss time of the diffusion suppression.
+ */
 static inline double nrpyl_heavy_leakage_energy(
       const ghl_nrpyleakage_config *config,
       const nrpyl_thermal_rates *r) {
@@ -206,15 +210,12 @@ static inline double nrpyl_heavy_leakage_energy(
   return energy;
 }
 
-/* Coherent grey number and energy opacities from the degeneracy parameters. */
+/** Coherent grey number and energy opacities from the degeneracy parameters. */
 static inline ghl_error_codes_t nrpyl_coherent_opacity_moments(
       const double base,
       const double eta[3],
       double opacity[3][2]) {
-  /*
-   * Heavy flavors always use zero degeneracy. Handle that fixed knot
-   * directly so the two electron-flavor evaluations keep their own eta.
-   */
+  // Heavy flavors have zero degeneracy. Use the supplied eta for each electron flavor.
   opacity[2][0] = nrpyl_coherent_opacity(base, 0.0, false);
   opacity[2][1] = nrpyl_coherent_opacity(base, 0.0, true);
   if(!robust_isfinite(opacity[2][0]) || !robust_isfinite(opacity[2][1])) {
@@ -262,8 +263,10 @@ static inline ghl_error_codes_t nrpyl_selected_capture_absorption(
   return ghl_success;
 }
 
-/* Preserve decay rates whose dimensionless or cgs intermediates lose
- * range. The opacity correction is applied after geometric conversion. */
+/**
+ * Preserve decay rates whose dimensionless or cgs intermediates lose
+ * range. The opacity correction is applied after geometric conversion.
+ */
 typedef struct {
   nrpyl_beta_moments emission, opacity, geom_correction;
   double log_opacity[2];
@@ -279,8 +282,10 @@ ghl_error_codes_t nrpyl_recover_decay_tail(
       double logs[2][3],
       nrpyl_decay_tail *tail);
 
-/* A cgs opacity can lose range before multiplication by the equilibrium
- * density in the diffusion-to-loss-time ratio. */
+/**
+ * A cgs opacity can lose range before multiplication by the equilibrium
+ * density in the diffusion-to-loss-time ratio.
+ */
 static inline double nrpyl_effective_emission_with_decay(
       double free_rate,
       double tau,
@@ -333,8 +338,8 @@ static inline ghl_error_codes_t nrpyl_add_decay_pair(
              || !nrpyl_isnormal(sign > 0 ? state->Y_pn : state->Y_np)))) {
     const ghl_error_codes_t recovery = nrpyl_recover_decay_tail(
           medium, state, T, sign, emission != NULL, logs, tail);
-    /* Range failures leave a complete tail for final output sanitization.
-     * Input and quadrature errors still leave public outputs untouched. */
+    // Retain the decay moments on overflow so each output can be checked separately.
+    // Invalid inputs or failed quadrature leave the outputs unchanged.
     return recovery == ghl_error_nrpyleakage_nonfinite_output ? ghl_success : recovery;
   }
   inverse[0] += absorption->number;
@@ -354,7 +359,7 @@ static inline ghl_error_codes_t nrpyl_add_decay_pair(
   return ghl_success;
 }
 
-/* Specialize the absorption kernel for each fixed lepton sign. */
+/** Specialize the absorption kernel for each fixed lepton sign. */
 static inline ghl_error_codes_t nrpyl_selected_absorption_moments(
       const ghl_nrpyleakage_config *config,
       const ghl_nrpyleakage_medium *medium,
@@ -375,7 +380,7 @@ static inline ghl_error_codes_t nrpyl_selected_absorption_moments(
   return nrpyl_add_decay_pair(medium, material, T, eta, sign, NULL, out, tail);
 }
 
-/*
+/**
  * The combined leakage drivers need both directions at the same state.
  * The optional Fermi structs carry unshifted integrals the caller already
  * evaluated at the same etas, so absorption does not recompute them.

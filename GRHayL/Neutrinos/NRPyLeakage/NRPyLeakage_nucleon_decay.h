@@ -26,7 +26,7 @@ static inline ghl_error_codes_t nrpyl_cc_decay_window(
   if(*hi <= 0.0) {
     return ghl_success;
   }
-  /* The positive bounds also reject an infinite window or panel count. */
+  // The positive bounds also reject an infinite window or panel count.
   const double count = ceil(*hi / step);
   if(*hi > 1.e6 || !(count >= 1. && count <= INT_MAX)) {
     return ghl_error_nrpyleakage_medium_invalid;
@@ -41,8 +41,10 @@ typedef enum {
   nrpyl_cc_decay_inverse_absorption = 2
 } nrpyl_cc_decay_mode;
 
-/* All quadrature weights and occupations are nonnegative. Check both
- * moments before publishing either one. */
+/**
+ * All quadrature weights and occupations are nonnegative. Check both
+ * moments before publishing either one.
+ */
 static inline ghl_error_codes_t nrpyl_decay_publish(
       double en,
       double ee,
@@ -69,18 +71,22 @@ static inline bool nrpyl_decay_positive(double value) {
   return value > 0. && robust_isfinite(value);
 }
 
-/* Orders two and three are fixed valid keys. The fits can overflow at
- * large degeneracy, so validate their values before division. */
+/**
+ * Orders two and three are fixed valid keys. The fits can overflow at
+ * large degeneracy, so validate their values before division.
+ */
 static inline bool nrpyl_decay_normalization(double eta, double *F2, double *F3) {
   NRPyLeakage_Fermi_Dirac_integrals(2, eta, F2);
   NRPyLeakage_Fermi_Dirac_integrals(3, eta, F3);
   return nrpyl_decay_positive(*F2) && nrpyl_decay_positive(*F3);
 }
 
-/* sign=+1 gives p -> n + e+ + nu_e, sign=-1 gives n -> p + e- + anti-nu_e.
+/**
+ * sign=+1 gives p -> n + e+ + nu_e, sign=-1 gives n -> p + e- + anti-nu_e.
  * Supply logs[weight][mode] for the dimensionless moments. With inverse
  * output, compute the blocked and inverse modes and publish linear rates.
- * With inverse == NULL, return all three modes in logs only. */
+ * With inverse == NULL, return all three modes in logs only.
+ */
 ghl_error_codes_t nrpyl_cc_decay_integrate(
       double T,
       double mu_e,

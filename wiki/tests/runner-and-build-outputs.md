@@ -16,7 +16,7 @@
 | Output class | Location | Cleanup & provenance boundary |
 | --- | --- | --- |
 | Library & test binaries | `<builddir>/`, `<builddir>/lib/`, `test/`, `test/data_gen/` | `make clean` and `make realclean` scope: [Generated Boundaries](../architecture/generated-boundaries.md#build-cleanup-and-grhaylib-symlink-boundaries). |
-| Downloaded root data | Repo root (`*.bin`, `*.h5`, `*.bz2`) | `.github/run_tests.sh` tracks only files it downloads/decompresses plus its private `code_error_workdir` for `EXIT` cleanup. (Ev: `run_tests.sh::code_error_workdir`) |
+| Downloaded root data | Repo root (`*.bin`, `*.h5`, `*.bz2`) | `.github/run_tests.sh` removes files it downloads or decompresses on exit. The error runner removes its private directory. (Ev: `run_tests.sh::cleanup_created_paths`, `run_tests.sh::run_code_error_tests.sh`) |
 | Generation-mode outputs | Repo root (`*_unperturbed.bin`, `*_perturbed.bin`) | Written only when generators or key-`0` modes (`nrpyleakage_main.h`, `unit_test_con2prim_tabulated.c`) are invoked manually. (Ev: `nrpyleakage_main.h`) |
 | Checked-in sample data | `Unit_Tests/sample_table/` | Tracked repository inputs, not `configure` outputs. (Ev: `generate_simple_table.py`) |
 
@@ -26,15 +26,17 @@ Install `pyghl==0.4.0` and put its executable on `PATH` before running the broad
 
 Claim status: contested; contradiction: CONTR-0003. See [CONTR-0003](../contradictions.md#contr-0003).
 
-Run `.github/run_tests.sh` in a disposable checkout. The script reuses existing inputs without verifying their origin. Error key `85` requires an SLy4 table without `grhayl_nn_c2p`. After the error tests, `pyghl append SLy4_3335_rho391_temp163_ye66.h5` modifies that table for `unit_test_con2prim_tabulated`. The optically thin gas test creates and removes a fixed marker file in the working directory.
+Run `.github/run_tests.sh` in a disposable checkout. The script reuses existing inputs. It verifies the luminosity files but assumes the other SLy4 inputs are correct. Error key `85` requires an SLy4 table without `grhayl_nn_c2p`. After the error tests, `pyghl append SLy4_3335_rho391_temp163_ye66.h5` modifies that table for `unit_test_con2prim_tabulated`. The optically thin gas test creates and removes a fixed marker file in the working directory.
 
 - By default, the script runs `./configure -r` and `make tests datagen`. It calls the [focused NRPyLeakage runner](../../.github/run_nrpyleakage_tests.sh) before the SLy4 replays. That runner verifies SHA-256 checksums against the pinned manifest or the manifest in `NEUTRINO_FIXTURE_DIR`.
 - With `--macos-ci`, the script uses the existing build and runs the NRPyLeakage physics, classifier fallback and interaction tests before the SLy4 replays. This mode also runs `unit_test_WENOZ_reconstruction`.
-- Both modes export `LD_LIBRARY_PATH`, decompress missing tables and run `unit_test_c2p_nn_guess`. In HDF5 builds this test removes its own temporary directory. The runner executes `unit_test_code_error` keys `0`–`90` in a private directory so the malformed EOS table cases cannot overwrite a repository-root `test.h5`. The [NRPyLeakage error runner](../../.github/run_nrpyleakage_error_tests.sh) checks the exit codes and diagnostics for keys `91`–`94`.
+- Both modes export `LD_LIBRARY_PATH` and `DYLD_LIBRARY_PATH`, decompress missing tables and run `unit_test_c2p_nn_guess`. In HDF5 builds this test removes its own temporary directory. The [shared error runner](../../.github/run_code_error_tests.sh) executes `unit_test_code_error` keys `0`–`90` in a private directory so the malformed EOS table cases cannot overwrite a repository-root `test.h5`. The [NRPyLeakage error runner](../../.github/run_nrpyleakage_error_tests.sh) checks the exit codes and diagnostics for keys `91`–`94`.
 
-Evidence (descriptive behavior): `run_tests.sh::code_error_workdir`, `unit_test_code_error.c::read_table_error_test`.
+Evidence (descriptive behavior): `run_tests.sh::run_code_error_tests.sh`, `unit_test_code_error.c::read_table_error_test`.
 
-The runner reads `.github/con2prim-testdata-ref` for shared hybrid Con2Prim/Core and tabulated Con2Prim data. It uses `.github/et-legacy-testdata-ref` for ET_Legacy and Flux_Source in both modes. For standalone Core, analytic EOS, Reconstruction, Induction and SLy4 neutrino replays, the default invocation uses the ET_Legacy pin and `--macos-ci` uses `TestData` `main`.
+The runner reads `.github/con2prim-testdata-ref` for shared hybrid Con2Prim/Core and tabulated Con2Prim data. It uses `.github/et-legacy-testdata-ref` for ET_Legacy and Flux_Source in both modes. For standalone Core, analytic EOS, Reconstruction, Induction, optically thin gas and constant-density sphere replays, the default invocation uses the ET_Legacy pin and `--macos-ci` uses `TestData` `main`.
+
+Both modes and the Ubuntu neutrino jobs use [the SLy4 download script](../../.github/download_nrpyleakage_data.sh). It checks the Git blob ID of each luminosity file against the reference pair for the dilute scattering limit, including files already present in the working directory.
 
 Both modes omit `unit_test_tabulated_eos_compose` (run in Ubuntu-GCC `compose-regularized-eos`) and `unit_test_con2prim_debug` (manual only). The default invocation also skips WENOZ reconstruction, which runs in CI `reconstruction` jobs.
 
@@ -50,7 +52,9 @@ Evidence (descriptive behavior): `configure::GHL_DISABLE_HDF5`; corroboration: `
 
 - [NRPyLeakage error checks](../../.github/run_nrpyleakage_error_tests.sh)
 - [configure](../../configure) - target discovery and `--disable-hdf5` filtering
-- [.github/run_tests.sh](../../.github/run_tests.sh) - broad replay script, downloads, `code_error_workdir`, `pyghl append`, `EXIT` cleanup
+- [.github/run_tests.sh](../../.github/run_tests.sh) - broad replay script, downloads, `pyghl append`, `EXIT` cleanup
+- [.github/run_code_error_tests.sh](../../.github/run_code_error_tests.sh) - private directory for the error tests
+- [.github/download_nrpyleakage_data.sh](../../.github/download_nrpyleakage_data.sh) - SLy4 reference files and luminosity checks
 - [.github/con2prim-testdata-ref](../../.github/con2prim-testdata-ref) - Con2Prim/Core TestData reference pin
 - [.github/et-legacy-testdata-ref](../../.github/et-legacy-testdata-ref) - ET_Legacy/Flux_Source/runner TestData reference pin
 - [.github/workflows/github-actions-Ubuntu-clang.yml](../../.github/workflows/github-actions-Ubuntu-clang.yml) - no-HDF5 `c2p_nn_guess` CI leg

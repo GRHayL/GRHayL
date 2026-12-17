@@ -39,8 +39,10 @@ static inline int nc_temperature_weights(const double T, double w[4]) {
   return index;
 }
 
-/* The extension is used only for |eta| > 40, so this bound also
- * restricts T to the temperature rows generated for the warm table. */
+/*
+ * The extension is used only for |eta| > 40, so this bound also
+ * restricts T to the temperature rows generated for the warm table.
+ */
 static inline bool nc_warm_material_domain(double T, double eta) {
   return T * eta <= NRPYL_NC_RECOIL_WARM_MATERIAL_MU_MAX;
 }
@@ -92,8 +94,8 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
       rows[u] = row[u];
     }
     if(abs_eta <= 40.0) {
-      /* Use one-sided stencils at eta = +/-40 to keep the warm and cold
-       * grids consistent within the public degeneracy range. */
+      // Use one-sided stencils at eta = +/-40 to keep the warm and cold grids consistent
+      // within the public degeneracy range.
       nc_weights(
             (eta[s] + 40.0) * NRPYL_NC_RECOIL_INV_ETA_STEP, NRPYL_NC_RECOIL_ETA_COUNT,
             &j, eta_weights);
@@ -106,14 +108,14 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
         return ghl_error_nrpyleakage_blocking;
       }
       if(eta[s] < 0.0) {
-        /* The eta=-40 knot is already the binary32 dilute limit. */
+        // The eta=-40 knot is already the binary32 dilute limit.
         j = 0;
         eta_weights[0] = 1.0;
         eta_weights[1] = eta_weights[2] = eta_weights[3] = 0.0;
       }
       else {
-        /* Rows run from high to low mu. The hottest row has the
-         * shortest stencil because the extension starts at mu = 40 T. */
+        // Rows run from high to low mu. The hottest row has the shortest stencil because
+        // the extension starts at mu = 40 T.
         offset = 0;
         const double coordinate
               = NRPYL_NC_RECOIL_WARM_MATERIAL_MU_FIRST
@@ -126,8 +128,8 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
       }
     }
     else if(abs_eta <= 42.0) {
-      /* Use one-sided weights at |eta| = 42 so the added cold knots
-       * do not change interpolated rates inside this interval. */
+      // Use one-sided weights at |eta| = 42 so the added cold knots do not change
+      // interpolated rates inside this interval.
       const int inner_pad = (int)((42.0 - 40.0) * NRPYL_NC_RECOIL_INV_ETA_STEP);
       nc_weights(
             (eta[s] + 42.0) * NRPYL_NC_RECOIL_INV_ETA_STEP,
@@ -149,8 +151,8 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
       }
     }
     else {
-      /* The negative-degeneracy endpoint is already the binary32
-       * Maxwell-Boltzmann limit. Reuse that represented limiting value. */
+      // The negative-degeneracy endpoint is already the binary32 Maxwell-Boltzmann
+      // limit. Reuse that represented limiting value.
       j = 0;
       eta_weights[0] = 1.0;
       eta_weights[1] = eta_weights[2] = eta_weights[3] = 0.0;
@@ -159,7 +161,7 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
     for(int u = 0; u < 4; ++u) {
       for(int v = 0; v < 4; ++v) {
         const double w = temperature_weights[u] * eta_weights[v];
-        /* Preserve the logical stencil on the constant dilute prefix. */
+        // Preserve the logical stencil on the constant dilute prefix.
         const int column = j + v > offset ? j + v - offset : 0;
         const float *proton = rows[u][column][0][sign];
         const float *neutron = rows[u][column][1][sign];
@@ -170,10 +172,8 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
       }
     }
   }
-  /*
-   * Heavy flavors have eta=0, the central knot of both symmetric grids.
-   * Only temperature interpolation and the average over signs remain.
-   */
+  // Heavy flavors have eta=0, the central knot of both symmetric grids. Only temperature
+  // interpolation and the average over signs remain.
   const int center
         = (cold ? NRPYL_NC_RECOIL_COLD_ETA_COUNT : NRPYL_NC_RECOIL_ETA_COUNT) / 2 - skip;
   for(int u = 0; u < 4; ++u) {
@@ -196,7 +196,7 @@ static inline ghl_error_codes_t nc_recoil_factors(
       const double minimum_T,
       const bool lte,
       double factors[3][2][2]) {
-  /* The table requires the standard GRHayL baseline constants. */
+  // The table requires the standard GRHayL baseline constants.
   if(factors == NULL || NRPyLeakage_WM_ga != 1.25 || NRPyLeakage_WM_sinthw2 != 0.23
      || NRPyLeakage_WM_mass_MeV != 939.0) {
     return ghl_error_nrpyleakage_blocking;
@@ -205,9 +205,15 @@ static inline ghl_error_codes_t nc_recoil_factors(
   return nrpyl_nc_grey_batch(T, eta, minimum_T, lte, factors);
 }
 
+static inline double nc_eos_temperature(const double T) {
+  // Match the StellarCollapse log-temperature conversion at the 0.01 MeV knot.
+  // Leave neighboring temperatures unchanged for the table bounds check.
+  return T == exp(-2.0 * log(10.0)) ? NRPYL_NC_RECOIL_COLD_T_MIN : T;
+}
+
 ghl_error_codes_t
 nrpyl_nc_recoil_prepared(const double T, const double eta, double factors[3][2][2]) {
-  const double table_T = T == exp(-2.0 * log(10.0)) ? NRPYL_NC_RECOIL_COLD_T_MIN : T;
+  const double table_T = nc_eos_temperature(T);
   return nc_recoil_factors(
         table_T, eta, -eta, NRPYL_NC_RECOIL_COLD_T_MIN, true, factors);
 }
@@ -217,12 +223,7 @@ ghl_error_codes_t nrpyl_nc_recoil_factors_extended(
       const double eta_nue,
       const double eta_anue,
       double factors[3][2][2]) {
-  /*
-   * StellarCollapse reads the 0.01 MeV knot as exp(log(10) * -2).
-   * Use the table's decimal form for this exact representation only.
-   */
-  const double eos_cold_knot = exp(-2.0 * log(10.0));
-  const double table_T = T == eos_cold_knot ? NRPYL_NC_RECOIL_COLD_T_MIN : T;
+  const double table_T = nc_eos_temperature(T);
   return nc_recoil_factors(
         table_T, eta_nue, eta_anue, NRPYL_NC_RECOIL_COLD_T_MIN, false, factors);
 }

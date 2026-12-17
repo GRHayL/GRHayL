@@ -36,9 +36,9 @@ Evidence (CI behavior): `github-actions-MacOS-gcc.yml::macos-tests`; corroborati
 | `ET-Legacy` | `conservs`, `primitives`, `induction_gauge_rhs`, `HLL_flux`, `reconstruction`, `flux_source` (Ev: `github-actions-Ubuntu-gcc.yml::ET-Legacy`) |
 | `c2p-routines` / `c2p-failure` | Conservative limits, hybrid multi-method, primitive limits/`u0`, conservs/`Tmunu`; `hybrid_failure`, `c2p_nn_guess` |
 | `tabulated-eos` / `piecewise-polytrope-eos` / `con-to-prim-tabulated` | Tabulated EOS read/interpolation, piecewise-polytrope EOS, tabulated Con2Prim |
-| `grhayl-core` / `code-failure` | Core EOS/default, atmosphere, metric, routine-name suite; expected error-code keys |
+| `grhayl-core` / `code-failure` | Core EOS/default, atmosphere, metric, routine-name suite; [expected error codes and diagnostics](../tests/expected-failure-and-error-keys.md) |
 | `flux` / `reconstruction` | `hybrid_flux`, `tabulated_flux` (pinned via `.github/et-legacy-testdata-ref`; only `tabulated_flux` fetches LS220); `PLM_reconstruction`, `WENOZ_reconstruction` |
-| `neutrinos` | Optically thin gas, constant-density sphere, and luminosity replays. Selected Ubuntu legs also run the [focused interaction tests](../gems/neutrinos/tests-and-reference-data.md#focused-tests). |
+| `neutrinos` | Optically thin gas, constant-density sphere, and [luminosity replays](../tests/runner-and-build-outputs.md). Selected Ubuntu legs also run the [focused interaction tests](../gems/neutrinos/tests-and-reference-data.md#focused-tests). |
 | `induction-interpolators` / `induction-flux` | Cell/vertex interpolation variants and vector-potential HLL flux variants |
 | `compose-regularized-eos` (Ubuntu-GCC only) | Python CompOSE 100% line/branch coverage, synthetic conversion, and StellarCollapse C integration |
 

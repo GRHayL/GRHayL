@@ -5,10 +5,9 @@
  * Compute Fermi-Dirac integrals according to the approximations
  * in Takahashi, Eid, and Hillebrandt (1978)
  * https://adsabs.harvard.edu/pdf/1978A%26A....67..185T
- */
-/*
- * The scalar and grouped evaluations share Fermi-Dirac fits and the
- * numerator exponential on the low-degeneracy branch.
+ *
+ * The scalar and grouped evaluations use the same fits. For z <= 0.001,
+ * the grouped evaluation computes exp(z) once for orders 2 through 5.
  */
 static inline double nrpyl_fermi_moment_2(double z, bool high, double fugacity) {
   return high ? ((1.0 / 3.0) * ((z) * (z) * (z)) + 3.2898999999999998 * z)
@@ -55,7 +54,7 @@ ghl_error_codes_t NRPyLeakage_Fermi_Dirac_integrals(
   const bool high = z > 1e-3;
   switch(k) {
     case 0:
-      /* Stable form of log(1 + exp(z)). */
+      // Stable form of log(1 + exp(z)).
       *Fermi_Dirac_integral = z > 0.0 ? z + log1p(exp(-z)) : log1p(exp(z));
       return ghl_success;
     case 1:
@@ -82,10 +81,8 @@ ghl_error_codes_t NRPyLeakage_Fermi_Dirac_integrals(
 }
 
 void nrpyl_fermi_moments(double z, nrpyl_fermi_integrals *restrict moments) {
-  /*
-   * Heavy-flavor moments have zero degeneracy. Fold those exponentials
-   * using the same fits that serve the general case.
-   */
+  // Heavy-flavor moments have zero degeneracy. Fold those exponentials using the same
+  // fits that serve the general case.
   *moments
         = z == 0.0 ? nrpyl_evaluate_fermi_moments(0.0) : nrpyl_evaluate_fermi_moments(z);
 }

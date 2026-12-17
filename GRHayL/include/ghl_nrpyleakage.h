@@ -16,8 +16,8 @@
  * NRPyLeakage_default_config() selects the legacy reactions. Zero initialization
  * disables every channel.
  * The beta switches select capture and its inverse absorption.
- * Coherent scattering additionally requires its medium opt-in.
- * Alpha scattering is disabled by default and requires both config and medium opt-ins.
+ * Heavy-nucleus scattering, alpha scattering and nucleon decay each require
+ * the corresponding switches in both the configuration and the medium.
  */
 typedef struct ghl_nrpyleakage_config {
   bool beta_nue;
@@ -33,8 +33,9 @@ typedef struct ghl_nrpyleakage_config {
   /** Enable coherent alpha scattering when the medium also selects it. */
   bool alpha_scattering;
   /**
-   * Opt in to direct neutral-current recoil on enabled free-nucleon targets.
-   * Requires a recoil-enabled build. The optional medium veto still applies.
+   * Apply neutral-current recoil to the selected free nucleons. This requires
+   * a recoil-enabled build. A non-NULL medium can set `disable_nc_recoil`
+   * to suppress the correction.
    */
   bool nc_recoil;
   /**
@@ -42,7 +43,7 @@ typedef struct ghl_nrpyleakage_config {
    * switch is false. A true all-flavor switch includes both groups.
    */
   bool brems_nue_anue, brems_nux_anux;
-  /** Select nucleon decay and inverse decay when the medium also opts in. */
+  /** Enable nucleon decay and inverse decay when `medium->use_decay` is true. */
   bool nucleon_decay;
 } ghl_nrpyleakage_config;
 
@@ -563,7 +564,7 @@ static inline int robust_isnan(const double x) {
 /**
  * Classify a double as finite without floating-point comparison semantics.
  *
- * @see robust_isnan() for the fast-math and representation contract.
+ * @see robust_isnan() for the IEEE binary64 assumptions under fast-math.
  */
 static inline int robust_isfinite(const double x) {
 #if GHL_NRPYLEAKAGE_BINARY64

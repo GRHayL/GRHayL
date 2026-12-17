@@ -13,18 +13,22 @@ static const double nrpyl_decay_weights[16] = {
   0.062314485627767036, 0.047579255841246303, 0.031126761969323728, 0.013576229705877088
 };
 
-/* The charged-lepton mass introduces a second small scale near the
- * endpoint for hot, narrow windows. */
+/*
+ * The charged-lepton mass introduces a second small scale near the
+ * endpoint for hot, narrow windows.
+ */
 static double decay_step(double T) {
   return fmin(NRPyLeakage_cc_quadrature_step, T > 10. ? .5 : 2.);
 }
 
-/* With x=E_nu/T, y=hi-x, the charged-lepton and neutrino arguments
+/*
+ * With x=E_nu/T, y=hi-x, the charged-lepton and neutrino arguments
  * are c-x and x-eta. Extract the largest exponential from each product
  * before integration. Both paired products then have the same shape:
  * exp(-distance from [min(a,b),max(a,b)]) divided by the FD denominators,
  * where a and b are the two Fermi edges clipped to [0,hi]. This preserves
- * the forward/inverse ratio even when either direction rounds to zero. */
+ * the forward/inverse ratio even when either direction rounds to zero.
+ */
 static void decay_scalar(
       double T,
       double mu_e,
@@ -40,7 +44,7 @@ static void decay_scalar(
   const double c = hi + z0;
   const double a = fmin(hi, fmax(0., c));
   const double b = fmin(hi, fmax(0., eta));
-  /* Keep the low bits of the lepton edge near the upper endpoint. */
+  // Keep the low bits of the lepton edge near the upper endpoint.
   const double correction = a > hi * .5 ? (hi - a) + fmin(z0, 0.) : 0.;
   const double separation = (a - b) + correction;
   /* On short windows use one exponential per node. Normalize each
@@ -86,8 +90,8 @@ static void decay_scalar(
                               : panel + 1 >= panels
                                     ? left
                                     : right - (right - left) * (panel + 1) / panels;
-        /* Integrate in sqrt(hi-x) across every panel, including the
-         * neighbor of a Fermi edge arbitrarily close to threshold. */
+        // Integrate in sqrt(hi-x) across every panel, including the neighbor of a Fermi
+        // edge arbitrarily close to threshold.
         const double root = sqrt(hi - top);
         const double dr = (top - bottom) / (sqrt(hi - bottom) + root);
         for(int i = 0; i < 16; ++i) {
@@ -222,8 +226,8 @@ ghl_error_codes_t nrpyl_recover_decay_tail(
           + log(state->rho_cgs) + 2.0 * log(T);
   const double scale = log_opacity + log_targets[sign < 0];
   const double units = NRPyLeakage_units_geom_to_cgs_L;
-  /* Finish both moments even on overflow. The leakage drivers sanitize
-   * each public output separately, preserving finite sibling moments. */
+  // Finish both moments even on overflow. The leakage drivers sanitize each public
+  // output separately, preserving finite sibling moments.
   ghl_error_codes_t status = ghl_success;
   double opacity[2], correction[2];
   for(int k = 0; k < 2; ++k) {

@@ -404,7 +404,7 @@ static void check_output_fallbacks(void) {
 #if NRPyLeakage_enable_nc_recoil_form_factors
   for(int targets = 0; targets <= 1; ++targets) {
     double factors[3][2][2];
-    /* Suppressed recoil needs no table access, even outside its T domain. */
+    // Suppressed recoil needs no table access, even outside its T domain.
     ghl_abort_if_error(
           nrpyl_nc_recoil_for_active_targets(targets, true, 0., 0., 0., factors));
     for(int s = 0; s < 3; ++s) {
@@ -496,7 +496,7 @@ static ghl_error_codes_t mock_eos_failure(
 }
 #endif
 
-/** Check public leakage error, consistency, and finite-output contracts. */
+/** Check leakage error codes, consistency and nonfinite output handling. */
 static void check_public_api_contracts(void) {
   const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
   const ghl_neutrino_optical_depths tau = { 0 };
@@ -1414,7 +1414,7 @@ static void check_strongly_blocked_channel_limit(void) {
         ratio_tolerance * 6.60463190730837778e3);
 }
 
-/* Separate angular/provider/source controls qualify the point-alpha model. */
+/** Check the alpha-particle contribution to the coherent scattering coefficient. */
 static void check_point_alpha_state(double rho, double reference) {
   const double Xn = .3, Xp = .2;
   ghl_nrpyleakage_medium m = { .use_coherent_scattering = true,

@@ -3,6 +3,16 @@
 #define GHL_CASE_ERROR(code, msg) case code: ghl_Error(code, msg); break;
 
 void ghl_abort_if_error(const ghl_error_codes_t error) {
+  static const char medium_unavailable[]
+        = "Enabled neutrino interaction requires additional EOS composition data.\n";
+  static const char medium_invalid[]
+        = "NRPyLeakage received invalid EOS composition data or reaction inputs.\n";
+  static const char pair_invalid[]
+        = "Invalid NRPyLeakage pair coefficients, comoving populations, or base "
+          "opacities.\n";
+  static const char pair_number_range[]
+        = "Converted NRPyLeakage pair number source is outside binary64 range.\n";
+
   switch(error) {
     case ghl_success: break;
     GHL_CASE_ERROR(ghl_error_u0_singular,
@@ -98,13 +108,9 @@ void ghl_abort_if_error(const ghl_error_codes_t error) {
                    "Neural-network Con2Prim model has an unsupported transform or output kind.\n");
     GHL_CASE_ERROR(ghl_error_nn_c2p_invalid_number,
                    "Neural-network Con2Prim model contains non-finite or invalid numeric data.\n");
-    GHL_CASE_ERROR(ghl_error_nrpyleakage_medium_unavailable,
-                   "Enabled neutrino interaction requires additional EOS composition data.\n");
-    GHL_CASE_ERROR(ghl_error_nrpyleakage_medium_invalid,
-                   "NRPyLeakage received invalid EOS composition data or reaction inputs.\n");
-    GHL_CASE_ERROR(ghl_error_nrpyleakage_pair_invalid,
-                   "Invalid NRPyLeakage pair coefficients, comoving populations, or base "
-                   "opacities.\n");
+    GHL_CASE_ERROR(ghl_error_nrpyleakage_medium_unavailable, medium_unavailable);
+    GHL_CASE_ERROR(ghl_error_nrpyleakage_medium_invalid, medium_invalid);
+    GHL_CASE_ERROR(ghl_error_nrpyleakage_pair_invalid, pair_invalid);
     GHL_CASE_ERROR(
           ghl_error_nrpyleakage_blocking,
           "NRPyLeakage nucleon-blocking evaluator received invalid data or failed "
@@ -122,7 +128,6 @@ void ghl_abort_if_error(const ghl_error_codes_t error) {
           ghl_error_invalid_eos_table,
           "EOS table dimensions, grid, or derived data are invalid.\n");
     GHL_CASE_ERROR(ghl_error_invalid_hlle_wavespeeds, "Invalid HLLE wave speeds.\n");
-    GHL_CASE_ERROR(ghl_error_nrpyleakage_pair_number_range,
-                   "Converted NRPyLeakage pair number source is outside binary64 range.\n");
+    GHL_CASE_ERROR(ghl_error_nrpyleakage_pair_number_range, pair_number_range);
   }
 }

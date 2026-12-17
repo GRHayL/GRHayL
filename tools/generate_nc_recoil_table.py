@@ -27,52 +27,26 @@ def weak_form_factors(tau, target):
     return weak*n1 - 0.5*p1, -axial, weak*n2 - 0.5*p2
 
 
-def factors(T, eta, sign, target, energy_nodes, angle_nodes):
+def factors(T, eta, sign, target, energy_nodes, angle_nodes, intervals=None):
     """Independent angular transport integral and FD number/energy means."""
-    x, weights = energy_nodes
-    xmax = max(0.0, eta) + 65.0
-    x = (x + 1.0) * xmax / 2.0
-    weights = weights * xmax / 2.0
-    mu, angular_weights = angle_nodes
-    e = (T * x)[:, None] / 939.0
-    r = 1.0 / (1.0 + e * (1.0 - mu))
-    # Eq. (14) uses the scattering angle and outgoing energy.
-    v0, a0, _ = weak_form_factors(0.0, target)
-    v, a, f = weak_form_factors(0.5*e*e*r*(1.0-mu), target)
-    kernel = v*v*(1.0 + r*r - r*(1.0-mu))
-    kernel += a*a*(1.0 + r*r + r*(1.0-mu))
-    kernel += sign*2.0*a*(v+f)*(1.0-r*r)
-    kernel += r*r*e*e/2.0*(1.0-mu)*(f*f*(3.0-mu) + 4.0*v*f*(1.0-mu))
-    response = np.sum(angular_weights*(1.0-mu)*r*r*kernel, axis=-1)
-    response /= (4.0/3.0)*(v0*v0 + 5.0*a0*a0)
-    occupancy = expit(eta-x)
-    return [np.sum(weights*x**k*occupancy*response)
-            / np.sum(weights*x**k*occupancy) for k in (4, 5)]
-
-
-def cold_degenerate_factors(T, eta, sign, target, energy_nodes, angle_nodes):
-    """Evaluate a positive, highly degenerate state with a resolved FD edge."""
-    if eta <= 80.0:
-        return factors(T, eta, sign, target, energy_nodes, angle_nodes)
+    if intervals is None:
+        intervals = ((0.0, max(0.0, eta) + 65.0),)
     base_x, base_weights = energy_nodes
     mu, angular_weights = angle_nodes
     numerator = np.zeros(2)
     denominator = np.zeros(2)
-    # The long occupied interval is smooth.  Separate it from the O(1)-wide
-    # Fermi edge so the fixed offline quadrature does not underresolve either.
-    for lower, upper in ((0.0, eta-40.0), (eta-40.0, eta+40.0),
-                         (eta+40.0, eta+65.0)):
+    v0, a0, _ = weak_form_factors(0.0, target)
+    for lower, upper in intervals:
         x = (base_x + 1.0) * (upper-lower) / 2.0 + lower
         weights = base_weights * (upper-lower) / 2.0
         e = (T * x)[:, None] / 939.0
         r = 1.0 / (1.0 + e * (1.0 - mu))
-        v0, a0, _ = weak_form_factors(0.0, target)
+        # Eq. (14) uses the scattering angle and outgoing energy.
         v, a, f = weak_form_factors(0.5*e*e*r*(1.0-mu), target)
         kernel = v*v*(1.0 + r*r - r*(1.0-mu))
         kernel += a*a*(1.0 + r*r + r*(1.0-mu))
         kernel += sign*2.0*a*(v+f)*(1.0-r*r)
-        kernel += r*r*e*e/2.0*(1.0-mu)*(f*f*(3.0-mu)
-                                                   + 4.0*v*f*(1.0-mu))
+        kernel += r*r*e*e/2.0*(1.0-mu)*(f*f*(3.0-mu) + 4.0*v*f*(1.0-mu))
         response = np.sum(angular_weights*(1.0-mu)*r*r*kernel, axis=-1)
         response /= (4.0/3.0)*(v0*v0 + 5.0*a0*a0)
         occupancy = expit(eta-x)
@@ -83,10 +57,17 @@ def cold_degenerate_factors(T, eta, sign, target, energy_nodes, angle_nodes):
     return numerator / denominator
 
 
+def cold_degenerate_factors(T, eta, sign, target, energy_nodes, angle_nodes):
+    """Resolve the Fermi edge separately from the long occupied interval."""
+    intervals = None
+    if eta > 80.0:
+        intervals = ((0.0, eta-40.0), (eta-40.0, eta+40.0), (eta+40.0, eta+65.0))
+    return factors(T, eta, sign, target, energy_nodes, angle_nodes, intervals)
+
+
 def literal(value):
-    # Retain the accepted prototype's nine-digit log-node quantization before
-    # conversion to positive factors. This is offline provenance, not a
-    # runtime logarithmic interpolation or an extra physical approximation.
+    # Round log(factor) to nine significant digits to reproduce the original
+    # table. The C interpolation uses the positive factors directly.
     value = np.exp(float(format(float(np.log(value)), '.9g')))
     text = format(float(value), '.9g')
     if '.' not in text and 'e' not in text:

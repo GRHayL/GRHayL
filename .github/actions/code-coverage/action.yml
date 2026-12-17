@@ -24,8 +24,7 @@ runs:
         major=${version%%.*}
         gcovr_options=()
         if [[ "$GITHUB_JOB" == code-failure ]]; then
-          # The SLy4 error tests legitimately accumulate more than 2^32
-          # hits in the EOS table initialization loops.
+          # The SLy4 error tests can exceed 2^32 hits in the EOS initialization loops.
           gcovr_options+=(--gcov-suspicious-hits-threshold 8589934592)
         fi
         "$env_dir/bin/gcovr" -r . --keep --xml coverage.xml --print-summary \
@@ -94,7 +93,7 @@ runs:
 
     - if: runner.os == 'Linux' && (inputs.compiler == 'gcc' || inputs.compiler == 'clang')
       run: |
-        # Map installed header symlinks back to their tracked source paths.
+        # Map build-directory header symlinks to the corresponding source files.
         for header in build/include/ghl/*.h; do
           if [[ ! -L "$header" ]]; then
             continue

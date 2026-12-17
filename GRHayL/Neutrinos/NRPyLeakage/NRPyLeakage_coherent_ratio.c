@@ -19,10 +19,8 @@ double nrpyl_coherent_moment_ratio(double eta, bool energy) {
     return lo + (u - i) * (hi - lo);
   }
 
-  /*
-   * Divide out the leading powers of eta in the reflection polynomials.
-   * At eta > 12 the reflected exponential terms are negligible here.
-   */
+  // Divide out the leading powers of eta in the reflection polynomials. At eta > 12 the
+  // reflected exponential terms are negligible here.
   const double pi_over_eta = M_PI / eta;
   const double q = pi_over_eta * pi_over_eta;
   const double eta_squared = eta * eta;

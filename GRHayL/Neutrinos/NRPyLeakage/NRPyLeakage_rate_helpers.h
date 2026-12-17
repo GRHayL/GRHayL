@@ -7,7 +7,17 @@
 #include "ghl_nrpyleakage.h"
 #include "ghl_nrpyleakage_nc_recoil.h"
 
-/* Preserve normal-range and log-zero checks under finite-math assumptions. */
+/**
+ * Bound the roundoff in a trilinearly interpolated EOS mass fraction.
+ * The expanded polynomial has 27 signed corner terms of magnitude at most
+ * one, each evaluated with fewer than 64 rounded operations.
+ */
+static inline double nrpyl_fraction_roundoff(void) {
+  const double gamma_64 = 64.0 * DBL_EPSILON / (1.0 - 64.0 * DBL_EPSILON);
+  return 27.0 * gamma_64;
+}
+
+/** Check the binary64 exponent directly when finite-math optimizations apply. */
 static inline int nrpyl_isnormal(const double x) {
 #if GHL_NRPYLEAKAGE_BINARY64
   uint64_t bits;
@@ -29,11 +39,12 @@ static inline int nrpyl_is_negative_infinity(const double x) {
 #endif
 }
 
-/* Dilute Takahashi fit denominators shared by the moments and pair tail. */
+/** Return the correction to unity in the dilute Takahashi fit denominator for F3. */
 static inline double nrpyl_fermi_d3(double z) {
   return 0.055899999999999998 * exp(0.90690000000000004 * z);
 }
 
+/** Return the correction to unity in the dilute Takahashi fit denominator for F4. */
 static inline double nrpyl_fermi_d4(double z) {
   return 0.0287 * exp(0.92569999999999997 * z);
 }
@@ -45,15 +56,15 @@ static inline double nrpyl_log_add(double a, double b) {
   return fmax(a, b) + log1p(exp(-fabs(a - b)));
 }
 
-/* Negative log of the vacancy for log odds x. */
+/** Negative log of the vacancy for log odds x. */
 static inline double nrpyl_softplus(double x) {
   return x >= 34. ? x : fmax(x, 0.) + log1p(exp(-fabs(x)));
 }
 
 static inline double nrpyl_material_log_fermi(int order, double eta, double fd) {
   if(eta < -40.0 && !nrpyl_isnormal(fd)) {
-    /* At eta < -40 the next fugacity term is below binary64 precision. */
-    /* The only orders here are 2 and 3. Avoid lgamma's shared signgam. */
+    // For eta < -40, F_k = k! exp(eta) to binary64 precision.
+    // Use 2! and 3! directly to avoid modifying signgam in lgamma().
     return (order == 2 ? log(2.) : log(6.)) + eta;
   }
   return log(fd);
@@ -65,7 +76,7 @@ nrpyl_material_log_equilibrium(double T, double eta, double fd, int order) {
          + nrpyl_material_log_fermi(order, eta, fd);
 }
 
-/* Complete Fermi integrals of orders 2 through 5 at one degeneracy. */
+/** Complete Fermi integrals of orders 2 through 5 at one degeneracy. */
 typedef struct {
   double F2, F3, F4, F5;
 } nrpyl_fermi_integrals;
@@ -83,7 +94,7 @@ void nrpyl_fermi_moments(double z, nrpyl_fermi_integrals *restrict moments);
 #define NRPYL_WM_SCATTER(factors, value, species, moment, target) (value)
 #endif
 
-/*
+/**
  * Four-point Lagrange stencil for a uniform lookup coordinate. Shift the
  * stencil at the endpoints so the enclosing cell always stays in the table.
  */
@@ -114,7 +125,7 @@ static inline double nrpyl_opacity_floor_geom(void) {
   return NRPyLeakage_units_geom_to_cgs_L * nrpyl_cgs_numerical_floor;
 }
 
-/* Composition factor for nucleon-nucleon bremsstrahlung. */
+/** Composition factor for nucleon-nucleon bremsstrahlung. */
 static inline double nrpyl_bremsstrahlung_composition(double X_n, double X_p) {
   return X_n * X_n + (28.0 / 3.0) * X_n * X_p + X_p * X_p;
 }
@@ -157,7 +168,7 @@ nrpyl_bremsstrahlung_energy_rate(const double T, const double number_rate) {
   return NRPyLeakage_Brems_C2 * T * number_rate / NRPyLeakage_Brems_C1;
 }
 
-/* Vacuum annihilation with the dilute F3 fugacity kept in log space. */
+/** Vacuum annihilation with the dilute F3 fugacity kept in log space. */
 static inline double nrpyl_log_pair_number(
       double log_T,
       double z,
@@ -169,7 +180,8 @@ static inline double nrpyl_log_pair_number(
          + log(dense_F3) + log(6.) - log1p(d3) + 8. * log_T - z;
 }
 
-/* Common factors of the generated electron-positron annihilation rates.
+/**
+ * Common factors of the generated electron-positron annihilation rates.
  * The callers apply weak strengths and neutrino blocking for each flavor.
  */
 typedef struct {
@@ -220,7 +232,7 @@ static inline nrpyl_annihilation_factors nrpyl_compute_annihilation_factors(
   };
 }
 
-/* Common factors of the generated plasmon-decay rates. */
+/** Common factors of the generated plasmon-decay rates. */
 typedef struct {
   double gamma, blocking_exponent, number_prefactor, mean_energy;
 } nrpyl_plasmon_factors;
@@ -242,7 +254,7 @@ nrpyl_compute_plasmon_factors(double T, double mu_e, double T8) {
                                   .mean_energy = 0.5 * T * (energy_ratio + 2.0) };
 }
 
-/* Heavy flavors have identical, nonpositive log odds. */
+/** Heavy flavors have identical, nonpositive log odds. */
 static inline double nrpyl_blocked_heavy_rate(double unblocked, double exponent) {
   const double factor = exp(exponent) + 1.;
   return unblocked / (factor * factor);
@@ -252,9 +264,11 @@ typedef struct {
   double odds[2], denominator;
 } nrpyl_thermal_blocking;
 
-/* The flavor degeneracies have opposite signs or vanish, so at most
- * one vacancy denominator can exceed two. Keep the rate representable
- * when that denominator overflows. The packet then uses log odds. */
+/**
+ * At most one vacancy denominator can exceed two because the flavor
+ * degeneracies have opposite signs or vanish. If that denominator would
+ * overflow, apply the square root of the combined vacancy twice.
+ */
 static inline double nrpyl_blocked_electron_rate(
       double unblocked,
       double nue,
@@ -271,7 +285,7 @@ static inline double nrpyl_blocked_electron_rate(
   return unblocked / blocking->denominator;
 }
 
-/* Round a subnormal exponential with an ordinary exp and a multiply. */
+/** Round a subnormal exponential with an ordinary exp and a multiply. */
 static inline double nrpyl_pair_exp(double x) {
   if(x >= log(DBL_MIN)) {
     return exp(x);
@@ -283,8 +297,10 @@ static inline double nrpyl_pair_exp(double x) {
   return root * root;
 }
 
-/* Evaluate the same diffusion law when the ratio exceeds binary64 range
- * or the decay calculation retained only the logarithm of the opacity. */
+/**
+ * Evaluate the same diffusion law when the ratio exceeds binary64 range
+ * or the decay calculation retained only the logarithm of the opacity.
+ */
 static inline double nrpyl_effective_emission_from_log(
       double free_rate,
       double tau,
@@ -327,8 +343,8 @@ static inline double nrpyl_effective_emission_rate(
 
   const double numerator = tau * tau * (6.0 / NRPyLeakage_c_light) * free_rate;
   const double denominator = opacity * fmax(phase_space, nrpyl_cgs_numerical_floor);
-  /* Check before division. Even a positive opacity can give a rounded
-   * zero denominator or an overflowing ratio with a finite final rate. */
+  // Check before division. Even a positive opacity can give a rounded zero denominator
+  // or an overflowing ratio with a finite final rate.
   if(numerator >= DBL_MAX * fmin(1., denominator)) {
     return nrpyl_effective_emission_from_log(free_rate, tau, log(opacity), phase_space);
   }
@@ -363,7 +379,7 @@ static inline double nrpyl_finite_rate_or_zero(const double value) {
   return robust_isfinite(value) ? value : 0.0;
 }
 
-/** Apply the finite-output contract to every public opacity component. */
+/** Floor nonfinite opacity moments and report whether any were replaced. */
 static inline bool nrpyl_sanitize_opacities(ghl_neutrino_opacities *restrict kappa) {
   bool replaced = false;
   for(int i = 0; i < 2; i++) {
@@ -377,7 +393,7 @@ static inline bool nrpyl_sanitize_opacities(ghl_neutrino_opacities *restrict kap
   return replaced;
 }
 
-/** Apply the finite-output contract to every public luminosity component. */
+/** Set nonfinite luminosities to zero and report whether any were replaced. */
 static inline bool nrpyl_sanitize_luminosities(ghl_neutrino_luminosities *restrict lum) {
   const bool replaced = !robust_isfinite(lum->nue) || !robust_isfinite(lum->anue)
                         || !robust_isfinite(lum->nux);
@@ -387,7 +403,7 @@ static inline bool nrpyl_sanitize_luminosities(ghl_neutrino_luminosities *restri
   return replaced;
 }
 
-/** Apply the finite-output contract to both public GRMHD source terms. */
+/** Set nonfinite GRMHD source terms to zero and report whether either was replaced. */
 static inline bool
 nrpyl_sanitize_sources(double *restrict R_source, double *restrict Q_source) {
   const bool replaced = !robust_isfinite(*R_source) || !robust_isfinite(*Q_source);
@@ -396,7 +412,7 @@ nrpyl_sanitize_sources(double *restrict R_source, double *restrict Q_source) {
   return replaced;
 }
 
-/* Apply the phase-space normalization before the dilute Fermi moments. */
+/** Apply the phase-space normalization before the dilute Fermi moments. */
 static inline double nrpyl_equilibrium_number_scale(double T) {
   const double phase = M_PI / NRPyLeakage_hc3;
   return 4. * (T * T * T) * phase;
@@ -407,18 +423,18 @@ static inline double nrpyl_equilibrium_energy_scale(double T) {
   return 4. * (T * T * T * T) * phase;
 }
 
-/* Common cgs opacity scale N_A sigma_0 (k_B T)^2 rho / (m_e c^2)^2. */
+/** Common cgs opacity scale N_A sigma_0 (k_B T)^2 rho / (m_e c^2)^2. */
 static inline double nrpyl_nucleon_opacity_scale(const double T, const double rho_cgs) {
   return NRPyLeakage_N_A * NRPyLeakage_sigma_0 * ((T) * (T)) * rho_cgs
          / ((NRPyLeakage_m_e_c2) * (NRPyLeakage_m_e_c2));
 }
 
-/* Neutral-current free-neutron transport strength with blocking weight B_n. */
+/** Neutral-current free-neutron transport strength with blocking weight B_n. */
 static inline double nrpyl_free_neutron_strength(const double B_n) {
   return B_n * ((5.0 / 24.0) * ((NRPyLeakage_alpha) * (NRPyLeakage_alpha)) + 1.0 / 24.0);
 }
 
-/* Neutral-current free-proton transport strength with blocking weight B_p. */
+/** Neutral-current free-proton transport strength with blocking weight B_p. */
 static inline double nrpyl_free_proton_strength(const double B_p) {
   const double vector2 = (NRPyLeakage_C_V - 1) * (NRPyLeakage_C_V - 1);
   return B_p
@@ -426,27 +442,27 @@ static inline double nrpyl_free_proton_strength(const double B_p) {
             + (5.0 / 24.0) * ((NRPyLeakage_alpha) * (NRPyLeakage_alpha)));
 }
 
-/* Charged-current strength of the electron-flavor absorption terms. */
+/** Charged-current strength of the electron-flavor absorption terms. */
 static inline double nrpyl_cc_strength(void) {
   return (3.0 / 4.0) * ((NRPyLeakage_alpha) * (NRPyLeakage_alpha)) + 1.0 / 4.0;
 }
 
-/* Common T^5 emission scale before target and beta moments. */
+/** Common T^5 emission scale before target and beta moments. */
 static inline double nrpyl_beta_emission_scale(double T, double rho_cgs) {
   const double phase = M_PI / NRPyLeakage_hc3;
   return 8. * NRPyLeakage_N_A * NRPyLeakage_beta * (T * T * T * T * T) * rho_cgs * phase
          * (0.5 * nrpyl_cc_strength());
 }
 
-/*
+/**
  * Raw charged-current absorption opacity: opacity scale times the free
  * target abundance (Y_np for nue, Y_pn for anue), the CC strength, and the
  * selected number or energy absorption moment.
  */
 static inline double
 nrpyl_cc_opacity(const double scale, const double target, const double beta_moment) {
-  /* Zero moments include inactive channels and separately recovered tails.
-   * Preserve their exact zero even when the common scale overflows. */
+  // Zero moments include inactive channels and separately recovered tails. Preserve
+  // their exact zero even when the common scale overflows.
   return beta_moment == 0.0 ? 0.0 : scale * target * nrpyl_cc_strength() * beta_moment;
 }
 
