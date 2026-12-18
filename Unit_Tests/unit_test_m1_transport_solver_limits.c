@@ -36,17 +36,17 @@ static void check_axial_flux(void) {
   CHECK(!ghl_m1_axial_flux(state, epsilon, NULL));
   CHECK(!ghl_m1_axial_valid(state, 0.));
   CHECK(!ghl_m1_axial_valid(state, 1.));
-  const double invalid[][5] = { { NAN },
-                                { -1 },
-                                { 0, NAN },
-                                { 0, -1 },
-                                { 0, 0, 1 },
-                                { 0, 0, 0, 1 },
-                                { 0, 0, 0, 0, NAN },
-                                { 1 },
-                                { 0, 0, 0, 0, 1 },
-                                { 1, 1, 0, 0, 2 },
-                                { 1, 1, 0, 0, 1. - DBL_EPSILON } };
+  static const double invalid[][5] = { { NAN },
+                                       { -1 },
+                                       { 0, NAN },
+                                       { 0, -1 },
+                                       { 0, 0, 1 },
+                                       { 0, 0, 0, 1 },
+                                       { 0, 0, 0, 0, NAN },
+                                       { 1 },
+                                       { 0, 0, 0, 0, 1 },
+                                       { 1, 1, 0, 0, 2 },
+                                       { 1, 1, 0, 0, 1. - DBL_EPSILON } };
   for(size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
     CHECK(!ghl_m1_axial_flux(invalid[i], epsilon, &flux));
   }
@@ -59,8 +59,19 @@ static void check_axial_flux(void) {
 }
 
 static void check_axial_sweep(void) {
+  double u[7][2] = { { 0 } }, delta[2];
+  static const double invalid[][2] = {
+    { NAN, 1 },           { 1, NAN },           { -1, 1 }, { 1, -1 }, { 0, 1 },
+#if LDBL_MAX_EXP == DBL_MAX_EXP
+    { DBL_MIN, DBL_MAX }, { DBL_MAX, DBL_MIN },
+#endif
+  };
+  for(size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+    memcpy(u[3], invalid[i], sizeof u[3]);
+    CHECK(!ghl_m1_axial_swept_correction(u, .5, delta));
+  }
+
   // Integrating a linear profile over the right half adds one eighth of its slope.
-  double u[7][2], delta[2];
   for(int slope = -1; slope <= 1; ++slope) {
     for(int j = 0; j < 7; ++j) {
       u[j][0] = 4. + slope * (j - 3);
@@ -70,6 +81,12 @@ static void check_axial_sweep(void) {
     CHECK(fabs(delta[0] - slope * .125) < DBL_EPSILON
           && fabs(delta[1] - .125) < DBL_EPSILON);
   }
+
+#if LDBL_MAX_EXP == DBL_MAX_EXP
+  // A distant large energy overflows the weighted sum on a rising stencil.
+  u[0][1] = DBL_MAX;
+  CHECK(!ghl_m1_axial_swept_correction(u, .5, delta));
+#endif
 
   // A cut at the midpoint leaves only the right state in the swept half.
   const double step[7][2]
@@ -88,46 +105,27 @@ static void check_axial_sweep(void) {
 
   // Vary the middle cells of a uniform stencil. Both half-cell averages
   // must stay within the neighboring extrema, even next to vacuum.
-  const double profiles[][4][2] = { { { 0, 0 }, { 1, 1 }, { 1, 5 }, { 1, 5 } },
-                                    { { 1, 1 }, { 1, 5 }, { 2, 6 }, { 2, 6 } },
-                                    { { 1, 1 }, { 1, 2 }, { 2, 5 }, { 2, 5 } },
-                                    { { 1, 1 }, { 2, 3 }, { 1, 4 }, { 1, 4 } },
-                                    { { 1, 1 }, { 7, 11 }, { 7, 13 }, { 7, 13 } },
-                                    { { 1, 1 }, { 2, 1 }, { 5, 2 }, { 1, 1 } },
-                                    { { 1, 1 }, { 5, 2 }, { 6, 1 }, { 6, 2 } },
-                                    { { 2, 2 }, { 2, 1 }, { 2, 2 }, { 2, 2 } },
-                                    { { 2, 2 }, { 1, 3 }, { 2, 2 }, { 2, 2 } },
-                                    { { 1, 1 }, { 1, 2 }, { 1, 1 }, { 1, 1 } },
-                                    { { 0 } } };
+  static const double profiles[][4][2] = { { { 0, 0 }, { 1, 1 }, { 1, 5 }, { 1, 5 } },
+                                           { { 1, 1 }, { 1, 5 }, { 2, 6 }, { 2, 6 } },
+                                           { { 1, 1 }, { 1, 2 }, { 2, 5 }, { 2, 5 } },
+                                           { { 1, 1 }, { 2, 3 }, { 1, 4 }, { 1, 4 } },
+                                           { { 1, 1 }, { 7, 11 }, { 7, 13 }, { 7, 13 } },
+                                           { { 1, 1 }, { 2, 1 }, { 5, 2 }, { 1, 1 } },
+                                           { { 1, 1 }, { 5, 2 }, { 6, 1 }, { 6, 2 } },
+                                           { { 2, 2 }, { 2, 1 }, { 2, 2 }, { 2, 2 } },
+                                           { { 2, 2 }, { 1, 3 }, { 2, 2 }, { 2, 2 } },
+                                           { { 1, 1 }, { 1, 2 }, { 1, 1 }, { 1, 1 } },
+                                           { { 0 } } };
+  u[0][0] = u[0][1] = u[6][0] = u[6][1] = 1.;
   for(size_t i = 0; i < sizeof(profiles) / sizeof(profiles[0]); ++i) {
     memcpy(u + 2, profiles[i], sizeof(profiles[i]));
-    for(int k = 0; k < 2; ++k) {
-      u[0][k] = u[6][k] = 1.;
-      u[1][k] = u[2][k];
-    }
+    memcpy(u[1], u[2], sizeof u[1]);
     CHECK(ghl_m1_axial_swept_correction(u, .5, delta));
     for(int k = 0; k < 2; ++k) {
       const double low = fmin(u[3][k], fmin(u[2][k], u[4][k]));
       const double high = fmax(u[3][k], fmax(u[2][k], u[4][k]));
       CHECK(2. * fabs(delta[k]) <= fmin(u[3][k] - low, high - u[3][k]) + DBL_EPSILON);
     }
-  }
-
-  const double invalid[][7][2] = {
-    { { NAN, 1 } },
-    { { 1, NAN } },
-    { { -1, 1 } },
-    { { 1, -1 } },
-    { { 0, 1 } },
-#if LDBL_MAX_EXP == DBL_MAX_EXP
-    // With binary64 intermediates, N/E or a weighted energy can exceed the range.
-    { [3] = { DBL_MIN, DBL_MAX } },
-    { [3] = { DBL_MAX, DBL_MIN } },
-    { { 1, DBL_MAX }, { 1, 1 }, { 2, 2 }, { 3, 3 }, { 4, 4 } },
-#endif
-  };
-  for(size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
-    CHECK(!ghl_m1_axial_swept_correction(invalid[i], .5, delta));
   }
 }
 

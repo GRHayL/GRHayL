@@ -1,6 +1,7 @@
 #ifndef GHL_M1_AXIAL_H_
 #define GHL_M1_AXIAL_H_
 
+#include <float.h>
 #include <math.h>
 #include <stddef.h>
 
@@ -137,9 +138,14 @@ ghl_m1_axial_swept_correction(const double u[7][2], const double p, double delta
       hi = neighbor;
     }
   }
+  // Positive double ratios range from DBL_TRUE_MIN/DBL_MAX to its reciprocal.
+  // Only check for underflow and overflow if long double cannot span that range.
+#if LDBL_MAX_EXP <= DBL_MAX_EXP - DBL_MIN_EXP + DBL_MANT_DIG \
+      || LDBL_MIN_EXP > DBL_MIN_EXP - DBL_MANT_DIG - DBL_MAX_EXP
   if(!(lo > 0) || !isfinite(hi)) {
     return 0;
   }
+#endif
   const int extremum = ratio == lo || ratio == hi;
   long double d[2][7] = { { 0 } };
   for(int k = extremum ? 1 : 0; k < 2; ++k) {
@@ -156,9 +162,13 @@ ghl_m1_axial_swept_correction(const double u[7][2], const double p, double delta
         d[k][i] += weight[i < 3 ? i : 6 - i][j]
                    * ((long double)u[i < 3 ? j : 6 - j][k] - v);
       }
+      // The absolute weights in each row sum to less than 2^18. Each
+      // difference of nonnegative cell averages is at most DBL_MAX.
+#if LDBL_MAX_EXP <= DBL_MAX_EXP + 18
       if(!isfinite(d[k][i])) {
         return 0;
       }
+#endif
       d[k][i] /= 75600;
       d[k][3] -= d[k][i];
     }
