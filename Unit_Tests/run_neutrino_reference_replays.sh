@@ -10,13 +10,6 @@ radiation=$(<.github/radiation-testdata-ref)
 [[ $radiation =~ ^[0-9a-f]{40}$ ]]
 url=https://raw.githubusercontent.com/GRHayL/TestData
 
-# Download the additional data here. The leakage runner handles the other inputs.
-python3 "$references/stage_leakage.py" "$fixtures" \
-  alpha_scattering_grey_reference.bin heavy_nucleus_weakrates_clean_comparison.bin \
-  material_capture_reference.bin electron_pair_grey_reference.bin thermal_pair_weakrates_comparison.bin \
-  stimulated_cc_reference.bin electron_pair_annihilation_reference.bin \
-  pair_annihilation_energy_reference.bin nc_recoil_cold_reference.bin
-
 for name in neps_{nue,anue,nux}_independent.bin \
     transported_alpha_nulib_comparison.bin electron_pair_occupation_reference.bin; do
   if [[ -n ${M1_FIXTURE_DIR:-} && -f $M1_FIXTURE_DIR/$name ]]; then
@@ -54,20 +47,14 @@ for name, magic, cases, layout in (
             values = [int(x) if layout == "<2Q8d" and i < 2 else float(x) for i, x in enumerate(row)]
             output.write(struct.pack(layout, *values))
 PYTHON
-if command -v sha256sum >/dev/null; then
-  checksum=(sha256sum)
-else
-  checksum=(shasum -a 256)
-fi
-for file in "$fixtures"/*.bin; do
-  name=${file##*/}
-  digest=$(awk -v name="$name" '$2 == name {print $1}' "$references/SHA256SUMS")
-  if [[ ! $digest =~ ^[0-9a-f]{64}$ ]]; then
-    echo "Expected one SHA-256 entry for $name" >&2
-    exit 1
-  fi
-  (cd "$fixtures" && printf '%s  %s\n' "$digest" "$name" | "${checksum[@]}" -c)
-done
+
+# Download the additional data here. The leakage runner handles the other inputs.
+python3 "$references/stage_leakage.py" "$fixtures" \
+  alpha_scattering_grey_reference.bin heavy_nucleus_weakrates_clean_comparison.bin \
+  material_capture_reference.bin electron_pair_grey_reference.bin thermal_pair_weakrates_comparison.bin \
+  stimulated_cc_reference.bin electron_pair_annihilation_reference.bin \
+  pair_annihilation_energy_reference.bin nc_recoil_cold_reference.bin
+
 make test/unit_test_nrpyleakage_{archived_kernels,nc_recoil} test/unit_test_m1_archived_interactions
 ./test/unit_test_nrpyleakage_archived_kernels "$fixtures" --comparisons
 ./test/unit_test_nrpyleakage_nc_recoil "$fixtures/nc_recoil_nulib_nurates.bin" "$fixtures/nc_recoil_cold_reference.bin"

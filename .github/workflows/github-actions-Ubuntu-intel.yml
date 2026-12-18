@@ -353,7 +353,7 @@ jobs:
       - name: Run unit test for error-catching
         run: |
           export LD_LIBRARY_PATH="$PWD/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-          for i in {0..90}; do
+          for i in {0..94}; do
             if ./test/unit_test_code_error "$i"; then
               echo "Failed to fail!"
               exit 1
@@ -361,7 +361,6 @@ jobs:
               echo "Failed successfully!"
             fi
           done
-          bash .github/run_nrpyleakage_error_tests.sh
 #      - name: Generate coverage report
 #        uses: ./.github/actions/code-coverage
 #        with:

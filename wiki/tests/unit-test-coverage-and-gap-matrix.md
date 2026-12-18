@@ -38,7 +38,7 @@ Evidence (descriptive behavior): `run_m1_tests.sh::run_m1_tests`; corroboration:
 
 ### Cross-Cutting Error Keys, Helpers, And Run-Mode Gaps
 
-- **Error keys (`unit_test_code_error.c`):** Expected nonzero exits for keys `0`–`90`; keys `86`–`88` pass enum values directly to `ghl_abort_if_error` without testing producing physics routines; HDF5-only keys skip cleanly under `GHL_DISABLE_HDF5`. See [Expected Failure And Error Keys](expected-failure-and-error-keys.md).
+- **Error keys (`unit_test_code_error.c`):** Expected nonzero exits for keys `0`–`94`; keys `86`–`88` and `91`–`94` pass enum values directly to `ghl_abort_if_error` without testing producing physics routines; HDF5-only keys skip cleanly under `GHL_DISABLE_HDF5`. See [Expected Failure And Error Keys](expected-failure-and-error-keys.md).
 - **Test-only helpers & generators:** Helper C/H files under `Unit_Tests/` and `ghl_unit_tests.h` are not installed production API; `make datagen` compiles generators without running them; ET_Legacy tests do not verify `implementations/GRHayLib/` Cactus integration.
 
 ## Sources

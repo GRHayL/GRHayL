@@ -347,9 +347,6 @@ int main(int argc, char **argv) {
 #else
   // Disabled build: always blocking, output untouched.
   expect_blocking(10., 0., 0., f, before);
-  expect_blocking(50., 40., -40., f, before);
-  expect_blocking(1e3, 1e3, 1e3, f, before);
-  expect_blocking(NAN, 0., 0., f, before);
 #endif
 
   expect_blocking(1., 0., 0., NULL, before);

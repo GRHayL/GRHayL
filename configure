@@ -1116,6 +1116,8 @@ ${TAB}${ALWAYS_SILENT}echo "All done!"
 
 grhayl: \$(LIBS)
 
+m1-tests: grhayl \$(filter-out test/unit_test_m1_archived_interactions,\$(filter test/unit_test_m1_% test/unit_test_rusanov_flux,\$(TEXES)))
+
 tests: grhayl \$(TEXES)
 ${TAB}${ALWAYS_SILENT}echo "All done!"
 

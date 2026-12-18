@@ -16,7 +16,7 @@ if [[ -z "$configured_build_dir" ]]; then
   echo "Configured build directory is missing or empty in Makefile" >&2
   exit 1
 fi
-make tests
+make m1-tests
 if ! configured_lib_dir=$(cd "$repo_root" && cd -- "$configured_build_dir/lib" && pwd -P); then
   echo "Configured library directory is unavailable: $configured_build_dir/lib" >&2
   exit 1
@@ -67,7 +67,6 @@ run_m1_tests() {
   ./test/unit_test_m1_neutrino_source_update
   ./test/unit_test_m1_provider_snapshot_isolation
   ./test/unit_test_m1_rate_provider --generated-fixture
-  ./test/unit_test_m1_rate_provider --alpha-regression
   ./test/unit_test_m1_spectral_numerical
   local reference="${M1_FIXTURE_DIR:-$m1_fixture_dir}/transported_r2_reference.bin"
   if [[ ! -f "$reference" && -n "${NEUTRINO_FIXTURE_DIR:-}" ]]; then

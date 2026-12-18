@@ -7,15 +7,6 @@ if [[ $# != 2 || ( $1 != enabled && $1 != disabled ) || ( $2 != enabled && $2 !=
   exit 2
 fi
 
-if command -v sha256sum >/dev/null 2>&1; then
-  checksum=(sha256sum)
-elif command -v shasum >/dev/null 2>&1; then
-  checksum=(shasum -a 256)
-else
-  echo "NRPyLeakage reference data verification requires sha256sum or shasum" >&2
-  exit 1
-fi
-
 required=(
   alpha_scattering_independent.bin
   alpha_scattering_nulib_reference.bin
@@ -33,32 +24,12 @@ if [[ $2 == enabled ]]; then
   required+=(nc_recoil_independent.bin)
 fi
 
-manifest=Unit_Tests/neutrino_reference/SHA256SUMS
 fixtures=$(mktemp -d)
 trap 'rm -rf -- "$fixtures"' EXIT
 python3 Unit_Tests/neutrino_reference/stage_leakage.py "$fixtures" "${required[@]}"
 
-for name in "${required[@]}"; do
-  expected=$(awk -v name="$name" '$2 == name {print $1}' "$manifest")
-  if [[ ! $expected =~ ^[0-9a-f]{64}$ ]]; then
-    echo "Expected one SHA-256 entry for $name in $manifest" >&2
-    exit 1
-  fi
-  if [[ ! -r $fixtures/$name ]]; then
-    echo "Missing NRPyLeakage reference file: $fixtures/$name" >&2
-    exit 1
-  fi
-  if ! (cd "$fixtures" && printf '%s  %s\n' "$expected" "$name" | "${checksum[@]}" -c --status); then
-    echo "SHA-256 mismatch for NRPyLeakage reference file: $fixtures/$name" >&2
-    exit 1
-  fi
-done
-
 ./test/unit_test_nrpyleakage_material_rates
 ./test/unit_test_nrpyleakage_legacy_rates
-if [[ $1 == disabled ]]; then
-  bash .github/run_nrpyleakage_error_tests.sh
-fi
 ./test/unit_test_nrpyleakage_classifier_fallback
 ./test/unit_test_nrpyleakage_archived_kernels "$fixtures" --nucleon-decay
 ./test/unit_test_nrpyleakage_physics "$fixtures/alpha_scattering_independent.bin"

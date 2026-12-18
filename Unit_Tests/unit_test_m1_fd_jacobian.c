@@ -2,7 +2,6 @@
 #include "../GRHayL/Radiation/ghl_m1_utils.h"
 #include "ghl_m1.h"
 #include "m1_helpers/m1_neutrino_helpers.h"
-#include "m1_test_utils.h"
 
 #include <float.h>
 #include <math.h>
@@ -83,28 +82,8 @@ static ghl_error_codes_t checked_newton(
         params, metric, callbacks, context, base, base, output, diagnostics);
 }
 
-static void make_primitives(ghl_primitive_quantities *restrict prims) {
-  *prims = (ghl_primitive_quantities){ 0 };
-  prims->rho = 1.0;
-  prims->eps = 0.1;
-  prims->press = 0.1;
-  prims->Y_e = 0.5;
-  prims->temperature = 1.0;
-  prims->entropy = 1.0;
-  prims->vU[1] = 0.2;
-}
-
-static void make_neutrino_parameters(ghl_m1_neutrino_parameters *restrict nu_params) {
-  *nu_params = (ghl_m1_neutrino_parameters){ .N_floor = 1.0e-12,
-                                             .mean_energy_min = 0.0,
-                                             .mean_energy_max = 0.0,
-                                             .enforce_mean_energy_bounds = 0,
-                                             .J_floor = 1.0e-14,
-                                             .Gamma_N_floor = 1.0e-12 };
-}
-
 static void
-make_rates(const double target_scale, ghl_m1_neutrino_rates *restrict rates) {
+make_jacobian_rates(const double target_scale, ghl_m1_neutrino_rates *restrict rates) {
   *rates = (ghl_m1_neutrino_rates){ 0 };
   rates->species = ghl_m1_neutrino_nux;
   rates->kappa_a_N = 1.0;
@@ -2038,10 +2017,11 @@ static void test_neutrino_implicit_partial_branches(
       const ghl_metric_quantities *metric) {
   ghl_primitive_quantities prims;
   make_primitives(&prims);
+  prims.vU[1] = 0.2;
   ghl_m1_neutrino_parameters nu;
   make_neutrino_parameters(&nu);
   ghl_m1_neutrino_rates rates;
-  make_rates(1.0, &rates);
+  make_jacobian_rates(1.0, &rates);
   const ghl_m1_neutrino_state state = { .N = 1.0, .E = 1.0 };
 
   double used_delta = 7.0;
@@ -2632,8 +2612,9 @@ static void check_analytic_frozen_jacobian(const ghl_m1_parameters *m1_params) {
   m1_setup_metric_anchor_B(&metrics[1]);
   ghl_primitive_quantities prims;
   make_primitives(&prims);
+  prims.vU[1] = 0.2;
   ghl_m1_neutrino_rates rates;
-  make_rates(1.0, &rates);
+  make_jacobian_rates(1.0, &rates);
   const double dt = 0.75;
 
   for(int m = 0; m < 2; ++m) {
@@ -2763,10 +2744,11 @@ int main(void) {
   check_observer_contract = false;
   ghl_primitive_quantities prims;
   make_primitives(&prims);
+  prims.vU[1] = 0.2;
   ghl_m1_neutrino_parameters nu_params;
   make_neutrino_parameters(&nu_params);
   ghl_m1_neutrino_rates rates;
-  make_rates(1.0, &rates);
+  make_jacobian_rates(1.0, &rates);
 
   ghl_m1_neutrino_state partial_zero_state;
   make_trigger_state(1.0, false, &partial_zero_state);
@@ -2811,7 +2793,7 @@ int main(void) {
   const double scales[3] = { 1.0e-4, 1.0, 1.0e4 };
   for(int scale_index = 0; scale_index < 3; ++scale_index) {
     ghl_m1_neutrino_rates scaled_rates;
-    make_rates(scales[scale_index], &scaled_rates);
+    make_jacobian_rates(scales[scale_index], &scaled_rates);
     ghl_m1_neutrino_state scaled_state;
     make_trigger_state(scales[scale_index], false, &scaled_state);
     check_scaled_case(

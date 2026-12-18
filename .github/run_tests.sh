@@ -217,7 +217,7 @@ code_failure() {
     ln -s "$repo_root/SLy4_3335_rho391_temp163_ye66.h5" \
       "$code_error_workdir/SLy4_3335_rho391_temp163_ye66.h5"
   fi
-  for i in {0..90}; do
+  for i in {0..94}; do
     if (cd "$code_error_workdir" && "$repo_root/test/unit_test_code_error" "$i"); then
       echo "Failed to fail!"
       exit 1
@@ -225,7 +225,6 @@ code_failure() {
       echo "Failed successfully!"
     fi
   done
-  bash .github/run_nrpyleakage_error_tests.sh
 }
 
 download_tabulated_con2prim() {

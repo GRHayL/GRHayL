@@ -32,7 +32,7 @@ bash .github/run_m1_tests.sh --noomp
 bash .github/run_m1_tests.sh --noomp --disable-hdf5
 ```
 
-The runner forwards the options, builds with `make tests`, sets the loader
+The runner forwards the options, builds with `make m1-tests`, sets the loader
 path to the configured library and runs the selected tests. It downloads the
 members listed in [fixture preparation](../../../.github/prepare_m1_fixtures.sh)
 and `transported_r2_reference.bin` at
@@ -52,13 +52,12 @@ Evidence (descriptive behavior): `run_m1_tests.sh::M1_FIXTURE_DIR`; corroboratio
 To run one local check, build its `test/unit_test_*` target after
 configuration and follow the [standalone guide](../../../docs/raw/Radiation_unit_tests.md#build-and-run).
 `unit_test_m1_rate_provider --generated-fixture` constructs a temporary EOS
-table in an HDF5 build. It also accepts a supplied table. The runner invokes
-`--alpha-regression` separately. Without HDF5 the provider test checks the
+table in an HDF5 build. It also accepts a supplied table. The alpha-scattering check reuses the generated table. Without HDF5 the provider test checks the
 disabled backend and synthetic cases. In that mode the charged-current
 coefficient test reports that its physical checks are unavailable and exits
 successfully.
 
-Evidence (descriptive behavior): `unit_test_m1_rate_provider.c::alpha_regression_only`; corroboration: `unit_test_m1_charged_current_coefficients.c::main`.
+Evidence (descriptive behavior): `unit_test_m1_rate_provider.c::test_production_alpha_scattering`; corroboration: `unit_test_m1_charged_current_coefficients.c::main`.
 
 See [CI job routing](../../architecture/ci-workflows.md#job-routing-across-test-groups)
 for the M1 matrix and the additional Clang selection.

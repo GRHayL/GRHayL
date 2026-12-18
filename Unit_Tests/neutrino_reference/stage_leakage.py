@@ -3,6 +3,7 @@
 The readers verify these records against the original GRHayL manifest. Keep
 the temporary interleaved representation out of both TestData directories.
 """
+from hashlib import sha256
 from pathlib import Path
 import os
 import struct
@@ -84,4 +85,15 @@ def stage(output, names):
 
 
 if __name__ == "__main__":
-    stage(Path(sys.argv[1]), sys.argv[2:])
+    output = Path(sys.argv[1])
+    stage(output, sys.argv[2:])
+    manifest = Path(__file__).with_name("SHA256SUMS")
+    checksums = {}
+    for line in manifest.read_text().splitlines():
+        digest, name = line.split()
+        if name in checksums:
+            raise ValueError(f"Duplicate checksum for {name}")
+        checksums[name] = digest
+    for path in output.glob("*.bin"):
+        if sha256(path.read_bytes()).hexdigest() != checksums.get(path.name):
+            raise ValueError(f"SHA-256 mismatch for {path.name}")

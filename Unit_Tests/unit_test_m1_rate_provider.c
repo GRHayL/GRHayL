@@ -2904,6 +2904,10 @@ static void test_table_provider(const char *restrict table_path) {
   context_prims.temperature = sqrt(eos.table_T_min * eos.table_T_max);
   context_prims.Y_e = 0.5 * (eos.table_Y_e_min + eos.table_Y_e_max);
   context_prims.eps = 1.0;
+  // Only the generated table has the composition used by the alpha test.
+  if(owned_provider_fixture_path != NULL) {
+    test_production_alpha_scattering(&provider, &eos, &context_prims);
+  }
   test_production_provider_context_validation(&provider, &eos, &context_prims);
   test_provider_medium_eos_adapter(&provider, &eos, &context_prims);
 
@@ -3903,81 +3907,45 @@ static void test_table_provider(const char *restrict table_path) {
           3048 + (int)bound_case);
   }
 
-  const double out_of_bounds_values[3]
-        = { 0.5 * eos.table_rho_min, 0.5 * eos.table_T_min,
-            eos.table_Y_e_min > 0.0 ? 0.5 * eos.table_Y_e_min
-                                    : 0.5 * (eos.table_Y_e_max + 1.0) };
-  const char *const bound_names[3] = { "rho", "temperature", "Ye" };
-  for(int bound = 0; bound < 3; ++bound) {
-    ghl_primitive_quantities out_of_bounds = cached_prims;
-    if(bound == 0) {
-      out_of_bounds.rho = out_of_bounds_values[bound];
-    }
-    else if(bound == 1) {
-      out_of_bounds.temperature = out_of_bounds_values[bound];
-    }
-    else {
-      out_of_bounds.Y_e = out_of_bounds_values[bound];
-    }
-    ghl_m1_neutrino_rates unchanged[ghl_m1_neutrino_species_count];
-    for(int species = 0; species < ghl_m1_neutrino_species_count; ++species) {
-      unchanged[species] = first[species];
-    }
-    const ghl_neutrino_rate_provider_cache cache_before = cache;
-    diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
-    const ghl_error_codes_t bounds_error = ghl_neutrino_rate_provider_compute_cell(
-          &provider, &cache, &diagnostics, &eos, &out_of_bounds, unchanged);
-    require_error(
-          bounds_error, ghl_error_m1_microphysics_failure, "abort-policy table bounds",
-          3042 + bound);
-    require_condition(
-          memcmp(&cache, &cache_before, sizeof(cache)) == 0
-                && same_rate_bundle(unchanged, first),
-          "abort-policy table bounds changed outputs", 3042 + bound);
-    require_condition(
-          diagnostics.table_bound_hits == 1, bound_names[bound], 3042 + bound);
-  }
-
-  const double above_bounds[3] = { 2.0 * eos.table_rho_max, 2.0 * eos.table_T_max,
-                                   0.5 * (eos.table_Y_e_max + 1.0) };
   require_condition(
         eos.table_Y_e_max < 1.0, "generated table cannot exercise an upper Ye bound",
         3047);
-  for(int bound = 0; bound < 3; ++bound) {
-    ghl_primitive_quantities out_of_bounds = cached_prims;
-    if(bound == 0) {
-      out_of_bounds.rho = above_bounds[bound];
+  const double bounds[2][3]
+        = { { .5 * eos.table_rho_min, .5 * eos.table_T_min, .5 * eos.table_Y_e_min },
+            { 2. * eos.table_rho_max, 2. * eos.table_T_max,
+              .5 * (eos.table_Y_e_max + 1.) } };
+  const char *const bound_names[3] = { "rho", "temperature", "Ye" };
+  for(int upper = 0; upper < 2; ++upper) {
+    for(int bound = 0; bound < 3; ++bound) {
+      // If the table reaches Ye = 0, only the upper bound can be exceeded physically.
+      if(!upper && bound == 2 && eos.table_Y_e_min == 0.) {
+        continue;
+      }
+      const int index = (upper ? 3047 : 3042) + bound;
+      ghl_primitive_quantities outside = cached_prims;
+      double *fields[] = { &outside.rho, &outside.temperature, &outside.Y_e };
+      *fields[bound] = bounds[upper][bound];
+      ghl_m1_neutrino_rates unchanged[ghl_m1_neutrino_species_count];
+      memcpy(unchanged, first, sizeof unchanged);
+      const ghl_neutrino_rate_provider_cache cache_before = cache;
+      diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
+      require_error(
+            ghl_neutrino_rate_provider_compute_cell(
+                  &provider, &cache, &diagnostics, &eos, &outside, unchanged),
+            ghl_error_m1_microphysics_failure, "abort-policy table bounds", index);
+      require_condition(
+            memcmp(&cache, &cache_before, sizeof cache) == 0
+                  && same_rate_bundle(unchanged, first),
+            "abort-policy table bounds changed outputs", index);
+      require_condition(diagnostics.table_bound_hits == 1, bound_names[bound], index);
     }
-    else if(bound == 1) {
-      out_of_bounds.temperature = above_bounds[bound];
-    }
-    else {
-      out_of_bounds.Y_e = above_bounds[bound];
-    }
-    ghl_m1_neutrino_rates unchanged[ghl_m1_neutrino_species_count];
-    for(int species = 0; species < ghl_m1_neutrino_species_count; ++species) {
-      unchanged[species] = first[species];
-    }
-    const ghl_neutrino_rate_provider_cache cache_before = cache;
-    diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
-    const ghl_error_codes_t bounds_error = ghl_neutrino_rate_provider_compute_cell(
-          &provider, &cache, &diagnostics, &eos, &out_of_bounds, unchanged);
-    require_error(
-          bounds_error, ghl_error_m1_microphysics_failure, "upper-bound table input",
-          3047 + bound);
-    require_condition(
-          memcmp(&cache, &cache_before, sizeof(cache)) == 0
-                && same_rate_bundle(unchanged, first),
-          "upper-bound table input changed outputs", 3047 + bound);
-    require_condition(
-          diagnostics.table_bound_hits == 1, bound_names[bound], 3047 + bound);
   }
 
   provider.table_bounds_policy = ghl_neutrino_rate_table_bounds_clamp;
   ghl_neutrino_rate_provider_cache_initialize(&cache);
   diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
   ghl_primitive_quantities out_of_bounds = cached_prims;
-  out_of_bounds.rho = out_of_bounds_values[0];
+  out_of_bounds.rho = bounds[0][0];
   require_error(
         ghl_neutrino_rate_provider_compute_cell(
               &provider, &cache, &diagnostics, &eos, &out_of_bounds, rates),
@@ -3988,17 +3956,15 @@ static void test_table_provider(const char *restrict table_path) {
         "clamped table bounds were not diagnosed", 3043);
 
   ghl_neutrino_rate_provider_cache_initialize(&cache);
-  ghl_primitive_quantities null_diagnostics_input = cached_prims;
-  null_diagnostics_input.rho = out_of_bounds_values[0];
   require_error(
         ghl_neutrino_rate_provider_compute_cell(
-              &provider, &cache, NULL, &eos, &null_diagnostics_input, rates),
+              &provider, &cache, NULL, &eos, &out_of_bounds, rates),
         ghl_success, "clamped table bounds without diagnostics", 3049);
   validate_rate_bundle(rates, 3049);
   ghl_m1_neutrino_rates cached_rates[ghl_m1_neutrino_species_count];
   require_error(
         ghl_neutrino_rate_provider_compute_cell(
-              &provider, &cache, NULL, &eos, &null_diagnostics_input, cached_rates),
+              &provider, &cache, NULL, &eos, &out_of_bounds, cached_rates),
         ghl_success, "cache hit without diagnostics", 3805);
   require_condition(
         same_rate_bundle(rates, cached_rates),
@@ -4804,44 +4770,6 @@ static void test_inelastic_material_cache(void) {
 
 #endif
 
-#ifndef GHL_DISABLE_HDF5
-/*
- * Run the alpha-scattering test separately. Use the same
- * table initialization as test_table_provider so the option
- * proves the alpha paths without unrelated suite cases.
- */
-static void test_alpha_regression_table_provider(void) {
-  // The alpha-scattering checks below assume the
-  // composition of the generated table, so other input tables stay with the
-  // standard suite path and cannot reach this driver.
-  if(!create_provider_fixture(false, false)) {
-    provider_test_error("Could not create the generated provider EOS fixture");
-  }
-  ghl_eos_parameters eos = { 0 };
-  active_provider_fixture_eos = &eos;
-  eos.eos_type = ghl_eos_tabulated;
-  eos.table_type = ghl_eos_table_stellarcollapse;
-  eos.clean_sound_speed = true;
-  const ghl_error_codes_t eos_error = ghl_initialize_tabulated_eos_functions_and_params(
-        owned_provider_fixture_path, 1.0e-7, -1.0, -1.0, 0.5, -1.0, -1.0, 2.0, -1.0,
-        -1.0, &eos);
-  require_error(eos_error, ghl_success, "alpha regression table initialization", 3230);
-  ghl_neutrino_rate_provider_context provider;
-  require_error(
-        ghl_neutrino_rate_provider_initialize_nrpyleakage(&provider), ghl_success,
-        "alpha regression provider initialization", 3230);
-  ghl_primitive_quantities context_prims = { 0 };
-  context_prims.rho = sqrt(eos.table_rho_min * eos.table_rho_max);
-  context_prims.temperature = sqrt(eos.table_T_min * eos.table_T_max);
-  context_prims.Y_e = 0.5 * (eos.table_Y_e_min + eos.table_Y_e_max);
-  context_prims.eps = 1.0;
-  test_production_alpha_scattering(&provider, &eos, &context_prims);
-  ghl_tabulated_free_memory(&eos);
-  active_provider_fixture_eos = NULL;
-  cleanup_provider_fixture();
-}
-#endif
-
 static void test_reference_cache_without_diagnostics(void) {
   m1_test_reference_provider_context provider;
   require_error(
@@ -4960,29 +4888,9 @@ static void test_inverse_rate_validation(void) {
 }
 
 int main(int argc, char **argv) {
-  const bool alpha_regression_only
-        = argc == 2 && strcmp(argv[1], "--alpha-regression") == 0;
   if(argc > 2) {
-    cleanup_provider_fixture();
     ghl_error(
-          "Usage: %s [StellarCollapse EOS table path|--generated-fixture|"
-          "--alpha-regression]\n",
-          argv[0]);
-  }
-  if(alpha_regression_only) {
-#ifndef GHL_DISABLE_HDF5
-    test_alpha_regression_table_provider();
-#else
-    test_disabled_provider_backend();
-#endif
-    ghl_info(
-          "M1 rate-provider alpha regression passed%s\n",
-#ifndef GHL_DISABLE_HDF5
-          ", table-backed cases");
-#else
-          "");
-#endif
-    return 0;
+          "Usage: %s [StellarCollapse EOS table path|--generated-fixture]\n", argv[0]);
   }
 
   m1_test_rng rng = { .state = UINT64_C(0x4d3150524f564944) };
