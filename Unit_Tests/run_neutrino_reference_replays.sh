@@ -6,9 +6,8 @@ export LD_LIBRARY_PATH="$PWD/build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 fixtures=$(mktemp -d)
 trap 'rm -rf -- "$fixtures"' EXIT
 references=Unit_Tests/neutrino_reference
-neutrinos=$(<.github/neutrino-replay-testdata-ref)
 radiation=$(<.github/radiation-testdata-ref)
-[[ $neutrinos =~ ^[0-9a-f]{40}$ && $radiation =~ ^[0-9a-f]{40}$ ]]
+[[ $radiation =~ ^[0-9a-f]{40}$ ]]
 url=https://raw.githubusercontent.com/GRHayL/TestData
 
 # Download the additional data here. The leakage runner handles the other inputs.
@@ -18,7 +17,7 @@ python3 "$references/stage_leakage.py" "$fixtures" \
   stimulated_cc_reference.bin electron_pair_annihilation_reference.bin \
   pair_annihilation_energy_reference.bin nc_recoil_cold_reference.bin
 
-for name in neps_{nue,anue,nux}_independent.bin transported_r2_reference.bin \
+for name in neps_{nue,anue,nux}_independent.bin \
     transported_alpha_nulib_comparison.bin electron_pair_occupation_reference.bin; do
   if [[ -n ${M1_FIXTURE_DIR:-} && -f $M1_FIXTURE_DIR/$name ]]; then
     cp "$M1_FIXTURE_DIR/$name" "$fixtures/"
@@ -69,17 +68,10 @@ for file in "$fixtures"/*.bin; do
   fi
   (cd "$fixtures" && printf '%s  %s\n' "$digest" "$name" | "${checksum[@]}" -c)
 done
-make test/unit_test_nrpyleakage_{material_rates,legacy_rates,classifier_fallback,archived_kernels,physics,interactions,nc_recoil} \
-     test/unit_test_m1_{archived_interactions,spectral_opacity,heavy_inelastic,interaction_boundaries,collision_rhs,charged_current_coefficients}
-bash ".github/run_nrpyleakage_tests.sh" enabled enabled
+make test/unit_test_nrpyleakage_{archived_kernels,nc_recoil} test/unit_test_m1_archived_interactions
 ./test/unit_test_nrpyleakage_archived_kernels "$fixtures" --comparisons
 ./test/unit_test_nrpyleakage_nc_recoil "$fixtures/nc_recoil_nulib_nurates.bin" "$fixtures/nc_recoil_cold_reference.bin"
 ./test/unit_test_m1_archived_interactions "$fixtures" --comparisons
-./test/unit_test_m1_spectral_opacity "$fixtures/transported_r2_reference.bin"
-./test/unit_test_m1_charged_current_coefficients
-./test/unit_test_m1_interaction_boundaries
-./test/unit_test_m1_collision_rhs
-./test/unit_test_m1_heavy_inelastic
 
 results="${NEPS_BUILD:-$(mktemp -d)}"
 for species in nue anue nux; do

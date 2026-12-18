@@ -84,8 +84,10 @@ bash Unit_Tests/run_neutrino_reference_replays.sh
 For offline runs set `NEUTRINO_FIXTURE_DIR` to the pinned `Neutrinos/`
 directory and `M1_FIXTURE_DIR` to the pinned `radiation/` directory.
 The script also accepts the independent NEPS files in `NEUTRINO_FIXTURE_DIR`.
-It leaves both directories unchanged. The leakage runner verifies its own
-inputs before running the shared interaction checks.
+The script leaves both directories unchanged. It runs the additional
+comparisons only. The [M1 suite](../../../.github/run_m1_tests.sh) checks
+transported opacity and the [leakage suite](../../../.github/run_nrpyleakage_tests.sh)
+checks the shared interaction rates.
 
 Both builds compile the [archived M1 driver](../../../Unit_Tests/unit_test_m1_archived_interactions.c).
 Without HDF5 it returns success without reading data. With HDF5 it takes
@@ -144,7 +146,7 @@ source comparisons cover instantaneous projection with supplied coefficients.
 Implicit endpoints, closure exceptions and the bounds of comparison are
 discussed in [compatibility evidence](compatibility-evidence.md).
 
-Evidence (descriptive behavior): `run_m1_tests.sh::run_m1_fixture_test`.
+Evidence (descriptive behavior): `run_m1_tests.sh::unit_test_m1_diffusion_flux`.
 
 ### Material, interaction and solver tests
 

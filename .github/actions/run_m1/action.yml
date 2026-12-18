@@ -7,8 +7,8 @@ inputs:
   hdf5:
     description: Whether HDF5 is enabled
     required: true
-  clang-coverage:
-    description: Instrument the Clang build for LLVM coverage
+  coverage:
+    description: Instrument the build for coverage
     default: 'false'
   fixture-dir:
     description: Optional raw or gzip fixture directory; empty downloads pinned TestData
@@ -34,7 +34,7 @@ runs:
           gcc) export CC=gcc ;;
           clang)
             export CC=clang
-            if [[ "${{ inputs.clang-coverage }}" == true ]]; then
+            if [[ "${{ inputs.coverage }}" == true ]]; then
               configure_args+=(--cflags='-fprofile-instr-generate -fcoverage-mapping')
             fi
             ;;
@@ -44,7 +44,7 @@ runs:
             ;;
           *) echo "Unsupported compiler: $M1_COMPILER" >&2; exit 1 ;;
         esac
-        if [[ "$RUNNER_OS" == Linux && "$M1_COMPILER" == gcc ]]; then
+        if [[ "${{ inputs.coverage }}" == true && "$M1_COMPILER" == gcc ]]; then
           configure_args+=(--cflags='-ftest-coverage -fprofile-arcs')
         fi
         if [[ "$RUNNER_OS" == macOS ]]; then

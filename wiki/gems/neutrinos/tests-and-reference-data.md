@@ -66,9 +66,18 @@ Evidence (scientific/interface requirement): `Unit_Tests/neutrino_reference/stag
 
 ### CI Workflow Selection
 
-The aggregate runner and selected Ubuntu GCC and Clang jobs run the focused suite. The Ubuntu Clang job without recoil compiles the scalar decay path with `NRPYL_DISABLE_DECAY_AVX2`. The Ubuntu 24.04 luminosity job also runs the material-rate test under QEMU when the host lacks AVX2, so the coverage check still sees the vector quadrature. Instrumented Linux jobs collect native GCC coverage with gcovr and Clang coverage with LLVM tools. Codecov targets 100% patch coverage. The Ubuntu Clang pull-request job combines feature configurations with the common error tests and requires 100% of changed executable lines and source branch outcomes. [Focused runner](../../../.github/run_nrpyleakage_tests.sh) · [Coverage action](../../../.github/actions/code-coverage/action.yml) · [Codecov policy](../../../codecov.yml)
+The Ubuntu GCC and Clang jobs run the [focused suite](../../../.github/run_nrpyleakage_tests.sh).
+Clang also tests the default no-HDF5 build and a build without recoil that uses
+`NRPYL_DISABLE_DECAY_AVX2` for scalar decay. The Ubuntu Clang luminosity job uses
+QEMU for vector quadrature if the runner lacks AVX2. The aggregate runner,
+including macOS, and Ubuntu Intel run the physics, classifier and interaction
+checks without the focused reference data.
 
-Evidence (CI behavior): `github-actions-Ubuntu-clang.yml::nrpyleakage-patch-coverage`; corroboration: `check_nrpyleakage_branches.py::main`.
+The [coverage action](../../../.github/actions/code-coverage/action.yml) sends
+the compiler reports to [Codecov](../../../codecov.yml), which checks patch
+coverage across the repository.
+
+Evidence (CI behavior): `github-actions-Ubuntu-clang.yml::run_nrpyleakage_tests.sh`; corroboration: `run_tests.sh::neutrino_rates`, `codecov.yml::patch`.
 
 ## Sources
 
@@ -98,7 +107,6 @@ Evidence (CI behavior): `github-actions-Ubuntu-clang.yml::nrpyleakage-patch-cove
 - [Focused runner](../../../.github/run_nrpyleakage_tests.sh)
 - [Coverage action](../../../.github/actions/code-coverage/action.yml)
 - [Codecov policy](../../../codecov.yml)
-- [Patch coverage check](../../../.github/actions/code-coverage/check_nrpyleakage_branches.py)
 
 ## See Also
 

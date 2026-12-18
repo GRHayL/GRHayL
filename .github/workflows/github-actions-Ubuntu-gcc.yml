@@ -35,7 +35,7 @@ jobs:
         with:
           compiler: ${{ matrix.compiler }}
           hdf5: ${{ matrix.hdf5 }}
-          clang-coverage: ${{ matrix.os == 'ubuntu-24.04' && matrix.compiler == 'clang' }}
+          coverage: ${{ matrix.os == 'ubuntu-24.04' && (matrix.compiler == 'clang' || (matrix.compiler == 'gcc' && matrix.hdf5 == 'enabled')) }}
 
       - name: Replay cross-code and independent interaction references
         if: matrix.os == 'ubuntu-24.04' && matrix.compiler != 'intel' && matrix.hdf5 == 'enabled'
@@ -45,7 +45,8 @@ jobs:
         uses: ./.github/actions/code-coverage
         with:
           compiler: clang
-          m1-tests: 'true'
+          extra-objects: ./test/unit_test_m1_* ./test/unit_test_rusanov_flux
+          fail-on-upload-error: 'true'
       - name: Measure M1 coverage
         id: coverage
         if: matrix.os == 'ubuntu-24.04' && matrix.compiler == 'gcc' && matrix.hdf5 == 'enabled'
@@ -56,7 +57,7 @@ jobs:
             --filter 'GRHayL/(Radiation/|include/ghl_m1\.h$|GRHayL_Core/abort_if_error\.c$)' \
             --xml m1-coverage.xml --print-summary --fail-under-line 100 --fail-under-branch 100 || status=$?
           if [[ -f m1-coverage.xml ]]; then
-            bash .github/actions/code-coverage/normalize_headers.sh gcc m1-coverage.xml
+            sed -i 's|filename="build/include/ghl/|filename="GRHayL/include/|g' m1-coverage.xml
           fi
           exit "$status"
       - uses: codecov/codecov-action@v5
@@ -416,8 +417,8 @@ jobs:
           if [[ "${{ matrix.test-function }}" == nrpyleakage_luminosities ]]; then
             ref=$(cat .github/nrpyleakage-luminosities-testdata-ref)
           fi
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${ref}/Neutrinos/${{ matrix.test-function }}_unperturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${ref}/Neutrinos/${{ matrix.test-function }}_perturbed.bin
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${ref}/Neutrinos/${{ matrix.test-function }}_unperturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${ref}/Neutrinos/${{ matrix.test-function }}_perturbed.bin"
           curl -f --retry 5 -O https://stellarcollapse.org/EOS/SLy4_3335_rho391_temp163_ye66.h5.bz2 && bunzip2 SLy4_3335_rho391_temp163_ye66.h5.bz2
       - name: Run neutrinos unit test for ${{ matrix.test-function }} function
         run: |
@@ -427,7 +428,6 @@ jobs:
         uses: ./.github/actions/code-coverage
         with:
           compiler: 'gcc'
-          nrpyleakage-tests: ${{ matrix.test-function == 'nrpyleakage_optically_thin_gas' }}
 
   con-to-prim-tabulated:
     strategy:

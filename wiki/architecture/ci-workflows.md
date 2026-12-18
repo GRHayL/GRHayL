@@ -42,24 +42,24 @@ Evidence (CI behavior): `github-actions-MacOS-gcc.yml::macos-tests`; corroborati
 | `flux` / `reconstruction` | `hybrid_flux`, `tabulated_flux` (pinned via `.github/et-legacy-testdata-ref`; only `tabulated_flux` fetches LS220); `PLM_reconstruction`, `WENOZ_reconstruction` |
 | `neutrinos` | Optically thin gas, constant-density sphere, and luminosity replays. Selected Ubuntu legs also run the [focused interaction tests](../gems/neutrinos/tests-and-reference-data.md#focused-tests). |
 | `radiation-m1` | Runs the [M1 suite](../../.github/run_m1_tests.sh) in both HDF5 modes with GCC and Clang on Ubuntu 22.04, Ubuntu 24.04, macOS 15 and macOS 26. Both Ubuntu images also run Intel. The Ubuntu 24.04 GCC and Clang builds with HDF5 run the [interaction replays](../gems/radiation-m1/tests-and-fixtures.md#neutrino-interaction-reference-replays). (Ev: `github-actions-Ubuntu-gcc.yml::radiation-m1`) |
-| `neutrinos` (Ubuntu 24.04 Clang, luminosity job) | Runs [M1 callers of shared rates](../gems/radiation-m1/tests-and-fixtures.md#build-and-execution) for the provider, interaction boundaries, error handling and material rates. (Ev: `github-actions-Ubuntu-clang.yml::unit_test_m1_material_rates`) |
+| `neutrinos` (Ubuntu 24.04 Clang, optically thin gas) | Tests the M1 rate provider without recoil. (Ev: `github-actions-Ubuntu-clang.yml::unit_test_m1_rate_provider`) |
 | `induction-interpolators` / `induction-flux` | Cell/vertex interpolation variants and vector-potential HLL flux variants |
 | `compose-regularized-eos` (Ubuntu-GCC only) | Python CompOSE 100% line/branch coverage, synthetic conversion, and StellarCollapse C integration |
 
 Both workflows build the [shared material API](../gems/radiation-m1/api-build-boundary.md#material-api-prerequisite)
 and its M1 callers from a single checkout.
 
-Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::radiation-m1` and `github-actions-Ubuntu-clang.yml::unit_test_m1_material_rates`.
+Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::radiation-m1` and `github-actions-Ubuntu-clang.yml::unit_test_m1_rate_provider`.
 
 ### Composite Actions, Coverage Caveats, And `codecov.yml`
 
 - `.github/actions/OS_setup/action.yml` on Linux runners deletes each regular file under `/etc/apt/sources.list.d` that contains `packages.microsoft.com` or `dl.google.com`, then installs compiler and HDF5 dependencies.
 - `.github/actions/compile_GRHayL/action.yml` runs `configure`, `make tests datagen`, and `make install` (data generators are compiled only, not executed).
-- On Linux the coverage action writes `coverage.xml` with gcovr for GCC and `coverage.lcov` with LLVM tools for Clang. It uploads native compiler coverage to Codecov and retains reports for focused NRPyLeakage jobs. The Intel and macOS collection bodies in the composite action are commented out.
-- The `run_m1` action adds `-ftest-coverage -fprofile-arcs` for GCC on Linux. After the interaction replays, gcovr checks 100% line and branch coverage for Radiation, `ghl_m1.h` and `abort_if_error.c`. The dedicated `m1` Codecov upload includes the report even when the threshold fails. Both Ubuntu 24.04 Clang M1 builds include the test executables in the LLVM export to cover inline functions. Codecov finalization waits for the M1 matrix and skips notification on failure or cancellation. The Clang luminosity job invokes `code-coverage` after the M1 callers and the luminosity test.
+- Linux GCC jobs use gcovr and the default Codecov report search. Clang merges the profiles from each executable and exports `coverage.lcov`. Jobs that test inline functions supply the relevant executables through `extra-objects`.
+- The `run_m1` action adds `-ftest-coverage -fprofile-arcs` only for the Ubuntu 24.04 GCC build with HDF5. After the interaction replays, gcovr checks 100% line and branch coverage for Radiation, `ghl_m1.h` and `abort_if_error.c`. The dedicated `m1` Codecov upload includes the report even when the threshold fails. Both Ubuntu 24.04 Clang M1 builds include the test executables in the LLVM export to cover inline functions. Codecov finalization waits for the M1 matrix and skips notification on failure or cancellation.
 - `codecov.yml` defines per-gem components, ignores test paths, targets 100% global patch coverage, defers notifications until explicit finalization, and documents validation via `curl -X POST --data-binary @codecov.yml https://codecov.io/validate`. Codecov receives the general C reports and the dedicated M1 report. The Ubuntu-GCC `compose-regularized-eos` job enforces 100% Python line and branch coverage with `coverage report --fail-under=100` and uploads no report.
 
-Evidence (CI behavior): `.github/actions/run_m1/action.yml::-ftest-coverage`; corroboration: `github-actions-Ubuntu-clang.yml::unit_test_m1_material_rates`.
+Evidence (CI behavior): `.github/actions/run_m1/action.yml::-ftest-coverage`; corroboration: `github-actions-Ubuntu-clang.yml::unit_test_m1_rate_provider`.
 
 Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::compose-regularized-eos`.
 

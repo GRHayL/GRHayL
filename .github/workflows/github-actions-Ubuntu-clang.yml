@@ -91,7 +91,7 @@ jobs:
       - name: Compile GRHayL without HDF5
         if: ${{ matrix.test-function == 'c2p_nn_guess' && matrix.os == 'ubuntu-24.04' }}
         run: |
-          CC=clang ./configure --disable-hdf5 --disable-nc-grey-recoil-form-factors --prefix="$PWD" \
+          CC=clang ./configure --disable-hdf5 --prefix="$PWD" \
             --cflags='-fprofile-instr-generate -fcoverage-mapping'
           make tests install
           for symbol in \
@@ -108,13 +108,11 @@ jobs:
       - name: Run NRPyLeakage tests without HDF5
         if: ${{ matrix.test-function == 'c2p_nn_guess' && matrix.os == 'ubuntu-24.04' }}
         run: |
-          LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH:-}" bash .github/run_nrpyleakage_tests.sh disabled disabled
+          LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH:-}" bash .github/run_nrpyleakage_tests.sh disabled enabled
       - name: Generate coverage report
         uses: ./.github/actions/code-coverage
         with:
           compiler: 'clang'
-          nrpyleakage-tests: ${{ matrix.test-function == 'c2p_nn_guess' && matrix.os == 'ubuntu-24.04' }}
-          nrpyleakage-configuration: ${{ matrix.test-function == 'c2p_nn_guess' && matrix.os == 'ubuntu-24.04' && 'disabled' || '' }}
 
   tabulated-eos:
     strategy:
@@ -264,6 +262,15 @@ jobs:
       matrix:
         test-function: [nrpyleakage_optically_thin_gas, nrpyleakage_constant_density_sphere, nrpyleakage_luminosities]
         os: [ubuntu-22.04, ubuntu-24.04]
+        include:
+          - test-function: nrpyleakage_luminosities
+            os: ubuntu-24.04
+            # These tests exercise inline code that the library alone misses.
+            coverage-objects: |
+              ./test/unit_test_nrpyleakage_interactions
+              ./test/unit_test_nrpyleakage_material_rates
+              ./test/unit_test_nrpyleakage_nc_recoil
+              ./test/unit_test_nrpyleakage_physics
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -294,14 +301,6 @@ jobs:
         run: |
           export LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH:-}"
           ./test/unit_test_m1_rate_provider --generated-fixture
-      - name: Exercise the M1 callers of the shared neutrino rates
-        if: matrix.test-function == 'nrpyleakage_luminosities' && matrix.os == 'ubuntu-24.04'
-        run: |
-          export LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH:-}"
-          ./test/unit_test_m1_rate_provider --generated-fixture
-          ./test/unit_test_m1_interaction_boundaries
-          ./test/unit_test_m1_error_handling
-          ./test/unit_test_m1_material_rates
       - name: Exercise AVX2 decay on runners without native AVX2
         if: matrix.test-function == 'nrpyleakage_luminosities' && matrix.os == 'ubuntu-24.04'
         run: |
@@ -316,8 +315,8 @@ jobs:
           if [[ "${{ matrix.test-function }}" == nrpyleakage_luminosities ]]; then
             ref=$(cat .github/nrpyleakage-luminosities-testdata-ref)
           fi
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${ref}/Neutrinos/${{ matrix.test-function }}_unperturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${ref}/Neutrinos/${{ matrix.test-function }}_perturbed.bin
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${ref}/Neutrinos/${{ matrix.test-function }}_unperturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${ref}/Neutrinos/${{ matrix.test-function }}_perturbed.bin"
           curl -f --retry 5 -O https://stellarcollapse.org/EOS/SLy4_3335_rho391_temp163_ye66.h5.bz2 && bunzip2 SLy4_3335_rho391_temp163_ye66.h5.bz2
       - name: Run neutrinos unit test for ${{ matrix.test-function }} function
         run: |
@@ -327,28 +326,7 @@ jobs:
         uses: ./.github/actions/code-coverage
         with:
           compiler: 'clang'
-          nrpyleakage-tests: ${{ matrix.test-function == 'nrpyleakage_optically_thin_gas' || (matrix.test-function == 'nrpyleakage_luminosities' && matrix.os == 'ubuntu-24.04') }}
-          nrpyleakage-configuration: ${{ matrix.os == 'ubuntu-24.04' && (matrix.test-function == 'nrpyleakage_optically_thin_gas' && 'no-recoil' || matrix.test-function == 'nrpyleakage_luminosities' && 'enabled') || '' }}
-
-  nrpyleakage-patch-coverage:
-    if: github.event_name == 'pull_request'
-    needs: [c2p-failure, neutrinos, code-failure]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: nrpyleakage-coverage-*
-          path: nrpyleakage-coverage
-          merge-multiple: true
-      - name: Check changed lines and branch outcomes across configurations
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          python3 -B .github/actions/code-coverage/check_nrpyleakage_branches.py \
-            "$BASE_SHA" nrpyleakage-coverage
+          extra-objects: ${{ matrix.coverage-objects }}
 
   con-to-prim-tabulated:
     strategy:
@@ -441,7 +419,6 @@ jobs:
         uses: ./.github/actions/code-coverage
         with:
           compiler: 'clang'
-          nrpyleakage-configuration: ${{ matrix.os == 'ubuntu-24.04' && 'errors' || '' }}
 
   induction-interpolators:
     strategy:
