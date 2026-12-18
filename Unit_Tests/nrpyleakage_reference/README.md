@@ -4,8 +4,10 @@ The focused tests read binary reference data from TestData's `Neutrinos/`
 directory. The required files depend on the HDF5 and recoil settings.
 
 The versioned reference files start with an eight-byte identifier and a
-little-endian 64-bit case count. V1 stores one endpoint per case. V2 and V3
-store adjacent baseline and perturbed endpoints. The V3 NuLib and WeakRates
+little-endian 64-bit case count. V1 normally stores one endpoint per case.
+The original LS220 capture file, `material_capture_reference.bin` (`GHLCCT01`),
+stores two endpoints per case. V2 and V3 store adjacent baseline and
+perturbed endpoints. The V3 NuLib and WeakRates
 panels retain the first occurrence of each distinct complete pair.
 
 The focused runner uses the full commit SHA in
@@ -127,10 +129,9 @@ export LD_LIBRARY_PATH="$PWD/build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
 The capture test checks both slope ratios against exact FD and NuRates
 values before applying the FD fit correction. The prepared material tests
-use the chemical potentials and free fractions stored in the fixtures.
+use the chemical potentials and free fractions stored in the reference files.
 They need no EOS table. Rest-frame damping and half-equilibrium sources
-are derived from the material rates. The M1 tests exercise the collision
-and spectral opacity routines directly.
+are derived from the material rates.
 
 | File stem | Header | Records |
 | --- | --- | --- |

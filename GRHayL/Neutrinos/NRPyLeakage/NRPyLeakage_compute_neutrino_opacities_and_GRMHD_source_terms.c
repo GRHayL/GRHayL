@@ -882,7 +882,11 @@ static ghl_error_codes_t nrpyl_material_rates(
   return ghl_success;
 }
 
-/* The configurable leakage call uses the legacy nonfinite-output fallback. */
+/*
+ * Before returning ghl_error_nrpyleakage_nonfinite_output, replace each
+ * nonfinite R or Q source with zero and each nonfinite opacity with
+ * 1.e-15 cm^-1 converted to geometrized units.
+ */
 ghl_error_codes_t
 NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_config(
       const ghl_nrpyleakage_config *restrict config,
@@ -900,7 +904,7 @@ NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_config(
 }
 
 /*
- * Publish the combined leakage outputs and pair coefficients only on success.
+ * Write the opacities, sources and pair coefficients only if all calculations succeed.
  * The caller can reuse the coefficients for the same fluid state, optical
  * depths, and interaction selection.
  */

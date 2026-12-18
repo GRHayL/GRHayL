@@ -33,7 +33,7 @@ Evidence (scientific/interface requirement): `ghl_radiation.h::ghl_neutrino_opac
 
 `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coefficients` extracts an optical-depth-dependent packet alongside leakage outputs. The explicit evaluator `NRPyLeakage_compute_pair_sources` consumes a packet, supplied radiation moments, and base opacities that exclude the additional inverse-pair extinction. `NRPyLeakage_compute_pair_sources_with_number_scale` also accepts a positive number-source unit conversion factor. See the [public declarations](../../../GRHayL/include/ghl_nrpyleakage.h) and [pair conventions](optional-interaction-physics.md#grey-electron-flavor-pair-sources).
 
-The [legacy kernel](../../../GRHayL/include/ghl_nrpyleakage_legacy_rates.h) uses caller-supplied thermochemistry, degeneracies and channel mask. Material v1 uses LTE degeneracies.
+See [legacy channel masks and degeneracies](implementation-flow.md#legacy-rates-from-supplied-thermochemistry) and [pair blocking and number conversion](implementation-flow.md#pair-blocking-and-number-conversion).
 
 The host handles mesh traversal, optical-depth iteration, transport, metric projections and time integration.
 
@@ -41,7 +41,7 @@ Evidence (descriptive behavior): `ghl_nrpyleakage.h::NRPyLeakage_compute_neutrin
 
 ### Interaction Selection
 
-Start with `NRPyLeakage_default_config()` and a zero-initialized medium. Use compatible selections when computing optical depths and leakage rates.
+Start with `NRPyLeakage_default_config()` and a zero-initialized medium. A zero-initialized configuration disables all channels. Use compatible selections for optical depths and leakage rates.
 
 Evidence (descriptive behavior): `ghl_nrpyleakage.h::NRPyLeakage_default_config`.
 
@@ -100,7 +100,7 @@ Evidence (descriptive behavior): `ghl_nrpyleakage_material.h::NRPyLeakage_comput
 The species order is `nue`, `anue`, `nux`. Charged-current rates have only the two electron flavors. The `capture` output includes decay and inverse decay when selected. Heavy moments and thermal emissivities are per physical species. Multiply extensive quantities by four for a four-species group and keep its opacity per species. `scatter_e2` and `scatter_fixed` are the transport sums. Individual terms are already included in those sums. Separate subnormal rounding can make their sum differ from the published aggregate.
 The entire recoil-corrected free-nucleon contribution goes in `scatter_fixed`. Uncorrected free-nucleon scattering and both coherent terms go in `scatter_e2`.
 
-With the same configuration, medium, and EOS inputs as above, request the local rates and an LTE-anchored pair packet. Pass a null final argument to skip the packet.
+Include `ghl_nrpyleakage_material.h` for the following call. Reuse the inputs above to request local rates and an LTE pair packet. Pass a null final argument to skip the packet.
 
 ```c
 ghl_nrpyleakage_material_rates_v1 material;
@@ -118,7 +118,7 @@ If an equilibrium density rounds to zero, use the logarithms for detailed balanc
 
 Call `NRPyLeakage_compute_prepared_relaxation_rates_v1` when only stimulated capture is needed. If `capture_relaxation_eligible` is true, read `eta_unblocked` and `kappa_relaxation` for capture. The blocked emissivity and ordinary opacity may be omitted and set to zero. Ineligible capture retains the full ordinary rates. Decay and range-sensitive states use the full calculation. Pair, thermal and scattering outputs are unchanged.
 
-Evidence (scientific/interface requirement): `ghl_nrpyleakage_material.h::NRPyLeakage_compute_prepared_material_rates_v1`; corroboration: `ghl_nrpyleakage_material.h::NRPyLeakage_compute_prepared_material_rates_log_lte`.
+Evidence (scientific/interface requirement): `ghl_nrpyleakage_material.h::NRPyLeakage_compute_prepared_relaxation_rates_v1`; corroboration: `ghl_nrpyleakage_material.h::NRPyLeakage_compute_prepared_material_rates_v1`, `ghl_nrpyleakage_material.h::NRPyLeakage_compute_prepared_material_rates_log_lte`.
 
 Null configuration and medium pointers use leakage defaults. Disabled terms vanish. Positive rates can round to zero. Use stimulated relaxation only when `capture_relaxation_eligible` holds. The slope equals unblocked emissivity divided by the LTE moment and light speed. Disabling blocking or the shift for active capture clears eligibility and both slopes. Decay alone always uses the EOS gap. `capture_selected` records requested channels even at zero abundance.
 
@@ -135,7 +135,7 @@ Follow the pointer and domain requirements in each declaration. The leakage call
 - Luminosities carry `W * alpha^2 * sqrt(det(gamma_ij))` and require finite positive lapse, finite `W >= 1`, and a finite positive-definite spatial metric (a nonnegative determinant alone is insufficient). Each returned luminosity is a pointwise coordinate-volume integrand; total luminosity integrates over coordinate volume without a second `sqrt(gamma)`.
 - `NRPyLeakage_optical_depths_PathOfLeastResistance` expects `dxx[3]` in `(x, y, z)` order, metric stencils ordered `[minus-one, center, plus-one]`, finite positive cell widths and face-averaged diagonal metrics, and finite nonnegative opacities and optical depths.
 
-`GRHayL/include/ghl_nrpyleakage.h` defines all physical constants, switches, unit macros, `robust_isnan`, `robust_isfinite`, and `NRPYLEAKAGE_FD_OR_RETURN`. On IEEE binary64 systems, `robust_isnan` and `robust_isfinite` use alias-safe `memcpy` to `uint64_t` with exponent/fraction bit masks, falling back to C99 predicates on non-binary64 targets. Because unsafe floating-point flags can corrupt preceding arithmetic, `configure` rejects `-ffast-math`, `-Ofast`, `-ffinite-math-only`, `-funsafe-math-optimizations`, `-fassociative-math`, `-freciprocal-math`, `-fno-signed-zeros`, `-fno-trapping-math`, Intel `-ftz`, and Intel fast floating-point models, probes predefined fast/finite-only macros and gradual underflow, and appends `-fp-model=precise -no-ftz` for Intel LLVM (which direct builds and executable links must retain).
+See `ghl_nrpyleakage.h` for physical constants, unit conversions and `NRPYLEAKAGE_FD_OR_RETURN`. On IEEE binary64 systems, `robust_isnan` and `robust_isfinite` copy bits to `uint64_t` with `memcpy` and inspect the exponent and fraction. Other targets use C99 predicates. Follow the [floating-point build requirements](../../architecture/build-and-configure.md) to preserve finite checks and gradual underflow, including when linking the application.
 
 Evidence (normative rule): `configure::no-ftz`; corroboration: `ghl_nrpyleakage.h::robust_isfinite`.
 
@@ -144,37 +144,39 @@ Evidence (normative rule): `configure::no-ftz`; corroboration: `ghl_nrpyleakage.
 The legacy state constructor and raw-rate evaluators preserve outputs on error. Missing pointers, nonfinite inputs, invalid density, temperature or electron fraction, and unknown channel bits give `ghl_error_nrpyleakage_medium_invalid`. Finite free fractions outside interpolation tolerance and nucleon blocking failures, including density overflow in cgs units, give `ghl_error_nrpyleakage_blocking`. Unrepresentable calculated moments and rates give `ghl_error_nrpyleakage_nonfinite_output`. The standalone `NRPyLeakage_normalize_free_fractions` also reports nonfinite fractions as blocking errors.
 
 - **Fermi–Dirac helper.** Supports keys 0 through 5. An unsupported key sets the result to zero and returns `ghl_error_invalid_fermi_dirac_integral_key`.
-- **EOS-dependent leakage.** No-HDF5 builds return `ghl_error_used_disabled_hdf5` before table access. EOS callback errors are propagated. The opacity, combined-source, and luminosity calls retain final sanitizers that replace nonfinite outputs with numerical fallback values and return `ghl_error_nrpyleakage_nonfinite_output`. A successful result can also include intermediate `EnsureFinite` fallbacks.
+- **EOS-dependent leakage.** No-HDF5 builds return `ghl_error_used_disabled_hdf5` before table access. EOS callback errors are propagated. At final writeback the ordinary leakage calls replace nonfinite components and return `ghl_error_nrpyleakage_nonfinite_output`. The replacement is zero for `R_source`, `Q_source` and luminosities, and `1.e-15 cm^-1` converted to geometric units for opacity. Finite components retain their values. A successful result can also include intermediate `EnsureFinite` fallbacks.
 - **Material rates.** Missing inputs or invalid states give `ghl_error_nrpyleakage_medium_invalid`. Valid calls without HDF5 give `ghl_error_used_disabled_hdf5`. An invalid EOS type or missing chemistry callback gives `ghl_error_invalid_eos_type`. EOS errors propagate. Missing composition, unsupported recoil and unrepresentable coefficients can give `ghl_error_nrpyleakage_medium_unavailable`, `ghl_error_nrpyleakage_blocking` and `ghl_error_nrpyleakage_nonfinite_output`, respectively. Keep arguments disjoint. Errors preserve outputs.
 - **Recoil query.** An unsupported build, incompatible weak constants, or an invalid or out-of-domain state returns `ghl_error_nrpyleakage_blocking` and preserves the factor array. A configured leakage request with active recoil targets can also return this error. The caller controls logging for recoil errors.
-- **Pair interfaces.** The combined leakage/packet extractor and explicit evaluator publish outputs only on success. Invalid pair data or masks can return `ghl_error_nrpyleakage_pair_invalid`. Keep inputs and outputs disjoint and check the status before consuming either output.
+- **Pair interfaces.** The combined leakage/packet extractor and explicit evaluator write outputs only on success. Invalid pair data or masks can return `ghl_error_nrpyleakage_pair_invalid`. Keep inputs and outputs disjoint and check the status before consuming either output.
 - **Optical-depth stencil.** The routine returns `void` and relies on the caller to supply valid stencil data.
 
 Evidence (descriptive behavior): `NRPyLeakage_Fermi_Dirac_integrals.c::NRPyLeakage_Fermi_Dirac_integrals`; corroboration: `ghl.h::ghl_error_nrpyleakage_blocking`.
 
+Evidence (descriptive behavior): `NRPyLeakage_rate_helpers.h::nrpyl_sanitize_opacities`; corroboration: `NRPyLeakage_rate_helpers.h::nrpyl_sanitize_sources`, `NRPyLeakage_rate_helpers.h::nrpyl_sanitize_luminosities`.
+
 ## Sources
 
-- [Material-rate declarations](../../../GRHayL/include/ghl_nrpyleakage_material.h) - units, LTE anchor, and writeback guarantees
-- [Medium and pair declarations](../../../GRHayL/include/ghl_nrpyleakage_medium.h) - composition and inverse-process masks
-- [Recoil declaration](../../../GRHayL/include/ghl_nrpyleakage_nc_recoil.h) - public query and supported domain
-- [Legacy rate declaration](../../../GRHayL/include/ghl_nrpyleakage_legacy_rates.h) - compatibility evaluator
-
-- [GRHayL/include/ghl_radiation.h](../../../GRHayL/include/ghl_radiation.h) - `ghl_neutrino_luminosities`, `ghl_neutrino_opacities`, `ghl_neutrino_optical_depths`
-- [GRHayL/include/ghl_nrpyleakage.h](../../../GRHayL/include/ghl_nrpyleakage.h) - public declarations, unit/physical constants, `robust_isnan`, `robust_isfinite`, `NRPYLEAKAGE_FD_OR_RETURN`
-- [GRHayL/include/ghl.h](../../../GRHayL/include/ghl.h) - `ghl_eos_parameters`, `ghl_error_codes_t`, `ghl_initialize_tabulated_eos_functions_and_params`
-- [GRHayL/include/ghl_nrpyeos_tabulated.h](../../../GRHayL/include/ghl_nrpyeos_tabulated.h) - `hdf5.h` inclusion and tabulated EOS definitions
-- [GRHayL/include/ghl_eos_functions.h](../../../GRHayL/include/ghl_eos_functions.h) - EOS function-pointer dispatch
-- [GRHayL/include/ghl_eos_functions_declaration.h](../../../GRHayL/include/ghl_eos_functions_declaration.h) - `ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T`
-- [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_Fermi_Dirac_integrals.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_Fermi_Dirac_integrals.c) - Fermi-Dirac branch dispatch and invalid-key zeroing
-- [Coherent scattering implementation](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_scattering.h) - target selection and composition checks
-- [Leakage interaction selection](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_interactions.h) - recoil selection and veto
-- [Charged-current material calculations](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_material_rates_private.h) - separate absorption and relaxation
-- [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h) - private blocking validation and error checks
-- [GRHayL/EOS/Tabulated/NRPyEOS_initialize_tabulated_functions.c](../../../GRHayL/EOS/Tabulated/NRPyEOS_initialize_tabulated_functions.c) - tabulated chemistry callback registration
-- [Build configuration defaults](../../../GRHayL/include/ghl_build_config.h) - compile-time feature defaults for direct builds
-- [configure](../../../configure) - recoil selection, floating-point flag rejection, gradual-underflow probe, and `--disable-hdf5` filtering
-- [Unit_Tests/nrpyleakage_main.h](../../../Unit_Tests/nrpyleakage_main.h) - test-only EOS table initialization
-- [Unit_Tests/unit_test_code_error.c](../../../Unit_Tests/unit_test_code_error.c) - invalid Fermi-Dirac key checks
+- [Leakage output checks](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h)
+- [Material-rate declarations](../../../GRHayL/include/ghl_nrpyleakage_material.h)
+- [Medium and pair declarations](../../../GRHayL/include/ghl_nrpyleakage_medium.h)
+- [Recoil declaration](../../../GRHayL/include/ghl_nrpyleakage_nc_recoil.h)
+- [Legacy rate declaration](../../../GRHayL/include/ghl_nrpyleakage_legacy_rates.h)
+- [ghl_radiation.h](../../../GRHayL/include/ghl_radiation.h)
+- [ghl_nrpyleakage.h](../../../GRHayL/include/ghl_nrpyleakage.h)
+- [ghl.h](../../../GRHayL/include/ghl.h)
+- [ghl_nrpyeos_tabulated.h](../../../GRHayL/include/ghl_nrpyeos_tabulated.h)
+- [ghl_eos_functions.h](../../../GRHayL/include/ghl_eos_functions.h)
+- [ghl_eos_functions_declaration.h](../../../GRHayL/include/ghl_eos_functions_declaration.h)
+- [NRPyLeakage_Fermi_Dirac_integrals.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_Fermi_Dirac_integrals.c)
+- [Coherent scattering](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_scattering.h)
+- [Leakage interaction selection](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_interactions.h)
+- [Charged-current rates](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_material_rates_private.h)
+- [NRPyLeakage_nucleon_blocking.h](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h)
+- [NRPyEOS_initialize_tabulated_functions.c](../../../GRHayL/EOS/Tabulated/NRPyEOS_initialize_tabulated_functions.c)
+- [Build configuration defaults](../../../GRHayL/include/ghl_build_config.h)
+- [configure](../../../configure)
+- [nrpyleakage_main.h](../../../Unit_Tests/nrpyleakage_main.h)
+- [unit_test_code_error.c](../../../Unit_Tests/unit_test_code_error.c)
 
 ## See Also
 

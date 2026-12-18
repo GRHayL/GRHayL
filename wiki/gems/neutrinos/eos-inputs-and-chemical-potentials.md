@@ -60,6 +60,7 @@ Evidence (descriptive behavior): `ghl_nrpyleakage_medium.h::ghl_nrpyleakage_medi
 
 ## Sources
 
+- [unit_test_nrpyleakage_physics.c](../../../Unit_Tests/unit_test_nrpyleakage_physics.c) - Strongly blocked channel limit
 - [GRHayL/include/ghl_eos_functions_declaration.h](../../../GRHayL/include/ghl_eos_functions_declaration.h) - `ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T`
 - [GRHayL/include/ghl_eos_functions.h](../../../GRHayL/include/ghl_eos_functions.h) - tabulated EOS dispatch declarations
 - [GRHayL/include/ghl_nrpyleakage.h](../../../GRHayL/include/ghl_nrpyleakage.h) - `NRPyLeakage_Q_npmass`, `NRPyLeakage_ZL_Q_npmass`

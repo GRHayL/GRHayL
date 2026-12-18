@@ -28,7 +28,7 @@ Claim status: contested; contradiction: CONTR-0003. See [CONTR-0003](../contradi
 
 Run `.github/run_tests.sh` in a disposable checkout. The script reuses existing inputs. It verifies the luminosity files but assumes the other SLy4 inputs are correct. Error key `85` requires an SLy4 table without `grhayl_nn_c2p`. After the error tests, `pyghl append SLy4_3335_rho391_temp163_ye66.h5` modifies that table for `unit_test_con2prim_tabulated`. The optically thin gas test creates and removes a fixed marker file in the working directory.
 
-- By default, the script runs `./configure -r` and `make tests datagen`. It calls the [focused NRPyLeakage runner](../../.github/run_nrpyleakage_tests.sh) before the SLy4 replays. That runner verifies SHA-256 checksums for pinned downloads and for local files when `NEUTRINO_FIXTURE_DIR` includes a manifest.
+- By default, the script runs `./configure -r` and `make tests datagen`. It calls the [focused NRPyLeakage runner](../../.github/run_nrpyleakage_tests.sh) before the SLy4 replays. See [focused reference data and checksum checks](../gems/neutrinos/tests-and-reference-data.md#testdata-reference-files-and-replay) for local and downloaded inputs.
 - With `--macos-ci`, the script uses the existing build and runs the NRPyLeakage physics, classifier fallback and interaction tests before the SLy4 replays. This mode also runs `unit_test_WENOZ_reconstruction`.
 - Both modes export `LD_LIBRARY_PATH` and `DYLD_LIBRARY_PATH`, decompress missing tables and run `unit_test_c2p_nn_guess`. In HDF5 builds this test removes its own temporary directory. The [shared error runner](../../.github/run_code_error_tests.sh) executes `unit_test_code_error` keys `0`–`90` in a private directory so the malformed EOS table cases cannot overwrite a repository-root `test.h5`. The [NRPyLeakage error runner](../../.github/run_nrpyleakage_error_tests.sh) checks the exit codes and diagnostics for keys `91`–`94`.
 
@@ -36,7 +36,9 @@ Evidence (descriptive behavior): `run_tests.sh::run_code_error_tests.sh`, `unit_
 
 The runner reads `.github/con2prim-testdata-ref` for shared hybrid Con2Prim/Core and tabulated Con2Prim data. It uses `.github/et-legacy-testdata-ref` for ET_Legacy and Flux_Source in both modes. For standalone Core, analytic EOS, Reconstruction, Induction, optically thin gas and constant-density sphere replays, the default invocation uses the ET_Legacy pin and `--macos-ci` uses `TestData` `main`.
 
-Both modes and the Ubuntu neutrino jobs use [the SLy4 download script](../../.github/download_nrpyleakage_data.sh). It checks the Git blob ID of each luminosity file against the reference pair for the dilute scattering limit, including files already present in the working directory.
+Both modes and the Ubuntu neutrino jobs use [the SLy4 download script](../../.github/download_nrpyleakage_data.sh). For luminosities it overrides any supplied TestData revision with the [luminosity revision](../../.github/nrpyleakage-luminosities-testdata-ref) for the dilute scattering limit. It checks the Git blob IDs of both luminosity files, including copies already present in the working directory.
+
+Evidence (CI behavior): `download_nrpyleakage_data.sh::testdata_ref`; corroboration: `nrpyleakage-luminosities-testdata-ref`.
 
 Both modes omit `unit_test_tabulated_eos_compose` (run in Ubuntu-GCC `compose-regularized-eos`) and `unit_test_con2prim_debug` (manual only). The default invocation also skips WENOZ reconstruction, which runs in CI `reconstruction` jobs.
 
@@ -50,10 +52,12 @@ Evidence (descriptive behavior): `configure::GHL_DISABLE_HDF5`; corroboration: `
 
 ## Sources
 
+- [unit_test_code_error.c](../../Unit_Tests/unit_test_code_error.c) - EOS table read errors
 - [NRPyLeakage error checks](../../.github/run_nrpyleakage_error_tests.sh)
 - [configure](../../configure) - target discovery and `--disable-hdf5` filtering
 - [.github/run_tests.sh](../../.github/run_tests.sh) - broad replay script, downloads, `pyghl append`, `EXIT` cleanup
 - [.github/run_code_error_tests.sh](../../.github/run_code_error_tests.sh) - private directory for the error tests
+- [Luminosity reference revision](../../.github/nrpyleakage-luminosities-testdata-ref)
 - [.github/download_nrpyleakage_data.sh](../../.github/download_nrpyleakage_data.sh) - SLy4 reference files and luminosity checks
 - [.github/con2prim-testdata-ref](../../.github/con2prim-testdata-ref) - Con2Prim/Core TestData reference pin
 - [.github/et-legacy-testdata-ref](../../.github/et-legacy-testdata-ref) - ET_Legacy/Flux_Source/runner TestData reference pin

@@ -364,7 +364,8 @@ static void check_output_fallbacks(void) {
 
   if(!nrpyl_sanitize_opacities(&kappa) || !nrpyl_sanitize_luminosities(&lum)
      || !nrpyl_sanitize_sources(&R_source, &Q_source)) {
-    ghl_error("Nonfinite sanitizer did not report a replaced output\n");
+    ghl_error(
+          "Replacing nonfinite opacities, luminosities or sources went unreported\n");
   }
 
   const double opacity_outputs[] = {
@@ -812,7 +813,7 @@ static void check_public_api_contracts(void) {
     }
   }
   if(lum.nue != 0.0 || lum.anue != 0.0 || lum.nux != 0.0 || Q_source != 0.0) {
-    ghl_error("Leakage API did not apply its nonfinite-output fallback\n");
+    ghl_error("Expected zero luminosities and Q_source after nonfinite results\n");
   }
 #endif
 }
@@ -1576,7 +1577,8 @@ static void check_coherent_domain(void) {
   if(nrpyl_coherent_scattering_coefficient(&dissociated, 1.e12, 0.2, 0.1, &coefficient)
            != ghl_error_nrpyleakage_medium_invalid
      || coefficient != 0.0) {
-    ghl_error("Invalid nuclear fraction published a coherent opacity\n");
+    ghl_error(
+          "Expected an invalid nuclear fraction error and unchanged coherent opacity\n");
   }
 
   if(nrpyl_moment_ratio(-INFINITY, 3., 2., 9.) != 9.

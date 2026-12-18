@@ -11,17 +11,21 @@ The Neutrinos make definition delegates to the NRPyLeakage make definition for c
 
 ### Build Manifest And Installed Headers
 
-Link applications against the configured GRHayL library. The leakage opacity, luminosity, and combined source files register alongside the legacy-rate evaluator, Fermi–Dirac and optical-depth kernels, recoil table evaluator, and two pair translation units. The private headers cover material preparation, interaction selection, scattering, blocking, and rate assembly. Public headers are installed through the separate include make definition.
+Link applications against the configured GRHayL library. The leakage opacity, luminosity, and combined source files register alongside the coherent moment ratios, nucleon decay integral, legacy-rate evaluator, Fermi–Dirac and optical-depth kernels, recoil table evaluator, and two pair translation units. The private headers cover material preparation, interaction selection, scattering, blocking, and rate assembly. See the [public header map](../../architecture/public-api-map.md) for installed declarations and the distinction between the generated build configuration and direct-build defaults.
 
 Evidence (descriptive behavior): `GRHayL/Neutrinos/NRPyLeakage/make.code.defn::SRCS`; corroboration: `GRHayL/Neutrinos/NRPyLeakage/make.code.defn::NRPyLeakage_nucleon_blocking.h`.
 
 ### EOS-Dependent Routine Flows
 
 - **Leakage.** Prepare the thermochemical state and free populations from the six-output EOS callback. Use the selected interactions to assemble transport opacities and, where requested, apply optical-depth suppression to emission. The luminosity and matter-source routines evaluate pair and plasmon factors only for selected channels. All flavors use logarithms when the diffusion ratio would overflow or its positive denominator rounds to zero. The luminosity entry point also applies the pointwise metric and Lorentz factors.
-- **Material rates.** The combined source translation unit shares local state and coefficient preparation with the leakage calculation. The material entry point uses equilibrium degeneracies and stages the number and energy coefficients and optional pair packet before publishing them. A pair packet from the separate leakage extractor instead uses the leakage optical-depth anchor.
-- **Error handling.** Unsupported configurations and EOS or intermediate evaluation failures can stop a call before publication. Legacy leakage sanitizers apply at final writeback; the material and pair interfaces have their own [transactional output guarantees](api-and-data.md#error-behavior-and-writeback-guarantees).
+- **Material rates.** The combined source translation unit shares local state and coefficient preparation with the leakage calculation. The [material routines](api-and-data.md#local-material-rates) use LTE degeneracies for the rates and optional pair coefficients. Prepared calls take composition directly and skip the chemistry lookup. The leakage extractor uses optical depth to set the degeneracies.
+- **Error handling.** Check the [return code and output guarantees](api-and-data.md#error-behavior-and-writeback-guarantees) before using rates. Material and pair routines leave outputs unchanged on error.
 
 Evidence (descriptive behavior): `NRPyLeakage_compute_neutrino_opacities.c::NRPyLeakage_compute_neutrino_opacities`; corroboration: `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c`.
+
+Use `NRPyLeakage_compute_neutrino_opacities_with_config` for opacity alone, `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_config` for opacity and fluid sources, or `NRPyLeakage_compute_neutrino_luminosities_with_config` for the luminosity integrands.
+
+Evidence (descriptive behavior): `ghl_nrpyleakage.h::NRPyLeakage_compute_neutrino_luminosities_with_config`; corroboration: `ghl_nrpyleakage.h::NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_config`, `ghl_nrpyleakage_material.h::NRPyLeakage_compute_prepared_material_rates_v1`.
 
 ### Table-Free Routine Flows
 
@@ -31,6 +35,38 @@ Evidence (descriptive behavior): `NRPyLeakage_compute_neutrino_opacities.c::NRPy
 - The recoil query uses checked-in numerical tables independently of the EOS. Configure with `--disable-nc-grey-recoil-form-factors` to omit those tables and retain the public unsupported-query path.
 
 Evidence (descriptive behavior): `NRPyLeakage_Fermi_Dirac_integrals.c::NRPyLeakage_Fermi_Dirac_integrals`; corroboration: `NRPyLeakage_optical_depths_PathOfLeastResistance.c::NRPyLeakage_optical_depths_PathOfLeastResistance`.
+
+The recoil evaluator checks that every factor is finite and positive before copying the internal `[species][target][moment]` values into the public `[species][moment][target]` array. See the [recoil domains](optional-interaction-physics.md#free-nucleon-recoil-and-weak-magnetism) for the distinction between the public query and prepared material rates.
+
+Evidence (descriptive behavior): `NRPyLeakage_nc_recoil_private.h::nrpyl_nc_publish_factors`; corroboration: `NRPyLeakage_nc_recoil.c::NRPyLeakage_compute_nc_recoil_factors`.
+
+### Legacy Rates From Supplied Thermochemistry
+
+Use `NRPyLeakage_build_legacy_thermo_state_from_eos_quantities` with geometric density, electron fraction, temperature and chemical potentials in MeV, and free neutron and proton fractions. Supply finite degeneracies in the order `nue`, `anue`, `nux`. The heavy-lepton calculation uses zero degeneracy regardless of the third value. Rates use cgs units with energies in MeV and count each heavy-lepton species separately.
+
+Evidence (scientific/interface requirement): `ghl_nrpyleakage_legacy_rates.h::NRPyLeakage_build_legacy_thermo_state_from_eos_quantities`; corroboration: `ghl_nrpyleakage_legacy_rates.h::NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask`.
+
+Call `NRPyLeakage_compute_legacy_raw_rates_from_thermo` for all channels. Use `NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask` to select thermal and scattering channels. Even a zero mask retains equilibrium moments and beta and Kirchhoff diagnostics. The charged-current bit is accepted for compatibility. Unknown bits give `ghl_error_nrpyleakage_medium_invalid`. Both the state builder and the rate evaluators preserve outputs on error.
+
+Evidence (descriptive behavior): `NRPyLeakage_legacy_rates.c::NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask`; corroboration: `ghl_nrpyleakage_legacy_rates.h::ghl_nrpyleakage_legacy_channel_charged_current`.
+
+### Pair Blocking And Number Conversion
+
+`NRPyLeakage_pair_vacuum_energy_asymmetry` computes the signed energy split from the electron and positron mean energies. `NRPyLeakage_pair_vacuum_forward_ratios` uses the two number ratios to return factors for shared number, electron-neutrino energy and electron-antineutrino energy, in that order. It applies no additional occupation bounds.
+
+Evidence (descriptive behavior): `NRPyLeakage_pair_corrections.c::NRPyLeakage_pair_vacuum_forward_ratios`; corroboration: `NRPyLeakage_pair_corrections.c::NRPyLeakage_pair_vacuum_energy_asymmetry`, `ghl_pair_forward_blocking.h::ghl_pair_forward_factors`.
+
+When the packet retains annihilation rates as logarithms, the explicit evaluator adds the two log vacancies to both log rates. It then applies opposite energy shifts to the two species. Supply base opacities without inverse-pair extinction so that the evaluator adds it only once.
+
+Evidence (descriptive behavior): `NRPyLeakage_compute_pair_sources.c::nrpyl_pair_log_forward`; corroboration: `NRPyLeakage_pair_range.h::nrpyl_pair_extract_log_annihilation_weighted`, `ghl_pair_forward_blocking.h::ghl_pair_log_vacancy`.
+
+`NRPyLeakage_compute_pair_sources_with_number_scale` accepts a finite positive multiplier for the number source. Scaling can recover a rate that would round to zero in cgs. A scale of one uses the ordinary cgs error convention. At other scales the final conversion returns `ghl_error_nrpyleakage_pair_number_range` for overflow after checking energy, extinction and transport opacity. Those checks take precedence and return `ghl_error_nrpyleakage_nonfinite_output` on overflow.
+
+Evidence (descriptive behavior): `NRPyLeakage_compute_pair_sources.c::NRPyLeakage_compute_pair_sources_with_number_scale`; corroboration: `ghl_nrpyleakage.h::NRPyLeakage_compute_pair_sources_with_number_scale`.
+
+A caller constructing a packet by hand can exceed the internal exponent limit before conversion. If any forward log rate reaches that upper limit, the evaluator returns `ghl_error_nrpyleakage_nonfinite_output` even when only the number rate exceeds it. Neither output changes.
+
+Evidence (descriptive behavior): `NRPyLeakage_compute_pair_sources.c::nrpyl_pair_scaled_from_log`.
 
 ### Interaction Cost
 
@@ -44,7 +80,11 @@ Time each optional capability through the complete public leakage call on matche
 - [Recoil implementation](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil.c) - table evaluator and build guard
 - [Explicit pair sources](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_pair_sources.c) - supplied-moment calculation
 - [Pair corrections](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_pair_corrections.c) - pair opacity and source helpers
-
+- [Legacy state and rate declarations](../../../GRHayL/include/ghl_nrpyleakage_legacy_rates.h)
+- [Material rate declarations](../../../GRHayL/include/ghl_nrpyleakage_material.h)
+- [Recoil factor ordering](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_private.h)
+- [Logarithmic pair extraction](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_pair_range.h)
+- [Forward blocking](../../../GRHayL/Neutrinos/NRPyLeakage/ghl_pair_forward_blocking.h)
 - [GRHayL/Neutrinos/make.code.defn](../../../GRHayL/Neutrinos/make.code.defn) - `SUBDIRS` routing to `NRPyLeakage`
 - [GRHayL/Neutrinos/NRPyLeakage/make.code.defn](../../../GRHayL/Neutrinos/NRPyLeakage/make.code.defn) - `SRCS`, `#! INCS` private header tracking
 - [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_luminosities.c](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_neutrino_luminosities.c) - `NRPyLeakage_compute_neutrino_luminosities`

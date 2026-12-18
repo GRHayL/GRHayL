@@ -46,6 +46,7 @@ Evidence (CI behavior): `run_nrpyleakage_error_tests.sh::check_diagnostic`; corr
 
 ## Sources
 
+- [run_tests.sh](../../.github/run_tests.sh) - Runs the error-code tests
 - [NRPyLeakage error checks](../../.github/run_nrpyleakage_error_tests.sh)
 - [Focused runner](../../.github/run_nrpyleakage_tests.sh)
 - [Unit_Tests/unit_test_code_error.c](../../Unit_Tests/unit_test_code_error.c) - keys `0`–`94`, `expect_error_code`, `pass_test`, `fail_test`, `GHL_DISABLE_HDF5` skips

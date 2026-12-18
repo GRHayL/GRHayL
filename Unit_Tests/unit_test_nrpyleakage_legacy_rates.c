@@ -697,8 +697,8 @@ static void test_nrpyleakage_boundary_paths(void) {
         memcmp(&raw, &untouched, sizeof(raw)) == 0,
         "nonfinite raw thermo state changed output", 3104);
 
-  // The public raw interface accepts a finite thermodynamic record but still enforces
-  // nucleon-fraction normalization at the kernel boundary.
+  // Even for finite inputs, compute_kernel must reject a free neutron fraction
+  // above the normalization tolerance.
   ghl_nrpyleakage_legacy_thermo_state invalid_composition = thermo;
   invalid_composition.X_n = 1.0 + 1.0e-6;
   raw = untouched;
@@ -845,8 +845,8 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
           "zero-mask cold raw channel fields are nonzero", 3128);
   }
 
-  // The public state remains finite, but the cgs density conversion can overflow before
-  // the canonical blocking helper is entered.
+  // Converting DBL_MAX to g/cm^3 overflows. NRPyLeakage_compute_nucleon_blocking
+  // must reject the resulting infinite density.
   ghl_nrpyleakage_legacy_thermo_state blocking_failure_thermo;
   require_error(
         NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
@@ -956,7 +956,7 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
         ghl_error_nrpyleakage_nonfinite_output, "pair F4 overflow", 3133);
 
   // A finite electron potential can overflow the pair FD polynomial. Reject the result
-  // without publishing a partial record.
+  // without changing any output rates.
   thermo.mu_e = 1.0e100;
   const double eta[ghl_nrpyleakage_legacy_species_count] = { 0.0, 0.0, 0.0 };
   const ghl_nrpyleakage_legacy_raw_rates untouched

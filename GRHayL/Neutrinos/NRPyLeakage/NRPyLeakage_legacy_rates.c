@@ -201,8 +201,8 @@ static ghl_error_codes_t compute_kernel(
       }
     }
   }
-  // Absorption also needs the unshifted moments. Only scattering publishes F4 and F5, so
-  // do not reject unused high-order moments on other masks.
+  // Absorption also needs the unshifted F2 and F3 moments. Check F4 and F5 here
+  // only when computing scattering rates.
   nrpyl_fermi_integrals fd[3];
   for(int s = 0; s < 3; ++s) {
     const double z = s == ghl_nrpyleakage_legacy_nux ? 0.0 : eta[s];
@@ -411,7 +411,7 @@ ghl_error_codes_t NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
   if(err != ghl_success) {
     return err;
   }
-  // Kernel evaluation validates every published raw species.
+  // compute_kernel checks the rates for every species before we copy them to raw.
   *raw = result;
   return ghl_success;
 }

@@ -63,7 +63,10 @@ typedef struct ghl_nrpyleakage_medium {
   bool disable_nc_recoil;
   /** Use the free target fractions for scattering and beta transitions. */
   bool disable_nucleon_blocking;
-  /** Set the charged-current reaction energy shift to zero. */
+  /**
+   * Set the energy shift for capture and inverse absorption to zero.
+   * Nucleon decay and inverse decay still use the EOS reaction gap.
+   */
   bool disable_reaction_shift;
   /** Inverse plasmon and bremsstrahlung selection for electron flavors. */
   unsigned int pair_inverse;

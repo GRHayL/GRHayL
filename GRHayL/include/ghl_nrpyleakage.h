@@ -429,7 +429,7 @@ NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_config(
  * All six optical depths must be finite and nonnegative. Invalid depths
  * return `ghl_error_nrpyleakage_pair_invalid`.
  * Every output is required and remains unchanged on error, including when
- * the leakage evaluation would return a nonfinite-output fallback.
+ * the configurable call would replace nonfinite sources or opacities.
  * Coefficients retain leakage's optical-depth-dependent anchor convention.
  * No inverse reaction is applied to the returned legacy cooling or opacity.
  * Use NRPyLeakage_compute_pair_sources() with supplied radiation moments.

@@ -7,14 +7,13 @@
 
 During configuration, `configure` generates `ghl_build_config.h`. The `make install` target copies it and the public headers listed under `install_headers` in `GRHayL/include/make.code.defn`. Linkability requires a built definition or storage, and function-pointer callability requires compatible runtime initialization. The unit-test helpers and EOS storage declarations remain outside the installation.
 
-Evidence (descriptive behavior): `configure::GHL_BUILD_CONFIG`; corroboration: `GRHayL/include/make.code.defn::install_headers`.
-
 ## Detail
 
 ### Core, Debug, IO, And Metric Headers
 
 | Header | Module & install status | Implementations, docs & tests | Downstream impact |
 | --- | --- | --- | --- |
+| [ghl_build_config.h](../../GRHayL/include/ghl_build_config.h) | Direct builds use source-tree defaults. (Ev: `ghl_build_config.h::GHL_BUILD_CONFIG_CONFIGURED`) | `configure` generates the header with the selected feature settings. (Ev: `configure::GHL_BUILD_CONFIG`) | `make install` copies the generated header to `<prefix>/include/ghl/ghl_build_config.h`. |
 | [ghl.h](../../GRHayL/include/ghl.h) | Core shared header (installed); includes `ghl_io.h`, `ghl_metric_helpers.h`, EOS function pointers, and `ghl_debug.h`. (Ev: `ghl.h`) | `GRHayL/GRHayL_Core/`, `docs/raw/GRHayL_Core.dox`, `unit_test_grhayl_core_test_suite.c`, `unit_test_compute_conservs_and_Tmunu.c`. | Highest risk: `GRHayLib` `initialize_and_shutdown.c`, `param.ccl`, and module headers depend on its structs/enums. |
 | [ghl_io.h](../../GRHayL/include/ghl_io.h) | Core logging/error API (installed). (Ev: `ghl_io.h`) | `info_warn_error.c`, `abort_if_error.c`, `docs/raw/GRHayL_Core.dox`, `unit_test_code_error.c`. | Macro or exit-code changes affect every module and downstream Cactus error handling. |
 | [ghl_metric_helpers.h](../../GRHayL/include/ghl_metric_helpers.h) | Core header-only metric vector helpers (installed). (Ev: `ghl_metric_helpers.h`) | Header-only; paired with `compute_ADM_auxiliaries.c`, `unit_test_grhayl_core_test_suite.c`. | Indexing layout feeds stress-energy, Con2Prim, Flux_Source, and Induction. |
@@ -38,7 +37,7 @@ Evidence (descriptive behavior): `GRHayL/include/make.code.defn::install_headers
 | [ghl_flux_source.h](../../GRHayL/include/ghl_flux_source.h) | Flux_Source (installed). (Ev: `ghl_flux_source.h`) | `GRHayL/Flux_Source/{,hybrid,hybrid_entropy,tabulated,tabulated_entropy}/`, `docs/raw/Flux_Source.dox`, hybrid/tabulated/ET_Legacy flux tests. | Legacy `void` names abort on error; `_checked` variants return `ghl_error_codes_t`; direct tabulated HLLE stays built without HDF5. |
 | [ghl_induction.h](../../GRHayL/include/ghl_induction.h) | Induction (installed). (Ev: `ghl_induction.h`) | `GRHayL/Induction/` + `Interpolators/`, `docs/raw/Induction.dox`, HLL/ccc/vvv/gauge tests. | Stencil and staggering conventions are caller-managed; `GRHayLib.h` aggregates it. |
 | [ghl_radiation.h](../../GRHayL/include/ghl_radiation.h) & [ghl_nrpyleakage.h](../../GRHayL/include/ghl_nrpyleakage.h) | Neutrinos / NRPyLeakage (both installed). (Ev: `ghl_radiation.h`) | `GRHayL/Neutrinos/NRPyLeakage/`, inline Doxygen group in `ghl_radiation.h`, [pair-rate documentation](../../docs/raw/NRPyLeakage_pair_rates.md), and NRPyLeakage tests. | `ghl_radiation.h` defines structs then includes `ghl_nrpyleakage.h`; configurable leakage and pair calls share those types. The [Neutrinos API](../gems/neutrinos/api-and-data.md) also documents the installed medium, material, recoil, and legacy-rate headers. |
-| [ghl_nrpyleakage_medium.h](../../GRHayL/include/ghl_nrpyleakage_medium.h) | Installed. (Ev: `ghl_nrpyleakage_medium.h`) | Interaction medium and pair selections. | Include directly. |
+| [ghl_nrpyleakage_medium.h](../../GRHayL/include/ghl_nrpyleakage_medium.h) | Installed. (Ev: `ghl_nrpyleakage_medium.h`) | Interaction medium and pair selections. | Include directly or through `ghl_nrpyleakage.h`, which `ghl_radiation.h` also includes. (Ev: `ghl_nrpyleakage.h`, `ghl_radiation.h`) |
 | [ghl_nrpyleakage_material.h](../../GRHayL/include/ghl_nrpyleakage_material.h) | Installed. (Ev: `ghl_nrpyleakage_material.h`) | Local material rates and LTE composition. | Include directly. |
 | [ghl_nrpyleakage_legacy_rates.h](../../GRHayL/include/ghl_nrpyleakage_legacy_rates.h) | Installed. (Ev: `ghl_nrpyleakage_legacy_rates.h`) | Raw rates for supplied degeneracies. | Include directly. |
 | [ghl_nrpyleakage_nc_recoil.h](../../GRHayL/include/ghl_nrpyleakage_nc_recoil.h) | Installed. (Ev: `ghl_nrpyleakage_nc_recoil.h`) | Recoil factors for free nucleons. | Include directly. |
@@ -54,6 +53,7 @@ Evidence (descriptive behavior): `GRHayLib.h::ghl_params`; corroboration: `ghl_r
 
 ## Sources
 
+- [ghl_build_config.h](../../GRHayL/include/ghl_build_config.h) - Feature defaults for direct builds
 - [ghl_nrpyleakage_medium.h](../../GRHayL/include/ghl_nrpyleakage_medium.h) - Interaction medium and pair selections
 - [ghl_nrpyleakage_material.h](../../GRHayL/include/ghl_nrpyleakage_material.h) - Local material rates and LTE composition
 - [ghl_nrpyleakage_legacy_rates.h](../../GRHayL/include/ghl_nrpyleakage_legacy_rates.h) - Raw rates for supplied degeneracies

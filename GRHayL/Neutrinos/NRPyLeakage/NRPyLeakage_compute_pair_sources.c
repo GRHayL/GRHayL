@@ -63,9 +63,9 @@ static ghl_error_codes_t nrpyl_pair_log_forward(
   for(int s = 0; s < 2; ++s) {
     dilution[s] = ghl_pair_dilution(radiation->n[s], coefficients->n_eq[s]);
   }
-  double factors[2];
-  const double blocking = ghl_pair_log_forward_weight(
-        odds, dilution, radiation->max_occupation, factors);
+  const double *bound = radiation->max_occupation;
+  const double blocking = ghl_pair_log_vacancy(odds[0], dilution[0], bound[0])
+                          + ghl_pair_log_vacancy(odds[1], dilution[1], bound[1]);
   *split
         = dilution[0] * dilution[1] * coefficients->annihilation_vacuum.energy_asymmetry;
   rates[0] = log_number + blocking;

@@ -25,7 +25,14 @@ void NRPyLeakage_pair_vacuum_forward_ratios(
       const double number_ratios[2],
       double forward[3]) {
   const double no_bounds[2] = { 0.0, 0.0 };
-  ghl_pair_forward_ratios(vacuum, number_ratios, no_bounds, forward);
+  const double dilution[2]
+        = { 1.0 - fmin(1.0, number_ratios[0]), 1.0 - fmin(1.0, number_ratios[1]) };
+  double vacancy[2];
+  const double split = ghl_pair_forward_factors(vacuum, dilution, no_bounds, vacancy);
+  const double number = vacancy[0] * vacancy[1];
+  forward[0] = number;
+  forward[1] = number * (1.0 + split);
+  forward[2] = number * (1.0 - split);
 }
 
 /*

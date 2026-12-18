@@ -411,7 +411,7 @@ static void check_decay_quadrature(void) {
   REQUIRE(nrpyl_cc_decay_integrate(1., 0., 0., 1, 0., NULL, NULL, logs) == ghl_success);
   REQUIRE(logs[0][0] == -INFINITY && logs[1][0] == -INFINITY);
 
-  // Compare published rates to the log moments used by material rates.
+  // Compare the returned rates with the logarithmic moments used for material rates.
   const double states[][4]
         = { { 1., 0., 1., -2. },   { 1., -50., 0., -2. },  { 1., 0., -41., -2. },
             { 1., 0., 257., -2. }, { 51., 0., 0., -2. },   { 1., 0., 0., -81. },
@@ -774,9 +774,9 @@ static void check_scattering_range(const ghl_eos_parameters *eos) {
   REQUIRE(rates.species[2].scatter_e2.number == smallest);
   REQUIRE(rates.species[2].scatter_e2.energy == smallest);
 
-  // At this density the split coefficients must be assembled using their
-  // scaled coefficients. Compare each published contribution with its
-  // single-channel result, allowing one quantum for the separately rounded sum.
+  // At this density, use scaled arithmetic to combine the scattering opacities.
+  // Compare each contribution with its single-channel result and allow one
+  // subnormal step for rounding the sum separately.
   const ghl_nrpyleakage_config heavy = { .coherent_scattering = true };
   const ghl_nrpyleakage_config both
         = { .coherent_scattering = true, .alpha_scattering = true };

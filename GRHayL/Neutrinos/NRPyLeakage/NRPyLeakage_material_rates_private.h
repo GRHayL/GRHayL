@@ -184,8 +184,8 @@ static inline bool nrpyl_material_cc_moment(
   const bool absorbs = !nrpyl_is_negative_infinity(log_absorb_target);
   const double log_unblocked
         = emits ? log_emission + (logs ? logs[0] : log(unblocked)) : -INFINITY;
-  // A subnormal population can be published, but its rounded value can lose most of the
-  // precision of the stimulated slope.
+  // Rounding a subnormal equilibrium population can erase most significant digits.
+  // Compute its logarithm directly to preserve the stimulated relaxation slope.
   const double log_equilibrium
         = !eligible ? 0.0
           : nrpyl_isnormal(equilibrium)

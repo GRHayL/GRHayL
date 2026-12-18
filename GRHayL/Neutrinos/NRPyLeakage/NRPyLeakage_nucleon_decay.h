@@ -42,8 +42,8 @@ typedef enum {
 } nrpyl_cc_decay_mode;
 
 /**
- * All quadrature weights and occupations are nonnegative. Check both
- * moments before publishing either one.
+ * All quadrature weights and occupations are nonnegative. Check the number
+ * and energy moments before writing any result.
  */
 static inline ghl_error_codes_t nrpyl_decay_publish(
       double en,
@@ -84,7 +84,7 @@ static inline bool nrpyl_decay_normalization(double eta, double *F2, double *F3)
 /**
  * sign=+1 gives p -> n + e+ + nu_e, sign=-1 gives n -> p + e- + anti-nu_e.
  * Supply logs[weight][mode] for the dimensionless moments. With inverse
- * output, compute the blocked and inverse modes and publish linear rates.
+ * output, compute the blocked and inverse modes and return rates in linear units.
  * With inverse == NULL, return all three modes in logs only.
  */
 ghl_error_codes_t nrpyl_cc_decay_integrate(

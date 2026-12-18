@@ -13,7 +13,7 @@ Core separates recoverable `ghl_error_codes_t` return values from `ghl_io.h` rep
 
 - **`ghl_abort_if_error` (`abort_if_error.c`):** switches over every declared `ghl_error_codes_t` value in `ghl.h`: `ghl_success` returns normally, while known non-success codes call `ghl_Error(error, ...)` which invokes `exit(error)` (not `abort()`) because current enum codes are positive. Because there is no `default` switch arm, an out-of-range cast enum returns silently without terminating.
 - **`ghl_info` and `ghl_Warn_Error` (`info_warn_error.c`, `ghl_io.h`):** `ghl_info` prints a GRHayL-prefixed message to stdout. `ghl_warn`, `ghl_error`, `ghl_abort`, and `ghl_Error` pass `__FILE__`, `__LINE__`, and `__func__` to `ghl_Warn_Error`, which terminates strictly by `exit_code`: `0` returns (`ghl_warn`), `-1` (`ghl_error_abort`) calls `abort()` (`ghl_abort`), and any other nonzero value calls `exit(exit_code)` (`ghl_error` exits `1`; `ghl_Error` uses the caller's code).
-- **Expected-failure testing:** [Expected Failure And Error Keys](../tests/expected-failure-and-error-keys.md) describes how `unit_test_code_error.c` keys exit: matched error codes through `ghl_abort_if_error`, and other expected outcomes, including no-HDF5 skips, through `pass_test`.
+- **Expected-failure testing:** [Expected Failure And Error Keys](../tests/expected-failure-and-error-keys.md) describes the pass marker and exit status checks for keys 0–90, including no-HDF5 skips. For keys 91–94 the NRPyLeakage script checks the exit status and diagnostic from `ghl_abort_if_error`.
 
 Evidence (descriptive behavior): `abort_if_error.c::ghl_abort_if_error`; corroboration: `info_warn_error.c::ghl_Warn_Error`.
 

@@ -14,7 +14,7 @@ GRHayL defines compiler and OS matrices under `.github/workflows/`, shared steps
 | Workflow | Compiler | OS matrix | Coverage invocation |
 | --- | --- | --- | --- |
 | `github-actions-Ubuntu-gcc.yml` | `gcc` | `ubuntu-22.04`, `ubuntu-24.04` | Existing job groups invoke `code-coverage`; `compose-regularized-eos` checks Python coverage inside the job and uploads nothing to Codecov. (Ev: `github-actions-Ubuntu-gcc.yml::compose-regularized-eos`) |
-| `github-actions-Ubuntu-clang.yml` | `clang` | `ubuntu-22.04`, `ubuntu-24.04` | Test jobs invoke `code-coverage`. The Ubuntu 24.04 `c2p_nn_guess` job runs with `--disable-hdf5` and inspects tabulated HLLE symbols. (Ev: `github-actions-Ubuntu-clang.yml::c2p-failure`) |
+| `github-actions-Ubuntu-clang.yml` | `clang` | `ubuntu-22.04`, `ubuntu-24.04` | Test jobs invoke `code-coverage`. The Ubuntu 24.04 `c2p_nn_guess` job disables HDF5 and neutral-current recoil and inspects tabulated HLLE symbols. (Ev: `github-actions-Ubuntu-clang.yml::c2p-failure`) |
 | `github-actions-Ubuntu-intel.yml` | `intel` / `icx` | `ubuntu-22.04`, `ubuntu-24.04` | Selected jobs invoke `code-coverage`; Intel collection body is commented out. (Ev: `github-actions-Ubuntu-intel.yml`) |
 | `github-actions-MacOS-gcc.yml` | Homebrew GCC | `macos-15`, `macos-26` | Jobs invoke `code-coverage`; local collection body is commented out. (Ev: `github-actions-MacOS-gcc.yml`) |
 | `github-actions-MacOS-clang.yml` | Homebrew LLVM clang | `macos-15`, `macos-26` | No job invokes `code-coverage`. (Ev: `github-actions-MacOS-clang.yml`) |
@@ -38,7 +38,7 @@ Evidence (CI behavior): `github-actions-MacOS-gcc.yml::macos-tests`; corroborati
 | `tabulated-eos` / `piecewise-polytrope-eos` / `con-to-prim-tabulated` | Tabulated EOS read/interpolation, piecewise-polytrope EOS, tabulated Con2Prim |
 | `grhayl-core` / `code-failure` | Core EOS/default, atmosphere, metric, routine-name suite; [expected error codes and diagnostics](../tests/expected-failure-and-error-keys.md) |
 | `flux` / `reconstruction` | `hybrid_flux`, `tabulated_flux` (pinned via `.github/et-legacy-testdata-ref`; only `tabulated_flux` fetches LS220); `PLM_reconstruction`, `WENOZ_reconstruction` |
-| `neutrinos` | Optically thin gas, constant-density sphere, and [luminosity replays](../tests/runner-and-build-outputs.md). Selected Ubuntu legs also run the [focused interaction tests](../gems/neutrinos/tests-and-reference-data.md#focused-tests). |
+| `neutrinos` | Optically thin gas, constant-density sphere, and [luminosity replays](../tests/runner-and-build-outputs.md). See [focused tests by build configuration](../gems/neutrinos/tests-and-reference-data.md#ci-workflow-selection). |
 | `induction-interpolators` / `induction-flux` | Cell/vertex interpolation variants and vector-potential HLL flux variants |
 | `compose-regularized-eos` (Ubuntu-GCC only) | Python CompOSE 100% line/branch coverage, synthetic conversion, and StellarCollapse C integration |
 

@@ -194,7 +194,7 @@ static void check_coherent_energy_overflow(void) {
                 &config, &medium, &eos, rho, .1, condition_T, &depth, &opacity)
                       == ghl_error_nrpyleakage_medium_invalid
                 && !memcmp(&opacity, &sentinel, sizeof opacity),
-          "unrepresentable coherent moment published opacity");
+          "Expected a coherent scattering error and unchanged opacity");
   }
   test_mue = saved_mue;
 }
@@ -527,7 +527,8 @@ static void check_eos_errors(void) {
               &r.lum)
               == ghl_error_invalid_eos_table,
         "all-off EOS luminosity error");
-  require(memcmp(&r, &before, sizeof(r)) == 0, "EOS failure published output");
+  require(
+        memcmp(&r, &before, sizeof(r)) == 0, "EOS failure changed the leakage outputs");
   fail_eos = false;
 }
 
@@ -598,20 +599,21 @@ static void check_nc_channel_gating(void) {
           NRPyLeakage_compute_neutrino_opacities_with_config(
                 &config, NULL, &eos, 1.e-5, .1, T, &tau, &k)
                 == expected,
-          "NC opacity channel gating");
+          "Unexpected opacity status for selected NC scattering targets");
     if(enabled) {
       require(
-            memcmp(&k, &before_k, sizeof(k)) == 0, "NC opacity error published output");
+            memcmp(&k, &before_k, sizeof(k)) == 0,
+            "NC recoil failure changed the opacities");
     }
     require(
           NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_config(
                 &config, NULL, &eos, 1.e-5, .1, T, &tau, &k, &R, &Q)
                 == expected,
-          "NC combined channel gating");
+          "Unexpected opacity and source status for selected NC scattering targets");
     if(enabled) {
       require(
             memcmp(&k, &before_k, sizeof(k)) == 0 && R == 10. && Q == 11.,
-            "NC combined error published output");
+            "NC recoil failure changed the opacities or sources");
     }
     ghl_nrpyleakage_pair_coefficients pair = { .n_eq = { 13., 14. } };
     const ghl_nrpyleakage_pair_coefficients before_pair = pair;
@@ -619,23 +621,23 @@ static void check_nc_channel_gating(void) {
           NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coefficients(
                 &config, NULL, &eos, 1.e-5, .1, T, &tau, &k, &R, &Q, &pair)
                 == expected,
-          "NC pair coefficient channel gating");
+          "Unexpected pair coefficient status for selected NC scattering targets");
     if(enabled) {
       require(
             memcmp(&k, &before_k, sizeof k) == 0 && R == 10. && Q == 11.
                   && memcmp(&pair, &before_pair, sizeof pair) == 0,
-            "NC pair coefficient error published output");
+            "NC recoil failure changed the opacities, sources or pair coefficients");
     }
     require(
           NRPyLeakage_compute_neutrino_luminosities_with_config(
                 &config, NULL, &eos, 1., 1., 0., 0., 1., 0., 1., 1.e-5, .1, T, 1., &tau,
                 &l)
                 == expected,
-          "NC luminosity channel gating");
+          "Unexpected luminosity status for selected NC scattering targets");
     if(enabled) {
       require(
             memcmp(&l, &before_l, sizeof(l)) == 0,
-            "NC luminosity error published output");
+            "NC recoil failure changed the luminosities");
     }
   }
 #if NRPyLeakage_enable_nc_recoil_form_factors
@@ -739,7 +741,7 @@ evaluate_configured_leakage(int evaluation, ghl_nrpyleakage_config selection, do
     if(error != ghl_success) {
       require(
             !memcmp(&luminosities, &initial, sizeof initial),
-            "partially published luminosity");
+            "Failed luminosity calculation changed the output");
     }
     return error;
   }
@@ -753,7 +755,7 @@ evaluate_configured_leakage(int evaluation, ghl_nrpyleakage_config selection, do
     require(
           R == 3. && Q == 4. && !memcmp(&packet, &initial, sizeof packet)
                 && !memcmp(&opacities, &before, sizeof before),
-          "partially published pair material");
+          "Failed pair calculation changed the opacities, sources or coefficients");
   }
   return error;
 }
@@ -843,8 +845,7 @@ static void check_extracted_fd_domains(void) {
               == ghl_error_nrpyleakage_pair_invalid,
         "negative pair energy accepted with positive pair number");
   overrides[0] = overrides[2] = -INFINITY;
-  // The cold range path still rejects invalid moments from the FD dependency. T^9 is
-  // subnormal here, regardless of those moments.
+  // Reject invalid Fermi-Dirac moments even at low T, where T^9 is subnormal.
   test_mue = test_muhat = 0.;
   const struct {
     unsigned call;
@@ -870,7 +871,7 @@ static void check_extracted_fd_domains(void) {
     require(
           evaluate_configured_leakage(2, annihilation, T)
                 == ghl_error_nrpyleakage_nonfinite_output,
-          "unrepresentable LTE pair moment published material output");
+          "Expected a nonfinite output error for an unrepresentable LTE pair moment");
   }
   test_mue = 2.;
   test_muhat = 5.;
@@ -911,7 +912,7 @@ static void check_pair_asymmetry_recovery(void) {
               && packet.annihilation_vacuum.unblocking[0] == 0.
               && packet.annihilation_vacuum.unblocking[1] == 0.
               && packet.eta_E[0][channel] == packet.eta_E[1][channel],
-        "unrepresentable energy asymmetry was published");
+        "Unrepresentable asymmetry must leave equal energies and no vacuum correction");
 }
 
 static void check_capture_energy_recovery(void) {
@@ -978,7 +979,7 @@ static void check_capture_energy_recovery(void) {
                     == ghl_error_nrpyleakage_nonfinite_output
               && !memcmp(&staged, &ordinary, sizeof staged)
               && !memcmp(&packet, &initial_packet, sizeof packet),
-        "failed capture energy recovery published material outputs");
+        "Expected capture energy recovery to fail without changing material outputs");
   require(fd_call > 16, "capture recovery did not evaluate the scalar Fermi integral");
   trace_fd_calls = false;
   fd_overrides = NULL;
@@ -1025,7 +1026,7 @@ static void check_invalid_material_moments(void) {
     require(
           !memcmp(&rates, &initial, sizeof rates)
                 && !memcmp(&packet, &initial_packet, sizeof packet),
-          "invalid material moments published partial outputs");
+          "Invalid material moments changed the outputs");
     overrides[moment] = -INFINITY;
   }
   trace_fd_calls = false;
@@ -1058,7 +1059,7 @@ static void check_absorption_failure_public(void) {
                 &config, &medium, &eos, 1.e-5, .1, 1., &thin, &opacity)
                       == ghl_error_nrpyleakage_blocking
                 && !memcmp(&opacity, &sentinel, sizeof opacity),
-          "capture failure published public opacity");
+          "Expected a blocking error and unchanged capture opacities");
     trace_fd_calls = false;
     fd_override_count = 0;
   }
@@ -1291,7 +1292,7 @@ static void check_pair_extraction_selection(void) {
                       == ghl_error_nrpyleakage_pair_invalid
                 && R == 3. && Q == 4. && !memcmp(&opacity, &sentinel, sizeof opacity)
                 && !memcmp(&packet, &initial, sizeof packet),
-          "underflowed equilibrium target published pair outputs");
+          "Expected rejection of zero equilibrium density with unchanged outputs");
   }
   // An inactive packet can carry the same zero equilibrium targets.
   ghl_neutrino_opacities opacity;
@@ -1555,7 +1556,7 @@ static void check_extreme_pair_extraction(void) {
                 && !memcmp(&packet, &saved_packet, sizeof packet)
                 && !memcmp(&opacity, &saved_opacity, sizeof opacity) && R == saved_R
                 && Q == saved_Q,
-          "overflowing plasmon coefficient published material outputs");
+          "Expected plasmon overflow to leave leakage and pair outputs unchanged");
   }
 
   const ghl_nrpyleakage_config brems = { .brems_nue_anue = true };
@@ -1583,7 +1584,7 @@ static void check_extreme_pair_extraction(void) {
               && !memcmp(&packet, &recovered_packet, sizeof packet)
               && !memcmp(&opacity, &legacy_opacity, sizeof opacity) && R == legacy_R
               && Q == legacy_Q,
-        "overflowing bremsstrahlung packet published outputs");
+        "Expected bremsstrahlung overflow to fail without changing outputs");
 
   test_muhat = 5.;
   test_mue = 2.;
@@ -1921,8 +1922,8 @@ static void check_pair_forward_ratios(void) {
 }
 
 /*
- * Any single nonzero vacuum field must route to the forward ratios:
- * partner-only unblocking and pure energy asymmetry on an empty packet.
+ * In vacuum, check the change in forward emission from antineutrino
+ * unblocking alone and from energy asymmetry alone.
  */
 static void check_pair_vacuum_trigger_fields(void) {
   const ghl_neutrino_opacities base = { 0 };
@@ -2109,7 +2110,7 @@ static void check_pair_input_domains(void) {
                     == ghl_error_nrpyleakage_nonfinite_output
               && !memcmp(&sources, &initial_sources, sizeof sources)
               && !memcmp(&opacity, &initial_opacity, sizeof opacity),
-        "scaled extinction overflow published partial output");
+        "Expected scaled extinction overflow to fail without changing outputs");
   c.J_eq[1] = 1.;
   c.eta_E[1][plasmon] = 0.;
   c.eta_N[ann] = c.eta_E[0][ann] = 1e-310;
@@ -2138,7 +2139,7 @@ static void check_pair_input_domains(void) {
                     == ghl_error_nrpyleakage_pair_number_range
               && !memcmp(&sources, &saved_sources, sizeof sources)
               && !memcmp(&opacity, &saved_opacity, sizeof opacity),
-        "overflowing converted number gain published pair outputs");
+        "Expected a number range error and unchanged pair outputs");
 
   // A finite vacancy product can still overflow after the energy split.
   c.annihilation_vacuum.unblocking[0] = 0x1p1023;
@@ -2166,7 +2167,7 @@ static void check_pair_input_domains(void) {
   require(
         !memcmp(&sources, &finite_sources, sizeof sources)
               && !memcmp(&opacity, &finite_opacity, sizeof opacity),
-        "unrepresentable energy gain published partial outputs");
+        "Unrepresentable energy gain changed the pair outputs");
   c.annihilation_vacuum = (ghl_nrpyleakage_pair_vacuum){ 0 };
   c.eta_N[ann] = c.eta_E[0][ann] = c.eta_E[1][ann] = 0.;
 
@@ -2242,9 +2243,9 @@ static void check_log_pair_packets(void) {
   }
 
   /*
-   * The private extraction boundary checks each degeneracy independently.
-   * Public material preparation derives both neutrino values from the same
-   * chemical-potential difference and cannot inject just one broken flavor.
+   * Test each degeneracy independently in the pair coefficient calculation.
+   * Material preparation derives both neutrino degeneracies from the same
+   * chemical-potential difference, so we cannot vary just one there.
    */
   const double lepton_F3[2] = { 6., 6. }, lepton_F4[2] = { 24., 24. };
   const double invalid_degeneracies[][3]
@@ -2284,7 +2285,7 @@ static void check_log_pair_packets(void) {
                       == ghl_error_nrpyleakage_pair_invalid
                 && !memcmp(&source, &before, sizeof source)
                 && !memcmp(&transport, &before_transport, sizeof transport),
-          "malformed logarithmic pair packet published outputs");
+          "Expected rejection of invalid logarithmic rates with unchanged outputs");
     *fields[i] = saved;
   }
   const ghl_nrpyleakage_pair_coefficients cancel
@@ -2361,7 +2362,7 @@ static void check_log_pair_packets(void) {
                       == ghl_error_nrpyleakage_nonfinite_output
                 && !memcmp(&source, &before, sizeof source)
                 && !memcmp(&transport, &before_transport, sizeof transport),
-          "unrepresentable logarithmic forward gain published outputs");
+          "Expected logarithmic forward gain overflow to leave outputs unchanged");
   }
 }
 
@@ -2471,7 +2472,7 @@ static void check_pair_density_scaling(void) {
   require(
         !memcmp(&source, &before, sizeof source)
               && !memcmp(&transport, &before_transport, sizeof transport),
-        "absorbed-energy overflow published partial rates");
+        "Absorbed energy overflow changed the sources or transport opacities");
 }
 
 /*
@@ -2578,7 +2579,7 @@ static void check_pair_extinction_range(void) {
                       == ghl_error_nrpyleakage_nonfinite_output
                 && !memcmp(&source, &saved, sizeof source)
                 && !memcmp(&transport, &saved_transport, sizeof transport),
-          "unrepresentable extinction published pair outputs");
+          "Expected extinction overflow to fail without changing pair outputs");
   }
 
   // Finite density ratios alone do not ensure a representable number loss.
@@ -2588,7 +2589,7 @@ static void check_pair_extinction_range(void) {
                     == ghl_error_nrpyleakage_nonfinite_output
               && !memcmp(&source, &saved, sizeof source)
               && !memcmp(&transport, &saved_transport, sizeof transport),
-        "unrepresentable reciprocal number loss published pair outputs");
+        "Expected inverse number loss overflow to fail without changing outputs");
 }
 
 static void check_pair_sources(void) {
@@ -2881,18 +2882,9 @@ int main(int argc, char **argv) {
     return 2;
   }
 #else
-  const char *cold_pair_reference = NULL;
-  const char *default_reference_path = NULL;
-  if(argc == 3 && strcmp(argv[1], "--cold-pair-reference") == 0) {
-    cold_pair_reference = argv[2];
-  }
-  else if(argc == 2 || argc == 3) {
-    default_reference_path = argv[1];
-    if(argc == 3) {
-      cold_pair_reference = argv[2];
-    }
-  }
-  else if(argc != 1) {
+  const bool cold_only = argc > 1 && strcmp(argv[1], "--cold-pair-reference") == 0;
+  if(argc > 3 || (cold_only && argc != 3)
+     || (argc == 3 && strcmp(argv[2], "--cold-pair-reference") == 0)) {
     fprintf(
           stderr,
           "Usage: %s [DEFAULT_REFERENCE.bin [COLD_PAIR_REFERENCE.bin] | "
@@ -2900,6 +2892,8 @@ int main(int argc, char **argv) {
           argv[0]);
     return 2;
   }
+  const char *default_reference_path = argc > 1 && !cold_only ? argv[1] : NULL;
+  const char *cold_pair_reference = argc == 3 ? argv[2] : NULL;
 #endif
   check_pair_forward_ratios();
   check_pair_vacuum_trigger_fields();
@@ -2942,7 +2936,7 @@ int main(int argc, char **argv) {
     require(
           memcmp(&k, &before, sizeof(k)) == 0 && memcmp(&l, &before_l, sizeof(l)) == 0
                 && R == 10. && Q == 11.,
-          "no-HDF5 failure published output");
+          "Leakage call without HDF5 changed the outputs");
     ghl_nrpyleakage_pair_coefficients pair = { .n_eq = { 13., 14. } };
     const ghl_nrpyleakage_pair_coefficients pair_before = pair;
     require(
@@ -2953,7 +2947,7 @@ int main(int argc, char **argv) {
     require(
           !memcmp(&k, &before, sizeof k) && !memcmp(&pair, &pair_before, sizeof pair)
                 && R == 10. && Q == 11.,
-          "no-HDF5 pair failure published output");
+          "Pair coefficient call without HDF5 changed the outputs");
   }
 #else
   ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = chemistry;

@@ -59,21 +59,6 @@ static inline double ghl_pair_log_vacancy(
 }
 
 /*
- * Retain each log vacancy for callers rescaling an already blocked
- * moment. Subtracting the summed LTE weight can lose a small gain.
- */
-static inline double ghl_pair_log_forward_weight(
-      const double odds[2],
-      const double dilution[2],
-      const double bound[2],
-      double factors[2]) {
-  for(int s = 0; s < 2; ++s) {
-    factors[s] = ghl_pair_log_vacancy(odds[s], dilution[s], bound[s]);
-  }
-  return factors[0] + factors[1];
-}
-
-/*
  * With LTE odds b=f_eq/(1-f_eq), the vacancy relative to LTE is
  * (1-f)*(1+b). A supplied upper bound on f gives a lower bound on gain.
  */
@@ -97,30 +82,6 @@ static inline double ghl_pair_forward_factors(
   vacancy[0] = ghl_pair_forward_vacancy(vacuum->unblocking[0], de, max_occupation[0]);
   vacancy[1] = ghl_pair_forward_vacancy(vacuum->unblocking[1], da, max_occupation[1]);
   return de * da * vacuum->energy_asymmetry;
-}
-
-static inline void ghl_pair_forward_from_dilution(
-      const ghl_nrpyleakage_pair_vacuum *vacuum,
-      const double dilution[2],
-      const double max_occupation[2],
-      double forward[3]) {
-  double vacancy[2];
-  const double split
-        = ghl_pair_forward_factors(vacuum, dilution, max_occupation, vacancy);
-  const double number = vacancy[0] * vacancy[1];
-  forward[0] = number;
-  forward[1] = number * (1.0 + split);
-  forward[2] = number * (1.0 - split);
-}
-
-static inline void ghl_pair_forward_ratios(
-      const ghl_nrpyleakage_pair_vacuum *vacuum,
-      const double number_ratios[2],
-      const double max_occupation[2],
-      double forward[3]) {
-  const double dilution[2]
-        = { 1.0 - fmin(1.0, number_ratios[0]), 1.0 - fmin(1.0, number_ratios[1]) };
-  ghl_pair_forward_from_dilution(vacuum, dilution, max_occupation, forward);
 }
 
 #endif // GHL_PAIR_FORWARD_BLOCKING_H_

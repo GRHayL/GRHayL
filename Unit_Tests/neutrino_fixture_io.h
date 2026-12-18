@@ -31,9 +31,10 @@ static inline bool neutrino_fixture_read_double(FILE *file, double *value) {
 }
 
 /*
- * V1 stores one endpoint per case. V2 and V3 store adjacent baseline
- * and perturbed endpoints. V3 deduplicates complete pairs and is enabled
- * only by readers that supply its expected case count.
+ * Return one endpoint per V1 case. The LS220 capture reader handles the
+ * GHLCCT01 exception separately because each case contains two endpoints.
+ * V2 and V3 store adjacent baseline and perturbed endpoints. V3 keeps
+ * distinct pairs and requires the reader to supply the expected case count.
  */
 static inline unsigned int neutrino_fixture_layout(
       FILE *file,

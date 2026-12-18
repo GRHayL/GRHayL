@@ -689,9 +689,13 @@ static void run_decay_leakage(const char *directory) {
 #endif
 
 int main(int argc, char **argv) {
-  const bool decay = argc == 3 && strcmp(argv[2], "--nucleon-decay") == 0;
+  const bool has_directory = argc >= 2 && strcmp(argv[1], "--nucleon-decay") != 0
+                             && strcmp(argv[1], "--channels") != 0
+                             && strcmp(argv[1], "--comparisons") != 0;
+  const char *option = has_directory && argc == 3 ? argv[2] : NULL;
+  const bool decay = option && strcmp(option, "--nucleon-decay") == 0;
 #ifndef GHL_DISABLE_HDF5
-  if(argc == 3 && strcmp(argv[2], "--channels") == 0) {
+  if(option && strcmp(option, "--channels") == 0) {
     run(argv[1], "coherent_fd_midpoints_reference.bin", "GHLCFM01", 2048, 0,
         coherent_midpoint);
     run(argv[1], "stimulated_cc_reference.bin", "GHLSCC01", 6, 0, matched_capture);
@@ -701,7 +705,7 @@ int main(int argc, char **argv) {
     run(argv[1], "two_energy_comparison.bin", "GHLTEC01", 15, 0, two_energy);
     return 0;
   }
-  if(argc == 3 && strcmp(argv[2], "--comparisons") == 0) {
+  if(option && strcmp(option, "--comparisons") == 0) {
     run(argv[1], "alpha_scattering_grey_reference.bin", "GHLAGY01", 3, 0,
         alpha_scattering_grey);
     run(argv[1], "heavy_nucleus_weakrates_clean_comparison.bin", "GHLHWC01", 2400, 0,
@@ -725,10 +729,14 @@ int main(int argc, char **argv) {
     return 0;
   }
 #endif
-  if(argc != 2 && !decay) {
+  if(!has_directory || (argc != 2 && !decay)) {
+#ifdef GHL_DISABLE_HDF5
+    fprintf(stderr, "Usage: %s REFERENCE_DIR [--nucleon-decay]\n", argv[0]);
+#else
     fprintf(
-          stderr, "Usage: %s FIXTURE_DIR [--nucleon-decay|--comparisons|--channels]\n",
+          stderr, "Usage: %s REFERENCE_DIR [--nucleon-decay|--comparisons|--channels]\n",
           argv[0]);
+#endif
     return 2;
   }
   run(argv[1], "heavy_nucleus_angular_reference.bin", "GHLHNA01", 315, 0, heavy_nucleus);

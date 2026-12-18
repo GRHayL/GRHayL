@@ -226,8 +226,8 @@ ghl_error_codes_t nrpyl_recover_decay_tail(
           + log(state->rho_cgs) + 2.0 * log(T);
   const double scale = log_opacity + log_targets[sign < 0];
   const double units = NRPyLeakage_units_geom_to_cgs_L;
-  // Finish both moments even on overflow. The leakage drivers sanitize each public
-  // output separately, preserving finite sibling moments.
+  // Compute both moments even if one overflows. The leakage routines replace
+  // only nonfinite outputs, so the other moment can still contribute.
   ghl_error_codes_t status = ghl_success;
   double opacity[2], correction[2];
   for(int k = 0; k < 2; ++k) {
