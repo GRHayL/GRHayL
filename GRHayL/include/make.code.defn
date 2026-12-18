@@ -13,6 +13,7 @@
 #!                   ghl_nrpyeos_hybrid.h
 #!                   ghl_nrpyeos_tabulated.h
 #!                   ghl_m1.h
+#!                   ghl_m1_axial.h
 #!                   ghl_m1_dense_solver.h
 #!                   ghl_m1_stress_energy.h
 #!                   ghl_m1_time_integrator.h

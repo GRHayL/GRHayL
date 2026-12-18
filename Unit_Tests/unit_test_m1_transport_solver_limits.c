@@ -1,3 +1,4 @@
+#include "ghl_m1_axial.h"
 #include "ghl_m1_dense_solver.h"
 #include "ghl_m1_transport.h"
 #include "m1_test_utils.h"
@@ -8,6 +9,127 @@
 #include <string.h>
 
 #define CHECK(condition) M1_TEST_CHECK(condition)
+
+static void check_axial_flux(void) {
+  const double epsilon = 1.e-12;
+  ghl_m1_axial_split flux;
+  double state[5] = { 0. };
+  CHECK(ghl_m1_axial_flux(state, epsilon, &flux));
+  CHECK(flux.pos[1] == 0. && flux.neg[1] == 0. && flux.transverse == 0.);
+
+  // At rest the pressure is isotropic. A beam travels in just one direction.
+  state[0] = 2.;
+  state[1] = 3.;
+  CHECK(ghl_m1_axial_flux(state, epsilon, &flux));
+  CHECK(flux.transverse == 1. && flux.pos[4] == .5 && flux.neg[4] == .5);
+  for(int sign = -1; sign <= 1; sign += 2) {
+    state[4] = sign * state[1];
+    CHECK(ghl_m1_axial_flux(state, epsilon, &flux));
+    CHECK(flux.transverse == 0.);
+    for(int i = 0; i < 5; ++i) {
+      CHECK(flux.pos[i] - flux.neg[i] == state[i]);
+      CHECK(flux.pos[i] + flux.neg[i] == sign * state[i]);
+    }
+  }
+
+  CHECK(!ghl_m1_axial_flux(NULL, epsilon, &flux));
+  CHECK(!ghl_m1_axial_flux(state, epsilon, NULL));
+  CHECK(!ghl_m1_axial_valid(state, 0.));
+  CHECK(!ghl_m1_axial_valid(state, 1.));
+  const double invalid[][5] = { { NAN },
+                                { -1 },
+                                { 0, NAN },
+                                { 0, -1 },
+                                { 0, 0, 1 },
+                                { 0, 0, 0, 1 },
+                                { 0, 0, 0, 0, NAN },
+                                { 1 },
+                                { 0, 0, 0, 0, 1 },
+                                { 1, 1, 0, 0, 2 },
+                                { 1, 1, 0, 0, 1. - DBL_EPSILON } };
+  for(size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+    CHECK(!ghl_m1_axial_flux(invalid[i], epsilon, &flux));
+  }
+  CHECK(flux.pos[1] == state[1]);
+#if LDBL_MANT_DIG > DBL_MANT_DIG
+  // The nearest double to sqrt(1/2) lies just outside the cone.
+  const double rounded[5] = { 1., 1., 0., 0., sqrt(.5) };
+  CHECK(!ghl_m1_axial_valid(rounded, .5));
+#endif
+}
+
+static void check_axial_sweep(void) {
+  // Integrating a linear profile over the right half adds one eighth of its slope.
+  double u[7][2], delta[2];
+  for(int slope = -1; slope <= 1; ++slope) {
+    for(int j = 0; j < 7; ++j) {
+      u[j][0] = 4. + slope * (j - 3);
+      u[j][1] = j + 2.;
+    }
+    CHECK(ghl_m1_axial_swept_correction(u, .5, delta));
+    CHECK(fabs(delta[0] - slope * .125) < DBL_EPSILON
+          && fabs(delta[1] - .125) < DBL_EPSILON);
+  }
+
+  // A cut at the midpoint leaves only the right state in the swept half.
+  const double step[7][2]
+        = { { 1, 2 }, { 1, 2 }, { 1, 2 }, { 2, 4 }, { 3, 6 }, { 3, 6 }, { 3, 6 } };
+  CHECK(ghl_m1_axial_swept_correction(step, .5, delta));
+  CHECK(delta[0] == .5 && delta[1] == 1.);
+  CHECK(!ghl_m1_axial_swept_correction(NULL, .5, delta));
+  CHECK(!ghl_m1_axial_swept_correction(step, .5, NULL));
+  CHECK(!ghl_m1_axial_swept_correction(step, -.5, delta));
+  CHECK(!ghl_m1_axial_swept_correction(step, 1.5, delta));
+  CHECK(delta[0] == .5 && delta[1] == 1.);
+  for(int p = 0; p <= 1; ++p) {
+    CHECK(ghl_m1_axial_swept_correction(step, p, delta));
+    CHECK(delta[0] == 0. && delta[1] == 0.);
+  }
+
+  // Vary the middle cells of a uniform stencil. Both half-cell averages
+  // must stay within the neighboring extrema, even next to vacuum.
+  const double profiles[][4][2] = { { { 0, 0 }, { 1, 1 }, { 1, 5 }, { 1, 5 } },
+                                    { { 1, 1 }, { 1, 5 }, { 2, 6 }, { 2, 6 } },
+                                    { { 1, 1 }, { 1, 2 }, { 2, 5 }, { 2, 5 } },
+                                    { { 1, 1 }, { 2, 3 }, { 1, 4 }, { 1, 4 } },
+                                    { { 1, 1 }, { 7, 11 }, { 7, 13 }, { 7, 13 } },
+                                    { { 1, 1 }, { 2, 1 }, { 5, 2 }, { 1, 1 } },
+                                    { { 1, 1 }, { 5, 2 }, { 6, 1 }, { 6, 2 } },
+                                    { { 2, 2 }, { 2, 1 }, { 2, 2 }, { 2, 2 } },
+                                    { { 2, 2 }, { 1, 3 }, { 2, 2 }, { 2, 2 } },
+                                    { { 1, 1 }, { 1, 2 }, { 1, 1 }, { 1, 1 } },
+                                    { { 0 } } };
+  for(size_t i = 0; i < sizeof(profiles) / sizeof(profiles[0]); ++i) {
+    memcpy(u + 2, profiles[i], sizeof(profiles[i]));
+    for(int k = 0; k < 2; ++k) {
+      u[0][k] = u[6][k] = 1.;
+      u[1][k] = u[2][k];
+    }
+    CHECK(ghl_m1_axial_swept_correction(u, .5, delta));
+    for(int k = 0; k < 2; ++k) {
+      const double low = fmin(u[3][k], fmin(u[2][k], u[4][k]));
+      const double high = fmax(u[3][k], fmax(u[2][k], u[4][k]));
+      CHECK(2. * fabs(delta[k]) <= fmin(u[3][k] - low, high - u[3][k]) + DBL_EPSILON);
+    }
+  }
+
+  const double invalid[][7][2] = {
+    { { NAN, 1 } },
+    { { 1, NAN } },
+    { { -1, 1 } },
+    { { 1, -1 } },
+    { { 0, 1 } },
+#if LDBL_MAX_EXP == DBL_MAX_EXP
+    // With binary64 intermediates, N/E or a weighted energy can exceed the range.
+    { [3] = { DBL_MIN, DBL_MAX } },
+    { [3] = { DBL_MAX, DBL_MIN } },
+    { { 1, DBL_MAX }, { 1, 1 }, { 2, 2 }, { 3, 3 }, { 4, 4 } },
+#endif
+  };
+  for(size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+    CHECK(!ghl_m1_axial_swept_correction(invalid[i], .5, delta));
+  }
+}
 
 static void check_cone_limits(void) {
   const ghl_m1_parameters params = { .epsilon_c = 0. };
@@ -617,6 +739,8 @@ static void check_thick_dissipation(void) {
 }
 
 int main(void) {
+  check_axial_flux();
+  check_axial_sweep();
   check_flux_precision();
   check_thick_dissipation();
   check_cone_limits();

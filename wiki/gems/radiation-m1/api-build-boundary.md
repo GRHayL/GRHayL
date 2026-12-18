@@ -24,7 +24,7 @@ The provider consumes `ghl_nrpyleakage_material.h` and
 `ghl_nrpyleakage_legacy_rates.h`. The pair kernel uses
 `ghl_pair_forward_blocking.h` and `ghl_pair_number_source.h`.
 
-Evidence (scientific/interface requirement): `ghl_m1_neutrino_rate_backend.c::NRPyLeakage_compute_prepared_material_rates_v1`; corroboration: `ghl_m1_neutrino_pair_source.c::ghl_pair_forward_from_dilution`.
+Evidence (scientific/interface requirement): `ghl_m1_neutrino_rate_backend.c::NRPyLeakage_compute_prepared_material_rates_v1`; corroboration: `ghl_m1_neutrino_pair_source.c::ghl_pair_forward_factors`.
 
 ### Installed public headers
 
@@ -33,6 +33,7 @@ Evidence (scientific/interface requirement): `ghl_m1_neutrino_rate_backend.c::NR
 | Header | Role |
 | --- | --- |
 | [ghl_m1.h](../../../GRHayL/include/ghl_m1.h) | M1 states, rates, closure, repair, moments, fluxes, number and lepton exchange, sources and local implicit solves. Declares endpoint transport opacities from partner densities, states or closures. |
+| [ghl_m1_axial.h](../../../GRHayL/include/ghl_m1_axial.h) | Splits the axial M1 flux and computes the swept number and energy corrections for source-free transport in flat spacetime. |
 | [ghl_m1_transport.h](../../../GRHayL/include/ghl_m1_transport.h) | Bounds a conservative flux correction from an admissible low-order state and checks the retained factor at the actual face. |
 | [ghl_m1_stress_energy.h](../../../GRHayL/include/ghl_m1_stress_energy.h) | Computes one species' contravariant tensor, one state's covariant tensor from its closure, or the covariant sum over species. |
 | [ghl_m1_time_integrator.h](../../../GRHayL/include/ghl_m1_time_integrator.h) | Optional single-species, frozen-grey E/F integration and complete number, E/F and exchange updates. |
@@ -41,7 +42,7 @@ Evidence (scientific/interface requirement): `ghl_m1_neutrino_rate_backend.c::NR
 | [ghl_radiation.h](../../../GRHayL/include/ghl_radiation.h) | Aggregate header for core, M1, provider, and legacy NRPyLeakage radiation declarations. |
 | `ghl_nrpyleakage.h` | Leakage declarations and the [shared material API](#material-api-prerequisite). |
 
-Include the transport, stress-energy, dense-solver or time-integrator header
+Include the axial, transport, stress-energy, dense-solver or time-integrator header
 directly when calling its functions. The radiation aggregate includes
 `ghl_m1.h`, the rate provider and NRPyLeakage.
 

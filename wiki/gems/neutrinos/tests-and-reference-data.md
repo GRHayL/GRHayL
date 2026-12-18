@@ -62,7 +62,7 @@ Evidence (descriptive behavior): `nrpyleakage_reference.md`.
 
 The focused runner takes the configured HDF5 and recoil modes in that order. It verifies required checksums before replay. Set `NEUTRINO_FIXTURE_DIR` to a local directory of binary fixtures. Otherwise the runner downloads the required files from `Neutrinos/` at the [pinned TestData revision](../../../.github/neutrino-replay-testdata-ref). The SLy4 replays use separate legacy reference data files.
 
-Evidence (scientific/interface requirement): `.github/run_nrpyleakage_tests.sh::NEUTRINO_FIXTURE_DIR`.
+Evidence (scientific/interface requirement): `Unit_Tests/neutrino_reference/stage_leakage.py::NEUTRINO_FIXTURE_DIR`.
 
 ### CI Workflow Selection
 
