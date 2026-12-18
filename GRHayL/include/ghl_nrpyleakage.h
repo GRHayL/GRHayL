@@ -522,7 +522,7 @@ void NRPyLeakage_optical_depths_PathOfLeastResistance(
  * memcpy preserves strict aliasing and optimizes to an integer move. Other
  * floating-point representations retain the standard C classifier.
  */
-/* Test-only selector for direct coverage of the portable fallback. */
+/* Select the portable floating-point classifier for testing. */
 #if !defined(GHL_NRPYLEAKAGE_FORCE_PORTABLE_CLASSIFIERS) && defined(UINT64_MAX) \
       && defined(UINT64_C)
 #if UINT64_MAX == UINT64_C(0xffffffffffffffff)
@@ -551,7 +551,7 @@ static inline int robust_isnan(const double x) {
 /**
  * Classify a double as finite without floating-point comparison semantics.
  *
- * @see robust_isnan() for the fast-math and representation contract.
+ * @see robust_isnan() for assumptions about fast math and floating-point representation.
  */
 static inline int robust_isfinite(const double x) {
 #if GHL_NRPYLEAKAGE_HAVE_UINT64_BITS && FLT_RADIX == 2 && DBL_MANT_DIG == 53 \

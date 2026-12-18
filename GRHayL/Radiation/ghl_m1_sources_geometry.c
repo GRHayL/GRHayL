@@ -53,8 +53,10 @@ static ghl_error_codes_t ghl_m1_validate_inputs(
   return ghl_m1_validate_closure_tensor(metric, rad_state, closure);
 }
 
-/* Keep ordinary terms undensitized until after cancellation. If a
- * product would underflow, combine its exponents with the volume first. */
+/*
+ * Keep ordinary terms undensitized until after cancellation. If a
+ * product would underflow, combine its exponents with the volume first.
+ */
 typedef struct {
   ghl_m1_compensated_pair sum, small;
   double volume;
@@ -84,8 +86,8 @@ static void add_pressure_contraction(
       double E) {
   ghl_m1_compensated_pair contraction = { 0 };
   if(beam_flux != NULL) {
-    /* Contract F^i F^j T_ij before division by E. A tensor orthogonal
-     * to the beam must contribute zero even if individual P^ij round. */
+    // Contract F^i F^j T_ij before division by E. A tensor orthogonal
+    // to the beam must contribute zero even if individual P^ij round.
     double max_flux = 0.0, max_tensor = 0.0;
     for(int i = 0; i < 3; ++i) {
       max_flux = fmax(max_flux, fabs(beam_flux[i]));
@@ -98,8 +100,8 @@ static void add_pressure_contraction(
     if(max_tensor == 0.0 || max_flux == 0.0) {
       return;
     }
-    /* Scale the flux and tensor separately. The coordinate components
-     * of a beam need not have the same magnitude as its energy. */
+    // Scale the flux and tensor separately. The coordinate components
+    // of a beam need not have the same magnitude as its energy.
     const int ef = ilogb(max_flux);
     const int et = ilogb(max_tensor);
     double f[3];
@@ -126,8 +128,8 @@ static void add_pressure_contraction(
     }
     else {
       ghl_m1_add_product(&source->sum, term, 1.0);
-      /* Retain the division residual when the lapse gradient cancels
-       * most of the pressure contribution. */
+      // Retain the division residual when the lapse gradient cancels
+      // most of the pressure contribution.
       const double residual = fma(contraction.hi, lapse_factor, -value * energy)
                               + fma(-value, energy, value * energy)
                               + contraction.lo * lapse_factor;

@@ -2,8 +2,10 @@
 #define GHL_M1_NEUTRINO_PAIR_EXTINCTION_H_
 #include "ghl_m1_neutrino_implicit.h"
 
-/* A dilute coefficient already includes the two equilibrium denominators.
- * A positive product rounded to zero would suppress a reciprocal reaction. */
+/*
+ * A dilute coefficient already includes the two equilibrium denominators.
+ * A positive product rounded to zero would suppress a reciprocal reaction.
+ */
 static inline bool
 ghl_m1_pair_dilute_product(double coefficient, double partner_number, double *product) {
   const double value = coefficient * partner_number;
@@ -15,8 +17,10 @@ ghl_m1_pair_dilute_product(double coefficient, double partner_number, double *pr
   return true;
 }
 
-/* A nonzero extinction that rounds to zero invalidates the M1 step.
- * The Jacobian uses the same criterion for each reciprocal channel. */
+/*
+ * A nonzero extinction that rounds to zero invalidates the M1 step.
+ * The Jacobian uses the same criterion for each reciprocal channel.
+ */
 static inline ghl_error_codes_t ghl_m1_pair_extinction_arithmetic(
       double eta,
       double equilibrium_energy,
@@ -41,8 +45,10 @@ static inline void ghl_m1_pair_zero_fields(ghl_m1_neutrino_rates *restrict rates
   }
 }
 
-/* Shared electron-pair number gain over one unit of time or one substep.
- * Apply the step before rounding if a large rate has a small multiplier. */
+/*
+ * Shared electron-pair number gain over one unit of time or one substep.
+ * Apply the step before rounding if a large rate has a small multiplier.
+ */
 static inline double ghl_m1_pair_forward_number(
       const double eta[ghl_m1_neutrino_pair_process_count],
       double forward,

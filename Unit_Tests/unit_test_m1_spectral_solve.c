@@ -1,5 +1,6 @@
-/* Exercise the coupled transported-spectrum solve and its thermalized
- * source dispatch with finite inputs and the compiled production kernels. */
+/*
+ * Check the coupled spectral solve and its thermalized source update.
+ */
 
 #if defined(__linux__)
 #define _GNU_SOURCE
@@ -51,9 +52,9 @@ static void check_stiff_spectral_failure(void) {
   const ghl_m1_neutrino_parameters nu = make_nu_params();
   ghl_metric_quantities metric;
   ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
-  /* The range-safe elastic shortcut applies only at rest, with zero
-   * absorption and representable transport opacity. Each case violates
-   * one of those conditions while keeping the frozen packet valid. */
+  // The range-safe elastic shortcut applies only at rest, with zero
+  // absorption and representable transport opacity. Each case violates
+  // one of those conditions while keeping the frozen packet valid.
   for(int mode = 0; mode < 7; ++mode) {
     ghl_primitive_quantities fluid = { .u0 = 1. };
     ghl_m1_neutrino_state initial = { .E = 2., .F = { .2, .2, .2 }, .N = 1. };
@@ -112,9 +113,9 @@ static void check_stiff_spectral_failure(void) {
     CHECK(memcmp(&output, &initial, sizeof output) == 0);
   }
 
-  /* In a stretched coordinate, the covariant flux divided by E can
-   * exceed one. A finite damping coefficient can then overflow the
-   * full-step residual without qualifying for the elastic shortcut. */
+  // In a stretched coordinate, the covariant flux divided by E can
+  // exceed one. A finite damping coefficient can then overflow the
+  // full-step residual without qualifying for the elastic shortcut.
   ghl_initialize_metric(1., 0., 0., 0., 16., 0., 0., 1., 0., 1., &metric);
   const ghl_m1_neutrino_state beam = { .E = 1., .F = { 3.5 }, .N = 1. };
   const ghl_m1_neutrino_rates scattering = { .species = ghl_m1_neutrino_nux,
@@ -156,8 +157,8 @@ static void check_frozen_predictor_range(void) {
   const ghl_m1_neutrino_state initial = { .E = .5, .N = .5 };
   const double dt = .25;
   ghl_m1_neutrino_state guess;
-  /* A grey BE predictor heats to (.5 + 25)/26. At the conserved N=.5
-   * the transported scattering opacity there exceeds DBL_MAX. */
+  // A grey BE predictor heats to (.5 + 25)/26. At the conserved N=.5
+  // the transported scattering opacity there exceeds DBL_MAX.
   ghl_abort_if_error(ghl_m1_neutrino_frozen_spectral_predictor(
         &params, &nu, &metric, &rest, &rates, dt, &initial, &guess));
   ghl_m1_neutrino_opacities unused;
@@ -215,7 +216,7 @@ static ghl_m1_neutrino_rates make_spectral_rates(void) {
   const double mean_energy = 20.0;
   const double n_eq = 1.0;
   const double J_eq = n_eq * mean_energy;
-  /* Number absorption: small but not rounded zero relative to n_eq. */
+  // Number absorption: small but not rounded zero relative to n_eq.
   const double kappa_a_N = 1e-4;
   const double kappa_a_E = 1e-4;
   const double kappa_s = 0;
@@ -231,9 +232,11 @@ static ghl_m1_neutrino_rates make_spectral_rates(void) {
   return r;
 }
 
-/* Call the private branched dispatcher with transported_spectrum=true so the
+/*
+ * Call the private branched dispatcher with transported_spectrum=true so the
  * thermalized-number policy guard and the spectral forward pass are both
- * entered from a single boundary. */
+ * entered from a single boundary.
+ */
 static ghl_error_codes_t dispatch_spectral(
       const ghl_m1_parameters *m1,
       const ghl_m1_neutrino_parameters *nu,
@@ -302,7 +305,7 @@ static void check_collision_limits(void) {
   nu[0].enforce_mean_energy_bounds = false;
   nu[0].mean_energy_min = 0.;
 
-  /* A representable LTE number may have an energy below binary64. */
+  // A representable LTE number may have an energy below binary64.
   rates[0].n_eq = rates[0].mean_energy = DBL_MIN;
   CHECK(ghl_m1_validate_neutrino_rates(rates, NULL) == ghl_success);
   CHECK(ghl_m1_solve_neutrino_implicit_homogeneous_update(
@@ -311,7 +314,7 @@ static void check_collision_limits(void) {
   CHECK(out.E == 0. && out.N == 0. && exchange.dE_rad == 0.);
   rates[0].mean_energy = 1.;
 
-  /* The scaled number 7/25 cannot round trip to exactly seven. */
+  // The scaled number 7/25 cannot round trip to exactly seven.
   rates[0].n_eq = rates[0].J_eq = 25.;
   state[0] = (ghl_m1_neutrino_state){ .N = 7., .E = 7., .F = { 1., 0., 0. } };
   ghl_abort_if_error(ghl_m1_solve_neutrino_implicit_homogeneous_update(
@@ -320,8 +323,8 @@ static void check_collision_limits(void) {
   CHECK(exchange.dN_rad_total == 0. && exchange.dL_rad_cc == 0.
         && exchange.dYe_matter == 0.);
 
-  /* A nonfinite accumulated repair budget must not publish either
-   * solution, even if Newton has already converged. */
+  // A nonfinite total repair budget must prevent the solver from returning either
+  // solution, even if Newton has already converged.
   for(int spectral = 0; spectral < 2; ++spectral) {
     nu[0].transported_spectrum = spectral;
     nd = (ghl_m1_neutrino_diagnostics){ .repair_dE = INFINITY };
@@ -332,7 +335,7 @@ static void check_collision_limits(void) {
     CHECK(out.F[0] == state[0].F[0] && exchange.dF_rad[0] == 0.);
   }
 
-  /* Strict NEPS material lookup fails independently of substep length. */
+  // Strict NEPS material lookup fails independently of substep length.
   ghl_m1_neutrino_rates *heavy = &rates[2];
   heavy->inelastic_scattering = true;
   heavy->spectral = (ghl_m1_neutrino_spectral_data){ .available = true,
@@ -351,7 +354,7 @@ static void check_collision_limits(void) {
         && sd.fallback_substeps == 1);
   CHECK(out.N == state[2].N && out.E == state[2].E && exchange.dE_rad == 0.);
 
-  /* An opposing beam has exact number velocity -1 even for a fast fluid. */
+  // An opposing beam has exact number velocity -1 even for a fast fluid.
   heavy->inelastic_scattering = false;
   nu[0].transported_spectrum = false;
   p.epsilon_c = 1.e-18;
@@ -384,7 +387,7 @@ int main(void) {
     ghl_m1_neutrino_exchange exchange = { .dE_rad = -3. };
     ghl_m1_implicit_solve_diagnostics sd;
     ghl_m1_neutrino_diagnostics nd = { 0 };
-    /* Missing arguments must give an error before touching outputs. */
+    // Missing arguments must give an error before touching outputs.
     for(int missing = 0; missing < 10; ++missing) {
       CHECK(ghl_m1_solve_neutrino_spectral_update(
                   missing == 0 ? NULL : &m1, missing == 1 ? NULL : &nu,
@@ -436,8 +439,8 @@ int main(void) {
     CHECK(exchange.dE_rad == 0. && nd.source_failures == 1);
   }
 
-  /* (a) Primary convergence: small dt, spectral rates, room-temperature beam
-   * state. Spectral path must converge in one Newton step. */
+  // (a) Primary convergence: small dt, spectral rates, room-temperature beam
+  // state. Spectral path must converge in one Newton step.
   {
     ghl_m1_neutrino_state state_out;
     ghl_m1_neutrino_exchange exchange;
@@ -452,14 +455,14 @@ int main(void) {
     CHECK(isfinite(state_out.N) && isfinite(state_out.E));
     CHECK(state_out.N >= nu.N_floor && state_out.E >= m1.E_floor);
     CHECK(isfinite(exchange.dN_rad_total) && isfinite(exchange.dE_rad));
-    /* Thermalized projection must not be consulted on the spectral path. */
+    // Thermalized projection must not be consulted on the spectral path.
     CHECK((sd.solution_path_flags & ghl_m1_solution_path_endpoint_acceptance) != 0);
     if(failures) {
       return 1;
     }
 
-    /* At fluid rest J = E. A floor between the initial and cooled energies
-     * admits the initial current and rejects the converged endpoint. */
+    // At fluid rest J = E. A floor between the initial and cooled energies
+    // admits the initial current and rejects the converged endpoint.
     CHECK(state_out.E < state_in.E);
     ghl_m1_neutrino_parameters strict_nu = nu;
     strict_nu.J_floor = 0.5 * (state_in.E + state_out.E);
@@ -473,9 +476,9 @@ int main(void) {
     CHECK(exchange.dE_rad == 0.0 && exchange.dN_rad_total == 0.0);
   }
 
-  /* Equal E and N relaxation rates preserve E/N=mean_energy exactly at
-   * fluid rest. The spectral opacity then stays at its LTE normalization,
-   * giving an independent scalar backward-Euler solution at this dt. */
+  // Equal E and N relaxation rates preserve E/N=mean_energy exactly at
+  // fluid rest. The spectral opacity then stays at its LTE normalization,
+  // giving an independent scalar backward-Euler solution at this dt.
   {
     ghl_m1_neutrino_state state_out;
     ghl_m1_neutrino_exchange exchange;
@@ -494,8 +497,8 @@ int main(void) {
           < 1.e-8);
   }
 
-  /* Repeat the independent BE endpoint at a larger dt. Do not assert
-   * backtracking/substepping merely from timestep size. */
+  // Repeat the independent BE endpoint at a larger dt. Do not assert
+  // backtracking/substepping merely from timestep size.
   {
     ghl_m1_neutrino_state state_out;
     ghl_m1_neutrino_exchange exchange;
@@ -513,8 +516,8 @@ int main(void) {
           < 1.e-8);
   }
 
-  /* (d) Invalid-state branch: non-finite N in the incoming densitized state
-   * hard-rejects transactionally and hits the spectral-path guard. */
+  // (d) Invalid-state branch: non-finite N in the incoming densitized state
+  // must stop the spectral update and leave the outputs unchanged.
   {
     const ghl_m1_neutrino_state bad_in
           = { .E = 1.5 * rates.J_eq, .F = { 0, 0, 0 }, .N = NAN };
@@ -533,10 +536,12 @@ int main(void) {
     CHECK(nd.source_failures == 1);
   }
 
-  /* (e) Terminal failure path: zero Newton budget forces the doubling loop
-   * to exhaust and land on the terminal_no_update branch. The production
-   * code still derives current/diag and publishes state_out = state_transport
-   * with terminal flag before returning error. */
+  /*
+   * (e) Terminal failure path: zero Newton budget forces the doubling loop
+   * to exhaust all attempts and select terminal_no_update. The solver
+   * still computes the current and diagnostics and sets state_out = state_transport
+   * with terminal flag before returning error.
+   */
   {
     ghl_m1_parameters stiff_m1 = m1;
     stiff_m1.newton_max_iterations = 0;
@@ -555,9 +560,9 @@ int main(void) {
     CHECK(memcmp(&state_out, &in, sizeof(state_out)) == 0);
   }
 
-  /* (f) Thermalized-projection guard: nonnegative or non-finite threshold
-   * is forbidden when transported_spectrum=true and hard-rejects with
-   * ghl_error_m1_invalid_state, covering implicit_solve.c:546-553. */
+  // (f) Thermalized-projection guard: nonnegative or non-finite threshold
+  // is forbidden when transported_spectrum=true and hard-rejects with
+  // ghl_error_m1_invalid_state, covering implicit_solve.c:546-553.
   {
     ghl_m1_neutrino_state state_out;
     ghl_m1_neutrino_exchange exchange;
@@ -579,8 +584,8 @@ int main(void) {
           == ghl_error_m1_invalid_state);
   }
 
-  /* A finite coordinate duration can overflow after lapse scaling.
-   * Validate it before starting a solve or publishing any exchange. */
+  // A finite coordinate duration can overflow after lapse scaling.
+  // Validate it before starting a solve or writing the exchange.
   {
     ghl_m1_neutrino_state state_out = state_in;
     ghl_m1_neutrino_exchange exchange;
@@ -604,9 +609,9 @@ int main(void) {
     CHECK(!memcmp(&state_out, &state_in, sizeof state_out));
   }
 
-  /* Both particle densities are zero. The Newton solver can use E divided
-   * by the equilibrium mean to scale the number variable. The zero number
-   * residual can still converge when its absolute tolerance rounds to zero. */
+  // Both particle densities are zero. The Newton solver can use E divided
+  // by the equilibrium mean to scale the number variable. The zero number
+  // residual can still converge when its absolute tolerance rounds to zero.
   {
     ghl_m1_parameters tight = m1;
     ghl_abort_if_error(ghl_m1_set_newton_tolerances(1.e-10, nextafter(0., 1.), &tight));
@@ -631,8 +636,8 @@ int main(void) {
     CHECK(!memcmp(&state_out, &depleted, sizeof state_out));
   }
 
-  /* The thermal retry is reserved for radiation that is being heated.
-   * With Newton iterations disabled, a cooling spectrum must roll back. */
+  // The thermal retry is reserved for radiation that is being heated.
+  // With Newton iterations disabled, a cooling spectrum must roll back.
   {
     ghl_m1_parameters limited = m1;
     ghl_abort_if_error(ghl_m1_set_newton_tolerances(1.e-12, 1.e-30, &limited));
@@ -665,8 +670,8 @@ int main(void) {
     CHECK(exchange.dE_rad == 0.0 && exchange.dN_rad_total == 0.0);
   }
 
-  /* Elastic scattering at rest conserves E and N. The backward-Euler
-   * flux remains representable even when dt times opacity overflows. */
+  // Elastic scattering at rest conserves E and N. The backward-Euler
+  // flux remains representable even when dt times opacity overflows.
   {
     static const struct {
       double kappa_s, dt, number;
@@ -695,8 +700,8 @@ int main(void) {
                   NULL, &m1, &nu, &metric, &prims, &elastic, &elastic_in, &elastic_in,
                   elastic_cases[i_case].dt, 1.0, &state_out, &exchange, &src, &nd)
             == ghl_success);
-      /* At rest kappa_eff / kappa_s is the squared ratio of mean energies.
-       * Divide through by kappa_eff to keep the reference in binary64 range. */
+      // At rest kappa_eff / kappa_s is the squared ratio of mean energies.
+      // Divide through by kappa_eff to keep the reference in binary64 range.
       const double mean_ratio = elastic_in.E / (elastic_in.N * elastic.mean_energy);
       const double opacity = elastic.kappa_s * mean_ratio * mean_ratio;
       const double expected

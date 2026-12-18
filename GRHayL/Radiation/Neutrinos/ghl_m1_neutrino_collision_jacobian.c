@@ -19,8 +19,8 @@ typedef struct {
 } ghl_pair_forward_leg;
 
 static ghl_pair_forward_leg forward_leg(double odds, double dilution, double bound) {
-  /* Compare the gains used by the RHS. Subtracting bound*(1+odds)
-   * from odds can erase the unit term near full occupation. */
+  // Compare the gains used by the RHS. Subtracting bound*(1+odds)
+  // from odds can erase the unit term near full occupation.
   const double gain = ghl_pair_forward_vacancy(odds, dilution, bound);
   const double free_gain = ghl_pair_forward_vacancy(odds, dilution, 0.0);
   const bool kink
@@ -33,8 +33,8 @@ static bool prepare_forward_pair_derivatives(
       const ghl_m1_neutrino_rates rates[2],
       const ghl_m1_neutrino_current current[2],
       forward_pair_derivatives *pair) {
-  /* A finite forward source can still require numerical derivatives when
-   * the occupation ratio overflows. */
+  // A finite forward source can still require numerical derivatives when
+  // the occupation ratio overflows.
   for(int s = 0; s < 2; ++s) {
     if(!(rates[s].n_eq > 0.0) || !isfinite(current[s].n_com / rates[s].n_eq)) {
       return false;
@@ -44,9 +44,9 @@ static bool prepare_forward_pair_derivatives(
   const ghl_nrpyleakage_pair_vacuum *vacuum = &rates[0].annihilation_vacuum;
   double odds[2] = { vacuum->unblocking[0], vacuum->unblocking[1] };
   if(rates[0].log_annihilation.active) {
-    /* In the ordinary range the log vacancy divided by its equilibrium
-     * value exponentiates to max(1+d*b, (1-bound)*(1+b)), b=exp(log_odds).
-     * Keep the numerical fallback for the logarithmic tails. */
+    // In the ordinary range the log vacancy divided by its equilibrium
+    // value exponentiates to max(1+d*b, (1-bound)*(1+b)), b=exp(log_odds).
+    // Keep the numerical fallback for the logarithmic tails.
     const ghl_m1_neutrino_log_annihilation *log_rate = &rates[0].log_annihilation;
     const int ann = ghl_m1_neutrino_pair_process_pair;
     for(int s = 0; s < 2; ++s) {
@@ -82,12 +82,14 @@ static bool prepare_forward_pair_derivatives(
   return true;
 }
 
-/* Differentiate the complete instantaneous grey collision RHS, at fixed
+/*
+ * Differentiate the complete instantaneous grey collision RHS, at fixed
  * metric, fluid primitives and provider rates. Columns are species-major
  * (N,E,F_i). Pair number and partner-dependent pair energy absorption are
  * differentiated together; the lepton derivative contains only CC sources.
  * No differentiation of the closure iteration sequence is needed: its
- * regular branch is differentiated by the implicit-function theorem. */
+ * regular branch is differentiated by the implicit-function theorem.
+ */
 static void compute_analytic_columns(
       const ghl_m1_parameters *restrict params,
       const ghl_m1_neutrino_parameters nu[ghl_m1_neutrino_species_count],
@@ -100,9 +102,9 @@ static void compute_analytic_columns(
       bool valid[ghl_m1_neutrino_radiation_unknown_count],
       const bool annihilation_active,
       const ghl_m1_neutrino_collision_prepared *prepared) {
-  /* These interactions depend on trial radiation moments through opacity
-   * and scattering responses absent from the grey derivative below. The
-   * host finite-differences the same checked full source in those modes. */
+  // These interactions depend on trial radiation moments through opacity
+  // and scattering responses absent from the grey derivative below. The
+  // host finite-differences the same checked full source in those modes.
   for(int s = 0; s < ghl_m1_neutrino_species_count; ++s) {
     if(ghl_m1_uses_transported_opacity(&nu[s], &rates[s])
        || rates[s].inelastic_scattering) {
@@ -156,12 +158,12 @@ static void compute_analytic_columns(
     }
     const double floor
           = nu[s].Gamma_N_floor == 0 ? 64 * DBL_EPSILON : nu[s].Gamma_N_floor;
-    /* At exact vacuum there is no differentiable current normalization. */
+    // At exact vacuum there is no differentiable current normalization.
     if(current[s].J == 0.0) {
       return;
     }
     const double gamma = W - current[s].h_n / current[s].J;
-    /* The special N=0/singular-Gamma convention has no admissible N slope. */
+    // The special N=0/singular-Gamma convention has no admissible N slope.
     if(!(gamma > floor) || !isfinite(gamma)) {
       return;
     }
@@ -205,14 +207,14 @@ static void compute_analytic_columns(
      && !prepare_forward_pair_derivatives(nu, rates, current, &forward_pair)) {
     return;
   }
-  /* Frozen coefficients and base lowered moments do not depend on which
-   * derivative column is being assembled. Keep per-process products in their
-   * original order and retain per-column range refusal for unused slopes. */
+  // Frozen coefficients and base lowered moments do not depend on which
+  // derivative column is being assembled. Keep per-process products in their
+  // original order and retain per-column range refusal for unused slopes.
   double number_coeff[2][ghl_m1_neutrino_pair_process_count] = { { 0 } };
   double energy_coeff[2][ghl_m1_neutrino_pair_process_count] = { { 0 } },
          extinction[2] = { 0.0, 0.0 };
   bool number_ok[2] = { true, true }, extinction_ok = true;
-  /* Only inverse plasmon decay and bremsstrahlung depend on partner density. */
+  // Only inverse plasmon decay and bremsstrahlung depend on partner density.
   const int first_inverse = ghl_m1_neutrino_pair_process_plasmon;
   bool energy_ok[2][ghl_m1_neutrino_pair_process_count];
   double HD[2][3];
@@ -229,7 +231,7 @@ static void compute_analytic_columns(
       const int partner = 1 - s;
       energy_ok[s][p] = true;
       if(rates[s].dilute_lte) {
-        /* The normalized sum is shared by all enabled inverse channels. */
+        // The normalized sum is shared by all enabled inverse channels.
         if(p == first_inverse) {
           number_ok[s] = ghl_m1_pair_dilute_product(
                 rates[s].inverse_number, current[partner].n_com, &number_coeff[s][p]);
@@ -339,8 +341,8 @@ static void compute_analytic_columns(
         }
         packet[s].E_matter_rhs = -packet[s].E_rad_rhs;
         packet[s].L_matter_cc_rhs = -packet[s].L_rad_cc_rhs;
-        /* A finite number sum requires finite ordinary_N. The validated
-         * lepton weight is -1, 0, or 1, so its product is finite too. */
+        // A finite number sum requires finite ordinary_N. The validated
+        // lepton weight is -1, 0, or 1, so its product is finite too.
         if(!isfinite(packet[s].N_rad_rhs) || !isfinite(packet[s].E_rad_rhs)) {
           representable = false;
         }

@@ -9,14 +9,12 @@
 #include <math.h>
 
 /*
- * Coupled grey electron-neutrino pair source.
+ * Compute the coupled grey pair source for electron neutrinos and antineutrinos.
  *
- * The number reaction is solved analytically as one scalar backward-Euler
- * extent shared by nu_e and anti-nu_e. Forward vacancy factors are frozen
- * per substep. Both E/F solves use the ordinary implicit substep schedule.  The
- * effective E/F rates are internal: the public rate validator is
- * intentionally applied only to the provider bundle, before this spectral
- * projection is constructed.
+ * Solve one backward-Euler equation for the number change shared by both
+ * species. Freeze the forward vacancy factors during each substep and use
+ * the same implicit substeps for both energy and flux updates. Validate
+ * the supplied rates before projecting them onto the transported spectra.
  */
 
 enum { ghl_m1_pair_species_count = 2 };
@@ -34,7 +32,8 @@ ghl_error_codes_t ghl_m1_pair_prepare_log_rates(
       ghl_m1_neutrino_rates corrected[2]) {
   const ghl_m1_neutrino_log_annihilation *log_rates = &rates[0].log_annihilation;
   double dilution[2];
-  double bounds[2], factors[2];
+  const bool trial = log_rates->use_trial_vacancy;
+  double factors[2];
   for(int s = 0; s < 2; ++s) {
     const double bound = nu[s].pair_max_occupation;
     if(!(bound >= 0.0 && bound <= 1.0)
@@ -42,12 +41,10 @@ ghl_error_codes_t ghl_m1_pair_prepare_log_rates(
       return ghl_error_m1_invalid_state;
     }
     dilution[s] = ghl_pair_dilution(current[s].n_com, rates[s].n_eq);
-    bounds[s] = bound;
+    factors[s] = ghl_pair_log_vacancy(
+          log_rates->log_odds[s], trial ? dilution[s] : 0.0, trial ? bound : 0.0);
   }
-  const double zero[2] = { 0 };
-  const bool trial = log_rates->use_trial_vacancy;
-  const double log_weight = ghl_pair_log_forward_weight(
-        log_rates->log_odds, trial ? dilution : zero, trial ? bounds : zero, factors);
+  const double log_weight = factors[0] + factors[1];
   double log_gain = 0.0;
   if(trial) {
     for(int s = 0; s < 2; ++s) {
@@ -105,7 +102,11 @@ ghl_error_codes_t ghl_m1_pair_forward_factors(
                                  ghl_pair_dilution(current[1].n_com, rates[1].n_eq) };
     const double bounds[2]
           = { nu_params[0].pair_max_occupation, nu_params[1].pair_max_occupation };
-    ghl_pair_forward_from_dilution(vacuum, dilution, bounds, forward);
+    double vacancy[2];
+    const double split = ghl_pair_forward_factors(vacuum, dilution, bounds, vacancy);
+    forward[0] = vacancy[0] * vacancy[1];
+    forward[1] = forward[0] * (1.0 + split);
+    forward[2] = forward[0] * (1.0 - split);
     for(int m = 0; m < 3; ++m) {
       if(!isfinite(forward[m]) || !(forward[m] > 0.0)) {
         return ghl_error_m1_invalid_state;
@@ -142,13 +143,14 @@ static bool ghl_m1_pair_number_extent_scaled(
   ghl_scaled_positive root;
   ghl_m1_scaled_positive_sqrt(&discriminant, &root);
   const ghl_scaled_positive denominator = ghl_scaled_positive_add(B, root);
-  /* Reaching the quadratic requires emission or a nonempty smaller leg.
-   * Its scaled constant is positive, so a zero root would lose number. */
+  // Reaching the quadratic requires emission or a nonempty smaller leg.
+  // Its scaled constant is positive, so a zero root would lose number.
   return ghl_m1_scaled_positive_divide(&two_C, &denominator, endpoint)
          && *endpoint > 0.0;
 }
 
-/* Solve the shared extent equation by evolving the smaller endpoint number.
+/*
+ * Solve the shared extent equation by evolving the smaller endpoint number.
  * Forming N+d directly loses all digits when a large population undergoes a
  * nearly complete inverse reaction.  With m=min(N_e,N_a), M=max(...),
  * delta=M-m, H=h*absorption, and D=Gamma_e*Gamma_a*n_eq_e*n_eq_a, the smaller new
@@ -160,7 +162,8 @@ static bool ghl_m1_pair_number_extent_scaled(
  * decay and bremsstrahlung enter absorption.
  *
  * The positive root is evaluated in scaled form and the original difference
- * is restored exactly in the other endpoint. */
+ * is restored exactly in the other endpoint.
+ */
 static ghl_error_codes_t ghl_m1_pair_number_extent(
       const ghl_m1_neutrino_rates rates[ghl_m1_pair_species_count],
       const ghl_m1_neutrino_current current[ghl_m1_pair_species_count],
@@ -168,11 +171,13 @@ static ghl_error_codes_t ghl_m1_pair_number_extent(
       const double h,
       const double forward,
       double new_number[ghl_m1_pair_species_count]) {
-  /* The schedule supplies local output storage and a validated step size;
+  /*
+   * The schedule supplies local output storage and a validated step size;
    * the public pair entry has already checked matching emissivities.
    * The only caller is ghl_m1_pair_attempt_schedule, which reaches this
    * routine strictly inside its h != 0.0 guard, so h is never zero here
-   * and no zero-step arm is needed or possible. */
+   * and no zero-step arm is needed or possible.
+   */
   const double *emission = rates[0].eta_N_pair;
   double selected[3];
   for(int c = 0; c < 3; ++c) {
@@ -206,17 +211,17 @@ static ghl_error_codes_t ghl_m1_pair_number_extent(
   const double n_eq_a = rates[1].n_eq;
   const double N_e = state[0].N;
   const double N_a = state[1].N;
-  /* Successful current derivation guarantees finite positive Gamma_N and
-   * finite nonnegative N. Validated active pair emissivities
-   * guarantee finite positive equilibrium numbers for both species. */
+  // Successful current derivation guarantees finite positive Gamma_N and
+  // finite nonnegative N. Validated active pair emissivities
+  // guarantee finite positive equilibrium numbers for both species.
 
   const double absorption = inverse[1] + inverse[2];
   const double H = h * absorption;
   const double D = gamma_e * gamma_a * n_eq_e * n_eq_a;
   const double smaller = N_e < N_a ? N_e : N_a;
   const double difference = fabs(N_e - N_a);
-  /* The ordinary plasmon/bremsstrahlung solver requires representable H and D.
-   * Mixed emission can still have a finite endpoint when either loses range. */
+  // The ordinary plasmon/bremsstrahlung solver requires representable H and D.
+  // Mixed emission can still have a finite endpoint when either loses range.
   const bool scalar_coefficients = isfinite(H) && H > 0.0 && isfinite(D) && D > 0.0;
   if(!dilute && !scalar_coefficients && annihilation == 0.0) {
     return ghl_error_m1_implicit_admissibility;
@@ -228,8 +233,8 @@ static ghl_error_codes_t ghl_m1_pair_number_extent(
     const double ratio = D / H;
     const double C = D * ((q / absorption) + smaller / H);
     const double B = difference + ratio;
-    /* The forward sum includes every term in absorption, so q/absorption
-     * is at least one and the positive constant is at least D. */
+    // The forward sum includes every term in absorption, so q/absorption
+    // is at least one and the positive constant is at least D.
     if(ratio > 0.0 && isfinite(B) && isfinite(C)) {
       const double scale = fmax(B, sqrt(C));
       const double b_scaled = B / scale;
@@ -238,9 +243,9 @@ static ghl_error_codes_t ghl_m1_pair_number_extent(
       y = 2.0 * c_over_scale / (b_scaled + sqrt(discriminant));
     }
   }
-  /* The positive, finite B and C in the direct calculation give a finite
-   * root. Scaling by max(B,sqrt(C)) keeps one denominator term of order
-   * one, and the numerator is at most twice sqrt(C). */
+  // The positive, finite B and C in the direct calculation give a finite
+  // root. Scaling by max(B,sqrt(C)) keeps one denominator term of order
+  // one, and the numerator is at most twice sqrt(C).
   if(y <= 0.0) {
     const ghl_scaled_positive ann_rate = ghl_scaled_positive_from_double(annihilation);
     ghl_scaled_positive scaled_q = ghl_scaled_positive_multiply(
@@ -254,7 +259,7 @@ static ghl_error_codes_t ghl_m1_pair_number_extent(
       scaled_H = ghl_scaled_positive_add(
             scaled_H, ghl_scaled_positive_from_double(inverse[process]));
     }
-    /* The dilute coefficient already contains both LTE denominators. */
+    // The dilute coefficient already contains both LTE denominators.
     if(dilute) {
       scaled_H = ghl_scaled_positive_from_double(rates[0].inverse_number);
       if(smaller == 0.0 && scaled_q.mantissa == 0.0) {
@@ -267,7 +272,7 @@ static ghl_error_codes_t ghl_m1_pair_number_extent(
           = ghl_scaled_positive_multiply(scaled_H, ghl_scaled_positive_from_double(h));
     const double factors[] = { gamma_e, gamma_a, n_eq_e, n_eq_a };
     ghl_scaled_positive scaled_D;
-    /* The validated rates and currents supplied finite nonnegative factors. */
+    // The validated rates and currents supplied finite nonnegative factors.
     (void)ghl_m1_scaled_positive_product(factors, dilute ? 2 : 4, &scaled_D);
     if(!ghl_m1_pair_number_extent_scaled(
              scaled_H, scaled_D, h, &scaled_q, smaller, difference, &y)) {
@@ -343,10 +348,10 @@ ghl_error_codes_t ghl_m1_pair_make_effective_rates(
       const double forward,
       ghl_m1_neutrino_rates *restrict effective_rates,
       ghl_m1_pair_emission *restrict emission) {
-  /* The schedule derives partner_n_com from an accepted finite state and a
-   * validated positive Gamma_N; active pair bundles have positive n_eq. */
+  // The schedule derives partner_n_com from an accepted finite state and a
+  // verified positive Gamma_N. Active pair reactions have positive n_eq.
   double eta_E = forward * pair_rates->eta_E_pair[ghl_m1_neutrino_pair_process_pair];
-  /* Rate validation requires J_eq > 0 whenever a pair emissivity is active. */
+  // Rate validation requires J_eq > 0 whenever a pair emissivity is active.
   for(int process = ghl_m1_neutrino_pair_process_plasmon;
       process < ghl_m1_neutrino_pair_process_count; ++process) {
     eta_E += pair_rates->eta_E_pair[process];
@@ -387,17 +392,19 @@ ghl_error_codes_t ghl_m1_pair_make_effective_rates(
   effective_rates->kappa_tr = kappa_a_E;
   effective_rates->eta_N_cc = 0.0;
   effective_rates->kappa_a_N_cc = 0.0;
-  /* The independent species stage already includes inelastic scattering.
-   * This E/F-only packet describes just the pair contribution. */
+  // The independent species stage already includes inelastic scattering.
+  // This E/F-only packet describes just the pair contribution.
   effective_rates->inelastic_scattering = false;
   ghl_m1_pair_zero_fields(effective_rates);
   return ghl_success;
 }
 
-/* For equal energy and momentum extinction, the J terms cancel in the
+/*
+ * For equal energy and momentum extinction, the J terms cancel in the
  * absorption four-force. Holding the start-of-step pressure fixed then
  * gives a triangular backward-Euler predictor. At Eulerian rest it is the
- * exact diagonal solution. The nonlinear solve still evaluates its own P. */
+ * exact diagonal solution. The nonlinear solve still evaluates its own P.
+ */
 static bool ghl_m1_pair_EF_predictor(
       const ghl_metric_quantities *metric,
       const ghl_m1_neutrino_rates *rates,
@@ -412,7 +419,7 @@ static bool ghl_m1_pair_EF_predictor(
   const double damping = (h * W) * rates->kappa_a_E;
   double emission = (h * W) * rates->eta_E * metric->sqrt_detgamma;
   if(scaled_emission->mantissa != 0.0) {
-    /* The schedule has validated the timestep, velocity and volume. */
+    // The schedule has validated the timestep, velocity and volume.
     const ghl_scaled_positive step = ghl_scaled_positive_from_double(h);
     const ghl_scaled_positive lorentz = ghl_scaled_positive_from_double(W);
     const ghl_scaled_positive volume
@@ -424,7 +431,7 @@ static bool ghl_m1_pair_EF_predictor(
     emission = scalbn(product.mantissa, product.exponent);
   }
   const double denominator = 1.0 + damping;
-  /* The timestep, Lorentz factor and extinction coefficient are nonnegative. */
+  // The timestep, Lorentz factor and extinction coefficient are nonnegative.
   if(!isfinite(denominator) || !isfinite(emission)) {
     return false;
   }
@@ -467,8 +474,8 @@ static ghl_error_codes_t ghl_m1_pair_attempt_schedule(
       ghl_m1_neutrino_diagnostics output_diagnostics[ghl_m1_pair_species_count],
       ghl_m1_implicit_solve_diagnostics
             pair_solve_diagnostics[ghl_m1_pair_species_count]) {
-  /* Called only after public input validation, with a positive entry from
-   * fallback_schedule and local state/diagnostic storage. */
+  // Called only after public input validation, with a positive entry from
+  // fallback_schedule and local state/diagnostic storage.
 
   ghl_m1_neutrino_state current_state[ghl_m1_pair_species_count]
         = { base_state[0], base_state[1] };
@@ -481,8 +488,8 @@ static ghl_error_codes_t ghl_m1_pair_attempt_schedule(
 
   const double dt_sub = dt / (double)num_substeps;
   const double h = metric->lapse * dt_sub;
-  /* Both independent updates accepted lapse*dt as finite; dividing dt first
-   * keeps every scheduled h finite as well. */
+  // Both independent updates accepted lapse*dt as finite; dividing dt first
+  // keeps every scheduled h finite as well.
 
   const bool rest = prims_frozen->vU[0] + metric->betaU[0] == 0.0
                     && prims_frozen->vU[1] + metric->betaU[1] == 0.0
@@ -493,8 +500,8 @@ static ghl_error_codes_t ghl_m1_pair_attempt_schedule(
     ghl_m1_neutrino_current current[ghl_m1_pair_species_count];
     ghl_m1_closure closure[ghl_m1_pair_species_count];
     for(int species = 0; species < ghl_m1_pair_species_count; ++species) {
-      /* The predictor can reuse the closure and the checked velocity from
-       * the current. The velocity is common to both species. */
+      // The predictor can reuse the closure and the checked velocity from
+      // the current. The velocity is common to both species.
       const ghl_error_codes_t error = ghl_m1_neutrino_derive_current_with_velocity(
             m1_params, &nu_params[species], metric, prims_frozen,
             &current_state[species], NULL, &current[species],
@@ -551,7 +558,7 @@ static ghl_error_codes_t ghl_m1_pair_attempt_schedule(
         }
       }
       else {
-        /* The zero-step E/F solve still records its densitization repair. */
+        // The zero-step E/F solve still records its densitization repair.
         effective_rates = (ghl_m1_neutrino_rates){ 0 };
       }
 
@@ -601,16 +608,16 @@ static ghl_error_codes_t ghl_m1_pair_attempt_schedule(
       for(int i = 0; i < 3; ++i) {
         repaired_state.F[i] = U_out[i + 1] / sqrt_detgamma;
       }
-      /* The number-floor veto above guarantees an E/F-only repair. Use
-       * the same checked diagnostic accumulation as the independent stage. */
+      // The number-floor veto above guarantees an E/F-only repair. Use
+      // the same checked diagnostic accumulation as the independent stage.
       error = ghl_m1_repair_neutrino_state(
             m1_params, &nu_params[species], metric, &repaired_state,
             &current_diagnostics[species]);
       if(error != ghl_success) {
         return error;
       }
-      /* A zero step can expose a round-trip repair without changing the
-       * already validated source base or publishing a pair exchange. */
+      // A zero step can expose a round-trip repair without changing the
+      // validated initial state or returning an exchange from the pair reaction.
       if(h != 0.0) {
         candidate_state[species] = repaired_state;
       }
@@ -637,7 +644,7 @@ static ghl_error_codes_t ghl_m1_pair_publish_abort(
       ghl_m1_neutrino_source_diagnostics diagnostics[ghl_m1_pair_species_count],
       ghl_m1_neutrino_diagnostics neutrino_diagnostics[ghl_m1_pair_species_count]) {
   const bool terminal_no_update = error == ghl_error_m1_implicit_terminal_fallback;
-  /* All callers are below the public entry's required-pointer checks. */
+  // All callers are below the public entry's required-pointer checks.
   for(int species = 0; species < ghl_m1_pair_species_count; ++species) {
     state_out[species] = state_transport[species];
     exchange[species] = (ghl_m1_neutrino_exchange){ 0 };
@@ -704,9 +711,8 @@ ghl_error_codes_t ghl_m1_solve_neutrino_pair_source_update(
           diagnostics, neutrino_diagnostics);
   }
 
-  /* Remove pair fields before crossing the established single-species source
-   * boundary. This is the independent CC/scattering stage required by the
-   * canonical paired contract. */
+  // Solve charged-current reactions and scattering separately for each
+  // species before applying the coupled pair source.
   ghl_m1_neutrino_rates base_rates[ghl_m1_pair_species_count] = { rates[0], rates[1] };
   for(int species = 0; species < ghl_m1_pair_species_count; ++species) {
     ghl_m1_pair_zero_fields(&base_rates[species]);
@@ -724,8 +730,8 @@ ghl_error_codes_t ghl_m1_solve_neutrino_pair_source_update(
                                  || ghl_m1_pair_energy_active(&rates[1]);
   for(int species = 0; species < ghl_m1_pair_species_count; ++species) {
     ghl_m1_neutrino_parameters independent_params = nu_params[species];
-    /* With an active pair stage this endpoint is intermediate. Keep the
-     * caller's bounds for the final pair endpoint check below. */
+    // With an active pair stage this endpoint is intermediate. Keep the
+    // caller's bounds for the final pair endpoint check below.
     if(pair_rates_active) {
       independent_params.enforce_mean_energy_bounds = 0;
     }
@@ -749,8 +755,8 @@ ghl_error_codes_t ghl_m1_solve_neutrino_pair_source_update(
   }
 
   if(!pair_rates_active) {
-    /* The independent updates already validated these exact exchange packets;
-     * without a pair stage neither endpoint nor charged-current policy changes. */
+    // The independent updates already validated these exact exchange packets;
+    // without a pair stage neither endpoint nor charged-current policy changes.
     for(int species = 0; species < ghl_m1_pair_species_count; ++species) {
       state_out[species] = nonpair_state[species];
       exchange[species] = nonpair_exchange[species];
@@ -815,8 +821,8 @@ ghl_error_codes_t ghl_m1_solve_neutrino_pair_source_update(
           nonpair_exchange[species].dL_rad_cc, metric->sqrt_detgamma, n_b_cons,
           &final_exchange[species]);
     if(error != ghl_success) {
-      /* Validated endpoints do not by themselves prove representability of
-       * their differences and densitized exchange. Roll back both species on failure. */
+      // Validated endpoints do not by themselves prove representability of
+      // their differences and densitized exchange. Roll back both species on failure.
       return ghl_m1_pair_publish_abort(
             error, state_transport, state_out, exchange, diagnostics,
             neutrino_diagnostics);
@@ -833,9 +839,9 @@ ghl_error_codes_t ghl_m1_solve_neutrino_pair_source_update(
                  & ghl_m1_solution_path_closure_fallback)
                 != 0u);
     diagnostics[species].implicit = pair_solve_diagnostics[species];
-    /* A fallback observed outside the schedule (endpoint/current derivation)
-     * is already reflected in closure_fallback_used; keep the implicit path
-     * flags in sync with that documented diagnostic. */
+    // A fallback observed outside the schedule (endpoint/current derivation)
+    // is already reflected in closure_fallback_used; keep the implicit path
+    // flags in sync with that documented diagnostic.
     if(diagnostics[species].closure_fallback_used) {
       diagnostics[species].implicit.solution_path_flags
             |= ghl_m1_solution_path_closure_fallback;

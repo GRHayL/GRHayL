@@ -3,8 +3,10 @@
 
 #include "ghl_neutrino_rate_provider.h"
 
-/* Each member accepts either its family bit or its individual bit. Use the
- * same selectors for material rates, EOS composition lookup and recovery. */
+/*
+ * Each member accepts either its family bit or its individual bit. Use the
+ * same selectors for material rates, EOS composition lookup and recovery.
+ */
 enum {
   m1_beta_nue = ghl_neutrino_rate_channel_charged_current
         | ghl_neutrino_rate_channel_beta_nue,

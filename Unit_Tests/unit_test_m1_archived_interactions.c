@@ -8,8 +8,10 @@
 
 static double stimulated_exact_fd_error;
 
-/* Return the number source per flavor and, when requested, the two energy
- * sources for isotropic incident radiation in cgs and MeV units. */
+/*
+ * Return the number source per flavor and, when requested, the two energy
+ * sources for isotropic incident radiation in cgs and MeV units.
+ */
 static double m1_pair_source(
       const replay *r,
       const ghl_primitive_quantities *prims,
@@ -97,8 +99,8 @@ static double degenerate_pair_annihilation(replay *r) {
     const double m1_number
           = m1_pair_source(r, &row.prims, rates, &radiation, NULL, m1_energy);
     if(r->row == 2) {
-      /* At this temperature the cgs leakage fallback differs from the
-       * geometric M1 coefficient. Apply the same vacancy law in M1 units. */
+      // At this temperature the cgs leakage fallback differs from the
+      // geometric M1 coefficient. Apply the same vacancy law in M1 units.
       const double L = NRPyLeakage_units_geom_to_cgs_L;
       const double volume = L * L * L;
       const double *odds = rates[0].annihilation_vacuum.unblocking;
@@ -119,8 +121,8 @@ static double degenerate_pair_annihilation(replay *r) {
     }
     for(int s = 0; s < 2; ++s) {
       if(r->row == 2) {
-        /* In the cold shell the M1 forward energy coefficient underflows.
-         * Legacy leakage uses its cgs fallback for the emitted energy. */
+        // In the cold shell the M1 forward energy coefficient underflows.
+        // Legacy leakage uses its cgs fallback for the emitted energy.
         compare(r, m1_energy[s], 0.0, 0.0);
       }
       else {
@@ -149,7 +151,7 @@ static double pair_occupation(replay *r) {
     ghl_error("Invalid archived microscopic loss or forward pair gain\n");
   }
   if(r->row == 1) {
-    /* The supplied peak sets both vacancies for the dilute spectrum. */
+    // The supplied peak sets both vacancies for the dilute spectrum.
     return compare(
           r, bounded, vacuum_number * (1. - peak) * (1. - peak), 32 * DBL_EPSILON);
   }
@@ -204,8 +206,8 @@ static double stimulated_cc(replay *r) {
                                  / (fit_at_zero[k] / fd_at_zero[k]));
     stimulated_exact_fd_error = fmax(
           stimulated_exact_fd_error, reference_relative_error(actual[k], analytical[k]));
-    /* Propagated allowance for the independently integrated FD and NuRates
-     * ratios. Each of the integrals used a 2e-12 relative tolerance. */
+    // Propagated allowance for the independently integrated FD and NuRates
+    // ratios. Each of the integrals used a 2e-12 relative tolerance.
     maximum = fmax(maximum, compare(r, actual[k], analytical[k] * correction, 1.e-11));
     maximum = fmax(maximum, compare(r, actual[k], nurates[k] * correction, 1.e-11));
   }
@@ -273,7 +275,7 @@ static double thermal_pair_matched(replay *r) {
           "Invalid thermal-pair comparison in %s at row %llu\n", r->path,
           (unsigned long long)r->row);
   }
-  /* The panel holds rho, Ye, and the neutrino LTE degeneracies fixed. */
+  // The panel holds rho, Ye, and the neutrino LTE degeneracies fixed.
   const double rho = 1.e12 / NRPyLeakage_units_geom_to_cgs_D;
   const double ye = .1;
   const double mu = T * degeneracy;
@@ -323,7 +325,7 @@ static double thermal_pair_matched(replay *r) {
   if(moment == 1) {
     compare(r, (transport_on[0] - transport_off[0]) / L, actual, 2.e-12);
   }
-  /* Isolate the inverse loss from the forward emissivity at fixed number. */
+  // Isolate the inverse loss from the forward emissivity at fixed number.
   const int slot = process == 0 ? ghl_m1_neutrino_pair_process_plasmon
                                 : ghl_m1_neutrino_pair_process_bremsstrahlung;
   const double emissivity
@@ -363,8 +365,8 @@ static double neps_nulib(replay *r) {
   rates.mean_energy = target / n;
   ghl_m1_neutrino_inelastic_coefficients c;
   require_success(r, ghl_m1_compute_neutrino_inelastic_coefficients(&rates, J, n, &c));
-  /* Native electron quadrature has its own measured regression bounds.
-   * Normalize Q by the gross scale so equilibrium is well conditioned. */
+  // The electron quadrature uses separate measured error bounds.
+  // Normalize Q by the gross scale so equilibrium is well conditioned.
   const double errors[]
         = { compare(r, c.energy_relaxation, lambda, extended ? .005 : .0035),
             compare(r, c.momentum_relaxation, drag, extended ? .005 : .0053),

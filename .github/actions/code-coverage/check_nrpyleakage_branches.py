@@ -219,7 +219,7 @@ def source_code_lines(path):
 
 def changed_branch(key, changed):
     path, location, expansion, _ = key
-    # The caller and the macro definition both own the expanded condition.
+    # Count the expanded condition at both the call site and the macro definition.
     regions = [(path, *location)]
     if expansion:
         regions.append(expansion)

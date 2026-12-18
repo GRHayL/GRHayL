@@ -8,10 +8,11 @@
 extern "C" {
 #endif
 
-/** @file ghl_m1_dense_solver.h
+/**
+ * @file ghl_m1_dense_solver.h
  * @ingroup m1_solver
+ * @brief Gaussian elimination with partial pivoting on a caller-owned matrix.
  *
- * Gaussian elimination with partial pivoting on a caller-owned matrix.
  * All solves rescale pending right-hand sides by powers of two to preserve
  * small updates until division by later pivots. If scaling overflows or
  * restoring a nonzero solution rounds it to zero, the solve returns
@@ -24,9 +25,9 @@ extern "C" {
  * and permutations for subsequent right-hand sides.
  */
 
-/** @ingroup m1_solver
- *
- * Solve the n x n dense system a x = b by Gaussian elimination with partial
+/**
+ * @ingroup m1_solver
+ * @brief Solve the n x n dense system a x = b by Gaussian elimination with partial
  * pivoting and back substitution.
  *
  * matrix is the caller's contiguous row-major n x n coefficient buffer,
@@ -56,10 +57,13 @@ ghl_error_codes_t ghl_m1_dense_linear_solve_checked(
       double b[],
       double result[]);
 
-/** @ingroup m1_solver
- * Factor a contiguous row-major n x n matrix for repeated right-hand sides.
+/**
+ * @ingroup m1_solver
+ * @brief Factor a contiguous row-major n x n matrix for repeated right-hand sides.
  * n must be positive, matrix and pivots non-NULL, and pivots must have n
- * entries. Partial pivoting and pivot/factor failure checks are the same as
+ * entries.
+ *
+ * Partial pivoting and pivot/factor failure checks are the same as
  * the one-shot solve. On success matrix stores unit-lower/upper LU factors
  * (the lower diagonal is implicit), and pivots stores the row swap at each
  * elimination step. If a lower multiplier would underflow, pivots[k] holds
@@ -71,9 +75,11 @@ ghl_error_codes_t ghl_m1_dense_linear_solve_checked(
 ghl_error_codes_t
 ghl_m1_dense_lu_factor_checked(size_t n, double matrix[], size_t pivots[]);
 
-/** @ingroup m1_solver
- * Solve using a successful ghl_m1_dense_lu_factor_checked result at the SAME n.
+/**
+ * @ingroup m1_solver
+ * @brief Solve using a successful ghl_m1_dense_lu_factor_checked result at the SAME n.
  * matrix and pivots are retained unchanged; b is replaced with the solution.
+ *
  * All pointers must be non-NULL; b must not overlap the factor/pivot buffers.
  * Returns ghl_success on success or an error code for invalid arguments or a non-finite
  * solution. b is unspecified on failure. Factors may be reused for subsequent solves.
@@ -84,9 +90,9 @@ ghl_error_codes_t ghl_m1_dense_lu_solve_checked(
       const size_t pivots[],
       double b[]);
 
-/** @ingroup m1_solver
- *
- * Solve a x = b after the equilibration
+/**
+ * @ingroup m1_solver
+ * @brief Solve a x = b after the equilibration
  *
  *     (D^-1 a D) z = D^-1 b,   x = D z,   D = diag(scale),
  *
@@ -122,10 +128,12 @@ ghl_error_codes_t ghl_m1_dense_linear_solve_equilibrated_checked(
       double result[],
       const double scale[]);
 
-/** Compatibility entry point for the GRHayLM1 coupled stage.
+/**
+ * Compatibility entry point for the GRHayLM1 coupled stage.
  * Accepts a contiguous matrix, including a C two-dimensional array.
  * Returns one on success and zero on failure. Use the checked form for
- * a specific error code (ghl_success is zero). */
+ * a specific error code (ghl_success is zero).
+ */
 int ghl_m1_dense_linear_solve(size_t n, void *matrix, double b[], double result[]);
 
 #ifdef __cplusplus

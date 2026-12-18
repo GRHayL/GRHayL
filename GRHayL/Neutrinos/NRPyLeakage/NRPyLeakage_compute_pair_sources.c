@@ -11,14 +11,15 @@
 #include "ghl_radiation.h"
 
 /*
- * Instantaneous isotropic grey electron-flavor pair sources. This pure helper
- * uses the ordinary grey equations as its base:
- *   R   = sum of forward number gains minus enabled plasmon and brems losses,
- *   K_s = sum_{plasmon,brems} eta_E[s][c]/J_eq[s] * n_partner/n_eq[partner],
- *   Q_s = sum_c eta_E[s][c] - K_s*J[s],
- * and copies the base opacities, adding K_s/c converted to inverse GRHayL
- * length to the electron energy slots. It stores no material state, timestep,
- * closure, EOS query or cache and links no M1 or EOS symbols.
+ * Compute isotropic grey sources for electron neutrinos and antineutrinos.
+ * Subtract inverse plasmon and bremsstrahlung losses from the shared number
+ * emissivity. For species s, sum over the enabled inverse reactions c to get
+ *
+ *   K_s = sum_c eta_E[s][c] / J_eq[s] * n_partner / n_eq[partner].
+ *
+ * Subtract K_s J[s] from the forward energy emissivity and add K_s/c to
+ * the energy opacity after conversion to inverse GRHayL length.
+ * The calculation uses local moments and rates without an EOS or M1 call.
  *
  * Check the pointers, scalar inputs, and required equilibrium moments
  * before writing either output. An inactive coefficient contributes zero
@@ -367,7 +368,7 @@ publish:;
     return ghl_error_nrpyleakage_nonfinite_output;
   }
 
-  /* Write both outputs after all checks succeed. */
+  // Write both outputs after all checks succeed.
   const double final_number_source = number_source * final_number_scale;
   if(!robust_isfinite(final_number_source)) {
     return ghl_error_nrpyleakage_pair_number_range;

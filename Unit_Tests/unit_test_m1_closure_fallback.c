@@ -13,24 +13,24 @@
 #include <string.h>
 
 /*
- * Coverage for the Eulerian Minerbo admissibility fallback in
+ * Check the Eulerian Minerbo fallback in
  * GRHayL/Radiation/ghl_m1_closure.c.
  *
- * Two distinct states publish four_point_compatibility == false: an exact-zero
+ * Two cases give four_point_compatibility == false: an exact-zero
  * Eulerian flux whose covariant thin dyad vanishes identically, and a
- * finite-flux candidate rejected by the physical PSD check. This test owns
+ * finite-flux candidate rejected by the physical PSD check. Check
  * three properties:
  *
- *   1. Every published pressure tensor is exactly symmetric, on the fallback
+ *   1. Every returned pressure tensor is exactly symmetric, on the fallback
  *      path as well as the primary path. The fallback builds its tensor from a
  *      direction dyad and the inverse metric; without explicit symmetrization
  *      those terms differ in their last bit under an index swap, and the shared
  *      tensor validator then rejects the tensor whenever an off-diagonal
  *      component is small compared with E.
- *   2. The fallback publishes rather than failing. A directional sweep through
+ *   2. The fallback succeeds. A directional sweep through
  *      the PSD regime returns ghl_success for every state.
  *   3. Aligned flux retains the primary construction in the sampled states.
- *      Transverse flux publishes realizable moments, using the flagged fallback
+ *      Transverse flux gives realizable moments, using the flagged fallback
  *      when pressure or covariance positivity rejects the primary candidate.
  *      The fallback has no universal fluid-speed cutoff.
  */
@@ -131,9 +131,9 @@ static ghl_error_codes_t scripted_root_evaluate(
       evaluation->normalized_residual = 1.0;
     }
     else {
-      /* A tiny positive residual at xi=1 makes the accepted secant step
-       * smaller than the interval tolerance, so the bracket advance must
-       * take its copysign floor instead of the raw step. */
+      // A tiny positive residual at xi=1 makes the accepted secant step
+      // smaller than the interval tolerance, so the bracket advance must
+      // take its copysign floor instead of the raw step.
       evaluation->residual = 2.0e-6;
       evaluation->normalized_residual = 2.0e-6;
     }
@@ -247,10 +247,12 @@ static void check_private_root_driver(void) {
     fail("Brent interpolation did not bisect when the residual ordering rejected it");
   }
 
-  /* A secant step within the interval tolerance must advance the bracket by
+  /*
+   * A secant step within the interval tolerance must advance the bracket by
    * the copysign floor instead of the raw step. Run enough iterations that
    * the schedule contains a below-tolerance accepted step and record every
-   * bracket point; the copysign arm advances by exactly tol. */
+   * bracket point; the copysign arm advances by exactly tol.
+   */
   params.closure_root_tolerance = 1.0e-5;
   params.closure_root_max_iterations = 6;
   scripted_root_context subtol
@@ -383,8 +385,8 @@ static void check_fallback_covariance_rejection(void) {
   m1_setup_flat_metric(&metric);
   const ghl_primitive_quantities prims = { .u0 = 1.0 };
   const ghl_m1_rad_state rad = { .E = 1.0, .F = { 0.8, 0.0, 0.0 } };
-  /* Positive pressure alone is insufficient: C_xx = 1/3 - 0.8^2 < 0.
-   * Check the production publication boundary with a rejected candidate. */
+  // Positive pressure alone is insufficient: C_xx = 1/3 - 0.8^2 < 0.
+  // Check that the closure rejects this pressure tensor.
   ghl_m1_closure candidate = {
     .P = { { 1.0 / 3.0, 0.0, 0.0 }, { 0.0, 1.0 / 3.0, 0.0 }, { 0.0, 0.0, 1.0 / 3.0 } }
   };
@@ -586,9 +588,11 @@ static void check_private_eulerian_pressure_construction(void) {
   }
 }
 
-/* A boost of diag(J0,J0/3,J0/3,J0/3) must retain the thick endpoint.
+/*
+ * A boost of diag(J0,J0/3,J0/3,J0/3) must retain the thick endpoint.
  * The scalar equation can also have a genuine large-xi root: checking only
- * its residual or pressure invariants does not establish endpoint recovery. */
+ * its residual or pressure invariants does not establish endpoint recovery.
+ */
 static void check_boosted_isotropic_endpoint(void) {
   ghl_m1_parameters params;
   setup_parameters(&params);
@@ -596,8 +600,8 @@ static void check_boosted_isotropic_endpoint(void) {
   ghl_metric_quantities metric;
   m1_setup_flat_metric(&metric);
   const double J0 = 0.75;
-  /* The last boost distinguishes direct endpoint evaluation from a partial
-   * fix that stabilizes P but still boosts its rounded entries back. */
+  // The last boost distinguishes direct endpoint evaluation from a partial
+  // fix that stabilizes P but still boosts its rounded entries back.
   const double speeds[] = { 0.99, 0.999, 0.9995, 0.9998, 0.9999, 0.99995, 0.999999 };
   const double directions[][3]
         = { { 1.0, 0.0, 0.0 }, { 0.0, 1.0, 0.0 }, { 0.0, 0.0, 1.0 }, { 0.6, 0.8, 0.0 } };
@@ -606,9 +610,9 @@ static void check_boosted_isotropic_endpoint(void) {
     const double v = speeds[s];
     const double W2 = 1.0 / (1.0 - v * v);
     const double E0 = J0 * (4.0 * W2 - 1.0) / 3.0;
-    /* Tensor rounding followed by a boost amplifies absolute errors by W^2;
-     * allow that conditioning, not a fraction of the wrong branch. The
-     * factor covers the contractions and the existing trace correction. */
+    // Tensor rounding followed by a boost amplifies absolute errors by W^2;
+    // allow that conditioning, not a fraction of the wrong branch. The
+    // factor covers the contractions and the existing trace correction.
     const double rounding = 128.0 * DBL_EPSILON * W2 * E0;
     for(size_t d = 0; d < sizeof(directions) / sizeof(directions[0]); ++d) {
       for(size_t e = 0; e < sizeof(scales) / sizeof(scales[0]); ++e) {
@@ -661,9 +665,9 @@ static void check_near_isotropic_endpoint_gate(void) {
   const double v = 0.9998, J0 = 0.75;
   const double W2 = 1.0 / (1.0 - v * v);
   const ghl_primitive_quantities prims = { .vU = { v, 0.0, 0.0 } };
-  /* High-precision evaluation of the original pressure/contraction equations
-   * on these binary64 inputs gives endpoint residuals about 4e-16 and 4e-8,
-   * respectively: on opposite sides of the unchanged 1024-epsilon gate. */
+  // High-precision evaluation of the original pressure/contraction equations
+  // on these binary64 inputs gives endpoint residuals about 4e-16 and 4e-8,
+  // respectively, on opposite sides of the 1024-epsilon threshold.
   const double flux_offsets[] = { 1.0e-8, 1.0e-4 };
   for(size_t k = 0; k < sizeof(flux_offsets) / sizeof(flux_offsets[0]); ++k) {
     const ghl_m1_rad_state state
@@ -714,8 +718,10 @@ static void check_both_closure_endpoints(void) {
   }
 }
 
-/* Flat metric with zero shift and unit lapse, so prims->vU is the Eulerian
- * three-velocity and the reduced flux factor is the Euclidean |F|/E. */
+/*
+ * Flat metric with zero shift and unit lapse, so prims->vU is the Eulerian
+ * three-velocity and the reduced flux factor is the Euclidean |F|/E.
+ */
 static void setup_velocity(ghl_primitive_quantities *restrict prims, const double V[3]) {
   memset(prims, 0, sizeof(*prims));
   prims->vU[0] = V[0];
@@ -735,9 +741,11 @@ published_tensor_is_exactly_symmetric(const ghl_m1_closure *restrict closure) {
   return 1;
 }
 
-/* Sweep transverse flux directions at a speed inside the PSD regime. Every
- * state is admissible, so every call must publish, and every published tensor
- * must be exactly symmetric. */
+/*
+ * Sweep transverse flux directions at a speed inside the PSD regime. Every
+ * state is admissible, so every call must succeed and each returned tensor
+ * must be exactly symmetric.
+ */
 static void check_psd_fallback_publishes_symmetric_tensors(void) {
   ghl_m1_parameters params;
   setup_parameters(&params);
@@ -756,7 +764,7 @@ static void check_psd_fallback_publishes_symmetric_tensors(void) {
       const double flux_factor = 0.1 * (double)k;
       ghl_m1_rad_state rad_state;
       rad_state.E = 1.0;
-      /* Transverse to V: no x component. */
+      // Transverse to V: no x component.
       rad_state.F[0] = 0.0;
       rad_state.F[1] = flux_factor * cos(phi);
       rad_state.F[2] = flux_factor * sin(phi);
@@ -791,8 +799,10 @@ static void check_psd_fallback_publishes_symmetric_tensors(void) {
   }
 }
 
-/* An exact-zero Eulerian flux with a moving fluid takes the same fallback for a
- * different, documented reason. */
+/*
+ * An exact-zero Eulerian flux with a moving fluid takes the same fallback for a
+ * different, documented reason.
+ */
 static void check_zero_flux_fallback(const double energy) {
   ghl_m1_parameters params;
   setup_parameters(&params);
@@ -828,9 +838,11 @@ static void check_zero_flux_fallback(const double energy) {
   }
 }
 
-/* In this flat, unit-energy sweep, PSD is equivalent to nonnegative principal
- * minors of C = P - F F^T. This oracle is independent of the production
- * metric-congruence and Jacobi validation machinery. */
+/*
+ * In this flat, unit-energy sweep, PSD is equivalent to nonnegative principal
+ * minors of C = P - F F^T. This check is independent of the
+ * metric-congruence and Jacobi validation machinery.
+ */
 static int flat_unit_energy_covariance_is_psd(
       const ghl_m1_rad_state *restrict rad_state,
       const ghl_m1_closure *restrict closure) {
@@ -886,8 +898,8 @@ static void check_psd_regime_boundary(void) {
     for(int k = 0; k < flux_count; ++k) {
       const double flux_factor = flux_factors[k];
 
-      /* Flux aligned with and opposed to the flow must stay on the primary
-       * construction at every speed tested. */
+      // Flux aligned with and opposed to the flow must stay on the primary
+      // construction at every speed tested.
       for(int sign = -1; sign <= 1; sign += 2) {
         ghl_m1_rad_state rad_state;
         rad_state.E = 1.0;
@@ -913,8 +925,8 @@ static void check_psd_regime_boundary(void) {
         }
       }
 
-      /* Moderate transverse flow can require the covariance fallback even
-       * when the primary pressure tensor alone is positive definite. */
+      // Moderate transverse flow can require the covariance fallback even
+      // when the primary pressure tensor alone is positive definite.
       if(speed <= 0.4) {
         ghl_m1_rad_state rad_state;
         rad_state.E = 1.0;
@@ -949,8 +961,10 @@ static void check_psd_regime_boundary(void) {
   }
 }
 
-/* Crossing the E^2 overflow boundary must not change the dimensionless
- * closure. A nonidentity metric distinguishes F_i V^i from F^i V^i. */
+/*
+ * Crossing the E^2 overflow boundary must not change the dimensionless
+ * closure. A nonidentity metric distinguishes F_i V^i from F^i V^i.
+ */
 static void check_large_energy_scaling(void) {
   ghl_m1_parameters params;
   setup_parameters(&params);
@@ -964,7 +978,7 @@ static void check_large_energy_scaling(void) {
   ghl_primitive_quantities prims;
   setup_velocity(&prims, V);
 
-  /* 2^520 has a finite pressure tensor but its square exceeds DBL_MAX. */
+  // 2^520 has a finite pressure tensor but its square exceeds DBL_MAX.
   const double energies[] = { 1.0, 0x1p520 };
   ghl_m1_closure closures[2];
   for(int k = 0; k < 2; ++k) {
@@ -991,8 +1005,10 @@ static void check_large_energy_scaling(void) {
   }
 }
 
-/* An accepted interval tolerance below the double spacing near the root must
- * still converge rather than exhaust the iteration budget. */
+/*
+ * An accepted interval tolerance below the double spacing near the root must
+ * still converge rather than exhaust the iteration budget.
+ */
 static void check_sub_ulp_root_tolerance_converges(void) {
   ghl_metric_quantities metric;
   m1_setup_flat_metric(&metric);
@@ -1038,8 +1054,10 @@ static void check_sub_ulp_root_tolerance_converges(void) {
   }
 }
 
-/* Coordinate permutations of the same sheared metric must reject an
- * inaccurate finite-flux trace on every axis, without publishing a candidate. */
+/*
+ * Coordinate permutations of the same sheared metric must reject an
+ * inaccurate finite-flux trace on every axis, leaving the output unchanged.
+ */
 static void check_trace_failure_on_each_axis(void) {
   ghl_m1_parameters params;
   setup_parameters(&params);
@@ -1075,13 +1093,13 @@ static void check_large_energy_failure_paths(void) {
     double energy, metric_scale, speed, flux_factor;
     ghl_error_codes_t error;
   } cases[] = {
-    /* The thin dyad is zero; only the covariant thick pressure overflows. */
+    // The thin dyad is zero; only the covariant thick pressure overflows.
     { 0x1p520, 1.0e200, 0.0, 0.0, ghl_error_m1_invalid_state },
-    /* Homogeneous normalization must retain the endpoint residual rejection
-     * already required for a unit-energy, nearly luminal flow. */
+    // Homogeneous normalization must retain the endpoint residual rejection
+    // already required for a unit-energy, nearly luminal flow.
     { 0x1p520, 1.0, 0x1.fffffffffffffp-1, 0.3, ghl_error_m1_closure_residual_too_large },
-    /* The zero-flux fallback pressure is finite, but its comoving energy
-     * exceeds DBL_MAX. It must fail atomically instead of publishing. */
+    // The zero-flux fallback pressure is finite, but its comoving energy
+    // exceeds DBL_MAX. Reject it without changing the output.
     { DBL_MAX, 1.0, 0.3, 0.0, ghl_error_m1_invalid_state }
   };
   for(size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
@@ -1105,9 +1123,9 @@ static void check_large_energy_failure_paths(void) {
   }
 
 #if FLT_RADIX == 2 && DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024
-  /* The two quadratic forms admit the coordinate velocity and flux
-   * separately. Their inconsistent inverse metrics let the cross term
-   * grow enough to overflow the comoving energy during closure. */
+  // The two quadratic forms admit the coordinate velocity and flux
+  // separately. Their inconsistent inverse metrics let the cross term
+  // grow enough to overflow the comoving energy during closure.
   ghl_metric_quantities metric;
   m1_setup_flat_metric(&metric);
   metric.gammaDD[0][0] = metric.gammaUU[0][0] = 1.e-308;
@@ -1223,9 +1241,9 @@ static void check_decomposition_trace_overflow(void) {
   const ghl_m1_rad_state streaming = { .E = energy, .F = { 0.0, energy } };
   const ghl_m1_closure_decomposition_diagnostic saved = { .Pthick_trace_over_3 = -1.0 };
   ghl_m1_closure_decomposition_diagnostic diagnostic = saved;
-  /* An inconsistent inverse metric transverse to the beam leaves the
-   * streaming closure valid. The separately reported thick trace uses that
-   * inverse component and cannot be represented even after dividing by 3. */
+  // An inconsistent inverse metric transverse to the beam leaves the
+  // streaming closure valid. The separately reported thick trace uses that
+  // inverse component and cannot be represented even after dividing by 3.
   metric.gammaUU[0][0] = 16.0;
   ghl_m1_closure closure;
   if(ghl_m1_compute_closure_with_primitives(
@@ -1276,8 +1294,8 @@ static void check_derivative_fallbacks(void) {
      || memcmp(dP, saved, sizeof dP) != 0) {
     fail("incomplete preparation published a pressure derivative");
   }
-  /* Exercise the derivative's own contraction checks if a prepared
-   * closure is presented with a damaged inverse metric. */
+  // Check the derivative's contractions when a prepared
+  // closure is presented with a damaged inverse metric.
   const double invalid_diagonal[] = { 0.0, DBL_MAX };
   for(size_t i = 0; i < sizeof invalid_diagonal / sizeof invalid_diagonal[0]; ++i) {
     ghl_metric_quantities damaged = metric;
@@ -1299,8 +1317,8 @@ static void check_derivative_fallbacks(void) {
     }
   }
 
-  /* Choose the stored pressure difference so the derivative of the
-   * normalized closure residual with respect to xi^2 vanishes at xi=1. */
+  // Choose the stored pressure difference so the derivative of the
+  // normalized closure residual with respect to xi^2 vanishes at xi=1.
   const ghl_m1_collision_geometry singular_geometry
         = { .valid = true, .W = 1.25, .VU = { 0.6 }, .VD = { 0.6 } };
   const ghl_m1_collision_species_prepared singular_species
@@ -1338,8 +1356,8 @@ static void check_derivative_fallbacks(void) {
     fail("undefined pressure derivative did not request finite differences");
   }
 
-  /* Without a prepared velocity, the moment transform derives it from the
-   * primitives. At rest the comoving energy and flux equal the Eulerian ones. */
+  // Without a prepared velocity, the moment transform derives it from the
+  // primitives. At rest the comoving energy and flux equal the Eulerian ones.
   ghl_m1_comoving moments;
   ghl_abort_if_error(ghl_m1_compute_comoving_moments_prepared(
         &params, &metric, &rest, &beam, &species.closure, &empty, &moments));
@@ -1363,8 +1381,8 @@ static void check_subnormal_flux_derivative(void) {
      || closure.solve_status != ghl_m1_closure_solve_converged || closure.xi != 0.) {
     fail("subnormal flux did not recover the isotropic closure");
   }
-  /* E/|F| overflows in the analytic pressure derivative. The closure
-   * itself remains valid and its derivative output carries no partial data. */
+  // E/|F| overflows in the analytic pressure derivative. The closure
+  // itself remains valid and its derivative output carries no partial data.
   const double saved[4][3][3] = { { { -1. } } };
   double derivative[4][3][3];
   memcpy(derivative, saved, sizeof derivative);
@@ -1375,9 +1393,11 @@ static void check_subnormal_flux_derivative(void) {
   }
 }
 
-/* The pressure is homogeneous in (E,F_i), so its derivative is independent
+/*
+ * The pressure is homogeneous in (E,F_i), so its derivative is independent
  * of the overall radiation scale. When the comoving energy or the Minerbo
- * root differential loses range, the solver can request finite differences. */
+ * root differential loses range, the solver can request finite differences.
+ */
 static void check_derivative_energy_range(void) {
   ghl_m1_parameters params;
   ghl_abort_if_error(
@@ -1436,8 +1456,8 @@ static void check_derivative_energy_range(void) {
 }
 
 static void check_minerbo_proposals(void) {
-  /* Nonpositive thin energy, absent bracket, small derivative and
-   * a poorly conditioned root beyond the Newton iteration budget. */
+  // Nonpositive thin energy, absent bracket, small derivative and
+  // a poorly conditioned root beyond the Newton iteration budget.
   const ghl_m1_minerbo_polynomial rejected[] = { { 1, -1, .25, 0, 0 },
                                                  { 1, 0, .25, .75, 0 },
                                                  { 1, 0, .25, 2, -2 },
@@ -1448,7 +1468,7 @@ static void check_minerbo_proposals(void) {
       fail("rejected Minerbo trial changed the initial estimate");
     }
   }
-  /* Newton overshoots both sides of the bracket in these two cases. */
+  // Newton overshoots both sides of the bracket in these two cases.
   const ghl_m1_minerbo_polynomial bounded[]
         = { { 1, 0, .25, 2, -3 }, { 1, 0, .5, -10, 8 } };
   for(int i = 0; i < 2; i++) {
@@ -1502,7 +1522,7 @@ static void check_prepared_roots(void) {
   compare_prepared_root(p, 0, .59, 1, .999999);
   compare_prepared_root(p, 0, .7, 1, .375);
 
-  /* Each nondefault root control must be respected independently. */
+  // Each nondefault root control must be respected independently.
   ghl_m1_parameters custom = p;
   custom.closure_root_max_iterations = 99;
   compare_prepared_root(custom, 0, 0, 1, .375);
@@ -1535,8 +1555,8 @@ static void check_boosted_pressure_limits(void) {
     fail("primary closure accepted a superluminal comoving flux");
   }
 
-  /* At the bottom of the subnormal range a redshifted beam can
-   * round to J=0 even though the Eulerian pressure is nonzero. */
+  // At the bottom of the subnormal range a redshifted beam can
+  // round to J=0 even though the Eulerian pressure is nonzero.
   rad.E = rad.F[0] = candidate.P[0][0] = nextafter(0., 1.);
   if(ghl_m1_closure_private_publish_fallback(&p, &g, &v, &rad, &candidate, &out)
            != ghl_error_m1_invalid_state
@@ -1544,8 +1564,8 @@ static void check_boosted_pressure_limits(void) {
     fail("fallback published a beam with zero comoving energy");
   }
 
-  /* A damaged inverse metric can leave the covariant pressure and
-   * longitudinal contraction intact but overflow the transverse norm. */
+  // A damaged inverse metric can leave the covariant pressure and
+  // longitudinal contraction intact but overflow the transverse norm.
   rad = (ghl_m1_rad_state){ .E = 1, .F = { 0, 0, .5 } };
   candidate = (ghl_m1_closure){ .P = { { .25 }, { 0, .25 }, { 0, 0, .5 } } };
   g.gammaUU[1][2] = 0x1p600;
@@ -1567,15 +1587,15 @@ static void check_cached_boost(void) {
   ghl_m1_collision_species_prepared species = { 0 };
   ghl_abort_if_error(
         ghl_m1_closure_private_prepare(&p, &g, &rest, &rad, &geometry, &species));
-  /* A stale boost with zero spatial velocity must still satisfy the
-   * tensor residual before a proposed scalar root can be accepted. */
+  // A boost inconsistent with zero spatial velocity must still satisfy the
+  // tensor residual before a proposed scalar root can be accepted.
   geometry.W = nextafter(1., 2.);
   geometry.VD[0] = .1;
   geometry.W2 = SQR(geometry.W);
   const ghl_error_codes_t err
         = ghl_m1_closure_private_prepare(&p, &g, &rest, &rad, &geometry, &species);
-  /* With V^i=0, J=W^2 E and H^i=W F^i in the trial tensor.
-   * The supplied covariant velocity sets Hn=-0.1 H^x. */
+  // With V^i=0, J=W^2 E and H^i=W F^i in the trial tensor.
+  // The supplied covariant velocity sets Hn=-0.1 H^x.
   const double expected = .5 * sqrt(.99) / geometry.W;
   if(err != ghl_success || !(fabs(species.closure.xi - expected) < 1.e-10)
      || !(species.closure.root_residual <= p.closure_root_residual_tolerance)) {
@@ -1614,7 +1634,7 @@ int main(void) {
   check_derivative_fallbacks();
   check_derivative_energy_range();
   check_psd_fallback_publishes_symmetric_tensors();
-  /* The fallback's invariant H^2/J^2 must survive both square-range limits. */
+  // The fallback's invariant H^2/J^2 must survive both square-range limits.
   check_zero_flux_fallback(1.0);
   check_zero_flux_fallback(0x1p520);
   check_zero_flux_fallback(0x1p-520);

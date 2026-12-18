@@ -622,7 +622,7 @@ static inline double nrpyl_fermi_vacancy(const double mu_minus_E_over_T) {
  * kernels obey detailed balance with the EOS chemical-potential difference.
  * No physical clamp is applied: the current EOS API supplies no authoritative
  * mean-field bound. Large finite \f$|q/T|\f$ can remain poorly conditioned;
- * downstream helpers reject nonfinite inputs and results.
+ * the functions below reject nonfinite inputs and results.
  *
  * @param[in] T Temperature in MeV.
  * @param[in] muhat EOS neutron-minus-proton chemical potential in MeV.
@@ -863,7 +863,7 @@ static inline ghl_error_codes_t nrpyl_validate_blocking_outputs(
     return ghl_error_nrpyleakage_blocking;
   }
   /* Project small fit and rounding errors onto the exact population bounds;
-   * independent qualification, rather than this projection, bounds fit error.
+   * clamping enforces the bounds but does not measure the fit error.
    */
   *Y_np = fmin(*Y_np, physical_X_n);
   *Y_pn = fmin(*Y_pn, physical_X_p);

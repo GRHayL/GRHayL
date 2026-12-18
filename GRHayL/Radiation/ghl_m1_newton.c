@@ -21,16 +21,16 @@ double ghl_m1_newton_weighted_merit(
       const double U_base[4],
       const double residual[4]) {
 
-  /* This is an exported entry point; INFINITY is the function's established
-   * failure value, so a missing operand reports "no admissible merit" rather
-   * than faulting. */
+  // This is an exported entry point; INFINITY is the function's established
+  // failure value, so a missing operand reports "no admissible merit" rather
+  // than faulting.
   if(m1_params == NULL || metric == NULL || U == NULL || U_base == NULL
      || residual == NULL) {
     return INFINITY;
   }
 
-  /* NaN would evade the fmax accumulation below, so every operand and every
-   * derived scale or tolerance must be rejected before the accumulation. */
+  // NaN would evade the fmax accumulation below, so every operand and every
+  // derived scale or tolerance must be rejected before the accumulation.
   for(int i = 0; i < 4; i++) {
     if(!isfinite(U[i]) || !isfinite(U_base[i]) || !isfinite(residual[i])) {
       return INFINITY;
@@ -45,8 +45,8 @@ double ghl_m1_newton_weighted_merit(
   }
   const double energy_scale
         = fmax(fmax(fabs(U[0]), fabs(U_base[0])), energy_floor_tilde);
-  /* U[0], U_base[0], and energy_floor_tilde are verified finite above, so
-   * their fmax cannot be nonfinite. */
+  // U[0], U_base[0], and energy_floor_tilde are verified finite above, so
+  // their fmax cannot be nonfinite.
 
   double merit = 0.0;
   for(int i = 0; i < 4; i++) {
@@ -116,8 +116,8 @@ static ghl_error_codes_t ghl_m1_newton_check_admissible(
       const ghl_metric_quantities *restrict metric,
       const double U[4]) {
 
-  /* The Newton entry point validates these pointers. Generic residual
-   * callbacks need not validate metric volume, so retain this check. */
+  // The Newton entry point validates these pointers. Generic residual
+  // callbacks need not validate metric volume, so retain this check.
   const double admissible_volume = metric->sqrt_detgamma;
   if(!isfinite(admissible_volume) || admissible_volume <= 0.0) {
     return ghl_error_m1_invalid_metric;
@@ -135,8 +135,8 @@ static ghl_error_codes_t ghl_m1_newton_check_admissible(
     return ghl_error_m1_implicit_admissibility;
   }
 
-  /* Positive admission permits exact vacuum. Check the original fluxes
-   * so undensitization cannot hide a nonzero component or positive energy. */
+  // Positive admission permits exact vacuum. Check the original fluxes
+  // so undensitization cannot hide a nonzero component or positive energy.
   if(positive && U[0] == 0.0 && (U[1] != 0.0 || U[2] != 0.0 || U[3] != 0.0)) {
     return ghl_error_m1_implicit_admissibility;
   }
@@ -228,8 +228,8 @@ static bool ghl_m1_newton_solve_linear_4x4(
     for(int j = i + 1; j < 4; j++) {
       value -= A[i][j] * solution[j];
     }
-    /* Each diagonal was checked when selected as a pivot and has not
-     * changed since that elimination step. */
+    // Each diagonal was checked when selected as a pivot and has not
+    // changed since that elimination step.
     if(!isfinite(value)) {
       return false;
     }
@@ -310,10 +310,12 @@ ghl_error_codes_t ghl_m1_newton_solve_4d_with_initial_guess(
       return error;
     }
 
-    /* Preserve the driver's admissibility error for a callback that reports
+    /*
+     * Preserve the driver's admissibility error for a callback that reports
      * success at a nonfinite iterate. The merit helper rejects the same input
      * with INFINITY, which must not turn this established error into a later
-     * linear-solve failure. */
+     * linear-solve failure.
+     */
     for(int i = 0; i < 4; ++i) {
       if(!isfinite(U[i])) {
         ghl_m1_newton_notify(
@@ -418,9 +420,9 @@ ghl_error_codes_t ghl_m1_newton_solve_4d_with_initial_guess(
       if(error == ghl_success) {
         const ghl_error_codes_t admissibility_error
               = ghl_m1_newton_check_admissible(m1_params, metric, trial_U);
-        /* The driver's own check can reject a metric even when a generic
-         * residual callback accepted the trial. State inadmissibility allows
-         * backtracking; other errors terminate with an observer event. */
+        // The driver's own check can reject a metric even when a generic
+        // residual callback accepted the trial. State inadmissibility allows
+        // backtracking; other errors terminate with an observer event.
         if(admissibility_error != ghl_success) {
           if(admissibility_error != ghl_error_m1_implicit_admissibility) {
             ghl_m1_newton_notify(
@@ -432,7 +434,7 @@ ghl_error_codes_t ghl_m1_newton_solve_4d_with_initial_guess(
         const double trial_norm = ghl_m1_newton_residual_max_norm(trial_residual);
         const double trial_merit = ghl_m1_newton_weighted_merit(
               m1_params, metric, trial_U, U_base, trial_residual);
-        /* A current merit <= 1 returned before the Newton step. */
+        // A current merit <= 1 returned before the Newton step.
         if(admissibility_error == ghl_success && trial_merit < merit) {
           for(int i = 0; i < 4; i++) {
             U[i] = trial_U[i];

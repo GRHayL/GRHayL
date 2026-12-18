@@ -46,10 +46,8 @@ ghl_error_codes_t ghl_m1_compute_neutrino_lepton_increment(
     return ghl_error_m1_microphysics_failure;
   }
 
-  /* Heavy flavor carries no electron-lepton number.  The documented contract
-   * above requires the caller to supply zero charged-current exchange for this
-   * species; enforce it here so a malformed bundle cannot silently publish a
-   * nonzero composition source.  Signed zero satisfies the check. */
+  // Heavy-lepton neutrinos carry no electron lepton number.
+  // Their charged-current exchange must vanish. Either sign of zero is valid.
   if(rates->species == ghl_m1_neutrino_nux && dL_rad_cc != 0.0) {
     return ghl_error_m1_microphysics_failure;
   }
@@ -82,12 +80,14 @@ ghl_error_codes_t ghl_m1_neutrino_charged_current_lepton_delta(
     return ghl_error_m1_invalid_state;
   }
 
-  /* Validated single-species electron rates contain only charged-current
+  /*
+   * Validated single-species electron rates contain only charged-current
    * number reactions. Ordinary backward Euler therefore transfers exactly
    * the un-repaired change in N. Re-evaluating emission minus absorption at
    * its rounded endpoint loses that change in the stiff equilibrium limit.
    * Heavy flavor has no charged-current exchange. The optional mean-energy
-   * projection is not backward Euler and retains its endpoint-source rule. */
+   * projection is not backward Euler and retains its endpoint-source rule.
+   */
   double candidate = 0.0;
   if(rates->lepton_weight != 0.0) {
     if(number_projected) {
@@ -113,8 +113,10 @@ ghl_error_codes_t ghl_m1_neutrino_charged_current_lepton_delta(
   return ghl_success;
 }
 
-/* Neumaier accumulation keeps cancellation-sensitive signed quadrature
- * independent of rounded endpoint subtraction and accepted-step count. */
+/*
+ * Neumaier accumulation keeps cancellation-sensitive signed quadrature
+ * independent of rounded endpoint subtraction and accepted-step count.
+ */
 ghl_error_codes_t
 ghl_m1_accumulate_lepton(double increment, double *lepton, double *tail) {
   const double sum = *lepton + increment;

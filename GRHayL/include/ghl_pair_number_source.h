@@ -22,10 +22,12 @@ static inline double ghl_pair_sum_sources(double a, double b, double net) {
   return (a + b) + net;
 }
 
-/* For large weights the subtraction 1 - weight loses the unit gain.
+/*
+ * For large weights the subtraction 1 - weight loses the unit gain.
  * At 2^53 the spacing above a binary64 weight reaches two.
  * Keep that gain separate until the forward channels and loss cancel.
- * With smaller weights, use the refined balance to preserve near-LTE rates. */
+ * With smaller weights, use the refined balance to preserve near-LTE rates.
+ */
 static inline double ghl_pair_scaled_net_times(
       ghl_scaled_positive a,
       ghl_scaled_positive b,
@@ -132,10 +134,12 @@ static inline double ghl_pair_number_source_scaled(
         selection, eta, gain, n_e, n_a, eq_e, eq_a, 1.0);
 }
 
-/* For number use the two populations. For energy use the partner
+/*
+ * For number use the two populations. For energy use the partner
  * population and the local energy density. Both moments have the same
  * reciprocal weight. Cancel reciprocal emission against absorption before
- * adding a potentially much smaller forward-only contribution. */
+ * adding a potentially much smaller forward-only contribution.
+ */
 static inline double ghl_pair_moment_source(
       unsigned int selection,
       const double eta[3],
@@ -179,8 +183,10 @@ static inline double ghl_pair_moment_source(
         selection, eta, gain, first, second, first_eq, second_eq);
 }
 
-/* Reciprocal energy opacity for validated moments. Keep intermediate
- * powers of two separate when the ordinary ratios leave the normal range. */
+/*
+ * Reciprocal energy opacity for validated moments. Keep intermediate
+ * powers of two separate when the ordinary ratios leave the normal range.
+ */
 static inline double ghl_pair_extinction_terms(
       double pl,
       double br,

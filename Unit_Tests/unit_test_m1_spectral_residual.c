@@ -1,5 +1,7 @@
-/* Collision-free moving transport gives the exact residual x-base,
- * independent of the angular closure and finite timestep. */
+/*
+ * Collision-free moving transport gives the exact residual x-base,
+ * independent of the angular closure and finite timestep.
+ */
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_inelastic.h"
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_spectral_solve.h"
 #include "m1_test_utils.h"
@@ -67,10 +69,12 @@ static void check_thermal_guess(void) {
   state.N = 0.;
   M1_TEST_CHECK(!ghl_m1_spectral_thermal_guess(&c, &state, x, r));
 
-  /* A counterstreaming beam has Gamma_N = 1 / (W (1+v)).
+  /*
+   * A counterstreaming beam has Gamma_N = 1 / (W (1+v)).
    * Isotropizing at fixed lab number drops n_com by 1-v, taking
    * eta below the table edge at -12. Neither omission nor a hard
-   * domain error supplies a usable thermal seed. */
+   * domain error supplies a usable thermal seed.
+   */
   fluid.vU[0] = .4;
   fluid.u0 = 1. / sqrt(1. - .4 * .4);
   const double boost = fluid.u0 * 1.4;
@@ -116,9 +120,9 @@ static void check_scattering_boundary_jacobian(void) {
                                       .energy_scale = hot_edge,
                                       .number_scale = number,
                                       .conserved_number = number };
-  /* At fixed number the spectrum crosses the hot edge as energy rises.
-   * With the base point on either side, the Jacobian must reject the
-   * otherwise admissible perturbation that changes the scattering model. */
+  // At fixed number the spectrum crosses the hot edge as energy rises.
+  // With the base point on either side, the Jacobian must reject the
+  // otherwise admissible perturbation that changes the scattering model.
   for(int omitted = 0; omitted < 2; ++omitted) {
     double x[5] = { 1. + (omitted ? .25 : -.25) * p.fd_epsilon_rel, 0., 0., 0., 1. };
     memcpy(context.base, x, sizeof x);
@@ -171,9 +175,9 @@ static void check_unresolved_jacobian_probe(void) {
                                       .energy_scale = 1.,
                                       .number_scale = 1.,
                                       .base = { 1., 0., 0., 0., 1. } };
-  /* Raising E overflows the transported opacity. Lowering E violates the
-   * floor. Halving the probe eventually rounds back to the base state,
-   * which cannot supply a finite difference either. */
+  // Raising E overflows the transported opacity. Lowering E violates the
+  // floor. Halving the probe eventually rounds back to the base state,
+  // which cannot supply a finite difference either.
   const double x[5] = { 1., 0., 0., 0., 1. };
   double r[5], jac[5][5];
   ghl_abort_if_error(ghl_m1_spectral_compute_residual(&context, x, r));
@@ -220,8 +224,8 @@ int main(void) {
       M1_TEST_CHECK(jac[i][j] == (double)(i == j));
     }
   }
-  /* A positive energy with zero particle number has no transported E/N.
-   * Both the moving-frame projection and the rest-frame opacity must reject it. */
+  // A positive energy with zero particle number has no transported E/N.
+  // Both the moving-frame projection and the rest-frame opacity must reject it.
   const double empty_number[5] = { 3., .1, -.2, .3, 0. };
   const ghl_primitive_quantities moving = prim;
   M1_TEST_CHECK(
@@ -246,8 +250,8 @@ int main(void) {
   for(int i = 1; i < 5; ++i) {
     M1_TEST_CHECK(r[i] == 0);
   }
-  /* The collision-free residual is linear and reaches the root on the last
-   * permitted step when the Newton budget is one. */
+  // The collision-free residual is linear and reaches the root on the last
+  // permitted step when the Newton budget is one.
   {
     const int saved_budget = p.newton_max_iterations;
     p.newton_max_iterations = 1;
@@ -256,8 +260,8 @@ int main(void) {
     ghl_m1_neutrino_state endpoint;
     ghl_m1_implicit_solve_diagnostics diag = { 0 };
 #ifdef __linux__
-    /* A singular linear system must abort before publishing a spectral
-     * Newton step, even when the finite-difference probes all succeeded. */
+    // A singular linear system must prevent the solver from taking a spectral
+    // Newton step even if all finite differences succeeded.
     endpoint = (ghl_m1_neutrino_state){ .E = -1., .N = -2. };
     reject_newton_matrix = true;
     M1_TEST_CHECK(
@@ -273,8 +277,8 @@ int main(void) {
     M1_TEST_CHECK(diag.newton_iterations == 1 && endpoint.E == c.base[0]);
     p.newton_max_iterations = saved_budget;
   }
-  /* The mixed tolerance can round to zero in the solver's scaled units.
-   * A nonzero residual in that case cannot be accepted as converged. */
+  // The mixed tolerance can round to zero in the solver's scaled units.
+  // A nonzero residual in that case cannot be accepted as converged.
   {
     ghl_m1_parameters tight = p;
     ghl_abort_if_error(ghl_m1_set_newton_tolerances(DBL_MIN, nextafter(0., 1.), &tight));
@@ -295,7 +299,7 @@ int main(void) {
           == ghl_error_m1_implicit_solve_failure);
     M1_TEST_CHECK(diag.residual_scaled_norm == INFINITY && endpoint.E == -1.);
 
-    /* Overflow in the relative tolerance must fail as well. */
+    // Overflow in the relative tolerance must fail as well.
     tight.newton_tolerance = DBL_MAX;
     tiny = c;
     tiny.m1 = &tight;
@@ -311,7 +315,7 @@ int main(void) {
   M1_TEST_CHECK(
         ghl_m1_spectral_compute_residual(&c, trial, r)
         == ghl_error_m1_implicit_admissibility);
-  /* A non-finite Newton iterate is rejected before any state unpacking. */
+  // A non-finite Newton iterate is rejected before any state unpacking.
   trial[4] = NAN;
   M1_TEST_CHECK(
         ghl_m1_spectral_compute_residual(&c, trial, r)
@@ -319,8 +323,8 @@ int main(void) {
   c.number_scale = 1;
   memcpy(trial, x, sizeof(trial));
   prim = (ghl_primitive_quantities){ .u0 = 1 };
-  /* Increasing the longitudinal flux leaves the cone; decreasing N crosses
-   * zero. The one-sided derivatives still give the collision-free identity. */
+  // Increasing the longitudinal flux leaves the cone; decreasing N crosses
+  // zero. The one-sided derivatives still give the collision-free identity.
   const double edge[5]
         = { 3., 3. * sqrt(1. - p.epsilon_c) * (1. - 1.e-10), 0., 0., 1.e-12 };
   memcpy(c.base, edge, sizeof edge);
@@ -332,9 +336,9 @@ int main(void) {
     }
   }
 
-  /* A large absolute probe puts both transverse perturbations outside
-   * the cone throughout the Jacobian retries. The solve must then fail
-   * without publishing the trial endpoint. */
+  // A large absolute probe puts both transverse perturbations outside
+  // the cone throughout the Jacobian retries. The solve must then fail
+  // without returning the trial endpoint.
   const double saved_probe = p.fd_epsilon_abs;
   p.fd_epsilon_abs = 1.;
   c.base[0] += .1;
@@ -350,8 +354,8 @@ int main(void) {
         endpoint.E == -1. && endpoint.N == -2. && !memcmp(guess, edge, sizeof guess));
   p.fd_epsilon_abs = saved_probe;
 
-  /* Each perturbed energy residual fits. The opacity varies as E^2,
-   * so the energy derivative at LTE is about 3*kappa_a_E and overflows. */
+  // Each perturbed energy residual fits. The opacity varies as E^2,
+  // so the energy derivative at LTE is about 3*kappa_a_E and overflows.
   const ghl_m1_neutrino_rates saved_rates = rates;
   rates.J_eq = rates.mean_energy = 1.;
   rates.kappa_a_E = rates.kappa_tr = rates.eta_E = DBL_MAX / 2.;
@@ -371,8 +375,8 @@ int main(void) {
   M1_TEST_CHECK(ghl_m1_spectral_compute_residual(&c, x, r) == ghl_error_u0_singular);
   prim = valid_prims;
 
-  /* The pressure closure is scale-safe at this energy, but converting
-   * its moments to the moving fluid frame exceeds binary64 range. */
+  // The pressure closure is scale-safe at this energy, but converting
+  // its moments to the moving fluid frame exceeds binary64 range.
   prim = (ghl_primitive_quantities){ .u0 = 1. / .6, .vU = { .8 } };
   c.energy_scale = .2 * DBL_MAX;
   const double boosted[5] = { 1., .1, 0., 0., 1. };
@@ -380,7 +384,7 @@ int main(void) {
         ghl_m1_spectral_compute_residual(&c, boosted, r) == ghl_error_m1_invalid_state);
   c.energy_scale = 1.;
   prim = (ghl_primitive_quantities){ .u0 = 1. };
-  /* At rest, an unrepresentable BE coefficient must fail, not publish NaN. */
+  // At rest, reject an unrepresentable backward Euler coefficient instead of returning NaN.
   rates.kappa_s = rates.kappa_tr = 2;
   rates.spectral
         = (ghl_m1_neutrino_spectral_data){ .available = true, .temperature_MeV = 1 };
@@ -388,8 +392,8 @@ int main(void) {
   M1_TEST_CHECK(
         ghl_m1_spectral_compute_residual(&c, trial, r) == ghl_error_m1_invalid_state);
 
-  /* At LTE the collision coefficient fits, but the emission term h*eta_E
-   * exceeds binary64. Reject the residual before using the infinite RHS. */
+  // At LTE the collision coefficient fits, but the emission term h*eta_E
+  // exceeds binary64. Reject the residual before using the infinite RHS.
   ghl_m1_neutrino_rates stiff_rates = saved_rates;
   ghl_m1_spectral_context stiff = c;
   stiff.rates = &stiff_rates;
@@ -398,8 +402,8 @@ int main(void) {
   stiff_rates.eta_E = stiff_rates.J_eq;
   M1_TEST_CHECK(
         ghl_m1_spectral_compute_residual(&stiff, x, r) == ghl_error_m1_invalid_state);
-  /* For pure scattering the RHS stays finite. A flux away from the BE
-   * endpoint can still overflow when multiplied by its finite coefficient. */
+  // For pure scattering the RHS stays finite. A flux away from the BE
+  // endpoint can still overflow when multiplied by its finite coefficient.
   stiff_rates = saved_rates;
   stiff_rates.kappa_s = stiff_rates.kappa_tr = 1.5;
   const double flux_trial[5] = { 3., 2.5, 0., 0., 1. };
@@ -458,8 +462,8 @@ int main(void) {
         == ghl_error_m1_microphysics_failure);
   M1_TEST_CHECK(out.E == in.E && out.N == in.N && exchange.dE_rad == 0);
 
-  /* With no equilibrium or transported number, the fallback number scale
-   * can lose range even though the energy and mean energy are finite. */
+  // With no equilibrium or transported number, the fallback number scale
+  // can lose range even though the energy and mean energy are finite.
   const struct {
     double energy, mean_energy, dt, lapse;
   } invalid_scales[] = {
@@ -494,8 +498,8 @@ int main(void) {
   }
   g.lapse = prim.u0 = 1.;
 
-  /* A zero-duration step has a zero residual. It must still reject a
-   * tolerance that overflows when converted to the scaled number units. */
+  // A zero-duration step has a zero residual. It must still reject a
+  // tolerance that overflows when converted to the scaled number units.
   ghl_m1_parameters invalid_merit = p;
   invalid_merit.newton_absolute_tolerance = DBL_MAX;
   invalid_merit.newton_max_iterations = 0;
@@ -512,9 +516,9 @@ int main(void) {
         out.E == dilute.E && out.N == dilute.N && exchange.dE_rad == 0.
         && nd.source_terminal_fallbacks == 1);
 
-  /* Different energy and number relaxation rates make this spectrum's
-   * first Newton step too large. The converged endpoint must still solve
-   * both backward-Euler equations with the same E/N opacity factor. */
+  // Different energy and number relaxation rates make this spectrum's
+  // first Newton step too large. The converged endpoint must still solve
+  // both backward-Euler equations with the same E/N opacity factor.
   const ghl_m1_neutrino_rates absorption = { .species = ghl_m1_neutrino_nue,
                                              .opacities_are_energy_squared = true,
                                              .lepton_weight = 1.,
@@ -539,8 +543,8 @@ int main(void) {
   M1_TEST_CHECK(fabs(out.N - hot.N - dt * 4. * (1. - factor * out.N)) < 2.e-10);
   M1_TEST_CHECK(exchange.dL_rad_cc == out.N - hot.N);
 
-  /* Reject the converged endpoint if its mean drops below the allowed
-   * range or its lepton exchange overflows at positive baryon density. */
+  // Reject the converged endpoint if its mean drops below the allowed
+  // range or its lepton exchange overflows at positive baryon density.
   ghl_m1_neutrino_parameters bounded = nu;
   bounded.enforce_mean_energy_bounds = true;
   bounded.mean_energy_min = .5 * (out.E / out.N + hot.E / hot.N);
@@ -557,9 +561,9 @@ int main(void) {
           !memcmp(&out, &hot, sizeof out) && exchange.dE_rad == 0.
           && exchange.dL_rad_cc == 0.);
   }
-  /* With a limited Newton budget the hot spectrum requires substeps.
-   * Check the accepted endpoint against each backward-Euler equation and
-   * the charged-current lepton exchange over the whole interval. */
+  // With a limited Newton budget the hot spectrum requires substeps.
+  // Check the accepted endpoint against each backward-Euler equation and
+  // the charged-current lepton exchange over the whole interval.
   p.newton_max_iterations = 6;
   const double interval = .125;
   ghl_abort_if_error(ghl_m1_solve_neutrino_implicit_homogeneous_update(

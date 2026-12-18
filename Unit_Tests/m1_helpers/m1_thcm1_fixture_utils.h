@@ -4,10 +4,10 @@
 /*
  * Test-local reader and paired comparator for frozen THC_M1 observations.
  *
- * External TestData fixtures use a versioned little-endian binary stream.
- * The original token stream remains readable for local fixtures and parser
+ * Reference files from TestData use a versioned little-endian binary format.
+ * The reader also accepts the original text format for local data and parser
  * rejection checks. Neither format depends on native struct layout or an
- * installed GRHayL test API. Consumers validate operation-specific vector
+ * installed GRHayL test API. Each test checks the expected vector
  * counts before comparing the recorded values.
  */
 
@@ -22,7 +22,7 @@
 
 #define M1_THCM1_FIXTURE_MAGIC    "M1_THCM1_FIXTURE"
 #define M1_THCM1_FIXTURE_VERSION  1
-/* Caller-owned diagnostic storage; this is not a parser/input-text cap. */
+/* Space for the diagnostic message. This does not limit the input length. */
 #define M1_THCM1_FIXTURE_TEXT_MAX 256
 typedef struct {
   char *case_id;
@@ -86,10 +86,12 @@ m1_thcm1_fixture_finite_vector(const double *restrict values, const size_t count
   return 1;
 }
 
-/* A pair identifier is a separate provenance key, not a second spelling of
- * the case identifier.  Operation owners apply their own producer-specific
+/*
+ * A pair identifier is a separate provenance key, not a second spelling of
+ * the case identifier. Each test checks the expected
  * relationship below; this common check prevents absent or collapsed pair
- * metadata from entering any comparator. */
+ * metadata from entering any comparator.
+ */
 static inline int
 m1_thcm1_fixture_pair_metadata_valid(const m1_thcm1_fixture_record *restrict record) {
   return record != NULL && record->case_id != NULL && record->pair_id != NULL
@@ -116,9 +118,11 @@ int m1_thcm1_fixture_record_valid(
       const size_t expected_input_count,
       const size_t expected_output_count);
 
-/* Load one operation.  A zero expected count means "operation-defined" and
- * is useful to the harness rejection tests; normal consumers pass their exact
- * schema counts. */
+/*
+ * Load one operation.  A zero expected count means "operation-defined" and
+ * lets the parser tests check malformed files. Other tests pass the expected
+ * counts.
+ */
 int m1_thcm1_fixture_load(
       const char *restrict path,
       const char *restrict operation,
@@ -128,10 +132,12 @@ int m1_thcm1_fixture_load(
       char *restrict error,
       const size_t error_size);
 
-/* Compare one current baseline evaluation with the retained THC baseline and
- * its paired perturbation response.  The operation policy is deliberately
+/*
+ * Compare the unperturbed result with the THC reference value and
+ * its response to a perturbation. The supported operations are
  * enumerated here: a caller cannot silently obtain a generic fallback by
- * changing a fixture header. */
+ * changing the file header.
+ */
 int m1_thcm1_fixture_compare_baseline_response(
       const m1_thcm1_fixture_record *restrict record,
       const char *restrict policy,
@@ -141,8 +147,10 @@ int m1_thcm1_fixture_compare_baseline_response(
       char *restrict error,
       const size_t error_size);
 
-/* The constants are copied from the recorded current_official A1/A2 policy.
- * They are a fixture policy, not a new production tolerance. */
+/*
+ * The constants are copied from the recorded current_official A1/A2 policy.
+ * These tolerances apply only to the reference data.
+ */
 int m1_thcm1_fixture_compare_paired(
       const m1_thcm1_fixture_record *restrict record,
       const double *restrict computed_normalization,
@@ -152,15 +160,17 @@ int m1_thcm1_fixture_compare_paired(
       char *restrict error,
       const size_t error_size);
 
-/* Explicit two-state comparator for the
+/*
+ * Explicit two-state comparator for the
  * strict_relative_2e-12_propagated_response_v1 policy. Stored transport and
- * stress-energy replay use this symmetric campaign rule: each endpoint uses
+ * stress-energy tests use the same symmetric scale at each endpoint,
  * max(1e-300, |actual|, |reference|), and the paired response propagates the
- * two endpoint scales. The common trusted-baseline helper is asymmetric and
+ * two endpoint scales. The shared comparison function is asymmetric and
  * uses the perturbed endpoint as an envelope, so it cannot express this
- * contract without changing acceptance decisions. The fixture's
- * input-derived normalization is still checked separately by the consumer;
- * it is not used as a tolerance knob here. */
+ * comparison without changing which results pass. Each test checks the
+ * normalization computed from the inputs separately;
+ * it does not set the tolerance here.
+ */
 int m1_thcm1_fixture_compare_paired_strict_relative(
       const m1_thcm1_fixture_record *restrict record,
       const double *restrict computed_normalization,
@@ -170,10 +180,12 @@ int m1_thcm1_fixture_compare_paired_strict_relative(
       char *restrict error,
       const size_t error_size);
 
-/* Compare one current implementation result with a trusted/perturbed THC
+/*
+ * Compare one current implementation result with a trusted/perturbed THC
  * pair.  This is the minimal offline replay shape used by the pointwise
- * campaign: the current implementation is evaluated only at the baseline
- * input, and the retained response participates in the target-local bound. */
+ * comparison. Evaluate the current implementation only at the unperturbed
+ * input, and the retained response participates in the target-local bound.
+ */
 int m1_thcm1_fixture_compare_envelope(
       const m1_thcm1_fixture_record *restrict record,
       const char *restrict policy,

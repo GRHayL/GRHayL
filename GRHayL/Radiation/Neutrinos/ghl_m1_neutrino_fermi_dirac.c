@@ -4,9 +4,11 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-/* Initial guesses for the Fermi-Dirac solver. The table spans
+/*
+ * Initial guesses for the Fermi-Dirac solver. The table spans
  * F2^{-1}(F2(eta_eq)/theta^3) for eta_eq in [-12, 12] and theta in [0.25, 4].
- * Outside that range the solver starts from its analytic guess. */
+ * Outside that range the solver starts from its analytic guess.
+ */
 static const double seed_eta[] = {
   -16.158883839384707, -15.645778921192335, -15.132674002999964,  -14.619569084807592,
   -14.106464166615222, -13.59335924842285,  -13.080254330230478,  -12.567149412038107,
@@ -126,7 +128,7 @@ static inline double inverse_seed(
       const int descending,
       const double fallback) {
   const int count = sizeof(seed_eta) / sizeof(seed_eta[0]);
-  /* Both callers form finite targets from logarithms of positive, finite moments. */
+  // Both callers form finite targets from logarithms of positive, finite moments.
   if(descending ? target > axis[0] || target < axis[count - 1]
                 : target < axis[0] || target > axis[count - 1]) {
     return fallback;
@@ -150,7 +152,8 @@ static const double log2_value = 0.69314718055994530942;
 static const double log3_value = 1.0986122886681096914;
 static const double log6_value = 1.7917594692280550008;
 
-/* For z in [0,1], approximate -Li_{k+1}(-z)/z. Coefficients are the
+/*
+ * For z in [0,1], approximate -Li_{k+1}(-z)/z. Coefficients are the
  * degree-23 Chebyshev interpolant, evaluated by Horner. No runtime table
  * initialization or quadrature; two 24-coefficient polynomials per call.
  * Reflection identities extend these polynomials to positive degeneracy.
@@ -224,9 +227,11 @@ negative_polynomials(double eta, double *q2, double *q3, double *dq2, double *dq
   return z;
 }
 
-/* Also return the logarithmic excess above the zero-temperature ratio,
+/*
+ * Also return the logarithmic excess above the zero-temperature ratio,
  * log(F3/F2^(4/3)) - log(3^(4/3)/4). Use log1p in the degenerate tail
- * so the inversion does not subtract large, almost equal logarithms. */
+ * so the inversion does not subtract large, almost equal logarithms.
+ */
 static void log_integrals(
       double eta,
       double *l2,
@@ -281,9 +286,9 @@ static void log_integrals(
 
 static bool exp_energy_moment(double log_moment, double *moment) {
 #if FLT_RADIX == 2 && DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024
-  /* Largest binary64 argument below log(DBL_MAX). Its exponential is
-   * more than 200 representable values below DBL_MAX. Checking the
-   * argument also rejects overflow when exp rounds toward a finite value. */
+  // Largest binary64 argument below log(DBL_MAX). Its exponential is
+  // more than 200 representable values below DBL_MAX. Checking the
+  // argument also rejects overflow when exp rounds toward a finite value.
   const double limit = 0x1.62e42fefa39efp+9;
 #else
   const double limit = log(DBL_MAX);
@@ -301,9 +306,11 @@ static bool exp_energy_moment(double log_moment, double *moment) {
   return true;
 }
 
-/* For calibration we need just the two moments, without derivatives or
+/*
+ * For calibration we need just the two moments, without derivatives or
  * logarithmic excess. Split the existing polynomials into four independent
- * chains to shorten the dependency path. */
+ * chains to shorten the dependency path.
+ */
 static inline double moment_polynomial(const double *p, double z) {
   const double z2 = z * z, z4 = z2 * z2;
   double a = p[0], b = p[1], c = p[2], d = p[3];
@@ -322,8 +329,8 @@ ghl_m1_neutrino_fermi_dirac_integrals(double eta, double *F2, double *F3) {
   if(!F2 || !F3 || F2 == F3 || !isfinite(eta)) {
     return ghl_m1_neutrino_fermi_dirac_invalid_moments;
   }
-  /* F2 and F3 reflection identities are well conditioned here. Keep
-   * logarithmic evaluation in the dilute and extreme-degeneracy tails. */
+  // F2 and F3 reflection identities are well conditioned here. Keep
+  // logarithmic evaluation in the dilute and extreme-degeneracy tails.
   if(eta == 0.) {
     *F2 = 1.8030853547393914281;
     *F3 = 5.6821969769834755055;
@@ -339,8 +346,8 @@ ghl_m1_neutrino_fermi_dirac_integrals(double eta, double *F2, double *F3) {
     return ghl_m1_neutrino_fermi_dirac_success;
   }
   log_integrals(eta, &a, &b, &excess, &derivative, &dexcess);
-  /* F3 bounds the range of F2. At nonpositive eta both moments are
-   * small, and at large positive eta F3 grows faster (eta^4 vs eta^3). */
+  // F3 bounds the range of F2. At nonpositive eta both moments are
+  // small, and at large positive eta F3 grows faster (eta^4 vs eta^3).
   double energy;
   if(!exp_energy_moment(b, &energy)) {
     return ghl_m1_neutrino_fermi_dirac_invalid_moments;
@@ -350,8 +357,10 @@ ghl_m1_neutrino_fermi_dirac_integrals(double eta, double *F2, double *F3) {
   return ghl_m1_neutrino_fermi_dirac_success;
 }
 
-/* Keep the Newton step inside the bracket and periodically bisect so a
- * poor step cannot stall bracket contraction. */
+/*
+ * Keep the Newton step inside the bracket and periodically bisect so a
+ * poor step cannot stall bracket contraction.
+ */
 static inline double bracketed_newton_step(
       double mid,
       double residual,
@@ -360,7 +369,7 @@ static inline double bracketed_newton_step(
       double hi,
       int iteration) {
   const double next = mid - residual / derivative;
-  /* A strict open interval rejects nonfinite proposals as well. */
+  // A strict open interval rejects nonfinite proposals as well.
   if(!(next > lo && next < hi) || iteration % 8 == 7) {
     return lo + 0.5 * (hi - lo);
   }
@@ -378,10 +387,10 @@ ghl_m1_neutrino_fermi_dirac_status_t ghl_m1_neutrino_fermi_dirac_invert(
       double *moment) {
   double l2, l3, excess, derivative, dexcess;
   const double scale = reconstruct ? target : fmax(1.0, fabs(target));
-  /* Keep the moments synchronized with mid, including at the iteration limit. */
+  // Keep the moments synchronized with mid, including at the iteration limit.
   log_integrals(mid, &l2, &l3, &excess, &derivative, &dexcess);
   for(int i = 0; i < 80; ++i) {
-    /* Orient both functions so a negative residual raises the lower bound. */
+    // Orient both functions so a negative residual raises the lower bound.
     const double residual = reconstruct ? target - excess : l2 - target;
     if(fabs(residual) <= 4.0 * DBL_EPSILON * scale) {
       break;
@@ -400,7 +409,7 @@ ghl_m1_neutrino_fermi_dirac_status_t ghl_m1_neutrino_fermi_dirac_invert(
     mid = next;
     log_integrals(mid, &l2, &l3, &excess, &derivative, &dexcess);
   }
-  /* Reconstruction admits one rounding-sized step in eta near eta=0. */
+  // Reconstruction admits one rounding-sized step in eta near eta=0.
   const double allowance
         = reconstruct ? 16.0 * DBL_EPSILON * fabs(dexcess) * fmax(1.0, fabs(mid)) : 0.0;
   const double value = reconstruct ? excess : l2;
@@ -474,7 +483,7 @@ ghl_m1_neutrino_fermi_dirac_status_t ghl_m1_neutrino_fermi_dirac_reconstruct(
     *eta = INFINITY;
     return ghl_m1_neutrino_fermi_dirac_success;
   }
-  /* Classical and Sommerfeld limits give generous finite brackets. */
+  // Classical and Sommerfeld limits give generous finite brackets.
   lo = fmin(
         -1.0, 3.0 * (log6_value - (4.0 / 3.0) * log2_value - minimum - target) - 2.0);
   hi = fmax(2.0, 2.0 * sqrt(2.0 * pi2 / (3.0 * target)));

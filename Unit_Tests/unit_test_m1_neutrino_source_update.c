@@ -14,10 +14,9 @@
 #include <string.h>
 
 /*
- * Deterministic property-style coverage for the public neutrino source
- * boundaries.  The source update is pointwise and transactional, so this
- * test deliberately builds its own admissible states and frozen rate bundles
- * rather than depending on a table or a stale shared fixture.
+ * Check the local neutrino source update with reproducible radiation
+ * states and frozen rates. Verify that failed updates leave the outputs
+ * unchanged.
  */
 
 enum { SOURCE_RANDOM_CASES = 96, PAIR_RANDOM_CASES = 24 };
@@ -43,8 +42,8 @@ static void make_metric(
       m1_test_rng *restrict rng,
       const double lapse,
       ghl_metric_quantities *restrict metric) {
-  /* Powers of two keep the diagonal inverse and unit determinant exact while
-   * still varying the spatial geometry and all direction components. */
+  // Powers of two keep the diagonal inverse and unit determinant exact while
+  // still varying the spatial geometry and all direction components.
   const double diagonal_choices[3] = { 0.5, 1.0, 2.0 };
   const double g0 = diagonal_choices[m1_test_rng_next_u64(rng) % 3];
   const double g1 = diagonal_choices[m1_test_rng_next_u64(rng) % 3];
@@ -72,7 +71,7 @@ static void make_primitives(ghl_primitive_quantities *restrict prims) {
   prims->Y_e = 0.5;
   prims->temperature = 1.0;
   prims->entropy = 1.0;
-  /* vU is the coordinate three-velocity plus shift in the M1 convention. */
+  // vU is the coordinate three-velocity plus shift in the M1 convention.
   prims->vU[0] = 0.0;
   prims->vU[1] = 0.0;
   prims->vU[2] = 0.0;
@@ -250,8 +249,7 @@ static void test_source_regimes(
     ghl_m1_neutrino_state state_input, state_transport, state_out;
     make_state(rng, &metric, &state_transport);
     state_input = state_transport;
-    /* Deliberately make the pre-transport state distinct. The source base is
-     * state_transport by contract, not state_input. */
+    // Use distinct states to check that the source step starts from state_transport.
     state_input.E *= 0.73;
     state_input.N *= 1.17;
     for(int i = 0; i < 3; ++i) {
@@ -363,8 +361,8 @@ static void test_scaled_ratio_underflow_consumers(void) {
   const ghl_m1_neutrino_state state_base = { .N = 1.0 };
   double N_out = -1.0;
 
-  /* If the final quotient itself is not representable, the endpoint must
-   * remain unpublished rather than silently becoming zero. */
+  // If the final quotient itself is not representable, the endpoint must
+  // be rejected if it would round to zero.
   rates.mean_energy = DBL_MAX;
   const ghl_m1_neutrino_current nonrepresentable_current
         = { .J = DBL_MIN, .Gamma_N = DBL_MIN };
@@ -416,10 +414,12 @@ test_thermalized_number_projection(const ghl_m1_parameters *restrict m1_params) 
               && projection_diagnostics.path
                        == ghl_m1_neutrino_source_path_thin_explicit,
         "thermalized number case did not use the thin endpoint", 1101);
-  /* A branch that runs no Newton iteration must still publish a coherent
+  /*
+   * Even without Newton iterations, the solver must return a consistent
    * implicit record: ghl_m1_implicit_solve_diagnostics documents that success
    * implies residual_scaled_norm <= 1, so the initializer's INFINITY sentinels
-   * must not survive beside the convergence flags. */
+   * must not survive beside the convergence flags.
+   */
   M1_TEST_REQUIRE(
         isfinite(ordinary_diagnostics.implicit.residual_scaled_norm)
               && ordinary_diagnostics.implicit.residual_scaled_norm <= 1.0
@@ -461,9 +461,9 @@ static void test_branched_general_thermalized_number_projection(
         = { .N = 0.5, .E = 4.0, .F = { 0.0, 0.0, 0.0 } };
   const ghl_m1_neutrino_state state_input = state_transport;
 
-  /* Make both stiff shortcuts ineligible without testing their private
-   * selector order. The flat/rest-frame E/F endpoint is independently
-   * (4 + 1*4)/(1 + 1*2) = 8/3. */
+  // Make both stiff shortcuts ineligible without testing their private
+  // selector order. The flat/rest-frame E/F endpoint is independently
+  // (4 + 1*4)/(1 + 1*2) = 8/3.
   ghl_m1_neutrino_source_options projected_options = branched_options();
   projected_options.thick_equilibrium_threshold = DBL_MAX;
   projected_options.scattering_threshold = DBL_MAX;
@@ -529,9 +529,9 @@ test_stiff_branch_arithmetic_boundaries(const ghl_m1_parameters *restrict m1_par
         = { .N = 1.0, .E = 2.0, .F = { 0.0, 0.0, 0.0 } };
   const ghl_m1_neutrino_state state_input = state_transport;
 
-  /* Powers of two make the intended products exact before the deliberately
-   * overflowing/underflowing intermediate. All three rate bundles remain
-   * finite and satisfy the public rate identities. */
+  // Powers of two make the products exact before the
+  // intermediate overflows or underflows. The rates for all three species remain
+  // finite and satisfy the public rate identities.
   const double opacity_large = ldexp(1.0, 600);
   const double dt_large = ldexp(1.0, 600);
   const double dt_small = ldexp(1.0, -600);
@@ -583,12 +583,14 @@ test_stiff_branch_arithmetic_boundaries(const ghl_m1_parameters *restrict m1_par
           &state_transport, &state_out, &exchange, &metric, 3.0, 1291 + case_index);
   }
 
-  /* The endpoint below is genuinely above DBL_MAX, not merely an overflowing
+  /*
+   * The endpoint below is genuinely above DBL_MAX, not merely an overflowing
    * intermediate. In flat space with v=3/5 and chi=1/3, the independent
-   * isotropic boost oracle gives W^2(1+v^2/3)=7/4,
+   * isotropic Lorentz transformation gives W^2(1+v^2/3)=7/4,
    * J_transport=(7/8) DBL_MAX, J_endpoint=(67/72) DBL_MAX, and
-   * E_endpoint=(469/288) DBL_MAX. The margins are deliberately wide enough
-   * that the failure does not depend on compiler expression contraction. */
+   * E_endpoint=(469/288) DBL_MAX. The margins are wide enough
+   * that the failure does not depend on compiler expression contraction.
+   */
   prims.vU[0] = 0.6;
   prims.u0 = 1.25;
   const long double velocity = 0.6L;
@@ -638,9 +640,9 @@ test_stiff_branch_arithmetic_boundaries(const ghl_m1_parameters *restrict m1_par
               && neutrino_diagnostics.source_failures == 1,
         "nonrepresentable endpoint failure was not transactional", 1295);
 
-  /* A positive thick threshold with both opacities zero selects no thick
-   * branch: the scaled stiffness product is exactly zero and must compare
-   * below the threshold without saturating. */
+  // A positive thick threshold with both opacities zero selects no thick
+  // branch: the scaled stiffness product is exactly zero and must compare
+  // below the threshold without saturating.
   ghl_m1_neutrino_rates zero_opacity_rates;
   make_rates(
         ghl_m1_neutrino_nue, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, &zero_opacity_rates);
@@ -665,10 +667,12 @@ test_stiff_branch_arithmetic_boundaries(const ghl_m1_parameters *restrict m1_par
   require_exchange_contract(
         &state_transport, &zero_opacity_out, &zero_opacity_exchange, &metric, 3.0, 1296);
 
-  /* A thick-selected step whose dtau*kappa_a_E overflows takes the ratio's
+  /*
+   * A thick-selected step whose dtau*kappa_a_E overflows takes the ratio's
    * scaled-denominator fallback inside the predictor while the endpoint stays
    * at the representable equilibrium. Restore the rest fluid first: the
-   * oracle above deliberately runs at v = 3/5. */
+   * calculation above uses v = 3/5.
+   */
   make_primitives(&prims);
   ghl_m1_neutrino_rates overflow_predictor_rates;
   make_rates(
@@ -699,8 +703,8 @@ test_stiff_branch_arithmetic_boundaries(const ghl_m1_parameters *restrict m1_par
         &state_transport, &overflow_predictor_out, &overflow_predictor_exchange, &metric,
         3.0, 1297);
 
-  /* A predictor whose dtau*kappa overflows while dtau*eta stays finite takes
-   * the ratio's denominator fallback and still lands on the equilibrium. */
+  // A predictor whose dtau*kappa overflows while dtau*eta stays finite takes
+  // the ratio's denominator fallback and still lands on the equilibrium.
   make_primitives(&prims);
   ghl_m1_neutrino_rates denominator_overflow_rates;
   make_rates(
@@ -745,11 +749,13 @@ test_reachable_scaled_ratio_failure(const ghl_m1_parameters *restrict m1_params)
   ghl_m1_neutrino_parameters nu_params;
   make_neutrino_parameters(&nu_params);
 
-  /* The one-ULP excess in eta_E is within the provider validator's stated
+  /*
+   * The one-ULP excess in eta_E is within the provider validator's stated
    * representational slack, but makes the exact endpoint eta_E/kappa_a_E
    * exceed DBL_MAX.  The direct BE products overflow, so the public thick
    * branch must use the scaled fallback and reject that nonrepresentable
-   * quotient transactionally. */
+   * quotient, restoring the transport state and clearing the exchange.
+   */
   ghl_m1_neutrino_rates rates;
   make_rates(ghl_m1_neutrino_nux, 0.0, 0.5, 0.0, DBL_MAX, 1.0, 0.0, 0.0, &rates);
   rates.eta_E = nextafter(0.5 * DBL_MAX, INFINITY);
@@ -819,9 +825,9 @@ static void test_public_source_api_boundaries(
               &diagnostic_sources),
         ghl_success, "diagnostic E/F interaction sources", 1200);
 
-  /* A moving fluid with zero Eulerian flux selects the documented closure
-   * endpoint fallback. The diagnostic entry point must expose that status to
-   * its caller while still publishing finite interaction sources. */
+  // A moving fluid with zero Eulerian flux selects the documented closure
+  // endpoint fallback. The diagnostic entry point must expose that status to
+  // its caller while still returning finite interaction sources.
   ghl_primitive_quantities moving_prims = prims;
   moving_prims.vU[0] = 0.4;
   moving_prims.u0 = 1.0 / sqrt(1.0 - moving_prims.vU[0] * moving_prims.vU[0]);
@@ -855,14 +861,16 @@ static void test_public_source_api_boundaries(
           "diagnostic momentum source", 1203 + direction);
   }
 
-  /* Exercise every public interaction-source output/input guard through the
+  /*
+   * Exercise every public interaction-source output/input guard through the
    * installed API.  Each call is made with otherwise valid operands so the
    * selected short-circuit disjunct is the one under test; the initialized
-   * source outputs must remain untouched on failure. */
+   * source outputs must remain untouched on failure.
+   */
   ghl_m1_sources source_sentinel = { .S_E = -71.0, .S = { -72.0, -73.0, -74.0 } };
   double number_sentinel = -75.0;
-  /* A densitization overflow inside the current walk rejects the whole
-   * interaction-source call. */
+  // A densitization overflow inside the current walk rejects the whole
+  // interaction-source call.
   {
     ghl_metric_quantities huge_volume_metric;
     ghl_initialize_metric(
@@ -893,7 +901,7 @@ static void test_public_source_api_boundaries(
     M1_TEST_REQUIRE(
           huge_number_sources.S_E == -86.0 && huge_number_source == -90.0,
           "interaction number overflow changed outputs", 1204);
-    /* A number floor above the comoving number rejects the current walk. */
+    // A number floor above the comoving number rejects the current walk.
     ghl_m1_neutrino_parameters huge_floor_nu = nu_params;
     huge_floor_nu.J_floor = DBL_MAX;
     ghl_m1_sources huge_floor_sources = { .S_E = -91.0, .S = { -92.0, -93.0, -94.0 } };
@@ -1085,8 +1093,8 @@ static void test_public_source_api_boundaries(
         thin_compatibility.E, thin_with_diagnostics.E, 2.0e-11, 2.0e-13,
         "compatibility thin energy", 1232);
 
-  /* Heavy-lepton number exchange may be nonzero, but it must not change
-   * electron lepton number or the matter electron fraction. */
+  // Heavy-lepton number exchange may be nonzero, but it must not change
+  // electron lepton number or the matter electron fraction.
   ghl_m1_neutrino_rates heavy_rates;
   make_rates(ghl_m1_neutrino_nux, 0.08, 0.10, 0.10, 2.0, 2.0, 0.0, 0.0, &heavy_rates);
   ghl_m1_neutrino_state heavy_state = state;
@@ -1130,8 +1138,8 @@ static void test_source_dispatcher_boundaries(
   ghl_m1_neutrino_diagnostics neutrino_diagnostics;
   ghl_m1_neutrino_diagnostics_initialize(&neutrino_diagnostics);
 
-  /* Exercise each required output/state pointer independently. The outer
-   * dispatcher guard must reject these before it reads any input object. */
+  // Exercise each required output/state pointer independently. The outer
+  // dispatcher guard must reject these before it reads any input object.
   M1_TEST_REQUIRE_ERROR(
         ghl_m1_solve_neutrino_source_update(
               NULL, m1_params, &nu_params, &metric, &prims, &rates, &state, &state, 0.1,
@@ -1158,9 +1166,9 @@ static void test_source_dispatcher_boundaries(
               3.0, &state_out, &exchange, &diagnostics, &neutrino_diagnostics),
         ghl_error_m1_null_pointer, "NULL source transport state", 1254);
 
-  /* These pointers are checked after the output transaction has been
-   * initialized. Vary one input at a time so each short-circuit operand is
-   * independently selected. */
+  // These pointers are checked after the output transaction has been
+  // initialized. Vary one input at a time so each short-circuit operand is
+  // independently selected.
   M1_TEST_REQUIRE_ERROR(
         ghl_m1_solve_neutrino_source_update(
               NULL, NULL, &nu_params, &metric, &prims, &rates, &state, &state, 0.1, 3.0,
@@ -1192,8 +1200,8 @@ static void test_source_dispatcher_boundaries(
               3.0, &state_out, &exchange, &diagnostics, &neutrino_diagnostics),
         ghl_error_m1_null_pointer, "NULL source input state", 1260);
 
-  /* State and floor fields are validated in sequence. Each mutation selects
-   * one finite/nonfinite predicate while preserving the preceding terms. */
+  // State and floor fields are validated in sequence. Each mutation selects
+  // one finite/nonfinite predicate while preserving the preceding terms.
   ghl_m1_neutrino_state bad_state = state;
   bad_state.N = NAN;
   M1_TEST_REQUIRE_ERROR(
@@ -1268,7 +1276,7 @@ static void test_source_dispatcher_boundaries(
               3.0, &state_out, &exchange, &diagnostics, &neutrino_diagnostics),
         ghl_error_m1_invalid_state, "negative source Gamma floor", 1272);
 
-  /* Validate every dispatcher option error before branch selection. */
+  // Validate every dispatcher option error before branch selection.
   ghl_m1_neutrino_source_options options = branched_options();
   options.policy = (ghl_m1_neutrino_source_policy_t)99;
   M1_TEST_REQUIRE_ERROR(
@@ -1331,8 +1339,8 @@ static void test_source_dispatcher_boundaries(
               0.1, -1.0, &state_out, &exchange, &diagnostics, &neutrino_diagnostics),
         ghl_error_m1_invalid_state, "negative source baryon normalization", 1279);
 
-  /* The dispatcher validates dt*alpha after the metric/configuration boundary,
-   * and validates the post-transport state separately from state_input. */
+  // The dispatcher validates dt*alpha after the metric/configuration boundary,
+  // and validates the post-transport state separately from state_input.
   ghl_metric_quantities overflow_dt_metric = metric;
   overflow_dt_metric.lapse = DBL_MAX;
   ghl_m1_neutrino_diagnostics_initialize(&neutrino_diagnostics);
@@ -1363,9 +1371,9 @@ static void test_source_dispatcher_boundaries(
         "dispatcher transport-state failure was not published", 1283);
   require_zero_exchange(&exchange, "dispatcher transport-state exchange", 1283);
 
-  /* A frozen-primitives failure propagates from the closure/moments walk into
-   * every dispatch route: the thin branch reaches it through
-   * evaluate_closure_and_sources, whose own closure failure propagates. */
+  // A frozen-primitives failure propagates from the closure/moments walk into
+  // every dispatch route: the thin branch reaches it through
+  // evaluate_closure_and_sources, which passes on any closure error.
   {
     ghl_primitive_quantities bad_thin_prims = prims;
     bad_thin_prims.vU[0] = NAN;
@@ -1386,8 +1394,8 @@ static void test_source_dispatcher_boundaries(
     require_zero_exchange(&exchange, "dispatcher thin closure exchange", 1283);
   }
 
-  /* Mean-energy bounds on the neutrino parameters reject the thin endpoint
-   * through the shared bounds check. */
+  // Mean-energy bounds on the neutrino parameters reject the thin endpoint
+  // through the shared bounds check.
   {
     ghl_m1_neutrino_parameters bounded_nu = nu_params;
     bounded_nu.enforce_mean_energy_bounds = 1;
@@ -1409,8 +1417,8 @@ static void test_source_dispatcher_boundaries(
     require_zero_exchange(&exchange, "dispatcher thin bounds exchange", 1283);
   }
 
-  /* A superluminal frozen coordinate velocity fails the Eulerian-velocity
-   * walk inside the thick/scattering branch publication. */
+  // A superluminal frozen coordinate velocity fails the Eulerian-velocity
+  // calculation in the thick/scattering case.
   {
     ghl_primitive_quantities superluminal_prims = prims;
     superluminal_prims.vU[0] = 1.5;
@@ -1432,9 +1440,9 @@ static void test_source_dispatcher_boundaries(
     require_zero_exchange(&exchange, "dispatcher thick velocity exchange", 1283);
   }
 
-  /* The dispatcher validates the immutable metric at its own boundary after
-   * the pointer checks, so a zero volume must fail there with transactional
-   * publication before any state validation. */
+  // After checking the pointers, the dispatcher validates the metric.
+  // A zero volume must therefore fail before state validation
+  // and leave the outputs at their initial values.
   ghl_metric_quantities bad_dispatcher_metric = metric;
   bad_dispatcher_metric.sqrt_detgamma = 0.0;
   ghl_m1_neutrino_diagnostics_initialize(&neutrino_diagnostics);
@@ -1500,10 +1508,12 @@ static void test_source_compatibility_and_selector_failures(
   ghl_m1_neutrino_source_diagnostics diagnostics;
   ghl_m1_neutrino_diagnostics neutrino_diagnostics;
 
-  /* Compatibility mode may reject closure fallback, so exercise the
+  /*
+   * Compatibility mode may reject closure fallback, so exercise the
    * successful pre-closure check with fallback explicitly disabled. The
    * chosen opacity is thin and the ordinary converged closure is the source
-   * of the endpoint. */
+   * of the endpoint.
+   */
   ghl_m1_neutrino_source_options strict_options = branched_options();
   strict_options.allow_closure_fallback = false;
   ghl_m1_neutrino_state strict_out;
@@ -1525,9 +1535,9 @@ static void test_source_compatibility_and_selector_failures(
   require_state_finite_and_admissible(m1_params, &nu_params, &metric, &strict_out, 1280);
   require_exchange_contract(&state, &strict_out, &strict_exchange, &metric, 3.0, 1280);
 
-  /* Compatibility mode performs a strict pre-closure check when fallback is
-   * disabled. Exercise both the closure error and the documented fallback
-   * denial before branch selection. */
+  // Compatibility mode performs a strict pre-closure check when fallback is
+  // disabled. Exercise both the closure error and the documented fallback
+  // denial before branch selection.
   ghl_m1_neutrino_source_options strict_failure_options = branched_options();
   strict_failure_options.allow_closure_fallback = false;
   ghl_primitive_quantities bad_preclosure_prims = prims;
@@ -1573,9 +1583,8 @@ static void test_source_compatibility_and_selector_failures(
   require_zero_exchange(
         &preclosure_exchange, "compatibility fallback denial exchange", 1284);
 
-  /* Choose a finite opacity that is neither thin nor selected by either
-   * shortcut threshold, so the compatibility policy reaches general implicit.
-   */
+  // Choose a finite opacity that is neither thin nor selected by either
+  // shortcut threshold, so the compatibility policy reaches general implicit.
   ghl_m1_neutrino_rates general_rates;
   make_rates(ghl_m1_neutrino_nue, 0.10, 2.0, 0.0, 1.0, 2.0, 0.0, 0.0, &general_rates);
   ghl_m1_neutrino_source_options general_options = branched_options();
@@ -1585,11 +1594,13 @@ static void test_source_compatibility_and_selector_failures(
   terminal_params.newton_max_iterations = 1;
   terminal_params.newton_tolerance = DBL_MIN;
   terminal_params.newton_absolute_tolerance = DBL_MIN;
-  /* The implicit solver substeps dt automatically and each substep converges
+  /*
+   * The implicit solver substeps dt automatically and each substep converges
    * bitwise-exactly when the closure decouples (fluid at rest), which would
    * satisfy even the impossible tolerance via substepping. Drive the general
    * route with moving fluid instead so every substep residual stays nonlinear
-   * and can never reach an exact-zero merit within one iteration. */
+   * and can never reach an exact-zero merit within one iteration.
+   */
   ghl_m1_neutrino_diagnostics_initialize(&neutrino_diagnostics);
   M1_TEST_REQUIRE_ERROR(
         ghl_m1_solve_neutrino_source_update(
@@ -1607,8 +1618,8 @@ static void test_source_compatibility_and_selector_failures(
         "compatibility general terminal changed state", 1285);
   require_zero_exchange(&exchange, "compatibility general terminal exchange", 1285);
 
-  /* The same general route must convert a non-retryable implicit hard failure
-   * into its transactional dispatcher publication. */
+  // The same general route must convert a non-retryable implicit hard failure
+  // into an error with the original state and zero exchange.
   ghl_primitive_quantities bad_general_prims = prims;
   bad_general_prims.vU[0] = NAN;
   ghl_m1_neutrino_diagnostics_initialize(&neutrino_diagnostics);
@@ -1746,8 +1757,8 @@ test_pair_effective_opacity_overflow(const ghl_m1_parameters *restrict m1_params
           &exchange[species], "pair effective-opacity overflow exchange", 2101);
   }
 
-  /* The direct effective opacity can also overflow before the scaled
-   * fallback, which then succeeds with a representable quotient. */
+  // The direct effective opacity can also overflow before the scaled
+  // fallback, which then succeeds with a representable quotient.
   for(int species = 0; species < 2; ++species) {
     make_neutrino_parameters(&nu_params[species]);
     make_rates(
@@ -1773,9 +1784,9 @@ test_pair_effective_opacity_overflow(const ghl_m1_parameters *restrict m1_params
     require_zero_exchange(&exchange[species], "pair scaled-opacity exchange", 2102);
   }
 
-  /* A subnormal-tiny energy emissivity over an enormous equilibrium energy
-   * sends the direct quotient to zero and the scaled quotient below the
-   * representable range: the pair operation must fail transactionally. */
+  // A subnormal-tiny energy emissivity over an enormous equilibrium energy
+  // sends the direct quotient to zero and the scaled quotient below the
+  // representable range. Restore both input states and clear both exchanges.
   for(int species = 0; species < 2; ++species) {
     make_neutrino_parameters(&nu_params[species]);
     make_rates(
@@ -1802,7 +1813,8 @@ test_pair_effective_opacity_overflow(const ghl_m1_parameters *restrict m1_params
   }
 }
 
-/* Independent oracle for the pair-only case below.  With a flat metric and
+/*
+ * Analytic solution for pair reactions alone.  With a flat metric and
  * zero fluid velocity, Gamma_N=1 and the model in PAIR_SOURCE_MODEL reduces
  * to
  *
@@ -1811,7 +1823,8 @@ test_pair_effective_opacity_overflow(const ghl_m1_parameters *restrict m1_params
  * for the shared number increment.  The E/F equations are then scalar
  * backward-Euler updates with
  *   kappa_s = weighted_eta_E,s/J_eq,s * (N_partner+d)/n_eq,partner.
- * This deliberately does not call any GRHayL source or closure helper. */
+ * Compute this independently of the GRHayL source and closure functions.
+ */
 static double pair_oracle_number_root(
       const double h,
       const double q,
@@ -1823,7 +1836,7 @@ static double pair_oracle_number_root(
   const long double H = (long double)h * absorption;
   const long double D = (long double)n_eq_e * (long double)n_eq_a;
   const long double B = D / H + (long double)N_e + (long double)N_a;
-  /* Preserve an exact zero at equilibrium even when multiply-add is fused. */
+  // Preserve an exact zero at equilibrium even when multiply-add is fused.
   const long double delta_e = (long double)N_e - (long double)n_eq_e;
   const long double delta_a = (long double)N_a - (long double)n_eq_a;
   const long double C = delta_e * (long double)N_a + (long double)n_eq_e * delta_a
@@ -1832,7 +1845,7 @@ static double pair_oracle_number_root(
   M1_TEST_REQUIRE(
         isfinite((double)discriminant) && discriminant >= 0.0L,
         "pair oracle quadratic is invalid", 2050);
-  /* This form retains the root continuous with d=0 as h approaches zero. */
+  // This form retains the root continuous with d=0 as h approaches zero.
   const long double d = -2.0L * C / (B + sqrtl(discriminant));
   M1_TEST_REQUIRE(isfinite((double)d), "pair oracle extent is nonfinite", 2050);
   return (double)d;
@@ -2042,9 +2055,9 @@ test_pair_source_independent_oracle(const ghl_m1_parameters *restrict m1_params)
           3.0, 2060 + species);
   }
 
-  /* Pair energy emission can be active while the shared number reaction is
-   * exactly zero. This reaches the q==0 source branch and proves that the
-   * partner-weighted E/F damping still uses the unchanged partner number. */
+  // Pair energy emission can be active while the shared number reaction is
+  // exactly zero. This reaches the q==0 source branch and proves that the
+  // partner-weighted E/F damping still uses the unchanged partner number.
   ghl_m1_neutrino_rates zero_number_rates[2] = { rates[0], rates[1] };
   for(int species = 0; species < 2; ++species) {
     for(int process = 0; process < 3; ++process) {
@@ -2113,10 +2126,12 @@ test_pair_source_independent_oracle(const ghl_m1_parameters *restrict m1_params)
           &zero_step_exchange[species], "pair zero-timestep exchange", 2078);
   }
 
-  /* The same independent pair model is also checked on net absorption and
+  /*
+   * The same independent pair model is also checked on net absorption and
    * exact equilibrium inputs.  These cases retain nonzero flux for the
-   * absorption endpoint, and require the production schedule to accept the
-   * documented first (single-substep) attempt. */
+   * absorption endpoint, and require the solver to accept the
+   * documented first (single-substep) attempt.
+   */
   const ghl_m1_neutrino_state additional_transport[2][2]
         = { { { .N = 2.0, .E = 1.9, .F = { 0.18, -0.11, 0.07 } },
               { .N = 2.3, .E = 4.0, .F = { -0.14, 0.09, 0.05 } } },
@@ -2283,7 +2298,7 @@ static void test_pair_inactive_delegation(
           "inactive pair changed source diagnostics", 2129 + species);
   }
 
-  /* Without a pair reaction the independent CC floor repair is allowed. */
+  // Without a pair reaction the independent CC floor repair is allowed.
   m1_setup_flat_metric(&metric);
   for(int s = 0; s < 2; ++s) {
     nu_params[s].N_floor = 0.9;
@@ -2317,7 +2332,7 @@ test_pair_final_mean_energy_bounds(const ghl_m1_parameters *restrict m1_params) 
         = { { .N = 0.1, .E = 0.18 }, { .N = 0.1, .E = 0.18 } };
   const double n_eq[2] = { 1.0, 1.0 };
   const double mean_energy[2] = { 2.0, 2.0 };
-  /* A plasmon reaction isolates the final mean-energy policy. */
+  // A plasmon reaction isolates the final mean-energy policy.
   const int plasmon = ghl_m1_neutrino_pair_process_plasmon;
   const double eta_N_pair[3] = { 0.0, 100.0, 0.0 };
   const double eta_E_pair[2][3] = { { 0.0, 10.0, 0.0 }, { 0.0, 10.0, 0.0 } };
@@ -2329,9 +2344,9 @@ test_pair_final_mean_energy_bounds(const ghl_m1_parameters *restrict m1_params) 
     rates[species].eta_E = 20.0;
   }
 
-  /* At rest, the independent stage leaves N fixed while E obeys scalar
-   * backward Euler. Its mean exceeds the bound, but the pair stage brings
-   * the final mean back inside. Both initial means already satisfy it. */
+  // At rest, the independent stage leaves N fixed while E obeys scalar
+  // backward Euler. Its mean exceeds the bound, but the pair stage brings
+  // the final mean back inside. Both initial means already satisfy it.
   const double independent_E
         = (state[0].E + rates[0].eta_E) / (1.0 + rates[0].kappa_a_E);
   const double expected_N = state[0].N
@@ -2347,8 +2362,8 @@ test_pair_final_mean_energy_bounds(const ghl_m1_parameters *restrict m1_params) 
               && expected_E / expected_N < 2.1,
         "pair endpoint bound fixture", 2130);
 
-  /* Accept the valid final endpoint; reject a tighter final bound; preserve
-   * endpoint checks when the pair stage is inactive. */
+  // Accept the valid final endpoint; reject a tighter final bound; preserve
+  // endpoint checks when the pair stage is inactive.
   const double upper_bounds[] = { 2.1, 1.9, 2.1 };
   ghl_m1_neutrino_source_diagnostics expected_hard_diagnostics = { 0 };
   ghl_m1_initialize_implicit_solve_diagnostics(&expected_hard_diagnostics.implicit);
@@ -2430,10 +2445,12 @@ test_pair_final_mean_energy_bounds(const ghl_m1_parameters *restrict m1_params) 
   }
 }
 
-/* The pair stage derives each species' current from the state it is about to
- * advance (start of every substep) and from the published endpoint. J_floor is
+/*
+ * The pair stage derives each species' current from the state it is about to
+ * advance (start of every substep) and from the final state. J_floor is
  * checked only by that derivation, so absorption that drives J below it must
- * reject the update transactionally at either site. */
+ * restore both input states and clear both exchanges at either point.
+ */
 static void
 test_pair_state_derivation_failures(const ghl_m1_parameters *restrict m1_params) {
   ghl_metric_quantities metric;
@@ -2443,11 +2460,13 @@ test_pair_state_derivation_failures(const ghl_m1_parameters *restrict m1_params)
   const ghl_m1_neutrino_state state[2]
         = { { .N = 1.0, .E = 1.0 }, { .N = 1.0, .E = 1.0 } };
 
-  /* Case 0: no number source, so one substep succeeds and only the endpoint
+  /*
+   * Case 0: no number source, so one substep succeeds and only the endpoint
    * derivation sees E = 0.13 < J_floor. Case 1: the one-substep number update
    * (0.0116) falls below N_floor and is retried; after the first of two
    * substeps (N = 0.0129, E = 0.52) the next substep's start derivation sees
-   * J < J_floor. */
+   * J < J_floor.
+   */
   const double pair_number[2] = { 0.0, 1.0 };
   const double N_floor[2] = { 1.0e-12, 0.012 };
   const double J_floor[2] = { 0.5, 0.7 };
@@ -2488,9 +2507,11 @@ test_pair_state_derivation_failures(const ghl_m1_parameters *restrict m1_params)
   }
 }
 
-/* The stage diagnostic is false when only the pair E/F solve leaves the
- * converged closure branch, so the published flag must come from the pair
- * solve's own solution-path flags. */
+/*
+ * The stage diagnostic is false when only the pair E/F solve leaves the
+ * converged closure branch, so the flag must come from the pair
+ * solver's choice of solution.
+ */
 static void
 test_pair_newton_only_closure_fallback(const ghl_m1_parameters *restrict m1_params) {
   ghl_m1_parameters parameters = *m1_params;
@@ -2566,8 +2587,8 @@ static void test_pair_public_transaction_publication(
     state_input[species].N *= 1.1;
   }
 
-  /* An invalid timestep is rejected before either independent source stage.
-   * The public pair API must still publish its complete hard-failure packet. */
+  // An invalid timestep is rejected before either independent source stage.
+  // Check all outputs returned by the pair solver on failure.
   ghl_m1_neutrino_state failure_out[2]
         = { { .N = -1.0, .E = -2.0, .F = { -3.0, -4.0, -5.0 } },
             { .N = -6.0, .E = -7.0, .F = { -8.0, -9.0, -10.0 } } };
@@ -2663,9 +2684,9 @@ static void test_pair_public_transaction_publication(
           "pair hard failure diagnostics were not isolated", 3300);
   }
 
-  /* Keep the independent stage trivial and valid, then make only the active
-   * pair E/F solve exhaust every retry schedule. This reaches the public
-   * terminal publication path rather than the earlier hard-failure path. */
+  // Keep the independent stage trivial and valid, then make only the active
+  // pair E/F solve exhaust every retry schedule. This reaches the public
+  // terminal fallback after all attempts fail.
   ghl_m1_neutrino_rates terminal_rates[2];
   make_rates(
         ghl_m1_neutrino_nue, 0.0, 0.0, 0.0, 1.0, 2.0, 0.02, 0.03, &terminal_rates[0]);
@@ -3086,9 +3107,9 @@ static void test_retry_and_terminal_no_update(
   ghl_m1_neutrino_source_diagnostics diagnostics;
   ghl_m1_neutrino_diagnostics nd;
 
-  /* A deliberately short Newton budget exercises the bounded implicit solve
-   * while retaining a valid successful endpoint. The terminal case below
-   * covers the exhausted retry schedule. */
+  // Limit Newton iterations to exercise the bounded implicit solve
+  // while retaining a valid successful endpoint. The terminal case below
+  // covers the exhausted retry schedule.
   ghl_m1_parameters retry_params = *initialized_params;
   retry_params.newton_max_iterations = 2;
   retry_params.newton_tolerance = 1.0e-12;
@@ -3106,9 +3127,9 @@ static void test_retry_and_terminal_no_update(
   require_state_finite_and_admissible(
         initialized_params, &nu_params, &metric, &output, 3200);
 
-  /* Make convergence effectively impossible while retaining a valid M1
-   * configuration. Every schedule must then return the contract's terminal
-   * no-update status and preserve the transport state with zero exchange. */
+  // Make convergence effectively impossible while retaining a valid M1
+  // configuration. Every schedule must then return the expected terminal
+  // no-update status and preserve the transport state with zero exchange.
   ghl_m1_parameters terminal_params = *initialized_params;
   terminal_params.newton_max_iterations = 1;
   terminal_params.newton_tolerance = DBL_MIN;
@@ -3152,8 +3173,8 @@ static void test_retry_and_terminal_no_update(
   require_zero_exchange(&exchange, "host retry exchange", 3203);
   terminal_params.host_owns_source_retries = false;
 
-  /* The paired operation must propagate an independent-stage terminal
-   * failure atomically across both species, before its pair stage runs. */
+  // The paired operation must propagate an independent-stage terminal
+  // failure atomically across both species, before its pair stage runs.
   ghl_m1_neutrino_parameters pair_params[2] = { nu_params, nu_params };
   ghl_m1_neutrino_rates pair_rates[2] = { rates, rates };
   pair_rates[1].species = ghl_m1_neutrino_anue;
@@ -3191,9 +3212,9 @@ test_implicit_predictor_recovery(const ghl_m1_parameters *restrict initialized_p
   ghl_m1_neutrino_parameters nu_params;
   make_neutrino_parameters(&nu_params);
 
-  /* With zero flux, E=4 and J_eq=2, the explicit predictor is E*=0 while
-   * the implicit endpoint is 8/3. This is a supported homogeneous-solver
-   * input and selects the predictor reset before Newton starts. */
+  // With zero flux, E=4 and J_eq=2, the explicit predictor is E*=0 while
+  // the implicit endpoint is 8/3. This is a supported homogeneous-solver
+  // input and selects the predictor reset before Newton starts.
   ghl_m1_neutrino_rates reset_rates;
   make_rates(ghl_m1_neutrino_nue, 0.0, 2.0, 0.0, 1.0, 2.0, 0.0, 0.0, &reset_rates);
   const ghl_m1_neutrino_state reset_input
@@ -3223,10 +3244,12 @@ test_implicit_predictor_recovery(const ghl_m1_parameters *restrict initialized_p
               && reset_neutrino_diagnostics.source_converged == 1,
         "implicit predictor reset did not publish a converged endpoint", 3302);
 
-  /* This finite SPD metric is rejected by the public current-state/closure
+  /*
+   * This finite SPD metric is rejected by the public current-state/closure
    * validation before Newton is entered: lapse-squared and densitization
-   * overflow in that validated boundary. The public transaction must publish
-   * the hard failure without modifying its output state or exchange. */
+   * overflow during validation. The solver must report
+   * the hard failure without modifying its output state or exchange.
+   */
   const double spatial_scale = ldexp(1.0, 500);
   ghl_metric_quantities overflow_metric = { 0 };
   overflow_metric.lapse = ldexp(1.0, 600);
@@ -3305,9 +3328,9 @@ static void test_direct_neutrino_validation_boundaries(
               / (valid_rad_state.E * valid_rad_state.E),
         1.0e-14, 1.0e-15, "realizability flux-factor square", 3999);
 
-  /* Exercise every independently mutable field in the provider validation
-   * boundary. Each case starts from the same valid Kirchhoff bundle, so the
-   * assertion identifies the selected predicate rather than a later failure. */
+  // Exercise every independently mutable field in the provider validation
+  // boundary. Each case starts from the same valid Kirchhoff rates, so the
+  // assertion identifies the selected predicate rather than a later failure.
   ghl_m1_neutrino_rates candidate = rates;
   candidate.species = (ghl_m1_neutrino_species_t)99;
   require_invalid_rates(&candidate, 4000);
@@ -3442,8 +3465,8 @@ static void test_direct_neutrino_validation_boundaries(
   candidate.eta_E = DBL_MAX;
   require_invalid_rates(&candidate, 4052);
 
-  /* The rounding-mode guard is an actual process configuration, not a
-   * fabricated object state. Restore the caller's mode immediately. */
+  // The rounding-mode guard is an actual process configuration, not a
+  // fabricated object state. Restore the caller's mode immediately.
   const int saved_rounding_mode = fegetround();
   M1_TEST_REQUIRE(
         saved_rounding_mode != -1, "could not read floating-point rounding mode", 4053);
@@ -3494,8 +3517,8 @@ static void test_direct_neutrino_validation_boundaries(
   candidate.kappa_tr = 0.0;
   require_invalid_rates(&candidate, 4056);
 
-  /* Single-species validation rejects pair or non-CC electron number data,
-   * while the aggregate validator accepts a physically complete bundle. */
+  // Single-species validation rejects pair or non-CC electron number data,
+  // while the aggregate validator accepts the full set of rates.
   candidate = rates;
   candidate.eta_N_pair[0] = 0.01;
   candidate.eta_E_pair[0] = 0.02;
@@ -3615,9 +3638,9 @@ static void test_direct_neutrino_validation_boundaries(
   state_out.F[0] += 0.02;
   ghl_m1_neutrino_exchange exchange = { 0 };
 
-  /* The explicit-thin helper is also a public caller boundary. Exercise each
-   * required pointer independently; the helper must reject these before it
-   * initializes the transactional outputs or reads a later argument. */
+  // The explicit-thin helper is also a public caller boundary. Exercise each
+  // required pointer independently; the helper must reject these before it
+  // initializes the outputs or reads a later argument.
   int thin_selected = 1;
   ghl_m1_neutrino_state thin_state = state_in;
   ghl_m1_neutrino_exchange thin_exchange = { .dE_rad = -1.0 };
@@ -3669,8 +3692,8 @@ static void test_direct_neutrino_validation_boundaries(
               &thin_selected, &thin_state, NULL, &thin_diagnostics),
         ghl_error_m1_null_pointer, "null thin exchange output", 4508);
 
-  /* A thick scattering opacity reaches the second inequality after the
-   * absorption side passes. */
+  // A thick scattering opacity reaches the second inequality after the
+  // absorption side passes.
   ghl_m1_neutrino_rates thick_scattering = rates;
   thick_scattering.kappa_a_E = 0.10;
   thick_scattering.kappa_s = 20.0;
@@ -3688,9 +3711,9 @@ static void test_direct_neutrino_validation_boundaries(
         "scattering non-selection changed state", 4509);
   require_zero_exchange(&thin_exchange, "scattering non-selection exchange", 4509);
 
-  /* An invalid provider rate and a non-finite lapse are rejected after the
-   * output transaction is initialized, preserving the input state and zero
-   * exchange. */
+  // An invalid provider rate and a non-finite lapse are rejected after the
+  // output transaction is initialized, preserving the input state and zero
+  // exchange.
   ghl_m1_neutrino_rates bad_thin_rates = rates;
   bad_thin_rates.eta_E = -DBL_MIN;
   thin_state = state_in;
@@ -3860,8 +3883,8 @@ static void test_direct_neutrino_validation_boundaries(
   M1_TEST_REQUIRE_CLOSE(
         N_update, 2.0, 2.0e-15, 0.0, "scaled BE numerator endpoint", 4111);
 
-  /* dt_alpha*kappa overflows before division by Gamma_N although the
-   * endpoint is finite and close to the equilibrium value eta/kappa = 0.01. */
+  // dt_alpha*kappa overflows before division by Gamma_N although the
+  // endpoint is finite and close to the equilibrium value eta/kappa = 0.01.
   make_rates(ghl_m1_neutrino_nue, 1.0e150, 0.0, 0.0, 0.01, 1.0, 0.0, 0.0, &candidate);
   M1_TEST_REQUIRE_ERROR(
         ghl_m1_validate_neutrino_rates(&candidate, NULL), ghl_success,
@@ -3872,8 +3895,8 @@ static void test_direct_neutrino_validation_boundaries(
         ghl_success, "BE division after overflowing product", 4113);
   M1_TEST_REQUIRE_CLOSE(N_update, 1.0, 2.0e-15, 0.0, "scaled finite BE endpoint", 4113);
 
-  /* Scaled evaluation must still reject an endpoint whose mathematical value
-   * exceeds binary64. Here the stiff limit is Gamma_N*n_eq = 2*DBL_MAX. */
+  // Scaled evaluation must still reject an endpoint whose mathematical value
+  // exceeds binary64. Here the stiff limit is Gamma_N*n_eq = 2*DBL_MAX.
   make_rates(ghl_m1_neutrino_nue, 1.0, 0.0, 0.0, DBL_MAX, 1.0, 0.0, 0.0, &candidate);
   M1_TEST_REQUIRE_ERROR(
         ghl_m1_update_neutrino_number_backward_euler(
@@ -3886,8 +3909,8 @@ static void test_direct_neutrino_validation_boundaries(
         ghl_success, "zero-step BE update", 4112);
   M1_TEST_REQUIRE_CLOSE(N_update, 1.0, 0.0, 0.0, "zero-step BE number", 4112);
 
-  /* Repair and EN-bound APIs expose independent validation order and optional
-   * diagnostics behavior. */
+  // Repair and EN-bound APIs expose independent validation order and optional
+  // diagnostics behavior.
   ghl_m1_neutrino_diagnostics repair_nd;
   ghl_m1_neutrino_diagnostics_initialize(&repair_nd);
   ghl_m1_neutrino_state repair_state = state_in;
@@ -4011,8 +4034,8 @@ static void test_direct_neutrino_validation_boundaries(
         ghl_m1_neutrino_check_EN_bounds(&bound_state, &bounded_nu_params, &current),
         ghl_success, "zero-number EN skip", 4143);
 
-  /* Public source boundaries are exercised with a known valid closure input;
-   * the tests below focus on their own pointer/state/configuration guards. */
+  // Public source boundaries are exercised with a known valid closure input;
+  // the tests below check the pointer, state, and configuration arguments.
   const ghl_m1_rad_state rad_state = ghl_m1_neutrino_project_rad_state(&state_in);
   ghl_m1_sources sources = { 0 };
   double N_source = 0.0;
@@ -4426,9 +4449,9 @@ static void test_implicit_kernel_boundaries(
     }
   }
 
-  /* Put one flux component just inside the realizability cone. The forward FD
-   * perturbation crosses the cone, so the documented backward one-sided
-   * fallback is selected and still produces a valid Jacobian. */
+  // Put one flux component just inside the realizability cone. The forward FD
+  // perturbation crosses the cone, so the documented backward one-sided
+  // fallback is selected and still produces a valid Jacobian.
   double near_cone_base[4] = { 1.0, 0.0, 0.0, 0.0 };
   const double permitted_flux = sqrt(1.0 - m1_params->epsilon_c);
   const double near_cone_delta = ghl_m1_compute_fd_delta(
@@ -4475,18 +4498,18 @@ static void test_implicit_kernel_boundaries(
     }
   }
 
-  /* If the forward FD trial is outside the cone while the backward trial is
-   * admissible, an ordinary residual failure in the backward trial is
-   * propagated instead of being relabeled as a Jacobian failure. */
+  // If the forward FD trial is outside the cone while the backward trial is
+  // admissible, an ordinary residual failure in the backward trial is
+  // propagated instead of being relabeled as a Jacobian failure.
   M1_TEST_REQUIRE_ERROR(
         ghl_m1_neutrino_compute_implicit_jacobian_with_base(
               m1_params, &metric, &prims, &rates, DBL_MAX, near_cone_base, near_cone_U,
               near_cone_residual, jacobian),
         ghl_error_m1_invalid_state, "backward implicit Jacobian residual failure", 4262);
 
-  /* Set both FD trials outside the cone. The forward admissibility error is
-   * followed by the backward admissibility error, which is the only route
-   * that publishes an invalid implicit Jacobian. */
+  // Set both FD trials outside the cone. The forward admissibility error is
+  // followed by the backward admissibility error, which is the only route
+  // that returns an invalid implicit Jacobian.
   double both_cone_U[4] = { 1.0, permitted_flux + 1.5 * near_cone_delta, 0.0, 0.0 };
   M1_TEST_REQUIRE_ERROR(
         ghl_m1_neutrino_compute_implicit_jacobian_with_base(
@@ -4529,8 +4552,8 @@ static void test_implicit_kernel_boundaries(
               m1_params, &nu_params, &bad_metric, &prims, &rates, &state, 0.1, U,
               residual, jacobian),
         ghl_error_m1_invalid_metric, "negative public Jacobian metric", 4273);
-  /* Productive public entries: each validated public helper must also accept a
-   * valid metric so its guard's continue edge stays executable. */
+  // After checking invalid metrics, verify that each function accepts a
+  // valid metric and continues the calculation.
   ghl_m1_rad_state valid_trial;
   M1_TEST_REQUIRE_ERROR(
         ghl_m1_neutrino_build_trial_state(&metric, U, &valid_trial), ghl_success,
@@ -4541,9 +4564,9 @@ static void test_implicit_kernel_boundaries(
               jacobian),
         ghl_success, "productive public Jacobian", 4273);
 
-  /* The full homogeneous solver owns a separate transactional validation
-   * boundary from the residual/Jacobian helpers above. Exercise each
-   * post-output-initialization rejection with otherwise valid operands. */
+  // The full homogeneous solver checks its inputs independently of the
+  // residual and Jacobian functions above. Test each
+  // invalid input separately after the solver initializes its outputs.
   ghl_m1_neutrino_state solver_output = state;
   ghl_m1_neutrino_exchange solver_exchange;
   ghl_m1_implicit_solve_diagnostics solver_diagnostics;
@@ -4617,9 +4640,9 @@ static void test_implicit_kernel_boundaries(
         solver_nd.source_failures == 1, "negative homogeneous volume was not diagnosed",
         4276);
 
-  /* solve_diagnostics is a required output: a hard failure must leave a
-   * defined "no implicit solve" record rather than the caller's prior bytes.
-   * Poison the struct first so an untouched buffer is detectable. */
+  // solve_diagnostics is a required output: a hard failure must leave a
+  // defined "no implicit solve" record rather than the caller's prior bytes.
+  // Poison the struct first so an untouched buffer is detectable.
   {
     ghl_m1_implicit_solve_diagnostics poisoned = { .newton_iterations = 1234,
                                                    .line_search_backtracks = 5678,
@@ -4683,10 +4706,12 @@ static void test_implicit_kernel_boundaries(
               &state, &solver_output, &solver_exchange, &solver_diagnostics, &solver_nd),
         ghl_error_m1_microphysics_failure, "invalid homogeneous rates", 4289);
 
-  /* A finite, validated rate bundle can still make the interaction source
-   * nonrepresentable at the trial state. The schedule must publish that
+  /*
+   * Even with valid, finite rates, the interaction source can be
+   * unrepresentable at the trial state. The solver must report that
    * ordinary non-retryable error immediately rather than treating it as an
-   * admissible substep failure. */
+   * admissible substep failure.
+   */
   ghl_m1_neutrino_rates nonretryable_rates = rates;
   nonretryable_rates.n_eq = 1.0;
   nonretryable_rates.J_eq = 1.0;
@@ -4711,9 +4736,9 @@ static void test_implicit_kernel_boundaries(
   ghl_m1_newton_diagnostics newton_diagnostics;
   bool closure_fallback = false;
   double U_out[4] = { 0.0, 0.0, 0.0, 0.0 };
-  /* The predictor uses the frozen primitive-aware closure. If that closure
-   * fails, the Newton bridge must reset its initial guess to U_in and let the
-   * residual path report the same hard error. */
+  // The predictor uses the frozen primitive-aware closure. If that closure
+  // fails, Newton iteration must restart at U_in and let the
+  // residual path report the same hard error.
   ghl_primitive_quantities bad_prims = prims;
   bad_prims.vU[0] = NAN;
   bool predictor_fallback = false;
@@ -4845,9 +4870,9 @@ test_endpoint_failure_transactions(const ghl_m1_parameters *restrict m1_params) 
   make_neutrino_parameters(&nu_params);
   const ghl_m1_neutrino_state input = { .N = 1.0, .E = 1.0 };
 
-  /* Transparent E/F isolates the finite number endpoint from a genuinely
-   * overflowing exchange normalization. An absorbing E/F endpoint isolates
-   * the current-floor check. */
+  // Transparent E/F isolates the finite number endpoint from a genuinely
+  // overflowing exchange normalization. An absorbing E/F endpoint isolates
+  // the current-floor check.
   const double number_opacity[] = { DBL_MAX, 1.0, 0.0 };
   const double energy_opacity[] = { 0.0, 0.0, 1.0 };
   const double equilibrium_number[] = { 1.0, 16.0, 0.1 };
@@ -4859,8 +4884,8 @@ test_endpoint_failure_transactions(const ghl_m1_parameters *restrict m1_params) 
           ghl_m1_neutrino_nue, number_opacity[scenario], energy_opacity[scenario], 0.0,
           equilibrium_number[scenario], 1.0, 0.0, 0.0, &rates);
     ghl_m1_neutrino_parameters endpoint_params = nu_params;
-    /* The third endpoint has J=0.55, below the configured current floor,
-     * although the input J=1 is valid and the E/F solve converges. */
+    // The third endpoint has J=0.55, below the configured current floor,
+    // although the input J=1 is valid and the E/F solve converges.
     if(scenario == 2) {
       endpoint_params.J_floor = 0.9;
     }
@@ -4899,8 +4924,8 @@ test_endpoint_failure_transactions(const ghl_m1_parameters *restrict m1_params) 
           "endpoint failure diagnostics", 4600 + scenario);
   }
 
-  /* E/F stays transparent, so Newton converges before the number endpoint
-   * overflows. A late number failure must withdraw the converged E/F state. */
+  // E/F stays transparent, so Newton converges before the number endpoint
+  // overflows. A late number failure must withdraw the converged E/F state.
   ghl_m1_neutrino_rates overflowing_number_rates;
   make_rates(
         ghl_m1_neutrino_nux, DBL_MIN, 0.0, 0.0, DBL_MAX, DBL_MIN, 0.0, 0.0,
@@ -4927,9 +4952,9 @@ test_endpoint_failure_transactions(const ghl_m1_parameters *restrict m1_params) 
         "late number overflow published a partial state", 4603);
   require_zero_exchange(&overflow_exchange, "late number overflow exchange", 4603);
 
-  /* Thermalized number projection can change N without a charged-current
-   * source. Its optional signed-total Ye policy must still reject overflow
-   * and withdraw the otherwise valid candidate. */
+  // Thermalized number projection can change N without a charged-current
+  // source. Its optional signed-total Ye policy must still reject overflow
+  // and withdraw the otherwise valid candidate.
   ghl_m1_neutrino_source_options options = branched_options();
   options.thermalized_number_threshold = 0.0;
   options.ye_policy = ghl_m1_neutrino_ye_from_signed_total_number;
@@ -4955,9 +4980,9 @@ test_endpoint_failure_transactions(const ghl_m1_parameters *restrict m1_params) 
   M1_TEST_REQUIRE(
         projected_nd.source_failures == 1, "signed-number rejection diagnostics", 4603);
 
-  /* Pair updates cannot silently insert unpaired particles through the
-   * independent stage's number-floor repair. Rejection is atomic for both
-   * species, including the caller's diagnostic budgets. */
+  // Pair updates cannot silently insert unpaired particles through the
+  // independent stage's number-floor repair. Rejection is atomic for both
+  // species, including the caller's diagnostic budgets.
   ghl_m1_neutrino_parameters pair_params[2] = { nu_params, nu_params };
   ghl_m1_neutrino_rates pair_rates[2];
   const ghl_m1_neutrino_state pair_input[2] = { input, input };
@@ -4993,8 +5018,8 @@ test_endpoint_failure_transactions(const ghl_m1_parameters *restrict m1_params) 
 
   const ghl_m1_neutrino_diagnostics before_energy_overflow[2] = { nd[0], nd[1] };
 
-  /* Each pair emissivity is finite and valid, but their energy sum is not
-   * representable. This is a hard error, not retry exhaustion. */
+  // Each pair emissivity is finite and valid, but their energy sum is not
+  // representable. This is a hard error, not retry exhaustion.
   for(int species = 0; species < 2; ++species) {
     pair_params[species] = nu_params;
     make_rates(
@@ -5021,8 +5046,8 @@ test_endpoint_failure_transactions(const ghl_m1_parameters *restrict m1_params) 
 
   const ghl_m1_neutrino_diagnostics before_number_overflow[2] = { nd[0], nd[1] };
 
-  /* Finite plasmon and bremsstrahlung coefficients can overflow their shared
-   * number-emission sum. Both species must retain their source bases. */
+  // Finite plasmon and bremsstrahlung coefficients can overflow their shared
+  // number-emission sum. Both species must retain their source bases.
   for(int species = 0; species < 2; ++species) {
     make_rates(
           species == 0 ? ghl_m1_neutrino_nue : ghl_m1_neutrino_anue, 0.0, 0.0, 0.0, 1.0,
@@ -5067,8 +5092,8 @@ test_pair_roundtrip_energy_floor(const ghl_m1_parameters *restrict m1_params) {
           species == 0 ? ghl_m1_neutrino_nue : ghl_m1_neutrino_anue, 0.0, 0.0, 0.0, 1.0,
           2.0, 0.02, 0.03, &rates[species]);
   }
-  /* The pair stage divides its densitized result by sqrt(gamma). This
-   * finite round trip lands one ulp below the configured floor. */
+  // The pair stage divides its densitized result by sqrt(gamma). This
+  // finite round trip lands one ulp below the configured floor.
   volatile double densitized_energy = input[0].E * metric.sqrt_detgamma;
   const double roundtrip_energy = densitized_energy / metric.sqrt_detgamma;
   M1_TEST_REQUIRE(
@@ -5151,8 +5176,8 @@ static void test_pair_projected_backtracking(
       const double equilibrium_number,
       const double pair_energy_emission,
       const unsigned expected_flags) {
-  /* Check the solver diagnostics and the mixed tolerance for a stiff pair
-   * reaction in a moving fluid with a raised energy floor. */
+  // Check the solver diagnostics and the mixed tolerance for a stiff pair
+  // reaction in a moving fluid with a raised energy floor.
   ghl_m1_parameters parameters = *m1_params;
   parameters.E_floor = 0.3;
   M1_TEST_REQUIRE_ERROR(
@@ -5235,9 +5260,9 @@ test_pair_moving_closure_diagnostics(const ghl_m1_parameters *restrict m1_params
           2.0, 0.02, 0.03, &rates[species]);
     ghl_m1_neutrino_diagnostics_initialize(&nd[species]);
   }
-  /* The zero-flux moving-fluid closure uses the documented admissibility
-   * fallback. The pair solve must preserve this diagnostic while publishing
-   * a conserving, admissible endpoint for both species. */
+  // The zero-flux moving-fluid closure uses the documented admissibility
+  // fallback. The pair solve must preserve this diagnostic while returning
+  // a conserving, admissible endpoint for both species.
   M1_TEST_REQUIRE_ERROR(
         ghl_m1_solve_neutrino_pair_source_update(
               m1_params, nu_params, &metric, &prims, rates, input, input, 0.5, 1.0,
@@ -5300,8 +5325,8 @@ test_number_endpoint_and_policy_overflow(const ghl_m1_parameters *restrict m1_pa
         ghl_m1_update_neutrino_number_backward_euler(
               &nu_params, &rates, 4.0, current.Gamma_N, input.N, &number),
         ghl_success, "finite endpoint number", 4608);
-  /* The physical speed is subluminal, but coordinate speed exceeds one.
-   * N remains finite while its coordinate flux is no longer representable. */
+  // The physical speed is subluminal, but coordinate speed exceeds one.
+  // N remains finite while its coordinate flux is no longer representable.
   M1_TEST_REQUIRE(
         isfinite(number) && current.number_transport_velocity[0] > DBL_MAX / number,
         "number endpoint did not isolate flux overflow", 4608);
@@ -5339,9 +5364,9 @@ test_number_endpoint_and_policy_overflow(const ghl_m1_parameters *restrict m1_pa
               &options, m1_params, &nu_params, &metric, &prims, &rates, &equilibrium,
               &equilibrium, 1.0, baryon_number, &output, &exchange, &diagnostics, &nd),
         ghl_success, "charged-current normalization witness", 4609);
-  /* Thermalized projection changes N even with zero charged-current rates.
-   * A finite CC recommendation does not establish that the separately
-   * selected total-number recommendation will be representable. */
+  // Thermalized projection changes N even with zero charged-current rates.
+  // A finite CC recommendation does not establish that the separately
+  // selected total-number recommendation will be representable.
   M1_TEST_REQUIRE(
         isfinite(exchange.dYe_matter)
               && fabs(exchange.dN_rad_total) > DBL_MAX * baryon_number,
@@ -5374,9 +5399,9 @@ test_projected_charged_current_overflow(const ghl_m1_parameters *restrict m1_par
         ghl_m1_validate_neutrino_rates(&rates, NULL), ghl_success,
         "projected charged-current input rates", 4613);
 
-  /* E/F remain unchanged, while the selected thermalized number N=J=2
-   * makes kappa_a_N_cc*N overflow. The incomplete CC packet must never
-   * escape the implicit solve. */
+  // E/F remain unchanged, while the selected thermalized number N=J=2
+  // makes kappa_a_N_cc*N overflow. The incomplete CC packet must never
+  // escape the implicit solve.
   const ghl_m1_neutrino_state input = { .N = 1.0, .E = 2.0 };
   ghl_m1_neutrino_state output = { .N = -1.0, .E = -2.0 };
   ghl_m1_neutrino_exchange exchange = { .dN_rad_total = -3.0 };
@@ -5395,8 +5420,8 @@ test_projected_charged_current_overflow(const ghl_m1_parameters *restrict m1_par
         "projected charged-current failure changed state or counters", 4613);
   require_zero_exchange(&exchange, "projected charged-current overflow exchange", 4613);
 
-  /* The with-number-policy solver validates the immutable metric at its own
-   * boundary; every lapse/volume reject arm is a separate condition. */
+  // The solver with a number policy checks the fixed metric at its
+  // entry point. Test each invalid lapse and volume separately.
   const double invalid_solver_metric_values[] = { NAN, 0.0, -1.0, INFINITY };
   for(size_t variant = 0; variant < sizeof(invalid_solver_metric_values)
                                           / sizeof(invalid_solver_metric_values[0]);
@@ -5463,9 +5488,9 @@ test_overflow_safe_number_source_terms(const ghl_m1_parameters *restrict m1_para
   M1_TEST_REQUIRE_CLOSE(
         number_source, 0.0, 0.0, 0.0, "cancelled interaction number source", 4614);
 
-  /* The projected charged-current source evaluates the same kappa*N/Gamma
-   * form. endpoint=Gamma=2 makes the exact source zero although the raw
-   * kappa*endpoint intermediate overflows. */
+  // The projected charged-current source evaluates the same kappa*N/Gamma
+  // form. endpoint=Gamma=2 makes the exact source zero although the raw
+  // kappa*endpoint intermediate overflows.
   double dL_rad_cc = -17.0;
   M1_TEST_REQUIRE_ERROR(
         ghl_m1_neutrino_charged_current_lepton_delta(
@@ -5474,9 +5499,9 @@ test_overflow_safe_number_source_terms(const ghl_m1_parameters *restrict m1_para
   M1_TEST_REQUIRE_CLOSE(
         dL_rad_cc, 0.0, 0.0, 0.0, "cancelled projected charged-current source", 4615);
 
-  /* Keep the legacy underflow-to-zero result for physically valid tiny rates:
-   * both the source absorption product and the BE timestep products round to
-   * zero in binary64, and the old direct expressions accepted those results. */
+  // Keep the legacy underflow-to-zero result for physically valid tiny rates:
+  // both the source absorption product and the BE timestep products round to
+  // zero in binary64, and the old direct expressions accepted those results.
   const double true_min = nextafter(0.0, 1.0);
   nu_params.N_floor = 0.0;
   state.N = true_min;
@@ -5509,8 +5534,8 @@ test_overflow_safe_number_source_terms(const ghl_m1_parameters *restrict m1_para
   M1_TEST_REQUIRE(
         tiny_endpoint == 0.0, "tiny BE endpoint changed its legacy rounded value", 4618);
 
-  /* Emission overflow with a finite absorption term takes the scaled
-   * fallback through the emission-nonderminateness arm. */
+  // Use scaled arithmetic when the emission term overflows
+  // but the absorption term remains finite.
   ghl_m1_neutrino_rates emission_overflow_rates;
   make_rates(
         ghl_m1_neutrino_nue, ldexp(1.0, -50), 0.0, 0.0, ldexp(1.0, 600), 1.0, 0.0, 0.0,
@@ -5528,9 +5553,9 @@ test_overflow_safe_number_source_terms(const ghl_m1_parameters *restrict m1_para
         emission_overflow_endpoint, ldexp(1.0, 600), 2.0e-15, 0.0,
         "emission-overflow BE equilibrium", 4619);
 
-  /* An absorption term that overflows after a finite product (tiny Gamma)
-   * takes the term-nonderminateness arm; the scaled fallback publishes the
-   * tiny representable equilibrium. */
+  // An absorption term that overflows after a finite product (tiny Gamma)
+  // requires scaled arithmetic to recover the
+  // tiny representable equilibrium.
   ghl_m1_neutrino_rates term_overflow_rates;
   make_rates(
         ghl_m1_neutrino_nue, ldexp(1.0, 500), 0.0, 0.0, ldexp(1.0, -500), 1.0, 0.0, 0.0,
@@ -5611,8 +5636,8 @@ static void test_pair_dispatcher_boundaries(
         m1_params, rng, &metric, &prims, nu_params, rates, state_input, state_transport,
         state_out, exchange, diagnostics, neutrino_diagnostics);
 
-  /* The public pair API has a single required-input boundary. Vary one
-   * pointer at a time so each operand is independently exercised. */
+  // The public pair API has a single required-input boundary. Vary one
+  // pointer at a time so each operand is independently exercised.
   M1_TEST_REQUIRE_ERROR(
         ghl_m1_solve_neutrino_pair_source_update(
               NULL, nu_params, &metric, &prims, rates, state_input, state_transport, 0.1,
@@ -5669,8 +5694,8 @@ static void test_pair_dispatcher_boundaries(
               0.1, 3.0, state_out, exchange, diagnostics, NULL),
         ghl_error_m1_null_pointer, "null pair neutrino diagnostics", 4310);
 
-  /* Validation failures must publish both hard-failure status and a complete
-   * no-update packet, not leave the caller's sentinels visible. */
+  // On validation failure, return both the error status and a complete
+  // no-update packet, not leave the caller's sentinels visible.
   M1_TEST_REQUIRE_ERROR(
         ghl_m1_solve_neutrino_pair_source_update(
               m1_params, nu_params, &metric, &prims, rates, state_input, state_transport,
@@ -5755,9 +5780,9 @@ static void test_pair_dispatcher_boundaries(
           &exchange[species], "mismatched inverse channel exchange", 4316);
   }
 
-  /* A pair-active packet with no pair energy emissivity is physically valid:
-   * it exercises the effective-rate zero-energy branch while retaining a
-   * shared number reaction. */
+  // A pair-active packet with no pair energy emissivity is physically valid:
+  // it exercises the effective-rate zero-energy branch while retaining a
+  // shared number reaction.
   ghl_m1_neutrino_rates zero_pair_energy_rates[2] = { rates[0], rates[1] };
   for(int species = 0; species < 2; ++species) {
     for(int process = 0; process < ghl_m1_neutrino_pair_process_count; ++process) {
@@ -5779,8 +5804,10 @@ static void test_pair_dispatcher_boundaries(
   }
 }
 
-/* Arithmetic helpers are shared across several source policies. Test their
- * failure contracts directly, including preservation of caller output. */
+/*
+ * Arithmetic helpers are shared across several source policies. Test their
+ * error handling directly, including preservation of caller output.
+ */
 static void test_arithmetic_failure_contracts(void) {
   volatile double values[] = { NAN, INFINITY, -1.0, 0.0, DBL_MIN, DBL_MAX };
   for(int i = 0; i < 8; ++i) {
@@ -5830,10 +5857,12 @@ static void test_arithmetic_failure_contracts(void) {
         "nonrepresentable absorption must fail", 4663);
 }
 
-/* The scaled-positive helpers reject every NULL/invalid operand arm
- * transactionally. Load volatile values into plain locals and keep the pointer
+/*
+ * The scaled-positive functions reject NULL pointers and invalid operands
+ * without changing the outputs. Copy volatile values to local variables and keep the pointer
  * operands volatile so reject paths cannot be constant-folded without
- * discarding any pointee qualifiers. */
+ * discarding any pointee qualifiers.
+ */
 static void test_scaled_helper_boundary_arms(void) {
   ghl_scaled_positive a = { .mantissa = 0.5, .exponent = 1 };
   ghl_scaled_positive b = { .mantissa = 0.25, .exponent = 3 };
@@ -5854,7 +5883,7 @@ static void test_scaled_helper_boundary_arms(void) {
   const volatile double huge_pair[2] = { DBL_MAX, DBL_MAX };
   const volatile double min_value = DBL_MIN;
   const volatile double denominator_value = 4.0;
-  /* The helpers receive ordinary const double storage after volatile reads. */
+  // The helpers receive ordinary const double storage after volatile reads.
   const double good_operand = good_value;
   const double negative_operand = negative_value;
   const double nan_operand = nan_value;
@@ -5873,7 +5902,7 @@ static void test_scaled_helper_boundary_arms(void) {
   const double *volatile denominator_values = &denominator_operand;
   const double *volatile null_values = NULL;
 
-  /* Shared scaled arithmetic on validated operands. */
+  // Shared scaled arithmetic on validated operands.
   out = ghl_scaled_positive_multiply(a, b);
   M1_TEST_REQUIRE(
         out.mantissa > 0.0, "scaled multiply rejected a productive pair", 4703);
@@ -5882,8 +5911,8 @@ static void test_scaled_helper_boundary_arms(void) {
         out.mantissa == 0.5 && out.exponent == 1,
         "scaled add lost the zero-right shortcut", 4714);
 
-  /* divide: NULL operands, a NULL output, a zero denominator, and a zero
-   * numerator. */
+  // divide: NULL operands, a NULL output, a zero denominator, and a zero
+  // numerator.
   quotient_sentinel = -3.0;
   M1_TEST_REQUIRE(
         !ghl_m1_scaled_positive_divide(null_operand, b_operand, quotient_out)
@@ -5910,7 +5939,7 @@ static void test_scaled_helper_boundary_arms(void) {
               && quotient_sentinel > 0.0 && isfinite(quotient_sentinel),
         "scaled divide rejected a productive quotient", 4725);
 
-  /* compare: the exponent, mantissa-less-than, greater, and equal arms. */
+  // Compare exponents, then test smaller, larger and equal mantissas.
   const ghl_scaled_positive same_mantissa_left = { .mantissa = 0.5, .exponent = 2 };
   const ghl_scaled_positive same_mantissa_right = { .mantissa = 0.5, .exponent = 3 };
   M1_TEST_REQUIRE(
@@ -5937,8 +5966,8 @@ static void test_scaled_helper_boundary_arms(void) {
         ghl_m1_scaled_positive_compare(&mantissa_right, &zero) > 0,
         "scaled compare missed the zero-right order", 4736);
 
-  /* product: NULL values, a nonpositive count, a NULL output, and invalid
-   * factors. */
+  // product: NULL values, a nonpositive count, a NULL output, and invalid
+  // factors.
   M1_TEST_REQUIRE(
         !ghl_m1_scaled_positive_product(null_values, 1, out_operand),
         "scaled product accepted NULL values", 4740);
@@ -5959,7 +5988,7 @@ static void test_scaled_helper_boundary_arms(void) {
               && out.mantissa > 0.0,
         "scaled product rejected a productive factor", 4745);
 
-  /* sqrt: NULL operands and the exact-zero shortcut. */
+  // sqrt: NULL operands and the exact-zero shortcut.
   M1_TEST_REQUIRE(
         !ghl_m1_scaled_positive_sqrt(null_operand, out_operand),
         "scaled sqrt accepted a NULL value", 4750);
@@ -5971,9 +6000,9 @@ static void test_scaled_helper_boundary_arms(void) {
               && out.exponent == 0,
         "scaled sqrt lost its exact-zero shortcut", 4752);
 
-  /* ratio_of_products: NULL quotient, a failing numerator product, a failing
-   * denominator product, an underflowed zero quotient, and an unrepresentable
-   * quotient. */
+  // ratio_of_products: NULL quotient, a failing numerator product, a failing
+  // denominator product, an underflowed zero quotient, and an unrepresentable
+  // quotient.
   double ratio_sentinel = -3.0;
   double *volatile ratio_out = &ratio_sentinel;
   double *volatile null_ratio = NULL;
@@ -5991,14 +6020,14 @@ static void test_scaled_helper_boundary_arms(void) {
               good_values, 1, nan_values, 1, ratio_out)
               && ratio_sentinel == -3.0,
         "scaled ratio accepted a failing denominator product", 4762);
-  /* A true quotient below binary64's representable range must fail rather
-   * than publish zero: (DBL_MIN * DBL_MIN) / 1 = 2^-2043. */
+  // A true quotient below binary64's representable range must fail rather
+  // than return zero: (DBL_MIN * DBL_MIN) / 1 = 2^-2043.
   M1_TEST_REQUIRE(
         !ghl_m1_neutrino_scaled_ratio_of_products(
               tiny_values, 2, unit_values, 1, ratio_out)
               && ratio_sentinel == -3.0,
         "scaled ratio published an underflowed zero quotient", 4763);
-  /* (DBL_MAX * DBL_MAX) / DBL_MIN = 2^3070 is beyond binary64's range. */
+  // (DBL_MAX * DBL_MAX) / DBL_MIN = 2^3070 is beyond binary64's range.
   M1_TEST_REQUIRE(
         !ghl_m1_neutrino_scaled_ratio_of_products(
               huge_values, 2, min_values, 1, ratio_out)
@@ -6009,9 +6038,9 @@ static void test_scaled_helper_boundary_arms(void) {
               good_values, 1, denominator_values, 1, ratio_out)
               && ratio_sentinel == 0.5,
         "scaled ratio rejected a productive quotient", 4765);
-  /* The policy-selection helper rejects invalid product factors directly;
-   * load the volatile operand storage into plain locals so the reject arms
-   * stay executable without discarding the volatile qualifier. */
+  // The policy-selection helper rejects invalid product factors directly;
+  // copy the volatile inputs to local variables so the error cases
+  // stay executable without discarding the volatile qualifier.
   {
     const volatile double threshold_value = 1.0;
     const volatile double negative_value = -1.0;
@@ -6056,7 +6085,7 @@ static void test_scaled_helper_boundary_arms(void) {
                 threshold_values, 0, threshold_values, 1, true),
           "scaled threshold accepted an empty product", 4777);
 
-    /* The scaled-positive conversion rejects each invalid operand arm. */
+    // Check that the conversion rejects each invalid operand.
     ghl_scaled_positive scaled;
     ghl_scaled_positive *volatile scaled_out = &scaled;
     ghl_scaled_positive *volatile null_scaled = NULL;
@@ -6074,7 +6103,7 @@ static void test_scaled_helper_boundary_arms(void) {
           "scaled conversion rejected a productive value", 4783);
   }
 
-  /* A zero numerator is a valid exact zero quotient, not an underflow. */
+  // A zero numerator is a valid exact zero quotient, not an underflow.
   const volatile double zero_value = 0.0;
   const double zero_operands[1] = { zero_value };
   const double *volatile zero_values = zero_operands;
@@ -6339,11 +6368,11 @@ static void test_source_validation_and_overflow(const ghl_m1_parameters *m1_para
           "homogeneous invalid input did not record failure", 4780 + i);
     require_zero_exchange(&exchange, "homogeneous invalid input exchange", 4780 + i);
   }
-  /* Sources can be nonrepresentable even though each frozen rate is valid. */
+  // Sources can be nonrepresentable even though each frozen rate is valid.
   ghl_m1_neutrino_rates large_rates;
   make_rates(
         ghl_m1_neutrino_nux, DBL_MAX, DBL_MAX, 0.0, 1.0, 1.0, 0.0, 0.0, &large_rates);
-  /* The product overflows at J=1.5, but the net energy source is finite. */
+  // The product overflows at J=1.5, but the net energy source is finite.
   const ghl_m1_neutrino_state finite = { .E = 1.5, .N = 1.0 };
   const ghl_m1_rad_state finite_rad = { .E = 1.5 };
   ghl_m1_sources net;
@@ -6404,7 +6433,7 @@ static void test_source_residual_range_errors(const ghl_m1_parameters *m1_params
   for(int i = 0; i < 3; ++i) {
     ghl_metric_quantities changed_metric = metric;
     ghl_m1_neutrino_rates changed_rates = rates;
-    /* Absorption makes the final residual itself exceed binary64. */
+    // Absorption makes the final residual itself exceed binary64.
     changed_rates.kappa_a_E = changed_rates.kappa_tr = 1.0;
     changed_rates.J_eq = changed_rates.n_eq = 0.0;
     if(i == 0) {
@@ -6491,8 +6520,8 @@ test_pair_effective_rate_failure_contracts(const ghl_m1_parameters *m1_params) {
       pair_input[1].N = 2.0;
     }
     if(i == 4 || i == 5) {
-      /* At N/N_eq = 1/4 on each leg, a split of 2 makes an energy gain
-       * negative. Two very large vacancy gains instead overflow their product. */
+      // At N/N_eq = 1/4 on each leg, a split of 2 makes an energy gain
+      // negative. Two very large vacancy gains instead overflow their product.
       pair_input[0].N = pair_input[1].N = .25;
       rates[0].eta_E_pair[ghl_m1_neutrino_pair_process_pair] = 1.;
       if(i == 4) {
@@ -6505,8 +6534,8 @@ test_pair_effective_rate_failure_contracts(const ghl_m1_parameters *m1_params) {
       rates[1].annihilation_vacuum = rates[0].annihilation_vacuum;
     }
     if(i >= 6) {
-      /* An active annihilation channel cannot use an occupation bound
-       * outside [0,1], even when the independent source stage succeeds. */
+      // An active annihilation channel cannot use an occupation bound
+      // outside [0,1], even when the independent source stage succeeds.
       rates[0].eta_E_pair[ghl_m1_neutrino_pair_process_pair] = 1.0;
       params[0].pair_max_occupation = i == 6 ? -0.1 : 1.1;
     }
@@ -6566,8 +6595,8 @@ static void test_pair_number_endpoint_failures(const ghl_m1_parameters *m1_param
     require_zero_exchange(&exchange[species], "pair number overflow exchange", 4830);
   }
 
-  /* With Gamma_N=1.25, equal finite equilibrium populations produce an
-   * unrepresentable smaller root too, not merely y + (N_e-N_a). */
+  // With Gamma_N=1.25, equal finite equilibrium populations produce an
+  // unrepresentable smaller root too, not merely y + (N_e-N_a).
   prims.vU[0] = 0.6;
   prims.u0 = 1.25;
   const ghl_m1_neutrino_state moving[2]
@@ -6654,8 +6683,8 @@ static void test_pair_log_vacancy(void) {
         ghl_error_m1_invalid_state, "occupied logarithmic pair leg without energy",
         4860);
   current[1].n_com = 0.;
-  /* In vacuum each vacancy is one. Recover both unblocked moments even
-   * when their LTE values rounded to zero or the gain exceeds DBL_MAX. */
+  // In vacuum each vacancy is one. Recover both unblocked moments even
+  // when their LTE values rounded to zero or the gain exceeds DBL_MAX.
   const int ann = ghl_m1_neutrino_pair_process_pair;
   rates[0].annihilation_vacuum.energy_asymmetry = 0.25;
   for(int i = 0; i < 2; ++i) {
@@ -6728,8 +6757,8 @@ static void test_dilute_pair_update(ghl_m1_parameters params) {
                 &params, nu, &metric, &rest, rates, input, input, 1., 1., out, exchange,
                 diagnostics, nd),
           ghl_success, "dilute pair with an empty leg", 4865);
-    /* y + y(y+1) = 1 with inverse reactions. Without emission the
-     * empty leg prevents any inverse reaction. */
+    // y + y(y+1) = 1 with inverse reactions. Without emission the
+    // empty leg prevents any inverse reaction.
     const double y = i == 0 ? 1. : i == 1 ? sqrt(2.) - 1. : 0.;
     for(int s = 0; s < 2; ++s) {
       M1_TEST_REQUIRE_CLOSE(
@@ -6787,8 +6816,8 @@ static void test_collision_pair_consistency(void) {
       .available = true, .temperature_MeV = 1., .sign = rates[s].lepton_weight
     };
   }
-  /* With zero equilibrium density, equal emissivities can conceal a
-   * difference between total and charged-current absorption. */
+  // With zero equilibrium density, equal emissivities can conceal a
+  // difference between total and charged-current absorption.
   rates[0].n_eq = rates[0].J_eq = 0.;
   rates[0].kappa_a_N = 1.;
   M1_TEST_REQUIRE_ERROR(
@@ -6856,8 +6885,8 @@ static void test_mixed_scattering_selection(const ghl_m1_parameters *params) {
         4868);
   require_zero_exchange(&exchange, "rejected mixed scattering projection", 4868);
 
-  /* A purely fixed opacity leaves the thin step available even when the
-   * radiation spectrum is transported. At rest the flux decays by dt kappa_s. */
+  // A purely fixed opacity leaves the thin step available even when the
+  // radiation spectrum is transported. At rest the flux decays by dt kappa_s.
   rates.kappa_s_fixed = rates.kappa_s;
   rates.kappa_s_energy_squared = 0.;
   M1_TEST_REQUIRE_ERROR(
@@ -6891,8 +6920,8 @@ static void test_pair_number_rate_sum_overflow(const ghl_m1_parameters *m1_param
     ghl_m1_neutrino_exchange exchange[2];
     ghl_m1_neutrino_source_diagnostics diagnostics[2];
     ghl_m1_neutrino_diagnostics nd[2] = { { 0 }, { 0 } };
-    /* With forward annihilation the stiff limit has N^2 = 1.25/0.5.
-     * The all-reciprocal overflow case checks rollback. */
+    // With forward annihilation the stiff limit has N^2 = 1.25/0.5.
+    // The all-reciprocal overflow case checks rollback.
     M1_TEST_REQUIRE_ERROR(
           ghl_m1_solve_neutrino_pair_source_update(
                 m1_params, params, &metric, &rest, rates, equilibrium, equilibrium, 1.0,
@@ -6936,10 +6965,12 @@ static void test_pair_number_subnormal_coefficients(const ghl_m1_parameters *m1_
                 { 0x1p-600, 0.0, 1.0, 1.0, sqrt(2.0) * 0x1p-600, 1.0 },
                 { 1.e200, 0.0, 1.0, 1.0, 2.0, 1.0 },
                 { 1.0, 0.0, 1.e200, 1.e200, sqrt(2.0), 1.e200 } };
-  /* With equal populations and inverse plasmon decay,
+  /*
+   * With equal populations and inverse plasmon decay,
    * y^2 + (D/H)y = D(q/plasmon + n_initial/H), where q is the total
    * number emissivity, D = n_eq^2, and H = dt*plasmon.
-   * With only forward annihilation the gain is dt*annihilation. */
+   * With only forward annihilation the gain is dt*annihilation.
+   */
   for(size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
     const double n_eq[2] = { cases[i].n_eq, cases[i].n_eq };
     const double number_rates[3] = { cases[i].annihilation, cases[i].plasmon, 0.0 };
@@ -6965,8 +6996,8 @@ static void test_pair_number_subnormal_coefficients(const ghl_m1_parameters *m1_
             "number-only pair update changed energy or lepton exchange", (int)i);
     }
   }
-  /* The LTE number product is the smallest positive double. A population
-   * difference of four puts the smaller quadratic root below binary64. */
+  // The LTE number product is the smallest positive double. A population
+  // difference of four puts the smaller quadratic root below binary64.
   const double dilute_lte[2] = { 0x1p-537, 0x1p-537 };
   const double emission[3] = { 0.0, 1.0, 0.0 };
   ghl_m1_neutrino_rates rates[2];
@@ -6990,9 +7021,9 @@ static void test_pair_number_subnormal_coefficients(const ghl_m1_parameters *m1_
     require_zero_exchange(&exchange[s], "pair number root underflow exchange", 4850);
   }
 
-  /* A large forward annihilation rate raises the smaller root while the
-   * plasmon coefficient alone sets the inverse reaction. Adding the
-   * smaller root to the initial number difference overflows. */
+  // A large forward annihilation rate raises the smaller root while the
+  // plasmon coefficient alone sets the inverse reaction. Adding the
+  // smaller root to the initial number difference overflows.
   const double dense_lte[2] = { 1.e154, 1.e154 };
   const double large_emission[3] = { DBL_MAX / 2.0, 1.0, 0.0 };
   const ghl_m1_neutrino_state large_difference[2]
@@ -7011,8 +7042,8 @@ static void test_pair_number_subnormal_coefficients(const ghl_m1_parameters *m1_
     require_zero_exchange(&exchange[s], "larger pair endpoint overflow exchange", 4850);
   }
 
-  /* Even at dt/16 the forward gain is above DBL_MAX. Inverse plasmon
-   * decay at this rate cannot bring the equal-population root into range. */
+  // Even at dt/16 the forward gain is above DBL_MAX. Inverse plasmon
+  // decay at this rate cannot bring the equal-population root into range.
   const double overflow_emission[][3]
         = { { DBL_MAX / 2.0, 0.0, 0.0 }, { DBL_MAX / 2.0, 0.03125, 0.0 } };
   const ghl_m1_neutrino_state empty[2] = { { .E = 1.0 }, { .E = 1.0 } };
@@ -7038,10 +7069,12 @@ static void test_pair_number_subnormal_coefficients(const ghl_m1_parameters *m1_
 }
 
 static void test_pair_scaled_opacity_fallback(const ghl_m1_parameters *m1_params) {
-  /* Zero pair number emissivity leaves both number endpoints unchanged.
+  /*
+   * Zero pair number emissivity leaves both number endpoints unchanged.
    * For nue, eta_E_pair/J_eq = 2^-67; multiplying the anti-nue occupancy
    * 2^-1074 rounds to zero before division by its n_eq = DBL_MIN.
-   * The scaled quotient remains representable at 2^-119. */
+   * The scaled quotient remains representable at 2^-119.
+   */
   ghl_metric_quantities metric;
   m1_setup_flat_metric(&metric);
   ghl_primitive_quantities prims;
@@ -7114,7 +7147,7 @@ static void test_pair_vacancy_step(const ghl_m1_parameters *m1_params, bool use_
               exchange, diagnostics, nd),
         ghl_success, "forward vacancy pair step", case_index);
 
-  /* When supplied, the bound guarantees at least 99% vacancy on the first leg. */
+  // When supplied, the bound guarantees at least 99% vacancy on the first leg.
   const double first_gain = use_bound ? .99 * 1.25 : 1. + .75 * .25;
   const double forward = first_gain * (1. + .75 * .5);
   M1_TEST_REQUIRE_CLOSE(
@@ -7151,8 +7184,8 @@ static void test_pair_scaled_energy_step(const ghl_m1_parameters *m1_params) {
   ghl_m1_neutrino_exchange exchange[2];
   ghl_m1_neutrino_source_diagnostics diagnostics[2];
   ghl_m1_neutrino_diagnostics nd[2] = { { 0 } };
-  /* Two energy emissivities sum to 2^1024. Multiplying by dt gives
-   * emission of 2 and absorption of 2 * N_anue at the endpoint. */
+  // Two energy emissivities sum to 2^1024. Multiplying by dt gives
+  // emission of 2 and absorption of 2 * N_anue at the endpoint.
   M1_TEST_REQUIRE_ERROR(
         ghl_m1_solve_neutrino_pair_source_update(
               m1_params, nu, &metric, &prims, rates, state, state, 0x1p-1023, 1., out,
@@ -7196,8 +7229,8 @@ static void test_pair_scaled_energy_step(const ghl_m1_parameters *m1_params) {
             &rates[s]);
       rates[s].eta_E_pair[ghl_m1_neutrino_pair_process_plasmon] = emissivity;
     }
-    /* The predictor can overflow while the original Newton starting state
-     * already balances the finite emission and absorption terms. */
+    // The predictor can overflow while the original Newton starting state
+    // already balances the finite emission and absorption terms.
     M1_TEST_REQUIRE_ERROR(
           ghl_m1_solve_neutrino_pair_source_update(
                 m1_params, nu, &metric, &prims, rates, equilibrium, equilibrium,
@@ -7247,8 +7280,10 @@ static void test_pair_zero_partner_occupancy(const ghl_m1_parameters *m1_params)
   }
 }
 
-/* Preserve outputs when only a momentum source (rather than the energy
- * source) overflows. */
+/*
+ * Preserve outputs when only a momentum source (rather than the energy
+ * source) overflows.
+ */
 static void test_partial_source_line_boundaries(const ghl_m1_parameters *m1_params) {
   ghl_m1_neutrino_parameters params;
   make_neutrino_parameters(&params);
@@ -7275,8 +7310,8 @@ static void test_partial_source_line_boundaries(const ghl_m1_parameters *m1_para
         memcmp(&sources, &sentinel, sizeof(sources)) == 0 && number == -11.0,
         "momentum overflow changed outputs", 4902);
 
-  /* The explicit E/F endpoint can fall below the number-current floor;
-   * the shortcut must withdraw that otherwise admissible partial update. */
+  // The explicit E/F endpoint can fall below the number-current floor;
+  // the shortcut must withdraw that otherwise admissible partial update.
   m1_setup_flat_metric(&metric);
   params.J_floor = 0.9;
   make_rates(ghl_m1_neutrino_nux, 0.5, 0.5, 0.0, 0.1, 1.0, 0.0, 0.0, &rates);
@@ -7306,8 +7341,8 @@ static void test_partial_source_line_boundaries(const ghl_m1_parameters *m1_para
         memcmp(&sources, &sentinel, sizeof(sources)) == 0 && number == -11.0,
         "closure failure changed outputs", 4903);
 
-  /* The scaled closure remains representable at this energy, while the
-   * subsequent unscaled comoving energy overflows for a moving fluid. */
+  // The scaled closure remains representable at this energy, while the
+  // subsequent unscaled comoving energy overflows for a moving fluid.
   prims.vU[0] = 0.8;
   const double large_energy = 0.2 * DBL_MAX;
   const ghl_m1_rad_state large_rad
@@ -7432,8 +7467,8 @@ static void test_thin_endpoint_number_current(const ghl_m1_parameters *m1_params
               NULL, m1_params, &nu, &metric, &rest, &rates, &rest_state, &rest_state,
               0.5, 1.0, &result, &exchange, &source_diagnostics, &diagnostics),
         ghl_success, "implicit mixed scattering with a transported spectrum", 4914);
-  /* J/n is twice the LTE mean. Only the E^2 portion of scattering is
-   * multiplied by four, so the backward-Euler flux sees opacity 2.5. */
+  // J/n is twice the LTE mean. Only the E^2 portion of scattering is
+  // multiplied by four, so the backward-Euler flux sees opacity 2.5.
   M1_TEST_REQUIRE_CLOSE(
         result.F[0], 0.2 / (1.0 + 0.5 * 2.5), 1.e-10, 0.0,
         "mixed scattering implicit flux", 4914);
@@ -7496,8 +7531,8 @@ static void test_thin_endpoint_energy_overflow(const ghl_m1_parameters *m1_param
         "thin endpoint overflow published a state", 4912);
   require_zero_exchange(&exchange, "thin endpoint overflow exchange", 4912);
 
-  /* This explicit energy increment fits. The endpoint's covariant
-   * isotropic pressure E*gamma_xx/3 exceeds DBL_MAX. */
+  // This explicit energy increment fits. The endpoint's covariant
+  // isotropic pressure E*gamma_xx/3 exceeds DBL_MAX.
   ghl_initialize_metric(1., 0., 0., 0., 8., 0., 0., 1., 0., 1., &metric);
   const ghl_primitive_quantities rest = { .u0 = 1.0 };
   make_rates(ghl_m1_neutrino_nux, 0., 0.5, 0., 1., DBL_MAX, 0., 0., &rates);
@@ -7595,8 +7630,10 @@ test_stiff_moments_realizability_tolerance(const ghl_m1_parameters *m1_params) {
   require_zero_exchange(&exchange, "stiff moments failure exchange", 4916);
 }
 
-/* Geometry and interaction sources can each be representable even when
- * their required lapse-volume scaling is not. */
+/*
+ * Geometry and interaction sources can each be representable even when
+ * their required lapse-volume scaling is not.
+ */
 static void test_rhs_lapse_volume_range(const ghl_m1_parameters *m1_params) {
   ghl_m1_neutrino_parameters nu_params;
   make_neutrino_parameters(&nu_params);
@@ -7613,8 +7650,8 @@ static void test_rhs_lapse_volume_range(const ghl_m1_parameters *m1_params) {
     const double opacity = 1.0 / metric.lapse;
     make_rates(ghl_m1_neutrino_nue, opacity, opacity, 0.0, 2.0, 1.0, 0.0, 0.0, &rates);
     metric.detgamma = underflow ? g * g * g : DBL_MAX;
-    /* The determinant consistency contract permits this two-ulp rounding
-     * difference; the square is checked without overflowing double. */
+    // The determinant check allows this two-ulp rounding
+    // difference; the square is checked without overflowing double.
     metric.sqrt_detgamma
           = underflow ? sqrt(metric.detgamma)
                       : nextafter(nextafter(sqrt(DBL_MAX), INFINITY), INFINITY);
@@ -7657,7 +7694,7 @@ static void test_rhs_lapse_volume_range(const ghl_m1_parameters *m1_params) {
           "isotropic interaction produced momentum", 4905 + underflow);
   }
 
-  /* dt times the volume overflows, while dt times the opacity is 1/2. */
+  // dt times the volume overflows, while dt times the opacity is 1/2.
   ghl_metric_quantities metric;
   ghl_initialize_metric(1.0, 0.0, 0.0, 0.0, 0x1p30, 0.0, 0.0, 0x1p30, 0.0, 1.0, &metric);
   make_rates(ghl_m1_neutrino_nue, 0.0, 0x1p-1001, 0.0, 2.0, 1.0, 0.0, 0.0, &rates);
@@ -7677,8 +7714,8 @@ static void test_rhs_lapse_volume_range(const ghl_m1_parameters *m1_params) {
         guess[0] == 1.5 * U[0] && residual[0] == -0.5 * U[0],
         "wrong densitized source integral", 4907);
 
-  /* With dt*kappa = 1 the rest-frame backward Euler endpoint is the
-   * midpoint of the input and equilibrium, even if dt*sqrt(gamma) vanishes. */
+  // With dt*kappa = 1 the rest-frame backward Euler endpoint is the
+  // midpoint of the input and equilibrium, even if dt*sqrt(gamma) vanishes.
   ghl_initialize_metric(
         1.0, 0.0, 0.0, 0.0, 0x1p-100, 0.0, 0.0, 0x1p-100, 0.0, 1.0, &metric);
   make_rates(ghl_m1_neutrino_nue, 0.0, 0x1p980, 0.0, 2.0, 1.0, 0.0, 0.0, &rates);
@@ -7707,8 +7744,8 @@ static void test_stiff_newton_boundaries(const ghl_m1_parameters *params) {
   double out[4];
   bool fallback;
   ghl_m1_newton_diagnostics diag;
-  /* At rest both the ordinary and separate pair-gain paths keep the
-   * original Eulerian equations, even at very large scattering depth. */
+  // At rest both the ordinary and separate pair-gain paths keep the
+  // original Eulerian equations, even at very large scattering depth.
   const ghl_m1_pair_emission pair = { 0 };
   for(int i = 0; i < 2; ++i) {
     M1_TEST_REQUIRE_ERROR(
@@ -7737,8 +7774,8 @@ static void test_stiff_newton_boundaries(const ghl_m1_parameters *params) {
               params, &metric, &prims, &rates, 1., invalid, out, &diag, &fallback),
         ghl_error_m1_implicit_admissibility, "stiff trial rejection", 5034);
 
-  /* This transverse state requires the covariance fallback. Its FD
-   * Jacobian must difference the physical residual with the same units. */
+  // This transverse state requires the covariance fallback. Its FD
+  // Jacobian must difference the physical residual with the same units.
   const double transverse[4] = { 1., 0., 0.8, 0. };
   M1_TEST_REQUIRE_ERROR(
         ghl_m1_neutrino_attempt_EF_newton_step(
@@ -7761,8 +7798,8 @@ static void test_shifted_rest_stiff_branches(const ghl_m1_parameters *params) {
   make_neutrino_parameters(&nu);
   const ghl_m1_neutrino_source_options options = branched_options();
   const ghl_m1_neutrino_state input = { .N = 1.0, .E = 1.0, .F = { 0.1 } };
-  /* Cancel the shift exactly and hold both proper optical depths fixed.
-   * No power of beta/alpha belongs in either Eulerian update at rest. */
+  // Cancel the shift exactly and hold both proper optical depths fixed.
+  // No power of beta/alpha belongs in either Eulerian update at rest.
   for(int exponent = 0; exponent <= 8; ++exponent) {
     const double alpha = pow(10.0, -exponent);
     ghl_metric_quantities metric;
@@ -7807,8 +7844,8 @@ static void test_moving_stiff_branches(const ghl_m1_parameters *restrict m1_para
   ghl_m1_neutrino_parameters nu_params;
   make_neutrino_parameters(&nu_params);
 
-  /* Exercise the high-depth balance on x and retain the original
-   * transverse, moderate-depth cases on y and z. */
+  // Exercise the high-depth balance on x and retain the original
+  // transverse, moderate-depth cases on y and z.
   for(int direction = 0; direction < 3; ++direction) {
     const double scattering = direction == 0 ? 1.e8 : 1.e6;
     ghl_primitive_quantities prims;
@@ -7867,8 +7904,8 @@ static void test_moving_stiff_branches(const ghl_m1_parameters *restrict m1_para
                   m1_params, &nu_params, &metric, &prims, &output, &rates, &sources,
                   &number_source),
             ghl_success, "endpoint interaction source", case_index);
-      /* Evaluate the original, unconditioned momentum equation. Forming H
-       * from order-one terms costs O(eps) before multiplying by opacity. */
+      // Evaluate the original, unconditioned momentum equation. Forming H
+      // from order-one terms costs O(eps) before multiplying by opacity.
       M1_TEST_REQUIRE_CLOSE(
             output.F[direction] - transport.F[direction], sources.S[direction],
             m1_params->newton_tolerance, 8. * DBL_EPSILON * rates.kappa_tr * output.E,
@@ -7882,9 +7919,9 @@ static void test_moving_stiff_branches(const ghl_m1_parameters *restrict m1_para
       const double delta_contraction = output.E - 0.5 * output.F[direction]
                                        - (transport.E - 0.5 * transport.F[direction]);
       const double source_contraction = sources.S_E - 0.5 * sources.S[direction];
-      /* With lapse=dt=1 and one successful step, the endpoint source must
-       * equal the full contracted increment. Only absorption amplifies
-       * roundoff in the contracted equation. */
+      // With lapse=dt=1 and one successful step, the endpoint source must
+      // equal the full contracted increment. Only absorption amplifies
+      // roundoff in the contracted equation.
       M1_TEST_REQUIRE_CLOSE(
             delta_contraction, source_contraction, m1_params->newton_tolerance,
             m1_params->newton_absolute_tolerance
@@ -7949,8 +7986,8 @@ static void test_pair_stage_current_failure(const ghl_m1_parameters *m1_params) 
   ghl_m1_neutrino_exchange exchange[2];
   ghl_m1_neutrino_source_diagnostics diagnostics[2];
   ghl_m1_neutrino_diagnostics nd[2] = { { 0 }, { 0 } };
-  /* Only the moving pair stage requests the closure alongside the current.
-   * A failure there must roll back both independent source updates. */
+  // Only the moving pair stage requests the closure alongside the current.
+  // A failure there must roll back both independent source updates.
   reject_pair_stage_current = true;
   const ghl_error_codes_t error = ghl_m1_solve_neutrino_pair_source_update(
         m1_params, nu, &metric, &fluid, rates, input, input, 0.1, 1.0, out, exchange,
@@ -7968,8 +8005,10 @@ static void test_pair_stage_current_failure(const ghl_m1_parameters *m1_params) 
 }
 #endif
 
-/* Distinguish a quotient underflow from an underflowed product, and an
- * underflowed emission from an underflowed absorption in the BE endpoint. */
+/*
+ * Distinguish a quotient underflow from an underflowed product, and an
+ * underflowed emission from an underflowed absorption in the BE endpoint.
+ */
 static void test_number_underflow_operands(void) {
   const double true_min = nextafter(0.0, 1.0);
   double absorption = -1.0;
@@ -7991,8 +8030,10 @@ static void test_number_underflow_operands(void) {
         endpoint, 1.0, 0.0, 0.0, "rounded emission-underflow endpoint", 4921);
 }
 
-/* Interval convergence and residual acceptance are independent controls.
- * An accepted iteration-exhausted closure must still report its status. */
+/*
+ * Interval convergence and residual acceptance are independent controls.
+ * An accepted iteration-exhausted closure must still report its status.
+ */
 static void test_accepted_exhausted_closure_sources(const ghl_m1_parameters *m1_params) {
   ghl_m1_parameters params = *m1_params;
   M1_TEST_REQUIRE_ERROR(
@@ -8075,8 +8116,8 @@ int main(void) {
   test_stiff_branch_arithmetic_boundaries(&m1_params);
   test_reachable_scaled_ratio_failure(&m1_params);
   test_branched_general_thermalized_number_projection(&m1_params);
-  /* Use a separate random stream for public API checks to preserve the sequence
-   * consumed by the pre-existing randomized tests below. */
+  // Use a separate random stream for public API checks to preserve the sequence
+  // used by the randomized tests below.
   m1_test_rng public_source_rng = rng;
   test_public_source_api_boundaries(&m1_params, &public_source_rng);
   m1_test_rng dispatcher_boundary_rng = rng;

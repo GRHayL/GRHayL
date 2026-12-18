@@ -7,7 +7,7 @@
 
 /*
  * Validation of a provider-supplied frozen
- * ghl_m1_neutrino_rates bundle.
+ * ghl_m1_neutrino_rates structure.
  *
  * Validation rules:
  *   - all fields finite;
@@ -22,7 +22,7 @@
  *
  * On validation failure with non-NULL diagnostics, the provider_validation_failures
  * counter is incremented and ghl_error_m1_microphysics_failure is returned.
- * The bundle is never modified.
+ * The input rates remain unchanged.
  */
 
 static bool rate_close(const double x, const double y) {
@@ -86,7 +86,7 @@ ghl_error_codes_t ghl_m1_validate_neutrino_rates(
     return ghl_error_m1_microphysics_failure;
   }
 
-  /* Finiteness of all rate fields */
+  // Finiteness of all rate fields
   if(!isfinite(rates->eta_N) || !isfinite(rates->eta_E) || !isfinite(rates->kappa_a_N)
      || !isfinite(rates->kappa_a_E) || !isfinite(rates->kappa_s)
      || !isfinite(rates->kappa_tr) || !isfinite(rates->n_eq) || !isfinite(rates->J_eq)
@@ -98,7 +98,7 @@ ghl_error_codes_t ghl_m1_validate_neutrino_rates(
     return ghl_error_m1_microphysics_failure;
   }
 
-  /* Nonnegativity of emissivities and equilibrium targets */
+  // Nonnegativity of emissivities and equilibrium targets
   if(rates->eta_N < 0.0 || rates->eta_E < 0.0 || rates->n_eq < 0.0
      || rates->J_eq < 0.0) {
     if(diagnostics != NULL) {
@@ -107,7 +107,7 @@ ghl_error_codes_t ghl_m1_validate_neutrino_rates(
     return ghl_error_m1_microphysics_failure;
   }
 
-  /* Nonnegativity of opacities */
+  // Nonnegativity of opacities
   if(rates->kappa_a_N < 0.0 || rates->kappa_a_E < 0.0 || rates->kappa_s < 0.0
      || rates->kappa_tr < 0.0 || rates->eta_N_cc < 0.0 || rates->kappa_a_N_cc < 0.0
      || ((rates->kappa_s_energy_squared != 0.0 || rates->kappa_s_fixed != 0.0)
@@ -121,7 +121,7 @@ ghl_error_codes_t ghl_m1_validate_neutrino_rates(
     return ghl_error_m1_microphysics_failure;
   }
 
-  /* Mean energy strictly positive */
+  // Mean energy strictly positive
   if(rates->mean_energy <= 0.0) {
     if(diagnostics != NULL) {
       diagnostics->provider_validation_failures++;
@@ -146,8 +146,8 @@ ghl_error_codes_t ghl_m1_validate_neutrino_rates(
     return ghl_error_m1_microphysics_failure;
   }
 
-  /* Optional material metadata are independent of radiation. Grey opacity
-   * completion does not require a microscopic spectral kernel. */
+  // Optional material metadata are independent of radiation. Grey opacity
+  // completion does not require a microscopic spectral kernel.
   if(rates->spectral.available) {
     const ghl_m1_neutrino_spectral_data *const s = &rates->spectral;
     if(!isfinite(s->temperature_MeV) || s->temperature_MeV <= 0.0

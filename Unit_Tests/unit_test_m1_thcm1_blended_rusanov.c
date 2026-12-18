@@ -9,9 +9,8 @@
 #include "m1_test_utils.h"
 
 /*
- * Local and retained-reference coverage for the canonical four-point blended
- * Rusanov transport operation. The test checks limiter/opacity policies,
- * metric and volume preparation, validation, and both transport fixture modes.
+ * Check the four-point blended Rusanov flux for both transport data sets,
+ * including the limiter, opacities, metric and volume factors.
  */
 
 static void fail_test(const char *message) {
@@ -210,7 +209,7 @@ static void check_full_four_point_operator(ghl_m1_parameters *restrict params) {
       }
     }
 
-    /* The optional diagnostics packet must not be required by the operator. */
+    // The optional diagnostics packet must not be required by the operator.
     double no_diagnostic_flux[ghl_m1_neutrino_transport_component_count];
     if(ghl_m1_compute_neutrino_four_point_transport_flux(
              params, &metric, state_stencil, physical_flux_L, physical_flux_R, speed_L,
@@ -226,7 +225,7 @@ static void check_full_four_point_operator(ghl_m1_parameters *restrict params) {
     }
   }
 
-  /* Invalid prepared operands are rejected transactionally. */
+  // Reject invalid prepared inputs without changing the outputs.
   ghl_metric_quantities metric;
   m1_setup_flat_metric(&metric);
   double state_stencil[4][ghl_m1_neutrino_transport_component_count] = { { 0.0 } };
@@ -248,8 +247,8 @@ static void check_full_four_point_operator(ghl_m1_parameters *restrict params) {
      != ghl_error_m1_invalid_state) {
     fail_test("invalid four-point stencil was accepted");
   }
-  /* Each stencil slope is a separate reject condition: overflow the backward,
-   * centered, and upward differences in turn with finite stencil entries. */
+  // Each stencil slope is a separate reject condition: overflow the backward,
+  // centered, and upward differences in turn with finite stencil entries.
   for(int component = 0; component < ghl_m1_neutrino_transport_component_count;
       ++component) {
     flux_tilde[component] = 111.0 + component;
@@ -468,8 +467,8 @@ static void check_prepared_transport_local_contract(void) {
           "prepared constant-volume reduction mismatch");
   }
 
-  /* A weighted call through the old API applies the face factor twice.  The
-   * deliberately wrong result must differ from the prepared result. */
+  // A weighted call through the old API applies the face factor twice.  The
+  // incorrect result must differ from the prepared result.
   double double_densitized[M1_THCM1_TRANSPORT_OUTPUT_COUNT];
   if(ghl_m1_compute_neutrino_four_point_transport_flux(
            &params, &metric, weighted_state, weighted_flux_L, weighted_flux_R, 0.35,
@@ -486,9 +485,9 @@ static void check_prepared_transport_local_contract(void) {
     fail_test("double-densitization mutation was not detected");
   }
 
-  /* A failed prepared call must leave both outputs and every diagnostic field
-   * untouched.  Initialize every member so this checks the complete public
-   * diagnostic packet, not only opacity and face speed. */
+  // A failed prepared call must leave both outputs and every diagnostic field
+  // untouched.  Initialize every member so this checks the complete public
+  // diagnostic packet, not only opacity and face speed.
   double invalid_state[4][M1_THCM1_TRANSPORT_OUTPUT_COUNT];
   memcpy(invalid_state, weighted_state, sizeof(invalid_state));
   invalid_state[0][0] = NAN;
@@ -604,8 +603,8 @@ static void check_paired_anchor_overflow(const ghl_m1_parameters *params) {
   const double zero[ghl_m1_neutrino_transport_component_count] = { 0 };
   double flux[ghl_m1_neutrino_transport_component_count] = { 0 };
   double anchor[ghl_m1_neutrino_transport_component_count] = { 0 };
-  /* The linear stencil has zero high-order flux and a finite low-order
-   * anchor. Only the anchor overflows when densitized. */
+  // The linear stencil has zero high-order flux and a finite low-order
+  // anchor. Only the anchor overflows when densitized.
   ghl_m1_parameters smooth = *params;
   smooth.minmod_theta = 1.0;
   if(ghl_m1_compute_neutrino_four_point_transport_flux_pair(
@@ -677,8 +676,8 @@ check_extreme_transport_arithmetic(const ghl_m1_parameters *restrict params) {
             .face_speed = -1.0 };
   const ghl_m1_four_point_transport_diagnostics unchanged_diagnostics = diagnostics;
 
-  /* The exact Rusanov result is outside binary64 even though its operands
-   * are finite. The fallback arithmetic must reject without publication. */
+  // The exact Rusanov result is outside binary64 even though its operands
+  // are finite. The fallback must fail without changing the output.
   stencil[2][0] = stencil[3][0] = 4.0;
   if(m1_thcm1_call_volume_weighted_transport(
            &controls, stencil, flux_L, flux_R, DBL_MAX, DBL_MAX, 0.0, 1.0, output,
@@ -689,9 +688,9 @@ check_extreme_transport_arithmetic(const ghl_m1_parameters *restrict params) {
     fail_test("unrepresentable finite-jump flux was published");
   }
 
-  /* Subtracting a positive small flux from the preceding value below
-   * DBL_MAX rounds the threshold upward, although high - low overflows.
-   * The half-weight convex blend still has a finite answer. */
+  // Subtracting a positive small flux from the preceding value below
+  // DBL_MAX rounds the threshold upward, although high - low overflows.
+  // The half-weight convex blend still has a finite answer.
   controls.minmod_theta = 1.0;
   const double high = DBL_MAX - 0x1p971;
   const double small = 0x1.8p971;
@@ -715,8 +714,10 @@ check_extreme_transport_arithmetic(const ghl_m1_parameters *restrict params) {
   }
 }
 
-/* Exhaust the sign classes, including a zero slope. Every pairwise slope of
- * these finite states is representable in double. */
+/*
+ * Exhaust the sign classes, including a zero slope. Every pairwise slope of
+ * these finite states is representable in double.
+ */
 static void check_limiter_sign_classes(const ghl_m1_parameters *params) {
   const double values[]
         = { -0x1.8p1022, -0x1p1022, -1.0, 0.0, 1.0, 0x1p1022, 0x1.8p1022 };
@@ -813,9 +814,9 @@ static int m1_thcm1_load_variable_transport_fixture(
       m1_thcm1_fixture_collection *restrict collection,
       char *restrict error,
       const size_t error_size) {
-  /* Keep the variable corpus distinct from the pointwise corpus.  A file
-   * carrying the old operation label must not silently enter the prepared
-   * volume-weighted comparison. */
+  // Keep the variable corpus distinct from the pointwise corpus.  A file
+  // carrying the old operation label must not silently enter the prepared
+  // volume-weighted comparison.
   return m1_thcm1_fixture_load(
         path, "neutrino_four_point_prepared_transport_flux",
         M1_THCM1_TRANSPORT_INPUT_COUNT, M1_THCM1_TRANSPORT_OUTPUT_COUNT, collection,
@@ -904,10 +905,12 @@ static void check_variable_transport_fixtures(const char *restrict fixture_dir) 
       int status_ok = 1;
       bool changed_consumed_input = false;
       bool record_has_nonconstant_volumes = false;
-      /* Compare the complete 50-field common wire input. This includes the
-       * right physical face flux at fields 35..39 and the producer-side
-       * physical operands at fields 40..49, so no consumed perturbation can
-       * be hidden by a truncated range. */
+      /*
+       * Compare the complete 50-field common wire input. This includes the
+       * right physical face flux in fields 35..39 and the original
+       * physical inputs in fields 40..49, so no input perturbation can
+       * be hidden by a truncated range.
+       */
       for(size_t field = 0; field < M1_THCM1_TRANSPORT_INPUT_COUNT; ++field) {
         changed_consumed_input |= inputs[0][field] != inputs[1][field];
       }
@@ -982,7 +985,7 @@ static void check_variable_transport_fixtures(const char *restrict fixture_dir) 
             status_ok = 0;
             break;
           }
-          /* Each role owns its limiter and dissipation controls. */
+          // Each case specifies its limiter and dissipation settings.
           params.minmod_theta = input[M1_THCM1_TRANSPORT_THETA_INDEX];
           params.mindiss = input[M1_THCM1_TRANSPORT_MINDISS_INDEX];
           ghl_m1_four_point_transport_diagnostics diagnostics = { 0 };
@@ -1074,8 +1077,8 @@ static void check_transport_fixtures(const char *restrict fixture_dir) {
   static const char *const fixture_names[]
         = { "/transport_four_point_d0.bin", "/transport_four_point_d1.bin",
             "/transport_four_point_d2.bin" };
-  /* Derived from the retained exporter corpus: all 63,504 constant-volume
-   * pairs minus 6,120 exact duplicate input pairs. */
+  // Derived from the retained exporter corpus: all 63,504 constant-volume
+  // pairs minus 6,120 exact duplicate input pairs.
   static const size_t expected_shard_counts[] = { 19128, 19128, 19128 };
   static const size_t expected_record_count = 57384;
   static const size_t shard_count = sizeof(fixture_names) / sizeof(fixture_names[0]);
@@ -1215,7 +1218,7 @@ static void check_transport_fixtures(const char *restrict fixture_dir) {
           status_ok = 0;
           break;
         }
-        /* Each role owns its limiter and dissipation controls. */
+        // Each case specifies its limiter and dissipation settings.
         params.minmod_theta = input[4];
         params.mindiss = input[5];
         ghl_metric_quantities metric = { 0 };
@@ -1300,10 +1303,12 @@ static void check_four_point_branch_boundaries(ghl_m1_parameters *restrict param
      != ghl_error_m1_invalid_state) {
     fail_test("oversized limiter theta was accepted");
   }
-  /* theta == 0 is inside the documented [0, 2] range and selects the fully
-   * dissipative low-order flux.  The overflowing-ratio case is the regression:
+  /*
+   * theta == 0 is inside the documented [0, 2] range and selects the fully
+   * dissipative low-order flux. Check the case where the ratio overflows:
    * forming dum/duc first makes 0 * inf a NaN, and fmin(1.0, NaN) returns 1.0,
-   * which silently published the undissipated flux under ghl_success. */
+   * which silently returned the undissipated flux with ghl_success.
+   */
   params->minmod_theta = 0.0;
   if(ghl_m1_compute_four_point_flux_limiter(params, 1.0, 1.0, 1.0, &phi, &sawtooth)
            != ghl_success
@@ -1327,7 +1332,7 @@ static void check_four_point_branch_boundaries(ghl_m1_parameters *restrict param
       fail_test("zero limiter theta did not blend to the low-order flux");
     }
   }
-  /* The same overflowing ratio must still saturate to phi = 1 for theta > 0. */
+  // The same overflowing ratio must still saturate to phi = 1 for theta > 0.
   params->minmod_theta = 1.0;
   if(ghl_m1_compute_four_point_flux_limiter(
            params, 1.0e308, 1.0e-308, 1.0e308, &phi, &sawtooth)
@@ -1335,8 +1340,8 @@ static void check_four_point_branch_boundaries(ghl_m1_parameters *restrict param
      || !m1_nearly_equal(phi, 1.0, 0.0, 0.0) || sawtooth) {
     fail_test("positive limiter theta lost its saturated monotone branch");
   }
-  /* The slope ratio rounds down at the subnormal boundary before theta
-   * restores the exact result to the normal range. */
+  // The slope ratio rounds down at the subnormal boundary before theta
+  // restores the exact result to the normal range.
   params->minmod_theta = 2.0;
   const double small_slope = nextafter(DBL_MIN, 1.0);
   if(ghl_m1_compute_four_point_flux_limiter(
@@ -1372,7 +1377,7 @@ static void check_four_point_branch_boundaries(ghl_m1_parameters *restrict param
     fail_test("negative-to-positive sawtooth branch failed");
   }
 
-  /* Zero and both signs are the sign predicates' complete input classes. */
+  // Zero and both signs are the sign predicates' complete input classes.
   const double signs[] = { -1.0, 0.0, 1.0 };
   for(size_t i = 0; i < sizeof(signs) / sizeof(signs[0]); ++i) {
     for(size_t j = 0; j < sizeof(signs) / sizeof(signs[0]); ++j) {
@@ -1459,8 +1464,8 @@ static void check_four_point_branch_boundaries(ghl_m1_parameters *restrict param
         = { 101.0, 102.0, 103.0, 104.0, 105.0 };
   const double speeds[4] = { NAN, -1.0, 0.5, 0.5 };
   const double right_speeds[4] = { 0.5, 0.5, NAN, -1.0 };
-  /* Finite low/high fluxes can have an overflowing difference while the
-   * selected low endpoint remains finite. */
+  // Finite low/high fluxes can have an overflowing difference while the
+  // selected low endpoint remains finite.
   const double high = 0x1.026650c8e9dc3p+1022;
   const double low = high - DBL_MAX;
   if(!isfinite(low) || isfinite(high - low)) {
@@ -1620,9 +1625,9 @@ static void check_four_point_branch_boundaries(ghl_m1_parameters *restrict param
 
   physical_flux_L[0] = 2.0;
   physical_flux_R[0] = 2.0;
-  /* Keep the metric coherent while making the finite volume-weighted
-   * candidate large enough that densitization, rather than metric validation,
-   * reaches the publication guard. */
+  // Keep the metric coherent while making the finite volume-weighted
+  // candidate large enough that densitization, rather than metric validation,
+  // triggers the final range check.
   ghl_metric_quantities large_volume_metric = metric;
   large_volume_metric.gammaDD[0][0] = 16.0;
   large_volume_metric.gammaUU[0][0] = 1.0 / 16.0;
@@ -1644,8 +1649,8 @@ static void check_subnormal_speed_dissipation(ghl_m1_parameters *restrict params
   double flux_L[M1_THCM1_TRANSPORT_OUTPUT_COUNT] = { 0.0 };
   double flux_R[M1_THCM1_TRANSPORT_OUTPUT_COUNT] = { 0.0 };
   double output[M1_THCM1_TRANSPORT_OUTPUT_COUNT] = { 0.0 };
-  /* The optical width overflows but the suppressed jump is finite.
-   * A subnormal dissipation floor must still take precedence. */
+  // The optical width overflows but the suppressed jump is finite.
+  // A subnormal dissipation floor must still take precedence.
   ghl_m1_parameters controls = *params;
   double suppression;
   controls.mindiss = 0;
@@ -1675,7 +1680,7 @@ static void check_subnormal_speed_dissipation(ghl_m1_parameters *restrict params
 }
 
 static void check_cone_interpolation_range(const ghl_m1_parameters *params) {
-  /* A subnormal energy can make the flux ratio unrepresentable. */
+  // A subnormal energy can make the flux ratio unrepresentable.
   const double extreme[3] = { DBL_MAX };
   double rejected = -1;
   if(ghl_m1_transport_cone_blend_factor(
@@ -1792,7 +1797,7 @@ int main(int argc, char **argv) {
     fail_test("large intermediate-weight blend was rejected");
   }
 
-  /* Each public stage validates before publication. */
+  // Each public function checks its inputs before writing the result.
   phi = 41.0;
   sawtooth = true;
   if(ghl_m1_compute_four_point_flux_limiter(&params, NAN, 1.0, 1.0, &phi, &sawtooth)

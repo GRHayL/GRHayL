@@ -5,6 +5,7 @@
 #define _DARWIN_C_SOURCE
 #endif
 
+#include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_private.h"
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_inelastic.h"
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_rate_backend.h"
 #include "ghl_neutrino_rate_provider.h"
@@ -30,11 +31,9 @@
 #include <unistd.h>
 
 /*
- * Deterministic property coverage for the M1 frozen-rate provider boundary.
- * The synthetic reference model is deliberately exercised with generated primitive
- * keys, channel masks, cache reuse, context-generation changes, and each
- * supported recovery policy.  A table path is optional; when supplied in an
- * HDF5 build, the same test calls the installed production provider.
+ * Check the frozen M1 rates for different primitive variables, channel
+ * masks, cache entries, generation counters and recovery options.
+ * With HDF5 enabled, a supplied table also exercises the EOS lookup.
  */
 
 enum { PROVIDER_RANDOM_CASES = 128, TABLE_RANDOM_CASES = 32 };
@@ -149,7 +148,7 @@ static bool provider_values_close(const double lhs, const double rhs) {
 }
 
 static double nrpyleakage_fraction_roundoff_envelope(void) {
-  /* Upstream's blocking evaluator defines this interpolation-roundoff bound. */
+  // Use the same roundoff bound as the original blocking interpolation.
   const double gamma_64 = 64.0 * DBL_EPSILON / (1.0 - 64.0 * DBL_EPSILON);
   return 27.0 * gamma_64;
 }
@@ -170,9 +169,10 @@ enum {
         * PROVIDER_FIXTURE_NYE
 };
 
-/* Match the EOS interpolator's biased cell selection for the midpoint used
- * by the corruption witnesses below. The first cell is not the midpoint
- * cell of an arbitrary external table. No private EOS header is needed. */
+/*
+ * Locate the cell containing the table midpoint using the same offset
+ * as the EOS interpolator. The cell depends on the supplied table.
+ */
 static void
 provider_midpoint_table_cell(const ghl_eos_parameters *restrict eos, int lower[3]) {
   const double logrho = log(sqrt(eos->table_rho_min * eos->table_rho_max));
@@ -192,9 +192,10 @@ provider_midpoint_table_cell(const ghl_eos_parameters *restrict eos, int lower[3
              - 1;
 }
 
-/* Keep malformed-table witnesses in memory only.  Each witness changes the
- * eight interpolation corners used by the authenticated interior point and
- * restores every byte before the next production-table assertion. */
+/*
+ * Change the eight interpolation corners in memory and restore their
+ * values before the next EOS lookup test.
+ */
 static void provider_set_table_corners(
       ghl_eos_parameters *restrict eos,
       const int key,
@@ -456,9 +457,10 @@ static double reference_safe_exp(const double x) {
   return exp(bounded);
 }
 
-/* Independent oracle for the table-free provider. Keep this formula-based
- * check separate from the implementation so channel masks cannot silently
- * produce merely valid, but physically empty, bundles. */
+/*
+ * Compute the expected rates directly from the formulas so that a missing
+ * channel is detectable even when all rates are finite.
+ */
 static void compute_expected_reference_rates(
       const m1_test_reference_provider_context *restrict provider,
       const ghl_primitive_quantities *restrict prims,
@@ -958,8 +960,8 @@ static void test_default_provider(m1_test_rng *restrict rng) {
           "diagnostics lost the active channel mask", case_index);
   }
 
-  /* Repeated identical keys must hit the cache and publish exactly the same
-   * frozen bundle; a context generation change must invalidate that hit. */
+  // Repeated calls with identical inputs must reuse the cache and return the same
+  // frozen rates. Changing the context generation must invalidate the cache.
   require_error(
         m1_test_reference_provider_initialize(&provider), ghl_success,
         "cache test provider initialization", 1000);
@@ -1028,7 +1030,7 @@ static void test_default_provider(m1_test_rng *restrict rng) {
         "EOS generation change did not invalidate the cache", 1003);
   validate_rate_bundle(second, 1003);
 
-  /* The no-cache route is part of the public provider contract. */
+  // Check the rates with the cache disabled.
   error = m1_test_reference_provider_compute_cell(
         &provider, NULL, NULL, NULL, &prims, second);
   require_error(error, ghl_success, "uncached reference provider call", 1004);
@@ -1118,9 +1120,9 @@ static void test_provider_cache_provenance(void) {
 }
 
 static void test_provider_cache_snapshot_mismatches(void) {
-  /* The current provider context remains authenticated.  Only the cached
-   * snapshot is stale, which lets same_provider_configuration evaluate each
-   * field without being stopped by validate_provider_context. */
+  // The current provider configuration is valid. Only the cached
+  // copy differs, which lets same_provider_configuration compare each
+  // field without being stopped by validate_provider_context.
   static const char *const labels[]
         = { "cached temperature conversion mismatch", "cached baryon mass mismatch",
             "cached failure policy mismatch", "cached recovery rate mismatch",
@@ -1179,9 +1181,9 @@ static void test_provider_cache_snapshot_mismatches(void) {
 }
 
 static void test_provider_cache_same_rho_temperature_changed_ye(void) {
-  /* Keep rho and temperature equal while changing only Ye.  This makes the
-   * final equality in both cached-key predicates reachable; changing more
-   * than one key would return through an earlier short-circuit operand. */
+  // Keep rho and temperature equal while changing only Ye.  This makes the
+  // final equality in both cached-key predicates reachable; changing more
+  // than one key would return through an earlier short-circuit operand.
   m1_test_reference_provider_context provider;
   require_error(
         m1_test_reference_provider_initialize(&provider), ghl_success,
@@ -1212,9 +1214,9 @@ static void test_provider_cache_same_rho_temperature_changed_ye(void) {
 }
 
 static void test_provider_cache_incomplete_rate_record(void) {
-  /* A cache can carry valid thermodynamics before its rate bundle has been
-   * published.  Keep the provenance and thermo key valid so same_rates_key()
-   * must reject only the missing rates_valid flag. */
+  // A cache may contain valid thermodynamics before the final rates have been
+  // calculated. Keep the thermodynamic inputs unchanged so same_rates_key()
+  // must reject only the missing rates_valid flag.
   m1_test_reference_provider_context provider;
   require_error(
         m1_test_reference_provider_initialize(&provider), ghl_success,
@@ -1345,9 +1347,9 @@ static void test_recovery_and_transactional_failures(void) {
               && equilibrium_diagnostics.last_error == equilibrium_error,
         "equilibrium recovery fabricated targets without validated thermo", 2003);
 
-  /* The recovery itself must not require diagnostics storage.  This also
-   * exercises the successful equilibrium publication path's NULL optional
-   * diagnostics arm. */
+  // The recovery itself must not require diagnostics storage.  This also
+  // checks the equilibrium calculation without the optional
+  // diagnostics argument.
   ghl_m1_neutrino_rates equilibrium_no_diagnostics[ghl_m1_neutrino_species_count];
   initialize_sentinel_rates(equilibrium_no_diagnostics);
   const ghl_m1_neutrino_rates
@@ -1363,8 +1365,8 @@ static void test_recovery_and_transactional_failures(void) {
         same_rate_bundle(equilibrium_no_diagnostics, equilibrium_no_diagnostics_before),
         "recovery without physical thermo changed rates", 2025);
 
-  /* Provider-context errors are non-recoverable and are checked before cache
-   * lookup or any microphysics calculation. */
+  // Provider-context errors are non-recoverable and are checked before cache
+  // lookup or any microphysics calculation.
   require_error(
         m1_test_reference_provider_initialize(&provider), ghl_success,
         "multiplicity provider initialization", 2006);
@@ -1413,9 +1415,9 @@ static void test_recovery_publication_and_post_thermo_failures(void) {
   prims.Y_e = 0.5;
   prims.eps = 1.0;
 
-  /* The synthetic channel scale overflows a rate product after finite
-   * synthetic thermo has been validated. Recovery retains its same-cell
-   * equilibrium moments and removes interactions without changing the error. */
+  // The synthetic channel scale overflows a rate product after finite
+  // synthetic thermo has been validated. Recovery retains its same-cell
+  // equilibrium moments and removes interactions without changing the error.
   m1_test_reference_provider_context transparent_provider;
   require_error(
         m1_test_reference_provider_initialize(&transparent_provider), ghl_success,
@@ -1463,8 +1465,8 @@ static void test_recovery_publication_and_post_thermo_failures(void) {
           "transparent recovery did not retain validated same-cell moments", 2020);
   }
 
-  /* Equilibrium recovery uses the same physical cache targets and applies its
-   * recovery opacity only after reconstructing those targets successfully. */
+  // Equilibrium recovery uses the same physical cache targets and applies its
+  // recovery opacity only after reconstructing those targets successfully.
   m1_test_reference_provider_context equilibrium_provider = transparent_provider;
   equilibrium_provider.failure_policy = ghl_neutrino_rate_failure_equilibrium;
   equilibrium_provider.equilibrium_recovery_rate = 0.25;
@@ -1603,8 +1605,8 @@ static void test_production_recovery_publication_overflow(void) {
   const double recovery_rates[] = { 1.0, DBL_MAX };
   for(size_t i = 0; i < sizeof(recovery_rates) / sizeof(recovery_rates[0]); ++i) {
     provider.equilibrium_recovery_rate = recovery_rates[i];
-    /* Existing public-cache fixture convention: thermodynamics are supplied
-     * independently of table interpolation, while rate assembly is real. */
+    // Supply thermodynamic values directly from the cache,
+    // independently of table interpolation, while rate assembly is real.
     ghl_neutrino_rate_provider_cache cache = { 0 };
     cache.thermo_valid = true;
     cache.thermo_rho = prims.rho;
@@ -1662,9 +1664,9 @@ static void test_production_recovery_validation_failures(void) {
   eos.table_T_max = 2.0;
   eos.table_Y_e_max = 1.0;
   const int saved_rounding = fegetround();
-  /* Tiny T rejects the mask-zero recovery assembly itself. With ordinary T
-   * and upward rounding, real assembly succeeds but the rate validator
-   * rejects the unsupported rounding mode, including its recovery target. */
+  // Tiny T rejects the mask-zero recovery assembly itself. With ordinary T
+  // and upward rounding, real assembly succeeds but the rate validator
+  // rejects the unsupported rounding mode, including its recovery target.
   const double temperatures[] = { 1.e-110, 1.0 };
   for(size_t i = 0; i < sizeof(temperatures) / sizeof(temperatures[0]); ++i) {
     const ghl_primitive_quantities prims
@@ -1705,8 +1707,10 @@ static void test_production_recovery_validation_failures(void) {
   }
 }
 
-/* A cache hit must pass the same bundle validation as a fresh calculation, so
- * a rounding mode the validator rejects cannot be bypassed by a warm cache. */
+/*
+ * Check cached and newly computed rates in the same way, so
+ * a rounding mode the validator rejects cannot be bypassed by a warm cache.
+ */
 static void test_production_cache_hit_rounding_validation(void) {
   ghl_neutrino_rate_provider_context provider;
   require_error(
@@ -1743,8 +1747,8 @@ static void test_production_cache_hit_rounding_validation(void) {
               && warm_diagnostics.cache_hits == 0,
         "warm-up did not populate the rate cache", 3864);
 
-  /* The same key now hits the cache, but the unsupported rounding mode must
-   * still be rejected with no publication. */
+  // The same key now hits the cache, but the unsupported rounding mode must
+  // still be rejected without changing the output.
   const int saved_rounding = fegetround();
   ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count];
   initialize_sentinel_rates(rates);
@@ -1769,7 +1773,7 @@ static void test_production_cache_hit_rounding_validation(void) {
               && rejected_diagnostics.last_error == rejected,
         "rejected cache hit published rates or changed the cache", 3864);
 
-  /* The rejected hit leaves the cache usable under the supported mode. */
+  // The rejected hit leaves the cache usable under the supported mode.
   ghl_neutrino_rate_provider_diagnostics hit_diagnostics = { 0 };
   require_error(
         ghl_neutrino_rate_provider_compute_cell(
@@ -1811,7 +1815,7 @@ static void test_production_conversion_boundaries(void) {
     cache.X_p = 0.;
     cache.provider_snapshot = provider;
     cache.eos_snapshot = &eos;
-    /* Public cached thermodynamics are validated again at the raw boundary. */
+    // Public cached thermodynamics are validated again at the raw boundary.
     if(i == 2) {
       cache.mu_e = NAN;
     }
@@ -1849,9 +1853,9 @@ static void test_production_conversion_boundaries(void) {
 
 static void test_production_equilibrium_moments(
       const ghl_neutrino_rate_provider_context *restrict provider) {
-  /* Keep this regression independent of the optional table's temperature
-   * coverage.  The seeded cache is a valid thermodynamic fixture and makes
-   * compute_cell exercise production assembly without an EOS interpolation. */
+  // Keep this test independent of the optional table's temperature
+  // range. Store valid thermodynamic values in the cache so
+  // compute_cell calculates the rates without interpolating the EOS.
   static const double temperatures[] = { 0.1, 0.3, 0.4, 1.0 };
   const double rho = 1.0;
   const double Ye = 0.5;
@@ -1978,9 +1982,9 @@ static void test_production_equilibrium_moments(
             "production mean energy was clipped at 1 MeV", case_index);
     }
 
-    /* Construct the source state from the independent raw FD targets.  The
-     * published bundle is used only as the source operator's frozen rates and
-     * for checking the relative source residual. */
+    // Construct the source state from the independent raw FD targets.  The
+    // calculated rates enter only as fixed inputs to the source calculation and
+    // for checking the relative source residual.
     ghl_m1_neutrino_state state
           = { .N = expected_n, .E = expected_J, .F = { 0.0, 0.0, 0.0 } };
     ghl_m1_sources sources = { 0 };
@@ -2124,7 +2128,7 @@ static void test_production_recovery_from_generated_table(void) {
           "generated-table physical recovery targets are not positive", 3130);
   }
 
-  /* A successful recovery publishes rates without a diagnostics output. */
+  // Recovery returns rates even when diagnostics are omitted.
   {
     ghl_m1_neutrino_rates silent_recovery[ghl_m1_neutrino_species_count];
     initialize_sentinel_rates(silent_recovery);
@@ -2236,8 +2240,8 @@ static void test_production_recovery_from_generated_table(void) {
 
 static void test_production_representability_transaction(
       const ghl_neutrino_rate_provider_context *restrict provider) {
-  /* Bypass EOS interpolation through a valid cached thermodynamic record so
-   * the raw representability boundary is exercised without table access. */
+  // Bypass EOS interpolation through a valid cached thermodynamic record so
+  // the raw representability boundary is exercised without table access.
   const double T = 1.0e-100;
   ghl_eos_parameters eos = { 0 };
   eos.eos_type = ghl_eos_tabulated;
@@ -2309,17 +2313,21 @@ static void test_production_provider_regressions(void) {
   test_production_representability_transaction(&provider);
 }
 
-/* Detect exponential underflow away from the rounding boundary. The
- * logarithmic LTE calculation can still represent a dilute population. */
+/*
+ * Detect exponential underflow away from the rounding boundary. The
+ * logarithmic LTE calculation can still represent a dilute population.
+ */
 static bool table_fd_tail_unrepresentable(const double eta) {
   const double zero_rounding_boundary = log(nextafter(0.0, 1.0)) - log(2.0);
   return isfinite(eta) && eta < nextafter(zero_rounding_boundary, -INFINITY)
          && exp(eta) == 0.0;
 }
 
-/* The scaled pair path requires wider binary long double arithmetic. Match
+/*
+ * The scaled pair path requires wider binary long double arithmetic. Match
  * its platform envelope here so builds outside that envelope still exercise
- * the original pair-tail rejection. */
+ * the original pair-tail rejection.
+ */
 #if !defined(NRPYL_PAIR_SCALED_FORCE_UNSUPPORTED) && !defined(__FAST_MATH__)        \
       && FLT_RADIX == 2 && LDBL_MANT_DIG > DBL_MANT_DIG && LDBL_MIN_10_EXP <= -4910 \
       && LDBL_MAX_10_EXP >= 4910
@@ -2334,9 +2342,18 @@ static const char *table_fd_tail_rejection_reason(
       const double mu_e,
       const int channel_mask,
       const bool recoil_required) {
-  if(recoil_required && (T < 0.1 || T > 50.0 || fabs((mu_e - muhat) / T) > 40.0)) {
-    return "outside the neutral-current recoil table domain";
+#if NRPyLeakage_enable_nc_recoil_form_factors
+  // The prepared LTE tables extend the public grey recoil domain.
+  double factors[3][2][2];
+  if(recoil_required
+     && nrpyl_nc_recoil_prepared(T, (mu_e - muhat) / T, factors)
+              == ghl_error_nrpyleakage_blocking) {
+    return "outside the prepared LTE recoil table domain";
   }
+#else
+  (void)muhat;
+  (void)recoil_required;
+#endif
   if(!M1_TEST_SCALED_PAIR_TAIL && (channel_mask & ghl_neutrino_rate_channel_pair) != 0
      && table_fd_tail_unrepresentable(-fabs(mu_e * (1.0 / T)))) {
     return "pair electron/positron FD exponential underflow";
@@ -2345,6 +2362,14 @@ static const char *table_fd_tail_rejection_reason(
 }
 
 static void test_table_fd_tail_classifier(void) {
+#if NRPyLeakage_enable_nc_recoil_form_factors
+  require_condition(
+        table_fd_tail_rejection_reason(0.01, 0.0, 20.0, 0, true) == NULL
+              && table_fd_tail_rejection_reason(0.25, 0.0, 20.0, 0, true) == NULL
+              && table_fd_tail_rejection_reason(1.0, 0.0, 41.0, 0, true) != NULL
+              && table_fd_tail_rejection_reason(1.0, 0.0, 41.0, 0, false) == NULL,
+        "incorrect prepared LTE recoil domain", 3061);
+#endif
   const double min_subnormal = nextafter(0.0, 1.0);
   const double boundary = log(min_subnormal) - log(2.0);
   require_condition(
@@ -2401,8 +2426,8 @@ static ghl_error_codes_t provider_test_medium_adapter(
   if(fixture->last_Ye != NULL) {
     *fixture->last_Ye = Ye;
   }
-  /* Publish a heavy-nucleus fraction even with scattering disabled so the
-   * cache can distinguish different supplied composition packets. */
+  // Supply a heavy-nucleus fraction even with scattering disabled so the
+  // cache can distinguish different supplied composition packets.
   medium->has_X_h = true;
   medium->X_h = fixture->marker;
   if(fixture->provide_composition) {
@@ -2477,7 +2502,7 @@ static void test_provider_medium_eos_adapter(
               && same_rate_bundle(first, second),
         "EOS medium adapter was skipped or changed an exact cache hit", 3891);
 
-  /* A changed adapter output breaks the rate key even at identical rho,T,Ye. */
+  // A changed adapter output breaks the rate key even at identical rho,T,Ye.
   fixture.marker = 1.0;
   diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
   require_error(
@@ -2489,7 +2514,7 @@ static void test_provider_medium_eos_adapter(
               && diagnostics.cache_hits == 0 && cache.rate_medium_snapshot.X_h == 1.0,
         "changed EOS medium adapter output reused stale rates", 3892);
 
-  /* Both callback identity and opaque-context identity are cache provenance. */
+  // The cache key includes both the callback and its context pointer.
   provider.medium_eos_adapter = provider_test_medium_adapter_alternate;
   diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
   require_error(
@@ -2511,7 +2536,7 @@ static void test_provider_medium_eos_adapter(
         callback_calls == 5 && diagnostics.cache_misses == 1,
         "EOS medium adapter context change reused cached rates", 3901);
 
-  /* eos_generation also invalidates mutable EOS/adapter-side data. */
+  // eos_generation also invalidates mutable EOS/adapter-side data.
   provider.eos_generation++;
   diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
   require_error(
@@ -2522,7 +2547,7 @@ static void test_provider_medium_eos_adapter(
         callback_calls == 6 && diagnostics.cache_misses == 1,
         "EOS generation change reused stale medium rates", 3893);
 
-  /* Invalid primitive state fails before adapter evaluation. */
+  // Invalid primitive state fails before adapter evaluation.
   ghl_primitive_quantities invalid_prims = *prims;
   invalid_prims.rho = NAN;
   diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
@@ -2534,7 +2559,7 @@ static void test_provider_medium_eos_adapter(
   require_condition(
         callback_calls == 6, "EOS medium adapter ran before state validation", 3894);
 
-  /* Temperature recovery completes before the adapter receives coordinates. */
+  // Temperature recovery completes before the adapter receives coordinates.
   double eps = NAN;
   require_error(
         NRPyEOS_eps_from_rho_Ye_T(eos, prims->rho, prims->Y_e, prims->temperature, &eps),
@@ -2551,7 +2576,7 @@ static void test_provider_medium_eos_adapter(
         callback_calls == 7 && provider_values_close(callback_T, prims->temperature),
         "EOS medium adapter did not receive recovered temperature", 3895);
 
-  /* Bounds clamping also precedes callback evaluation. */
+  // Bounds clamping also precedes callback evaluation.
   provider.table_bounds_policy = ghl_neutrino_rate_table_bounds_clamp;
   ghl_primitive_quantities clamped_prims = *prims;
   clamped_prims.rho = 0.5 * eos->table_rho_min;
@@ -2565,8 +2590,8 @@ static void test_provider_medium_eos_adapter(
               && diagnostics.clamped_inputs > 0,
         "EOS medium adapter did not receive clamped density", 3896);
 
-  /* Adapter failure is transactional under the default policy, and existing
-   * physical recovery remains available after valid thermodynamics. */
+  // If the adapter fails, the default policy preserves the outputs, and existing
+  // physical recovery remains available after valid thermodynamics.
   provider.medium_eos_adapter = provider_test_medium_adapter;
   provider.medium_eos_adapter_context = &fixture;
   fixture.result = ghl_error_nrpyleakage_medium_invalid;
@@ -2610,7 +2635,7 @@ static void test_provider_medium_eos_adapter(
           "transparent EOS adapter recovery published nontransparent rates", 3898);
   }
 
-  /* The callback may fill data, but it cannot turn a model on or off. */
+  // The callback may fill data, but it cannot turn a model on or off.
   fixture.result = ghl_success;
   fixture.change_use_switch = true;
   provider.failure_policy = ghl_neutrino_rate_failure_return_error;
@@ -2645,11 +2670,13 @@ static void test_production_alpha_scattering(
       const ghl_neutrino_rate_provider_context *restrict base_provider,
       const ghl_eos_parameters *restrict eos,
       const ghl_primitive_quantities *restrict prims) {
-  /* The authenticated fixture table is near-saturated: its explicit alpha
+  /*
+   * The test table is near saturation. Its explicit alpha
    * fraction plus the free nucleons exceed unity, so an enabled alpha
-   * evaluation must reach the composition guard and fail transactionally.
+   * evaluation must detect the invalid composition and leave the outputs unchanged.
    * Reaching that guard also proves the provider requested the Xa column
-   * at its evaluated coordinates. */
+   * at its evaluated coordinates.
+   */
   ghl_neutrino_rate_provider_context alpha_provider = *base_provider;
   alpha_provider.medium.use_alpha_scattering = true;
 
@@ -2689,9 +2716,9 @@ static void test_production_alpha_scattering(
               && alpha_diagnostics.cache_hits == 0,
         "overcounted alpha evaluation was not transactional", 3221);
 
-  /* The same table also has positive X_h on top of its full free-nucleon
-   * fraction. A coherent-scattering call must read its composition and
-   * reject it without publishing rates or changing the cache. */
+  // The same table also has positive X_h on top of its full free-nucleon
+  // fraction. A coherent-scattering call must read its composition and
+  // reject it without changing the rates or cache.
   ghl_neutrino_rate_provider_context coherent_provider = *base_provider;
   coherent_provider.medium.use_coherent_scattering = true;
   require_error(
@@ -2704,8 +2731,8 @@ static void test_production_alpha_scattering(
               && !memcmp(&alpha_cache, &alpha_cache_before, sizeof alpha_cache),
         "overcounted coherent scattering was not transactional", 3221);
 
-  /* The alpha switch is provider-snapshot provenance: the same table key
-   * must not hit a cache seeded with the switch off. */
+  // The alpha switch is provider-snapshot provenance: the same table key
+  // must not hit a cache seeded with the switch off.
   ghl_neutrino_rate_provider_diagnostics provenance_diagnostics = { 0 };
   require_error(
         ghl_neutrino_rate_provider_compute_cell(
@@ -2716,7 +2743,7 @@ static void test_production_alpha_scattering(
         provenance_diagnostics.cache_hits == 0
               && provenance_diagnostics.cache_misses == 1,
         "alpha switch reused a disabled provider snapshot", 3222);
-  /* The failed enabled call cannot poison the seeded cache. */
+  // The failed enabled call cannot poison the seeded cache.
   ghl_neutrino_rate_provider_diagnostics restore_diagnostics = { 0 };
   ghl_m1_neutrino_rates restored[ghl_m1_neutrino_species_count];
   require_error(
@@ -2728,8 +2755,8 @@ static void test_production_alpha_scattering(
         restore_diagnostics.cache_hits == 1 && same_rate_bundle(restored, baseline),
         "failed alpha evaluation poisoned the seeded cache", 3223);
 
-  /* Gating the nucleon-scattering channel gates alpha before the EOS
-   * composition lookup, exactly reproducing the disabled bundle. */
+  // Disabling nucleon scattering also disables alpha scattering before the EOS
+  // composition lookup, giving the same rates as when both are disabled.
   ghl_neutrino_rate_provider_context gated_baseline_provider = *base_provider;
   gated_baseline_provider.channel_mask &= ~ghl_neutrino_rate_channel_nucleon_scattering;
   ghl_neutrino_rate_provider_context gated_alpha_provider = gated_baseline_provider;
@@ -2758,9 +2785,9 @@ static void test_production_alpha_scattering(
         same_rate_bundle(gated_baseline, gated_active),
         "scattering mask reached the heavy-nucleus composition lookup", 3226);
 
-  /* An explicit zero heavy fraction needs no mean nuclear mass or charge.
-   * A positive fraction needs both, and the provider uses the adapter's
-   * supplied values when all three fields are present. */
+  // An explicit zero heavy fraction needs no mean nuclear mass or charge.
+  // A positive fraction needs both, and the provider uses the adapter's
+  // supplied values when all three fields are present.
   provider_medium_adapter_fixture composition_fixture = { .result = ghl_success };
   coherent_provider.medium_eos_adapter = provider_test_medium_adapter;
   coherent_provider.medium_eos_adapter_context = &composition_fixture;
@@ -2789,7 +2816,7 @@ static void test_production_alpha_scattering(
               && supplied_cache.rate_medium_snapshot.Zbar == 26.0,
         "provider did not publish the supplied heavy-nucleus composition", 3226);
 
-  /* A callback cannot flip the provider-configured alpha switch. */
+  // A callback cannot flip the provider-configured alpha switch.
   int flip_calls = 0;
   provider_medium_adapter_fixture flip_fixture = {
     .result = ghl_success,
@@ -2880,14 +2907,14 @@ static void test_table_provider(const char *restrict table_path) {
   test_production_provider_context_validation(&provider, &eos, &context_prims);
   test_provider_medium_eos_adapter(&provider, &eos, &context_prims);
 
-  /* Production-route input and cache-identity boundaries. */
+  // Check the provider inputs and the cache key.
   {
     ghl_m1_neutrino_rates boundary_rates[ghl_m1_neutrino_species_count];
     initialize_sentinel_rates(boundary_rates);
     const ghl_m1_neutrino_rates boundary_before[ghl_m1_neutrino_species_count]
           = { boundary_rates[0], boundary_rates[1], boundary_rates[2] };
 
-    /* Optional-output guards accept NULL directly. */
+    // Optional-output guards accept NULL directly.
     ghl_neutrino_rate_provider_cache_initialize(NULL);
     require_error(
           ghl_neutrino_rate_provider_initialize_default(NULL), ghl_error_m1_null_pointer,
@@ -2896,7 +2923,7 @@ static void test_table_provider(const char *restrict table_path) {
           ghl_neutrino_rate_provider_initialize_nrpyleakage(NULL),
           ghl_error_m1_null_pointer, "production NULL provider initialization", 3002);
 
-    /* NULL provider, primitives, and rates arms at the public boundary. */
+    // Pass NULL for the provider, primitives and rates in turn.
     ghl_neutrino_rate_provider_cache boundary_cache;
     ghl_neutrino_rate_provider_cache_initialize(&boundary_cache);
     ghl_neutrino_rate_provider_diagnostics boundary_diagnostics = { 0 };
@@ -2919,7 +2946,7 @@ static void test_table_provider(const char *restrict table_path) {
           same_rate_bundle(boundary_rates, boundary_before),
           "production NULL boundary changed rates", 3004);
 
-    /* A nonfinite nu_x multiplicity fails the context validation arm. */
+    // The provider must reject a nonfinite nu_x multiplicity.
     ghl_neutrino_rate_provider_context nan_multiplicity = provider;
     nan_multiplicity.nu_x_multiplicity = NAN;
     ghl_neutrino_rate_provider_diagnostics multiplicity_diagnostics = { 0 };
@@ -2929,8 +2956,8 @@ static void test_table_provider(const char *restrict table_path) {
                 &context_prims, boundary_rates),
           ghl_error_m1_microphysics_failure, "production NaN multiplicity", 3005);
 
-    /* Every invalid rho/Ye arm is a separate condition of the shared input
-     * validation. */
+    // Check each invalid density and electron fraction separately during
+    // validation.
     static const struct {
       double rho;
       double Ye;
@@ -2959,15 +2986,15 @@ static void test_table_provider(const char *restrict table_path) {
             "production invalid inputs were not transactional", 3006 + (int)variant);
     }
 
-    /* A productive call without diagnostics or cache exercises the optional
-     * output arms. */
+    // Check that the calculation succeeds when the caller omits the cache and
+    // diagnostics.
     require_error(
           ghl_neutrino_rate_provider_compute_cell(
                 &provider, NULL, NULL, &eos, &context_prims, boundary_rates),
           ghl_success, "production diagnostics-free call", 3012);
     validate_rate_bundle(boundary_rates, 3012);
 
-    /* A stale provider or medium field requires recomputing the same rates. */
+    // Changing a provider or medium field requires recomputing the same rates.
     {
       const provider_medium_adapter_fixture snapshot_composition
             = { .result = ghl_success, .marker = 0.0, .provide_composition = true };
@@ -3074,8 +3101,8 @@ static void test_table_provider(const char *restrict table_path) {
         validate_rate_bundle(isolate_rates, 3030 + variant);
       }
 
-      /* Only the thermodynamic validity flag is stale; the recomputed record
-       * then matches the unchanged published rates key and is reused. */
+      // Only the thermodynamic validity flag changed. The recomputed record
+      // still matches the key for the cached rates, so the rates can be reused.
       ghl_neutrino_rate_provider_cache validity_cache;
       ghl_neutrino_rate_provider_cache_initialize(&validity_cache);
       ghl_neutrino_rate_provider_diagnostics validity_seed_diagnostics = { 0 };
@@ -3098,11 +3125,13 @@ static void test_table_provider(const char *restrict table_path) {
             "production stale thermo record was reused", 3041);
     }
 
-    /* Trailing electron-fraction operands: seed on one key, then change only
+    /*
+     * Trailing electron-fraction operands: seed on one key, then change only
      * Ye.  The first call evaluates rho and temperature before Ye rejects the
      * thermodynamic key; after the recomputed record moves the key, the
      * successful second call evaluates the same leading operands before Ye
-     * rejects the published rates key. */
+     * rejects the key for the cached rates.
+     */
     {
       ghl_neutrino_rate_provider_cache ye_key_cache;
       ghl_neutrino_rate_provider_cache_initialize(&ye_key_cache);
@@ -3135,7 +3164,7 @@ static void test_table_provider(const char *restrict table_path) {
       validate_rate_bundle(changed_ye_rates, 3044);
     }
 
-    /* Cache-identity false edges: same cache, changed thermodynamics key. */
+    // Cache-identity false edges: same cache, changed thermodynamics key.
     ghl_neutrino_rate_provider_cache identity_cache;
     ghl_neutrino_rate_provider_cache_initialize(&identity_cache);
     ghl_m1_neutrino_rates identity_first[ghl_m1_neutrino_species_count];
@@ -3157,13 +3186,13 @@ static void test_table_provider(const char *restrict table_path) {
     require_condition(
           shifted_diagnostics.cache_misses == 1 && shifted_diagnostics.cache_hits == 0,
           "production changed-thermo call did not miss the cache", 3013);
-    /* Same rho, changed temperature and electron fraction drive the
-     * thermodynamic-key comparison arms independently. */
+    // Same rho, changed temperature and electron fraction drive the
+    // two comparisons in the thermodynamic cache key independently.
     ghl_primitive_quantities shifted_temperature = context_prims;
     double admitted_max_temperature = eos.table_T_max;
 #if NRPyLeakage_enable_nc_recoil_form_factors
-    /* This cache-key check needs two valid material states. The recoil
-     * table covers only 0.1 through 50 MeV, even when the EOS extends higher. */
+    // This cache-key check needs two valid material states. The recoil
+    // table covers only 0.1 through 50 MeV, even when the EOS extends higher.
     admitted_max_temperature = fmin(admitted_max_temperature, 50.0);
 #endif
     shifted_temperature.temperature
@@ -3208,8 +3237,8 @@ static void test_table_provider(const char *restrict table_path) {
                 ye_rates),
           ghl_success, "production changed-Ye cache miss", 3013);
 
-    /* Each differing provider-configuration field breaks cache provenance on
-     * its own comparison term. */
+    // Each differing provider-configuration field breaks cache provenance on
+    // its own comparison term.
     static const struct {
       const char *label;
       void (*mutate)(ghl_neutrino_rate_provider_context *restrict);
@@ -3255,8 +3284,8 @@ static void test_table_provider(const char *restrict table_path) {
                 &context_prims, recovery_rates),
           ghl_success, "production recovery-changed provenance", 3014);
 
-    /* A failed context validation with a NULL diagnostics output still
-     * publishes nothing and fails. */
+    // A failed context validation with a NULL diagnostics output still
+    // fails without writing any output.
     ghl_neutrino_rate_provider_context invalid_context_provider = provider;
     invalid_context_provider.channel_mask |= 1 << 20;
     ghl_m1_neutrino_rates invalid_context_rates[ghl_m1_neutrino_species_count];
@@ -3273,16 +3302,16 @@ static void test_table_provider(const char *restrict table_path) {
   ghl_neutrino_rate_provider_cache_initialize(&cache);
   ghl_neutrino_rate_provider_diagnostics diagnostics = { 0 };
   ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count];
-  /* Keep a populated cache even when the first random cell is rejected, and
-   * ensure this invocation performs a successful table-backed validation. */
+  // Keep a populated cache even when the first random cell is rejected, and
+  // ensure this invocation performs a successful table-backed validation.
   require_error(
         ghl_neutrino_rate_provider_compute_cell(
               &provider, &cache, &diagnostics, &eos, &context_prims, rates),
         ghl_success, "random table provider control", 3000);
   validate_rate_bundle(rates, 3000);
-  /* The logarithmic LTE calculation supports the dilute neutrino tail.
-   * Its degeneracy exceeds the table domain for recoil corrections to free
-   * nucleon scattering. The second case probes the positron tail. */
+  // The logarithmic LTE calculation supports the dilute neutrino tail.
+  // Its degeneracy exceeds the table domain for recoil corrections to free
+  // nucleon scattering. The second case probes the positron tail.
   const bool recoil_enabled
         = NRPyLeakage_enable_nc_recoil_form_factors && !provider.medium.disable_nc_recoil
           && (provider.channel_mask & ghl_neutrino_rate_channel_nucleon_scattering);
@@ -3327,9 +3356,9 @@ static void test_table_provider(const char *restrict table_path) {
                   && tail_diagnostics.last_recovery == ghl_neutrino_rate_recovery_none
                   && tail_rates[0].eta_N_pair[pair] == tail_rates[1].eta_N_pair[pair],
             "cached FD tail failed to publish a balanced bundle", 3062 + tail_case);
-      /* For T <= 10^3 MeV, even the unblocked pair moments in code units
-       * lie below half of the least subnormal. At eta_e=940 the electron
-       * moments grow polynomially while the positron moments carry exp(-940). */
+      // For T <= 10^3 MeV, even the unblocked pair moments in code units
+      // lie below half of the least subnormal. At eta_e=940 the electron
+      // moments grow polynomially while the positron moments carry exp(-940).
       if(tail_case == 1 && context_prims.temperature <= 1.0e3) {
         require_condition(
               tail_rates[0].eta_N_pair[pair] == 0.0
@@ -3428,9 +3457,9 @@ static void test_table_provider(const char *restrict table_path) {
     }
   }
 
-  /* Each production channel is independently optional.  Exercise masks that
-   * enter the raw-rate assembly with a single channel as well as the empty
-   * mask, so every species/channel predicate is observed true and false. */
+  // Each channel can be disabled independently. Exercise masks that
+  // enter the raw-rate assembly with a single channel as well as the empty
+  // mask, so every species/channel predicate is observed true and false.
   const int production_channel_masks[]
         = { 0,
             ghl_neutrino_rate_channel_charged_current,
@@ -3464,17 +3493,19 @@ static void test_table_provider(const char *restrict table_path) {
   }
   provider.channel_mask = saved_channel_mask;
 
-  /* A repeated table key must reuse the cached thermodynamics and final rates. */
+  // A repeated table key must reuse the cached thermodynamics and final rates.
   ghl_primitive_quantities cached_prims = { 0 };
   cached_prims.rho = sqrt(eos.table_rho_min * eos.table_rho_max);
   cached_prims.temperature = sqrt(eos.table_T_min * eos.table_T_max);
   cached_prims.Y_e = 0.5 * (eos.table_Y_e_min + eos.table_Y_e_max);
   cached_prims.eps = 1.0;
 
-  /* The public provider owns table lookup and then passes the resulting EOS
+  /*
+   * The provider looks up the table values and passes the resulting EOS
    * quantities through the strict adapter.  Corrupt only the interpolation
-   * corners in memory, assert the rejected provider call is transactional, and
-   * restore every authenticated fixture value before the next witness. */
+   * corners in memory, check that a failed call leaves the outputs unchanged, and
+   * restore the table entries before the next case.
+   */
   const int malformed_table_keys[]
         = { NRPyEOS_mu_e_key, NRPyEOS_X_n_key, NRPyEOS_X_p_key, NRPyEOS_mu_p_key,
             NRPyEOS_mu_n_key, NRPyEOS_X_n_key, NRPyEOS_X_p_key };
@@ -3538,8 +3569,8 @@ static void test_table_provider(const char *restrict table_path) {
         "table roundoff composition was not normalized in the cache", 3153);
   provider_restore_table_corners(&eos, NRPyEOS_X_n_key, saved_roundoff_table_corners);
 
-  /* Re-run the same table point with exact zero corners and an independent
-   * cache.  The two published bundles must be identical after normalization. */
+  // Re-run the same table point with exact zero corners and an independent
+  // cache. Both calls must give identical rates after normalization.
   double saved_exact_table_corners[8];
   provider_set_table_corners(&eos, NRPyEOS_X_n_key, 0.0, saved_exact_table_corners);
   ghl_neutrino_rate_provider_cache exact_cache;
@@ -3601,8 +3632,8 @@ static void test_table_provider(const char *restrict table_path) {
                        == 0,
         "production cache hit did not preserve its table diagnostics", 3041);
 
-  /* A missing primitive temperature is recovered through the table's
-   * inverse EOS using an independently obtained table-consistent epsilon. */
+  // A missing primitive temperature is recovered through the table's
+  // inverse EOS using an independently obtained table-consistent epsilon.
   double recovery_eps = NAN;
   require_error(
         NRPyEOS_eps_from_rho_Ye_T(
@@ -3637,9 +3668,9 @@ static void test_table_provider(const char *restrict table_path) {
               &provider, NULL, NULL, &missing_ye_bounds, &cached_prims, rates),
         ghl_error_m1_microphysics_failure, "missing zero-based Ye table bounds", 3824);
 
-  /* The legacy bound fields are a supported fallback when table-specific
-   * bounds are absent.  Use the authenticated table limits as the fallback
-   * values so the EOS interpolation still sees the same table. */
+  // The legacy bound fields are a supported fallback when table-specific
+  // bounds are absent. Use the table limits as the fallback
+  // values so the EOS interpolation still sees the same table.
   ghl_eos_parameters fallback_bounds = eos;
   fallback_bounds.rho_min = eos.table_rho_min;
   fallback_bounds.rho_max = eos.table_rho_max;
@@ -3667,8 +3698,8 @@ static void test_table_provider(const char *restrict table_path) {
               && same_rate_bundle(rates, fallback_rates_before),
         "invalid legacy table bounds changed transactional outputs", 3045);
 
-  /* Malformed table metadata is rejected before the EOS callback and leaves
-   * both cache and caller-owned rates unchanged. */
+  // Malformed table metadata is rejected before the EOS callback and leaves
+  // both the cache and the caller's rates unchanged.
   ghl_eos_parameters malformed_bounds = eos;
   malformed_bounds.table_T_min = NAN;
   malformed_bounds.T_min = NAN;
@@ -3689,7 +3720,7 @@ static void test_table_provider(const char *restrict table_path) {
               && same_rate_bundle(malformed_rates, malformed_rates_before),
         "malformed table bounds changed transactional outputs", 3046);
 
-  /* Temperature recovery validates table metadata before the inverse EOS. */
+  // Temperature recovery validates table metadata before the inverse EOS.
   ghl_eos_parameters malformed_recovery_bounds = eos;
   malformed_recovery_bounds.table_T_min = NAN;
   malformed_recovery_bounds.T_min = NAN;
@@ -3746,8 +3777,8 @@ static void test_table_provider(const char *restrict table_path) {
           3055 + (int)recovery_case);
   }
 
-  /* A recovered temperature can also fail validation after the provisional
-   * geometric temperature is formed, or fail inside the inverse EOS itself. */
+  // A recovered temperature can also fail validation after the provisional
+  // geometric temperature is formed, or fail inside the inverse EOS itself.
   ghl_primitive_quantities out_of_bounds_recovery = cached_prims;
   out_of_bounds_recovery.temperature = NAN;
   out_of_bounds_recovery.eps = 1.0;
@@ -3776,8 +3807,8 @@ static void test_table_provider(const char *restrict table_path) {
         inverse_failure_error != ghl_success,
         "inverse EOS failure was silently accepted", 3049);
 
-  /* Exercise each table-bound metadata disjunct independently.  The table
-   * lookup must reject malformed bounds before it can inspect any payload. */
+  // Exercise each table-bound metadata disjunct independently.  The table
+  // lookup must reject malformed bounds before reading any table data.
   static const char *const malformed_bound_names[]
         = { "nonfinite lower density bound",
             "nonfinite upper density bound",
@@ -3985,8 +4016,8 @@ static void require_disabled_provider_failure(
       const ghl_primitive_quantities *prims,
       const ghl_error_codes_t expected_error,
       const int case_index) {
-  /* Exercise every combination of optional cache and diagnostics pointers.
-   * Neither a context error nor unavailable microphysics may publish rates. */
+  // Exercise every combination of optional cache and diagnostics pointers.
+  // A context error or unavailable microphysics must leave the rates unchanged.
   for(int use_cache = 0; use_cache <= 1; ++use_cache) {
     for(int use_diagnostics = 0; use_diagnostics <= 1; ++use_diagnostics) {
       ghl_neutrino_rate_provider_cache cache;
@@ -4112,8 +4143,8 @@ static void test_disabled_provider_contract(void) {
         &invalid[0], &invalid_eos, &invalid_prims, ghl_error_m1_microphysics_failure,
         3854);
 
-  /* Each required-pointer guard precedes context checking and any diagnostic
-   * mutation, including when other inputs would also be invalid. */
+  // Each required-pointer guard precedes context checking and any diagnostic
+  // mutation, including when other inputs would also be invalid.
   for(int missing = 0; missing < 3; ++missing) {
     ghl_neutrino_rate_provider_diagnostics diagnostics
           = { .failures = 7,
@@ -4261,9 +4292,11 @@ static void test_disabled_provider_backend(void) {
 #endif
 
 #ifndef GHL_DISABLE_HDF5
-/* Use the existing EOS dispatch boundary to inject successful lookups with
+/*
+ * Use the existing EOS dispatch boundary to inject successful lookups with
  * invalid results. These are defensive-boundary tests, separate from the
- * real generated-table production checks; disabled microphysics stays disabled. */
+ * tests using the generated table. Disabled microphysics stays disabled.
+ */
 static ghl_error_codes_t provider_test_temperature_result(
       const ghl_eos_parameters *restrict eos,
       const double rho,
@@ -4365,8 +4398,8 @@ static void test_backend_opacity_options(void) {
               && rates[0].kappa_a_N_cc > 0.,
         "capture selection without mismatch values", 3864);
 
-  /* A dilute minority retains forward bremsstrahlung even with inverse
-   * reactions disabled. */
+  // A dilute minority retains forward bremsstrahlung even with inverse
+  // reactions disabled.
   ghl_nrpyleakage_medium emission = { .pair_inverse = ghl_pair_inverse_off };
   require_error(
         ghl_m1_neutrino_rate_backend_assemble_with_medium(
@@ -4399,8 +4432,8 @@ static void test_backend_opacity_options(void) {
     }
   }
 
-  /* Use separately assembled coherent opacity as the reference for a mixed
-   * material packet. The absorption includes capture or heavy thermal pairs. */
+  // Use separately assembled coherent opacity as the reference for a mixed
+  // material packet. The absorption includes capture or heavy thermal pairs.
   ghl_nrpyleakage_medium targets = { .use_coherent_scattering = true,
                                      .has_X_h = true,
                                      .has_Abar = true,
@@ -4476,7 +4509,7 @@ static void test_backend_opacity_options(void) {
           "decay-only charged-current opacity must follow the decay switch", 3864);
   }
 
-  /* Here positron suppression rounds the forward coefficients to zero. */
+  // Here positron suppression rounds the forward coefficients to zero.
   require_error(
         ghl_m1_neutrino_rate_backend_assemble_with_medium(
               NULL, false, ghl_neutrino_rate_channel_electron_pair, 4.0, 1.e-4, .05, .5,
@@ -4540,8 +4573,8 @@ static void test_provider_composition_lookup_error(void) {
         "composition lookup provider initialization", 3865);
   provider.channel_mask = ghl_neutrino_rate_channel_nucleon_scattering;
   provider.medium.use_alpha_scattering = true;
-  /* The provider accepts the legacy density range. Composition interpolation
-   * uses table_rho_max and rejects the input before reading table storage. */
+  // The provider accepts the legacy density range. Composition interpolation
+  // uses table_rho_max and rejects the input before reading table storage.
   double table_placeholder;
   const ghl_eos_parameters eos = {
     .eos_type = ghl_eos_tabulated,
@@ -4726,8 +4759,8 @@ static void test_inelastic_material_cache(void) {
                        == initial[ghl_m1_neutrino_anue].energy_source,
         "reused electron material rates froze the wrong moments", 3863);
 
-  /* A bad radiation moment must not publish the material packet or the
-   * coefficients already computed for another flavor. */
+  // A bad radiation moment must not overwrite the material data or the
+  // coefficients already computed for another flavor.
   for(unsigned s = 0; s < ghl_m1_neutrino_species_count; ++s) {
     memcpy(fresh, reused, sizeof fresh);
     memcpy(uncached, cached, sizeof uncached);
@@ -4744,8 +4777,8 @@ static void test_inelastic_material_cache(void) {
     n_com[s] = saved_number;
   }
 
-  /* Finite thermodynamics can put the material below the scattering
-   * table. The omission policy must agree with disabling that channel. */
+  // Finite thermodynamics can put the material below the scattering
+  // table. The omission policy must agree with disabling that channel.
   provider_test_outside_heavy_material = true;
   provider.channel_mask &= ~ghl_neutrino_rate_channel_electron_inelastic_scattering;
   diagnostics = (ghl_neutrino_rate_provider_diagnostics){ 0 };
@@ -4772,13 +4805,15 @@ static void test_inelastic_material_cache(void) {
 #endif
 
 #ifndef GHL_DISABLE_HDF5
-/* Standalone driver for the alpha provider regression. Uses the same
- * authenticated table initialization as test_table_provider so the option
- * proves the alpha paths without unrelated suite cases. */
+/*
+ * Run the alpha-scattering test separately. Use the same
+ * table initialization as test_table_provider so the option
+ * proves the alpha paths without unrelated suite cases.
+ */
 static void test_alpha_regression_table_provider(void) {
-  /* The production alpha assertions below rely on the authenticated
-   * generated fixture composition, so arbitrary CLI tables stay with the
-   * standard suite path and cannot reach this driver. */
+  // The alpha-scattering checks below assume the
+  // composition of the generated table, so other input tables stay with the
+  // standard suite path and cannot reach this driver.
   if(!create_provider_fixture(false, false)) {
     provider_test_error("Could not create the generated provider EOS fixture");
   }
@@ -4830,12 +4865,14 @@ static void test_reference_cache_without_diagnostics(void) {
 }
 
 static void test_backend_scattering_calibration_failure(void) {
-  /* The inelastic scattering block calibrates the FD scattering coordinates
-   * to the provider's LTE equilibrium moments. Out-of-contract caller values
+  /*
+   * The inelastic scattering block calibrates the FD scattering coordinates
+   * to the provider's LTE equilibrium moments. Invalid values
    * for the nux multiplicity (the provider only ever sends 4.0) must be
-   * refused by the cold-matter calibration guard instead of publishing
+   * rejected by the cold-matter calibration check to avoid returning
    * non-finite scattering scales. The raw equilibrium checks succeed for
-   * every species, so the rejection lands exactly in the calibration. */
+   * every species, so the rejection lands exactly in the calibration.
+   */
 #if !defined(GHL_DISABLE_HDF5)
   ghl_nrpyleakage_legacy_thermo_state thermo;
   require_error(

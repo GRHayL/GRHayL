@@ -155,9 +155,9 @@ static void exact_rest(void) {
   const long double exact
         = equilibrium
           + (initial[0] - equilibrium) * expl(-g.lapse * rates.kappa_a_E * dt);
-  /* Four accepted SDIRK stages; 1+(1-gamma)/gamma bounds propagation of a
-   * stage perturbation through the shifted base for this dissipative case.
-   * Add arithmetic roundoff to the configured nonlinear residual budget. */
+  // Four accepted SDIRK stages; 1+(1-gamma)/gamma bounds propagation of a
+  // stage perturbation through the shifted base for this dissipative case.
+  // Add arithmetic roundoff to the configured nonlinear residual budget.
   const double gamma = 1 - 1 / sqrt(2.0);
   const double bound
         = 4 * (1 + (1 - gamma) / gamma)
@@ -232,8 +232,10 @@ static void check_invalid_time_controls(void) {
   }
 }
 
-/* Each checked entry point must reject a missing argument before publishing
- * the endpoint or exchange, including when diagnostics cannot be written. */
+/*
+ * Each function must reject a missing argument before writing
+ * the endpoint or exchange, including when diagnostics cannot be written.
+ */
 static void check_missing_arguments(void) {
   enum argument {
     params,
@@ -305,8 +307,8 @@ static void check_half_step_underflow(void) {
   ghl_m1_neutrino_state out = { .E = -1., .N = -2. };
   ghl_m1_neutrino_exchange exchange = { .dE_rad = -3. };
   ghl_m1_time_integrator_diagnostics diagnostics;
-  /* Both h/2 for step doubling and gamma*h for the first SDIRK stage
-   * round to zero at the smallest positive duration. */
+  // Both h/2 for step doubling and gamma*h for the first SDIRK stage
+  // round to zero at the smallest positive duration.
   const double dt = nextafter(0., 1.);
   const ghl_m1_time_integrator_method_t methods[]
         = { ghl_m1_time_integrator_backward_euler, ghl_m1_time_integrator_sdirk2 };
@@ -331,8 +333,8 @@ static void check_half_step_underflow(void) {
         == ghl_error_m1_implicit_solve_failure);
   CHECK(diagnostics.attempted_steps == 0 && diagnostics.accepted_steps == 0);
   CHECK(out.E == -1. && out.N == -2. && exchange.dE_rad == -3.);
-  /* Allow a retry. The first BE step succeeds, but the half-step rounds
-   * to zero. On retry the full step also rounds to zero, before a solve. */
+  // Allow a retry. The first BE step succeeds, but the half-step rounds
+  // to zero. On retry the full step also rounds to zero, before a solve.
   const ghl_m1_source_integrator_controls retry_controls
         = { .time = { ghl_m1_time_integrator_backward_euler, 1., 0., .5, 2 } };
   CHECK(ghl_m1_time_integrator_evolve_EF(
@@ -363,7 +365,7 @@ static void check_error_scale_range(void) {
   const ghl_m1_time_integrator_controls controls
         = { ghl_m1_time_integrator_backward_euler, DBL_MAX, 0., 1., 1 };
   ghl_m1_time_integrator_diagnostics diagnostics;
-  /* The energy error scale is 2 * DBL_MAX. */
+  // The energy error scale is 2 * DBL_MAX.
   const ghl_error_codes_t error = ghl_m1_time_integrator_evolve_EF(
         &p, &metric, &rest, &transparent, 1., in, out, &controls, &diagnostics);
 #if LDBL_MAX_EXP > DBL_MAX_EXP
@@ -427,8 +429,8 @@ static void adaptive_and_failure(void) {
   ghl_abort_if_error(
         ghl_m1_time_integrator_evolve_EF(&p, &g, &prim, &rates, 0, in, out, &c, &d));
   CHECK(memcmp(out, in, sizeof out) == 0 && d.accepted_steps == 0);
-  /* Caller controls here are test inputs, not recommended production defaults.
-   * 1034 attempts covers 1024 dyadic accepted intervals plus ten halvings. */
+  // These settings are specific to this test.
+  // 1034 attempts covers 1024 dyadic accepted intervals plus ten halvings.
   c.min_substep_fraction = 1.0 / 1024;
   c.relative_tolerance = 1e-3;
   ghl_abort_if_error(
@@ -436,9 +438,10 @@ static void adaptive_and_failure(void) {
   CHECK(out[0] > 0 && d.rejected_steps > 0 && !d.closure_fallback_observed);
 }
 
-/* Independent RK4 applied to the analytically contracted absorption source.
- * The production closure supplies Pxx, so this is a SAME-MODEL ODE reference,
- * not an independent angular truth and not the production source routine. */
+/*
+ * Integrate the absorption source independently with RK4. Both calculations
+ * use the same angular closure for Pxx, so this checks the time integration.
+ */
 static void rhs(const double u[2], double f[2]) {
   const double v = prim.vU[0], W = 1 / sqrt(1 - v * v);
   const ghl_m1_rad_state s = { .E = u[0], .F = { u[1], 0, 0 } };
@@ -510,8 +513,8 @@ static void moving_reference(void) {
         "moving same-model ODE reference_spread=%.9g BE_error=%.9g SDIRK2_error=%.9g\n",
         spread, be_error, sd_error);
   CHECK(sd_error + 2 * spread < be_error);
-  /* Zero-flux moving state invokes the documented Eulerian closure fallback;
-   * the accuracy-only path must refuse it without publishing an endpoint. */
+  // Zero-flux moving state invokes the documented Eulerian closure fallback;
+  // the accuracy-only calculation must reject it without returning an endpoint.
   const double fallback_state[4] = { 1, 0, 0, 0 }, sentinel[4] = { -1, -2, -3, -4 };
   memcpy(sd, sentinel, sizeof sd);
   CHECK(ghl_m1_time_integrator_evolve_EF(
@@ -566,8 +569,8 @@ static void complete_rest_and_rollback(void) {
         CHECK(fabs(lepton - rates.lepton_weight * (s.N - initial.N))
               < 128 * n * DBL_EPSILON);
         const double error = fabs(s.N - (1 + exp(-.8 * .7 * .3)));
-        /* The independent amplification identity above fixes the method's
-         * order without introducing a fitted empirical convergence cutoff. */
+        // The independent amplification identity above fixes the method's
+        // order without introducing a fitted empirical convergence cutoff.
         if(n > 1) {
           CHECK(error < previous_error);
         }
@@ -630,8 +633,8 @@ static void complete_rest_and_rollback(void) {
     CHECK(memcmp(&out, &sentinel, sizeof out) == 0);                            \
     CHECK(memcmp(&ex, &ex_sentinel, sizeof ex) == 0);                           \
   } while(0)
-  /* The first energy stage cools below the comoving J floor while the
-   * initial state satisfies it. Reject the stage before updating number. */
+  // The first energy stage cools below the comoving J floor while the
+  // initial state satisfies it. Reject the stage before updating number.
   const ghl_m1_source_integrator_controls adaptive = c;
   c.time.method = ghl_m1_time_integrator_backward_euler;
   c.time.min_substep_fraction = 1.0;
@@ -676,8 +679,8 @@ static void complete_rest_and_rollback(void) {
   g.lapse = 0.;
   REJECT_COMPLETE(ghl_error_m1_invalid_metric);
   g = saved_metric;
-  /* A converged step must still roll back if the matter lepton increment
-   * cannot be expressed at the supplied positive baryon density. */
+  // A converged step must still roll back if the matter lepton increment
+  // cannot be expressed at the supplied positive baryon density.
   out = sentinel;
   ex = ex_sentinel;
   CHECK(ghl_m1_time_integrator_evolve_source(
@@ -694,16 +697,16 @@ static void complete_rest_and_rollback(void) {
   rates.kappa_a_N = rates.kappa_a_N_cc = 0; /* emission-only violates Kirchhoff */
   REJECT_COMPLETE(ghl_error_m1_microphysics_failure);
   rates.kappa_a_N = rates.kappa_a_N_cc = .7;
-  /* Strong damping at fluid rest has a finite BE endpoint even when
-   * multiplying the initial number density by its opacity overflows. */
+  // Strong damping at fluid rest has a finite BE endpoint even when
+  // multiplying the initial number density by its opacity overflows.
   const ghl_m1_source_integrator_controls stiff_be
         = { { ghl_m1_time_integrator_backward_euler, .5, 0., 1., 1 }, 0., 0. };
   ghl_m1_neutrino_rates stiff_rates = rates;
   stiff_rates.eta_N = stiff_rates.eta_N_cc = stiff_rates.kappa_a_N
         = stiff_rates.kappa_a_N_cc = 1.e307;
   const ghl_m1_neutrino_state excess = { .E = rates.J_eq, .N = 64. };
-  /* At the larger duration h*alpha*kappa also overflows. The same
-   * backward-Euler quotient still relaxes to the finite LTE density. */
+  // At the larger duration h*alpha*kappa also overflows. The same
+  // backward-Euler quotient still relaxes to the finite LTE density.
   const double intervals[] = { .5, 128. };
   for(size_t i = 0; i < sizeof intervals / sizeof intervals[0]; ++i) {
     ghl_abort_if_error(ghl_m1_time_integrator_evolve_source(
@@ -712,8 +715,8 @@ static void complete_rest_and_rollback(void) {
     CHECK(out.N == rates.n_eq && ex.dL_rad_cc == out.N - excess.N);
   }
 
-  /* Strong damping takes the first SDIRK stage from N=64 to N=1. Its
-   * extrapolated second-stage base is negative, so no update is admissible. */
+  // Strong damping takes the first SDIRK stage from N=64 to N=1. Its
+  // extrapolated second-stage base is negative, so no update is admissible.
   ghl_m1_source_integrator_controls stiff_sdirk = stiff_be;
   stiff_sdirk.time.method = ghl_m1_time_integrator_sdirk2;
   out = sentinel;
@@ -724,8 +727,8 @@ static void complete_rest_and_rollback(void) {
         == ghl_error_m1_implicit_admissibility);
   CHECK(d.accepted_steps == 0 && d.rejected_steps == 1);
   CHECK(!memcmp(&out, &sentinel, sizeof out) && !memcmp(&ex, &ex_sentinel, sizeof ex));
-  /* The rounded endpoint can remain unchanged while physical exchange is
-   * nonzero. The independent amplification formula must still hold for L. */
+  // The rounded endpoint can remain unchanged while physical exchange is
+  // nonzero. The independent amplification formula must still hold for L.
   ghl_m1_neutrino_state near = { .E = 4.0 / 3, .N = nextafter(1.0, 2.0) };
   const long double amp = amplification(1, -.8L * .7L * .3L / 2);
   const long double tiny_lepton = ((long double)near.N - 1) * (amp * amp - 1);
@@ -737,8 +740,8 @@ static void complete_rest_and_rollback(void) {
   CHECK(ghl_m1_time_integrator_evolve_source(
               NULL, &nu, &g, &prim, &rates, .3, 2, &initial, &out, &ex, &c, &d)
         == ghl_error_m1_null_pointer);
-  /* Strong number damping exercises the quotient rather than cancellation
-   * of base.N with an almost equal decrement. */
+  // Strong number damping exercises the quotient rather than cancellation
+  // of base.N with an almost equal decrement.
   rates.eta_N = rates.kappa_a_N = rates.eta_N_cc = rates.kappa_a_N_cc = 1e16;
   c.time.method = ghl_m1_time_integrator_backward_euler;
   c.time.relative_tolerance = 1;
@@ -748,8 +751,10 @@ static void complete_rest_and_rollback(void) {
 #undef REJECT_COMPLETE
 }
 
-/* Independent number ODE contraction; only angular closure is shared.
- * Gamma_N = W(E-vF)/J and J=W^2(E-2vF+v^2 Pxx) in this flat 1D case. */
+/*
+ * Independent number ODE contraction; only angular closure is shared.
+ * Gamma_N = W(E-vF)/J and J=W^2(E-2vF+v^2 Pxx) in this flat 1D case.
+ */
 static void complete_rhs(const double y[3], double f[3]) {
   rhs(y, f);
   const double v = prim.vU[0], W = prim.u0;
@@ -786,7 +791,7 @@ static void complete_reference(int n, const double initial[3], double result[3])
 }
 
 static void complete_moving(void) {
-  /* moving_reference has prepared a flat, pure absorption background. */
+  // moving_reference has prepared a flat, pure absorption background.
   rates.eta_N = rates.eta_N_cc = .7;
   rates.kappa_a_N = rates.kappa_a_N_cc = .7;
   const double initial[3] = { 1.1, .25, 2 };
@@ -846,7 +851,7 @@ static void complete_moving(void) {
   printf(
         "ros2 moving E_error=%.9g F_error=%.9g N_error=%.9g\n", ros2_error[0],
         ros2_error[1], ros2_error[2]);
-  /* Pure scattering keeps N and E-v.F fixed, even while E and F evolve. */
+  // Pure scattering keeps N and E-v.F fixed, even while E and F evolve.
   in.F[0] = .25;
   rates.kappa_a_E = rates.eta_E = 0;
   rates.kappa_s = rates.kappa_tr = 2;
@@ -869,8 +874,10 @@ static long double ros2_amplification(long double z) {
   return (1 + (1 - 2 * c) * z) / ((1 - c * z) * (1 - c * z));
 }
 
-/* At fixed optical depth, kappa*N may underflow even though the stage
- * increment and the charged-current exchange are both representable. */
+/*
+ * At fixed optical depth, kappa*N may underflow even though the stage
+ * increment and the charged-current exchange are both representable.
+ */
 static void check_number_absorption_scaling(void) {
   ghl_metric_quantities metric;
   ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
@@ -878,7 +885,7 @@ static void check_number_absorption_scaling(void) {
   const ghl_m1_neutrino_parameters nu = { .Gamma_N_floor = 1e-12, .J_floor = 1e-14 };
   const ghl_m1_neutrino_state initial = { .E = 1., .N = 0x1p-100 };
   const double opacities[] = { 1., 0x1p-1000 };
-  /* Each accepted solution uses two half steps of optical depth 1/2. */
+  // Each accepted solution uses two half steps of optical depth 1/2.
   const double gamma = 1. - 1. / sqrt(2.);
   const double sdirk = (.5 + gamma) / ((1. + .5 * gamma) * (1. + .5 * gamma));
   const double factors[] = { 2. / 3., sdirk, (double)ros2_amplification(-.5L) };
@@ -1006,8 +1013,8 @@ static void ros2_fixed_source(void) {
   rates.eta_N_pair[0] = .1;
   REJECT_ROS2(.3);
   rates.eta_N_pair[0] = 0;
-  /* Choose a bound between the analytic first and final endpoints. The
-   * first accepted half-step must not leak through the failed publication. */
+  // Choose a bound between the analytic first and final endpoints. The
+  // first accepted half-step must be discarded when the full update fails.
   const long double eq = (long double)rates.eta_E / rates.kappa_a_E;
   const long double re = ros2_amplification(-g.lapse * rates.kappa_a_E * .15L);
   const long double rn = ros2_amplification(-g.lapse * rates.kappa_a_N * .15L);
@@ -1033,8 +1040,8 @@ static void ros2_fixed_source(void) {
   const long double stiff = ros2_amplification(-g.lapse * rates.kappa_a_N * .15L);
   CHECK(fabsl(out.N - (1 + stiff * stiff)) < 128 * DBL_EPSILON);
 
-  /* At number equilibrium the source is zero, but the ROS2 stage
-   * denominator must still be representable before updating the state. */
+  // At number equilibrium the source is zero, but the ROS2 stage
+  // denominator must still be representable before updating the state.
   rates.eta_N = rates.eta_N_cc = rates.kappa_a_N = rates.kappa_a_N_cc = DBL_MAX;
   const ghl_m1_neutrino_state balance = { .E = rates.J_eq, .N = rates.n_eq };
   out = sentinel;
@@ -1047,9 +1054,11 @@ static void ros2_fixed_source(void) {
 #undef REJECT_ROS2
 }
 
-/* Opacities at DBL_MAX overflow the ROS2 Jacobian columns while the small
+/*
+ * Opacities at DBL_MAX overflow the ROS2 Jacobian columns while the small
  * moments keep the stage right-hand sides representable; the checked
- * Jacobian must reject the step without publishing the state or exchange. */
+ * Jacobian must reject the step without writing the state or exchange.
+ */
 static void ros2_jacobian_overflow_state(void) {
   const ghl_m1_neutrino_parameters nu = { 0 };
   ghl_initialize_metric(1, 0, 0, 0, 1, 0, 0, 1, 0, 1, &g);
@@ -1085,19 +1094,19 @@ static void ros2_arithmetic_failures(void) {
     ghl_error_codes_t error;
     unsigned attempts;
   } cases[] = {
-    /* A finite projected source can overflow when multiplied by the lapse. */
+    // A finite projected source can overflow when multiplied by the lapse.
     { 2., 1., 1., .125, .75 * DBL_MAX, 1., 0., 0., ghl_error_m1_invalid_state, 0 },
-    /* The energy RHS is finite but the lapse-scaled number RHS overflows. */
+    // The energy RHS is finite but the lapse-scaled number RHS overflows.
     { 2., 1., 1., .125, 1., 0., 0., DBL_MAX, ghl_error_m1_invalid_state, 0 },
-    /* The Jacobian fits before forming the ROS2 matrix. */
+    // The Jacobian fits before forming the ROS2 matrix.
     { 1., 4., 1., .125, 1., 0., DBL_MAX / 2., 0., ghl_error_m1_implicit_solve_failure,
       1 },
-    /* The matrix fits, but the first stage's h times RHS does not. */
+    // The matrix fits, but the first stage's h times RHS does not.
     { 1., 8., 1., .125, .75 * DBL_MAX, 1., 0., 0., ghl_error_m1_implicit_solve_failure,
       1 },
-    /* Comoving absorption itself overflows before applying lapse or h. */
+    // Comoving absorption itself overflows before applying lapse or h.
     { 1., 1., DBL_MAX / 4., .125, 1., 8., 0., 0., ghl_error_m1_invalid_state, 0 },
-    /* Reject an invalid input before constructing a linear system. */
+    // Reject an invalid input before constructing a linear system.
     { 1., 1., INFINITY, .125, 1., 1., 0., 0., ghl_error_m1_implicit_admissibility, 0 },
     { 1., 1., 1., -1., 1., 1., 0., 0., ghl_error_m1_invalid_state, 0 },
   };
@@ -1153,8 +1162,8 @@ static void check_ros2_flux_norm_overflow(void) {
   ghl_m1_neutrino_state out = saved;
   ghl_m1_neutrino_exchange exchange = saved_exchange;
   ghl_m1_time_integrator_diagnostics diagnostics;
-  /* The normalized flux is within the roundoff tolerance at the streaming
-   * limit. The absolute flux norm used by the ROS2 Jacobian overflows. */
+  // The normalized flux is within the roundoff tolerance at the streaming
+  // limit. The absolute flux norm used by the ROS2 Jacobian overflows.
   CHECK(ghl_m1_time_integrator_evolve_source_ros2(
               &params, &nu, &metric, &rest, &packet, 1., 1., &initial, &out, &exchange,
               &diagnostics)
@@ -1181,8 +1190,8 @@ static void check_ros2_comoving_range(void) {
   const ghl_error_codes_t expected[]
         = { ghl_error_m1_invalid_state, ghl_error_u0_singular };
   for(size_t i = 0; i < sizeof fluid / sizeof fluid[0]; ++i) {
-    /* The first case solves the closure, then overflows the comoving
-     * energy. The second rejects the fluid velocity during closure. */
+    // The first case solves the closure, then overflows the comoving
+    // energy. The second rejects the fluid velocity during closure.
     ghl_m1_closure closure;
     CHECK(ghl_m1_compute_closure_with_primitives(
                 &p, &metric, &fluid[i], &radiation, &closure)
@@ -1225,9 +1234,9 @@ static void check_source_tolerance_rollback(void) {
   ghl_m1_time_integrator_diagnostics diagnostics;
   const ghl_m1_source_integrator_controls controls
         = { .time = { ghl_m1_time_integrator_backward_euler, 1.e-6, 0., 1., 2 } };
-  /* For N(0)=2, BE at h=1 gives N=1.5. Two h=.5 stages give
-   * N=1+4/9. Both converge, but the difference exceeds the tolerance
-   * and the minimum fraction forbids a retry. */
+  // For N(0)=2, BE at h=1 gives N=1.5. Two h=.5 stages give
+  // N=1+4/9. Both converge, but the difference exceeds the tolerance
+  // and the minimum fraction forbids a retry.
   CHECK(ghl_m1_time_integrator_evolve_source(
               &p, &nu, &metric, &rest, &local_rates, 1., 1., &initial, &out, &exchange,
               &controls, &diagnostics)
@@ -1248,9 +1257,9 @@ static void check_sdirk_number_base_rollback(void) {
   const ghl_m1_neutrino_exchange saved_exchange = { .dE_rad = -3. };
   const ghl_m1_source_integrator_controls controls
         = { .time = { ghl_m1_time_integrator_sdirk2, .1, 0., 1., 2 } };
-  /* At the first stage this system moves halfway to LTE. The second
-   * stage's shifted base extrapolates that change by 1+sqrt(2), so it
-   * is negative for zero LTE number and overflows for the large target. */
+  // At the first stage this system moves halfway to LTE. The second
+  // stage's shifted base extrapolates that change by 1+sqrt(2), so it
+  // is negative for zero LTE number and overflows for the large target.
   const double dt = 1. / (1. - 1. / sqrt(2.));
   const double equilibrium[] = { 0., .95 * DBL_MAX };
   for(size_t i = 0; i < sizeof equilibrium / sizeof equilibrium[0]; ++i) {
@@ -1297,8 +1306,8 @@ static void check_number_stage_range(void) {
   ghl_m1_neutrino_state out;
   ghl_m1_neutrino_exchange exchange;
   ghl_m1_time_integrator_diagnostics d;
-  /* The direct imbalance overflows even though the BE quotient and
-   * the sum of the two clipped decrements fit. */
+  // The direct imbalance overflows even though the BE quotient and
+  // the sum of the two clipped decrements fit.
   ghl_abort_if_error(ghl_m1_time_integrator_evolve_source(
         &p, &nu, &metric, &rest, &packet, 1., DBL_MAX, &initial, &out, &exchange,
         &controls, &d));
@@ -1311,17 +1320,19 @@ static void check_number_stage_range(void) {
   for(int test_case = 0; test_case < 3; ++test_case) {
     double dt = 1.;
     if(test_case == 0) {
-      /* E=2 cools to J=1.5 in the first stage. The initial current
-       * is valid, but the stage current falls below its energy floor. */
+      // E=2 cools to J=1.5 in the first stage. The initial current
+      // is valid, but the stage current falls below its energy floor.
       packet.kappa_a_E = packet.kappa_tr = packet.eta_E = 1.;
       nu.J_floor = 1.75;
       initial.N = 1.;
     }
     else {
-      /* The initial zero-density current can use W in place of Gamma_N,
+      /*
+       * The initial zero-density current can use W in place of Gamma_N,
        * but an emitted population cannot carry a singular current. With
        * dt=1 the scaled BE update rejects it. With dt=.05 the direct BE
-       * update succeeds and rebuilding the endpoint current rejects it. */
+       * update succeeds and rebuilding the endpoint current rejects it.
+       */
       packet.kappa_a_E = packet.kappa_tr = packet.eta_E = 0.;
       nu.J_floor = 0.;
       nu.Gamma_N_floor = 2.;
@@ -1364,9 +1375,9 @@ static void check_number_endpoint_overflow(void) {
   ghl_m1_neutrino_state out = saved;
   ghl_m1_neutrino_exchange exchange = saved_exchange;
   ghl_m1_time_integrator_diagnostics diagnostics;
-  /* The comoving LTE number fits, but the forward flux in the moving fluid
-   * makes Gamma_N > 1. The finite positive stage increment takes N past
-   * DBL_MAX. Reject the step and preserve the caller's state and exchange. */
+  // The comoving LTE number fits, but the forward flux in the moving fluid
+  // makes Gamma_N > 1. The finite positive stage increment takes N past
+  // DBL_MAX. Reject the step and preserve the caller's state and exchange.
   CHECK(ghl_m1_time_integrator_evolve_source(
               &p, &nu, &metric, &fluid, &packet, 1., 1., &initial, &out, &exchange,
               &controls, &diagnostics)
@@ -1394,8 +1405,8 @@ static void check_source_undensitization_at_energy_floor(void) {
   const double U[4] = { metric.sqrt_detgamma * initial.E, 0., 0., 0. };
   double U_out[4];
   ghl_m1_time_integrator_diagnostics diagnostics;
-  /* Multiplying by the reciprocal (E/F residual) lands on the floor.
-   * Dividing by the volume (complete source current) lands one ulp below. */
+  // Multiplying by the reciprocal (E/F residual) lands on the floor.
+  // Dividing by the volume (complete source current) lands one ulp below.
   CHECK(ghl_m1_time_integrator_evolve_EF(
               &params, &metric, &rest, &packet, 0., U, U_out, &controls.time,
               &diagnostics)
@@ -1428,8 +1439,8 @@ static void check_newton_counter_overflow(void) {
   double result[4];
   memcpy(result, saved, sizeof result);
   ghl_m1_time_integrator_diagnostics diagnostics;
-  /* Model one more Newton iteration after the accumulated count reached
-   * its range limit. The controller must reject the step without wrapping. */
+  // Model one more Newton iteration after the accumulated count reached
+  // its range limit. The controller must reject the step without wrapping.
   newton_counter_override = &diagnostics;
   const ghl_error_codes_t error = ghl_m1_time_integrator_evolve_EF(
         &p, &metric, &rest, &packet, .3, initial, result, &controls, &diagnostics);
@@ -1459,9 +1470,9 @@ static void check_zero_relative_scale(void) {
         = { .time = { ghl_m1_time_integrator_backward_euler, .1, 0., 1., 1 } };
   ghl_m1_time_integrator_diagnostics diagnostics;
 
-  /* The two half steps and the initial state have exactly zero flux.
-   * Supply an admissible nonzero flux on the full step to check rejection
-   * when its error is nonzero and the relative error scale is zero. */
+  // The two half steps and the initial state have exactly zero flux.
+  // Supply an admissible nonzero flux on the full step to check rejection
+  // when its error is nonzero and the relative error scale is zero.
   coarse_flux_override = .125;
   stage_calls = 0;
   const double initial_ef[4] = { initial.E, 0., 0., 0. };
@@ -1557,9 +1568,9 @@ static void adaptive_stage_rollback(void) {
   }
 
 #if FLT_RADIX == 2 && FLT_EVAL_METHOD == 0
-  /* Accept the first half-step, then model repeated convergence failures.
-   * The scheduler must stop when adding the next fraction to one half
-   * rounds back to one half. Neither output can publish the accepted step. */
+  // Accept the first half-step, then model repeated convergence failures.
+  // The scheduler must stop when adding the next fraction to one half
+  // rounds back to one half. Neither output may contain the accepted step.
   const double time_resolution = DBL_EPSILON / 4.;
   const unsigned attempts = DBL_MANT_DIG + 2;
   const ghl_m1_source_integrator_controls resolution_controls
@@ -1614,8 +1625,8 @@ static void ros2_dense_solver_rollback(void) {
   const ghl_m1_neutrino_state sentinel = { .E = -1., .N = -2. };
   const ghl_m1_neutrino_exchange saved_exchange = { .dE_rad = -3., .dN_rad_total = -4. };
 
-  /* A failed quadrature must discard the just-computed endpoint, including
-   * any earlier accepted ROS2 half-step. */
+  // A failed quadrature must discard the just-computed endpoint, including
+  // any earlier accepted ROS2 half-step.
   for(int ros = 0; ros <= 1; ++ros) {
     const ghl_m1_source_integrator_controls controls
           = { .time = { ghl_m1_time_integrator_backward_euler, 1., 0., 1., 2 } };
@@ -1637,8 +1648,8 @@ static void ros2_dense_solver_rollback(void) {
     reject_quadrature = 0;
   }
 
-  /* Fail the first factorization or the final solve after one accepted
-   * half-step. The latter must also discard the accepted exchange. */
+  // Fail the first factorization or the final solve after one accepted
+  // half-step. The latter must also discard the accepted exchange.
   for(unsigned accepted = 0; accepted < 2; ++accepted) {
     reject_ros2_factor = accepted ? 0 : 1;
     reject_ros2_solve = accepted ? 4 : 0;
@@ -1662,8 +1673,8 @@ static void ros2_dense_solver_rollback(void) {
 #endif
 
 static void check_densitized_timestep_overflow(void) {
-  /* With densitized flux 1 and scattering opacity 2, the first stage
-   * requires a flux increment of -2 DBL_MAX, beyond binary64 range. */
+  // With densitized flux 1 and scattering opacity 2, the first stage
+  // requires a flux increment of -2 DBL_MAX, beyond binary64 range.
   ghl_initialize_metric(1., 0., 0., 0., 4., 0., 0., 4., 0., 4., &g);
   prim = (ghl_primitive_quantities){ .u0 = 1. };
   rates = (ghl_m1_neutrino_rates){ .species = ghl_m1_neutrino_nux,
@@ -1696,8 +1707,8 @@ static void check_densitized_timestep_overflow(void) {
   CHECK(!memcmp(&out, &saved, sizeof out));
   CHECK(exchange.dE_rad == -3. && exchange.dN_rad_total == -4.);
 
-  /* A finite coordinate timestep can overflow after multiplication by the
-   * lapse. Both complete source integrators reject it before any attempt. */
+  // A finite coordinate timestep can overflow after multiplication by the
+  // lapse. Both complete source integrators reject it before any attempt.
   ghl_metric_quantities large_lapse;
   ghl_initialize_metric(2., 0., 0., 0., 1., 0., 0., 1., 0., 1., &large_lapse);
   const ghl_primitive_quantities rest = { .u0 = .5 };
@@ -1715,9 +1726,11 @@ static void check_densitized_timestep_overflow(void) {
   CHECK(exchange.dE_rad == -3. && exchange.dN_rad_total == -4.);
 }
 
-/* Refused baryon densities and leftover pair-emission rates are rejected at
+/*
+ * Refused baryon densities and leftover pair-emission rates are rejected at
  * the checked boundary of every evolution entry point, before any step is
- * attempted: the published state and exchange keep the caller's sentinels. */
+ * attempted. The state and exchange retain their initial test values.
+ */
 static void boundary_baryon_and_pair_rates(void) {
   const ghl_m1_neutrino_parameters nu = { 0 };
   const ghl_m1_neutrino_state initial = { .E = 3., .F = { .2 }, .N = 1. };
@@ -1744,8 +1757,8 @@ static void boundary_baryon_and_pair_rates(void) {
     CHECK(d.attempted_steps == 0);
     CHECK(!memcmp(&out, &sentinel, sizeof out) && !memcmp(&ex, &ex_sentinel, sizeof ex));
   }
-  /* The number-channel leftover is refused even when the energy channel is
-   * clean, and conversely, before the residual boundary is evaluated. */
+  // The number-channel leftover is refused even when the energy channel is
+  // clean, and conversely, before the residual boundary is evaluated.
   const double in[4] = { 3., .2, 0., 0. }, ef_sentinel[4] = { -1., -2., -3., -4. };
   double ef[4];
   memcpy(ef, ef_sentinel, sizeof ef);
@@ -1764,8 +1777,8 @@ static void boundary_baryon_and_pair_rates(void) {
         == ghl_error_m1_microphysics_failure);
   CHECK(!memcmp(&out, &sentinel, sizeof out) && !memcmp(&ex, &ex_sentinel, sizeof ex));
 
-  /* Non-CC absorption needs a partner even when the equilibrium number
-   * and both emissivities vanish. Bremsstrahlung also needs its partner. */
+  // Non-CC absorption needs a partner even when the equilibrium number
+  // and both emissivities vanish. Bremsstrahlung also needs its partner.
   const ghl_m1_neutrino_rates needs_partner[]
         = { { .species = ghl_m1_neutrino_nue,
               .lepton_weight = 1.,
@@ -1794,8 +1807,8 @@ static void check_source_quadrature(void) {
   double sum = DBL_MAX, tail = 0.;
   CHECK(ghl_m1_accumulate_lepton(DBL_MAX, &sum, &tail) == ghl_error_m1_invalid_state);
   CHECK(sum == DBL_MAX && tail == 0.);
-  /* At an even power of two a half-ulp increment goes entirely to
-   * compensation. The same increment overflows a saturated tail. */
+  // At an even power of two a half-ulp increment goes entirely to
+  // compensation. The same increment overflows a saturated tail.
   sum = 0x1p1023;
   tail = DBL_MAX;
   CHECK(ghl_m1_accumulate_lepton(0x1p970, &sum, &tail) == ghl_error_m1_invalid_state);

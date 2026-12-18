@@ -15,7 +15,7 @@
 #include <dlfcn.h>
 #endif
 
-/* A per-process synthetic EOS keeps these public-API tests table-independent. */
+/* Use a synthetic EOS to check the public functions without reading a table. */
 #ifndef GHL_DISABLE_HDF5
 static double test_muhat = 5.0;
 static double test_mue = 2.0;
@@ -348,7 +348,7 @@ static void check_blocking_and_capture_controls(void) {
         free.standalone.nue[0] > blocked.standalone.nue[0],
         "free neutron target opacity");
 
-  /* With q=0 and no blocking, opacity scales linearly in target fraction. */
+  // With q=0 and no blocking, opacity scales linearly in target fraction.
   medium.disable_reaction_shift = true;
   const result full = evaluate(&capture, &medium, false, 1.);
   test_xn *= .5;
@@ -502,7 +502,7 @@ static void check_selections(void) {
               "bremsstrahlung species selection");
       }
       // Each selection must use the same opacity in luminosity suppression and
-      // the combined source update, including channels with zero own opacity.
+      // the combined source update, including channels whose opacity is zero.
       (void)evaluate(&one, &medium, true, 3.);
       (void)evaluate(&without, &medium, true, 3.);
     }
@@ -568,7 +568,7 @@ static void check_legacy_recoil_domain(void) {
   ghl_neutrino_opacities kappa;
   ghl_neutrino_luminosities lum;
   double R, Q;
-  /* At these optical depths the synthetic chemistry puts eta_nue above 40. */
+  // At these optical depths the synthetic chemistry puts eta_nue above 40.
   const double saved_mue = test_mue, saved_muhat = test_muhat;
   test_mue = 50.;
   test_muhat = 0.;
@@ -692,7 +692,7 @@ static void check_nc_channel_gating(void) {
 #if defined(__linux__)
 /*
  * Interpose the scalar and grouped FD calls to inject failures and invalid
- * individual moments through the same downstream leakage paths.
+ * individual moments into the leakage calculations that use them.
  */
 static bool trace_fd_calls, corrupt_positron_moment;
 static unsigned fd_call, failed_fd_call;
@@ -799,8 +799,8 @@ evaluate_configured_leakage(int evaluation, ghl_nrpyleakage_config selection, do
 }
 
 static void check_material_fd_failures(void) {
-  /* Fail the first shifted moment after the four electron integrals and
-   * three groups of four neutrino integrals. The full evaluator retries. */
+  // Fail the first shifted moment after the four electron integrals and
+  // three groups of four neutrino integrals. The full evaluator retries.
   const ghl_nrpyleakage_composition state = { 2., 4., .6, .3 };
   const ghl_nrpyleakage_config capture = { .beta_nue = true };
   ghl_nrpyleakage_material_rates_v1 full, recovered;
@@ -1269,7 +1269,7 @@ static void check_pair_extraction_selection(void) {
                 && !memcmp(&packet, &initial, sizeof packet),
           "underflowed equilibrium target published pair outputs");
   }
-  /* An inactive packet can carry the same zero equilibrium targets. */
+  // An inactive packet can carry the same zero equilibrium targets.
   ghl_neutrino_opacities opacity;
   ghl_nrpyleakage_pair_coefficients packet;
   double R, Q;
@@ -1506,11 +1506,11 @@ static void check_extreme_pair_extraction(void) {
     { 1., 12760., 0., 0x1.09696b648222bp-859, 0x1.709e8e16390ccp-851 },
     { 1., 400000., 0., 0., 0. },
     { 1.e-38, 0., 0., 0x1.7c9182192b2edp-932, 0x0.000000001454p-1022 },
-    /* T^8 is subnormal, but the final number rate is normal. */
+    // T^8 is subnormal, but the final number rate is normal.
     { 1.e-39, 0., 0., 0x1.feca4db853acdp-959, 0. },
-    /* A cold numerator can underflow after just half the blocking. */
+    // A cold numerator can underflow after just half the blocking.
     { 1.e-37, 0., 805., 0., 0. },
-    /* A subnormal square-root vacancy leaves a representable energy rate. */
+    // A subnormal square-root vacancy leaves a representable energy rate.
     { 1.e34, 0., 1450., 0., 0x1.ed5e3102cd13bp-996 },
   };
   const int plasma = ghl_nrpyleakage_pair_plasmon;
@@ -1634,7 +1634,7 @@ static void check_pair_vacuum(void) {
               &coefficients, &radiation, &opacities, &source, &transport)
               == ghl_success,
         "dense pair vacuum");
-  /* Matched NuRates vacuum, with no final-state neutrino blocking. */
+  // Matched NuRates vacuum, with no final-state neutrino blocking.
   require(
         fabs(source.number_source / 2.6547647821891775e35 - 1.) < .01
               && fabs(source.energy_source[0] / 2.392424250768521e37 - 1.) < .01
@@ -1696,7 +1696,7 @@ static double check_cold_pair_state(double T, double number, double energy) {
           "cold annihilation emits energy with zero inverse extinction");
   }
 
-  /* The trapped state still yields forward annihilation emissivity. */
+  // The trapped state still yields forward annihilation emissivity.
   const ghl_neutrino_optical_depths trapped
         = { { 100., 100. }, { 100., 100. }, { 0., 0. } };
   test_mue = -2.;
@@ -1837,7 +1837,7 @@ static void check_forward_pair_number_range(void) {
   ghl_nrpyleakage_pair_sources source;
   ghl_neutrino_opacities transport;
   ghl_nrpyleakage_pair_radiation rad = { .max_occupation = { .125, .125 } };
-  /* The emitted number is independent of the energy-density product. */
+  // The emitted number is independent of the energy-density product.
   const int powers[] = { -260, 260, 0 };
   for(size_t i = 0; i < sizeof powers / sizeof powers[0]; ++i) {
     const double n = scalbn(1., 3 * powers[i]), J = scalbn(1., 2 * powers[i]);
@@ -1854,7 +1854,7 @@ static void check_forward_pair_number_range(void) {
           "forward pair number across binary exponents");
     close_value(source.number_source, .5, "forward pair number gain");
   }
-  /* Only the partner's occupation ratio is subnormal here. */
+  // Only the partner's occupation ratio is subnormal here.
   const ghl_nrpyleakage_pair_coefficients reciprocal
         = { .eta_N = { 0., 1. }, .n_eq = { 1., 4. } };
   const ghl_nrpyleakage_pair_radiation dilute = { .n = { 0x1p1000, 0x1p-1028 } };
@@ -1866,7 +1866,7 @@ static void check_forward_pair_number_range(void) {
         "number source with a subnormal partner ratio");
   coefficients.n_eq[0] = 0x1p-1024;
   coefficients.n_eq[1] = 0x1p1023;
-  /* Only plasmon decay changes number, even when a density ratio overflows. */
+  // Only plasmon decay changes number, even when a density ratio overflows.
   coefficients.eta_N[0] = 0.;
   coefficients.eta_N[ghl_nrpyleakage_pair_plasmon] = 1.;
   coefficients.eta_E[0][0] = 1.;
@@ -1878,7 +1878,7 @@ static void check_forward_pair_number_range(void) {
 }
 
 static void check_pair_forward_ratios(void) {
-  /* A rounded zero LTE density still distinguishes vacuum from occupation. */
+  // A rounded zero LTE density still distinguishes vacuum from occupation.
   const double empty_limit = ghl_pair_dilution(0., 0.);
   const double occupied_limit = ghl_pair_dilution(DBL_MIN, 0.);
   require(empty_limit == 1. && occupied_limit == 0., "zero LTE density dilution");
@@ -2084,8 +2084,8 @@ static void check_pair_input_domains(void) {
    */
   c.annihilation_vacuum = (ghl_nrpyleakage_pair_vacuum){ .unblocking = { 1e155, 1e155 },
                                                          .energy_asymmetry = 0.25 };
-  /* With an empty partner the entire reciprocal emissivity survives.
-   * The other leg has no energy channels. */
+  // With an empty partner the entire reciprocal emissivity survives.
+  // The other leg has no energy channels.
   c.eta_N[ann] = 1e-310;
   c.eta_E[1][plasmon] = 1.;
   ghl_abort_if_error(
@@ -2095,8 +2095,8 @@ static void check_pair_input_domains(void) {
               && sources.extinction[0] == 0. && sources.extinction[1] == 0.,
         "scaled pair balance with an inactive leg");
 
-  /* The energy gain stays finite at J=0 even if extinction overflows.
-   * Neither output may change on failure. */
+  // The energy gain stays finite at J=0 even if extinction overflows.
+  // Neither output may change on failure.
   const ghl_nrpyleakage_pair_radiation one_leg = { .n = { .5, 0. }, .J = { .5, 0. } };
   c.J_eq[1] = 0x1p-1030;
   sources = initial_sources;
@@ -2137,7 +2137,7 @@ static void check_pair_input_domains(void) {
               && !memcmp(&opacity, &saved_opacity, sizeof opacity),
         "overflowing converted number gain published pair outputs");
 
-  /* A finite vacancy product can still overflow after the energy split. */
+  // A finite vacancy product can still overflow after the energy split.
   c.annihilation_vacuum.unblocking[0] = 0x1p1023;
   c.annihilation_vacuum.unblocking[1] = 0.5;
   c.eta_N[ann] = c.eta_E[0][ann] = c.eta_E[1][ann] = 0x1p-1023;
@@ -2539,7 +2539,7 @@ static void check_pair_extinction_range(void) {
               && source.extinction[1] == DBL_MIN / 4. && transport.nue[1] == base.nue[1],
         "scaled extinction with an empty partner");
 
-  /* A forward-only channel also has zero extinction in the scaled path. */
+  // A forward-only channel also has zero extinction in the scaled path.
   packet.eta_E[0][1] = 0.;
   packet.eta_E[0][2] = 2.;
   packet.pair_inverse = ghl_pair_inverse_disable_bremsstrahlung;
@@ -2594,7 +2594,7 @@ static void check_pair_extinction_range(void) {
           "unrepresentable extinction published pair outputs");
   }
 
-  /* Finite density ratios alone do not ensure a representable number loss. */
+  // Finite density ratios alone do not ensure a representable number loss.
   packet.eta_N[1] = DBL_MAX;
   require(
         NRPyLeakage_compute_pair_sources(&packet, &radiation, &base, &source, &transport)
@@ -2788,7 +2788,7 @@ static void check_scaled_pair_number(void) {
   ghl_neutrino_opacities transport;
   ghl_abort_if_error(NRPyLeakage_compute_pair_sources_with_number_scale(
         &packet, &radiation, &base, scale, &sources, &transport));
-  /* Independent high-precision exp(-750) times the code volume and time. */
+  // Independent high-precision exp(-750) times the code volume and time.
   const double expected = 3.0157739354473522e-316;
   require(
         fabs(sources.number_source - expected) <= nextafter(0., 1.)
@@ -2954,7 +2954,7 @@ int main(int argc, char **argv) {
   check_coherent_energy_overflow();
   check_forward_pair_at_equilibrium();
   if(default_reference_path != NULL && cold_pair_reference != NULL) {
-    /* Check manufactured states before replaying both reference files. */
+    // Check manufactured states before replaying both reference files.
     check_cold_pair_reference(NULL);
     replay_defaults(NULL);
   }

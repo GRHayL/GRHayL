@@ -1,13 +1,14 @@
-/* Independent reference replay against the NEPS coefficient
+/*
+ * Independent reference replay against the NEPS coefficient
  * API (ghl_m1_compute_neutrino_inelastic_coefficients and the caller-owned
  * workspace variant), linked against libghl.
  *
- * generate_reference.py builds the binary fixture from the external nuX
+ * generate_reference.py builds the binary reference file from the external nuX
  * kernel and independent triangular quadrature. Code-unit normalization uses only
- * public NRPyLeakage unit constants. No production table data, production FD
+ * public NRPyLeakage unit constants. No GRHayL tables, Fermi-Dirac
  * code, or archived metrics are used on the reference side.
  *
- * The production relaxation, drag, and normalized energy-source errors must
+ * The errors in the computed relaxation, drag, and normalized energy source must
  * stay within the replay tolerance. The other checks cover the source sign,
  * domain and transaction behavior, vacuum, disabled scattering, the momentum
  * safeguard, and equality of cached and uncached coefficients.
@@ -145,8 +146,10 @@ typedef struct {
   vec lambda_, drag, jeq, qsrc, qnorm, theta, eta_eq, neq;
 } errs;
 
-/* Field-wise numeric equality: memcmp per named field catches NaN-bit changes
- * without depending on unspecified struct padding bytes. */
+/*
+ * Field-wise numeric equality: memcmp per named field catches NaN-bit changes
+ * without depending on unspecified struct padding bytes.
+ */
 static int same_coeff_fields(
       const ghl_m1_neutrino_inelastic_coefficients *a,
       const ghl_m1_neutrino_inelastic_coefficients *b) {
@@ -242,7 +245,7 @@ int main(int argc, char **argv) {
     }
     ++s;
 
-    /* transactional sentinel: failures must leave output bytes unchanged */
+    // Check that a failure leaves every output byte unchanged.
     ghl_m1_neutrino_inelastic_coefficients out;
     memset(&out, 0xAB, sizeof out);
     const ghl_error_codes_t rc
@@ -275,7 +278,7 @@ int main(int argc, char **argv) {
     const int k = c.klass;
     const double relaxation_error = fabs(out.energy_relaxation / c.lambda_code - 1.0);
     const double drag_error = fabs(out.momentum_relaxation / c.drag_code - 1.0);
-    /* Use a scale that stays positive at LTE, where the net source vanishes. */
+    // Use a scale that stays positive at LTE, where the net source vanishes.
     const double source_error
           = fabs(out.energy_source - c.Q_code) / (c.lambda_code * c.J_eq_code);
     if(!(relaxation_error <= accuracy_tolerance && drag_error <= accuracy_tolerance
@@ -291,7 +294,7 @@ int main(int argc, char **argv) {
     push(&E[k].lambda_, relaxation_error);
     push(&E[k].drag, drag_error);
     push(&E[k].jeq, fabs(out.J_eq_number / c.J_eq_code - 1.0));
-    /* algebraic coherence of the struct fields */
+    // algebraic coherence of the struct fields
     const double q_expect = out.energy_relaxation * (out.J_eq_number - c.J_code);
     if(q_expect != 0.0) {
       push(&E[k].qsrc, fabs(out.energy_source / q_expect - 1.0));
@@ -302,7 +305,7 @@ int main(int argc, char **argv) {
                              ? fabs(out.eta_number_equilibrium / c.eta_eq - 1.0)
                              : fabs(out.eta_number_equilibrium));
 
-    /* independent equilibrium-moment boundary function */
+    // independent equilibrium-moment boundary function
     double neq_out = 0.0, jeq_out2 = 0.0;
     const double multiplicity = r.species == ghl_m1_neutrino_nux ? 4.0 : 1.0;
     if(ghl_m1_neutrino_inelastic_equilibrium_moments(
@@ -322,7 +325,7 @@ int main(int argc, char **argv) {
       push(&E[k].neq, rn);
     }
 
-    /* sign semantics on the production energy source */
+    // Check the sign of the energy source.
     if(fabs(c.theta - 1.0) > 1e-6) {
       if((out.energy_source > 0.0) != (c.Q_code > 0.0)) {
         ++sign_mismatch;
@@ -331,8 +334,8 @@ int main(int argc, char **argv) {
         ++direction_violations;
       }
     }
-    /* momentum safeguard: Q + Gamma*J >= 0 within float roundoff of the
-     * explicitly enforced bound; activation is only counted from the flag. */
+    // momentum safeguard: Q + Gamma*J >= 0 within float roundoff of the
+    // explicitly enforced bound; activation is only counted from the flag.
     if(out.momentum_bound_applied) {
       ++bound_activations;
     }
@@ -341,7 +344,7 @@ int main(int argc, char **argv) {
       ++bound_violations;
     }
 
-    /* cached vs uncached byte parity; second identical call exercises hit path */
+    // cached vs uncached byte parity; second identical call exercises hit path
     ghl_m1_neutrino_inelastic_coefficients wc1, wc2;
     memset(&wc1, 0, sizeof wc1);
     memset(&wc2, 0, sizeof wc2);
@@ -355,8 +358,8 @@ int main(int argc, char **argv) {
     }
     else {
       if(memcmp(&wc1, &out, sizeof out) != 0 || memcmp(&wc2, &wc1, sizeof wc1) != 0) {
-        ++cache_byte_mismatch; /* non-physical padding diagnostic only; named fields are
-                                  the contract */
+        ++cache_byte_mismatch; /* Byte comparisons include padding. Only named fields are
+                                  used to compare physical values. */
       }
       if(!same_coeff_fields(&wc1, &out) || !same_coeff_fields(&wc2, &wc1)) {
         ++cache_field_mismatch;
@@ -376,7 +379,7 @@ int main(int argc, char **argv) {
   cache_hits = ws.hits;
   cache_evals = ws.evaluations;
 
-  /* vacuum / inconsistent / disabled fallback at the real API boundary */
+  // vacuum / inconsistent / disabled fallback at the real API boundary
   ghl_m1_neutrino_rates r0 = first_rates;
   ghl_m1_neutrino_inelastic_coefficients z;
   memset(&z, 0xAB, sizeof z);

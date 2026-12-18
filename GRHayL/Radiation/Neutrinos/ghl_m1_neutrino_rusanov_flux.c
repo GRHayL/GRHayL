@@ -3,8 +3,10 @@
 #include "ghl_m1_neutrino_implicit.h"
 #include <float.h>
 
-/* When the velocity is subnormal, N*v can lose a representable
- * diffusive current. Check the inverse relation in that case. */
+/*
+ * When the velocity is subnormal, N*v can lose a representable
+ * diffusive current. Check the inverse relation in that case.
+ */
 static bool consistent_current(double N, double flux, double velocity) {
   if(N == 0.0) {
     return flux == 0.0;
@@ -18,7 +20,8 @@ static bool consistent_current(double N, double flux, double velocity) {
                   <= 128.0 * DBL_EPSILON * fmax(fabs(flux), fabs(expected));
 }
 
-/* Combined scalar N and E/F_i symmetric Rusanov flux across a single face.
+/*
+ * Combined scalar N and E/F_i symmetric Rusanov flux across a single face.
  * The caller supplies one nonnegative, undensitized speed that is applied to
  * all five components in the order {N, E, Fx, Fy, Fz}; the returned fluxes are
  * densitized with metric_face->sqrt_detgamma. No HLL envelope, star-state,
@@ -122,7 +125,7 @@ ghl_error_codes_t ghl_m1_compute_neutrino_rusanov_flux(
   double physical_E_R = 0.0;
   double physical_F_L[3];
   double physical_F_R[3];
-  /* Both closure tensors were validated against this face metric above. */
+  // Both closure tensors were validated against this face metric above.
   error = ghl_m1_compute_physical_flux_validated(
         metric_face, direction, &rad_state_L, closure_L, &physical_E_L, physical_F_L);
   if(error != ghl_success) {
@@ -155,8 +158,8 @@ ghl_error_codes_t ghl_m1_compute_neutrino_rusanov_flux(
     double weight = volume;
     if(volume > 1.0 && fabs(flux) < DBL_MIN
        && (fL != -fR || (left != right && speed > 0.0))) {
-      /* Apply the volume exponent before the scalar flux rounds to zero.
-       * Scale the speed or the states, whichever leaves room for the jump. */
+      // Apply the volume exponent before the scalar flux rounds to zero.
+      // Scale the speed or the states, whichever leaves room for the jump.
       const double scale = scalbn(1.0, ilogb(volume));
       const double scaled_L = speed <= 1.0 ? left : left * scale;
       const double scaled_R = speed <= 1.0 ? right : right * scale;

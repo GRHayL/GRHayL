@@ -81,9 +81,9 @@ ghl_error_codes_t ghl_m1_compute_harmonic_diffusion_coefficient(
     return ghl_error_m1_invalid_state;
   }
 
-  /* The harmonic mean of 1/(3 chi) is 2/[3 (chi_L + chi_R)].
-   * Scale the sum to avoid overflow and the loss of precision from
-   * multiplying two small diffusion coefficients. */
+  // The harmonic mean of 1/(3 chi) is 2/[3 (chi_L + chi_R)].
+  // Scale the sum to avoid overflow and the loss of precision from
+  // multiplying two small diffusion coefficients.
   const double scale = fmax(chi_tr_L, chi_tr_R);
   const double ratio = fmin(chi_tr_L, chi_tr_R) / scale;
   const double candidate = (2.0 / (3.0 * (1.0 + ratio))) / scale;
@@ -94,9 +94,11 @@ ghl_error_codes_t ghl_m1_compute_harmonic_diffusion_coefficient(
   return ghl_success;
 }
 
-/* The PSD caller supplies a finite symmetric matrix normalized to unit
+/*
+ * The PSD caller supplies a finite symmetric matrix normalized to unit
  * maximum entry. Keeping one sweep separate makes both the rotation and the
- * bounded iteration contract independently testable. */
+ * iteration limit independently testable.
+ */
 static bool ghl_m1_jacobi_sweep(void *workspace) {
   double (*B)[3] = workspace;
   const double eigen_tolerance = 64.0 * DBL_EPSILON;
@@ -173,8 +175,8 @@ ghl_error_codes_t ghl_m1_finish_scaled_norm_ratio(
     return ghl_error_m1_invalid_state;
   }
 
-  /* Combine exponents separately so representable results survive an
-   * overflowing or underflowing intermediate. */
+  // Combine exponents separately so representable results survive an
+  // overflowing or underflowing intermediate.
   const double recovered
         = ghl_m1_scaled_product_ratio(x_scale, root_A, scaled_norm, denom, false);
   if(!isfinite(recovered)) {

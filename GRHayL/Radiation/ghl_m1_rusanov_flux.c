@@ -51,8 +51,8 @@ ghl_error_codes_t ghl_m1_compute_physical_flux_validated(
     return ghl_error_m1_invalid_state;
   }
 
-  /* A beam carries every momentum component at the same coordinate
-   * speed as its energy. Cancel the shift before forming the dyad. */
+  // A beam carries every momentum component at the same coordinate
+  // speed as its energy. Cancel the shift before forming the dyad.
   double F_con[3];
   const bool beam = ghl_m1_get_beam_flux(metric_face, rad_state, closure, F_con);
   double candidate_F[3];

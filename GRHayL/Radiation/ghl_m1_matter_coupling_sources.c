@@ -20,8 +20,8 @@ ghl_error_codes_t ghl_m1_compute_matter_coupling_sources(
     return ghl_error_m1_invalid_state;
   }
 
-  /* Combine all three exponents before rounding. The lapse times the
-   * volume can exceed double range even when every source is finite. */
+  // Combine all three exponents before rounding. The lapse times the
+  // volume can exceed double range even when every source is finite.
   const double source_tildetau_candidate = -ghl_m1_scaled_product_ratio(
         metric->lapse, metric->sqrt_detgamma, interaction_sources->S_E, 1.0, false);
   if(!isfinite(source_tildetau_candidate)) {

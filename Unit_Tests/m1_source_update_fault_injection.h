@@ -17,12 +17,12 @@
 /*
  * The library's validated public inputs cannot force every defensive return
  * in the source update. Interpose selected helper results in this executable
- * so the actual shared-library code must reject them transactionally.
+ * so the shared library must reject them without changing the outputs.
  * These cases run only on Linux under __linux__: they require ELF symbol
  * interposition and dlsym(RTLD_NEXT). macOS builds omit the interposition
  * cases; ordinary source-update checks still execute there.
  * M1 exposes no public hook pointers for these cases: mutable/global hooks
- * would conflict with the caller-owned state in the public API. ELF
+ * would conflict with the caller's state in the public API. ELF
  * interposition is the accepted Linux-only injection mechanism; the ordinary
  * (non-interposition) source-update tests remain portable to macOS.
  */
@@ -130,7 +130,7 @@ ghl_error_codes_t ghl_m1_repair_neutrino_state(
       ghl_m1_neutrino_state *restrict state,
       ghl_m1_neutrino_diagnostics *restrict diagnostics) {
   ++repair_calls;
-  /* The first two exchanges belong to the independent updates. */
+  // The first two exchanges belong to the independent updates.
   if(stage == fault_pair_repair && assemble_calls == 2) {
     return ghl_error_m1_invalid_state;
   }
@@ -150,8 +150,8 @@ ghl_error_codes_t ghl_m1_repair_neutrino_state(
         = real(m1_params, nu_params, metric, state, diagnostics);
   if(status == ghl_success && stage == fault_changed_endpoint
      && repair_calls == endpoint_repair_call) {
-    /* A successful repair can invalidate a previously computed pressure.
-     * Change exactly one E/F component so each cache-key comparison matters. */
+    // A successful repair can invalidate a previously computed pressure.
+    // Change exactly one E/F component so each cache-key comparison matters.
     closures_before_repair = closure_calls;
     if(endpoint_component == 0) {
       state->E += 0.25;
@@ -169,7 +169,7 @@ ghl_error_codes_t ghl_m1_realizability_repair(
       ghl_m1_rad_state *restrict rad_state) {
   ++realizability_calls;
   if(stage == fault_repair_delegate) {
-    /* A failed delegate may have changed its private candidate already. */
+    // A failed delegate may have changed its private candidate already.
     rad_state->E = 3.0;
     rad_state->F[0] = 2.0;
     return ghl_error_m1_invalid_state;
@@ -183,10 +183,12 @@ ghl_error_codes_t ghl_m1_realizability_repair(
   return real(m1_params, metric, rad_state);
 }
 
-/* Selected-call counters keep the forced failures inside the source-update and
+/*
+ * Selected-call counters keep the forced failures inside the source-update and
  * pair final assembly windows. An untargeted call count trips fail_case so the
  * guards below are proven at the intended stages rather than anywhere the
- * shared helper is invoked. */
+ * shared helper is invoked.
+ */
 ghl_error_codes_t ghl_m1_neutrino_assemble_exchange(
       const ghl_m1_neutrino_state *restrict state_in,
       const ghl_m1_neutrino_state *restrict state_out,
@@ -199,8 +201,8 @@ ghl_error_codes_t ghl_m1_neutrino_assemble_exchange(
   if(stage == fault_thin_exchange || stage == fault_thick_exchange
      || (stage == fault_pair_exchange_first && assemble_calls == 3)
      || (stage == fault_pair_exchange_second && assemble_calls == 4)) {
-    /* Densitized exchange need not be representable after endpoint validation;
-     * this forced failure must roll the update or species packet back. */
+    // Densitized exchange need not be representable after endpoint validation;
+    // this forced failure must roll the update or species packet back.
     return ghl_error_m1_invalid_state;
   }
   typedef ghl_error_codes_t (*real_fn)(
@@ -226,10 +228,12 @@ ghl_error_codes_t ghl_m1_neutrino_derive_current_from_closure(
       ghl_m1_neutrino_current *restrict current) {
   ++current_calls;
 
-  /* The thick branch derives the endpoint current once before the number
+  /*
+   * The thick branch derives the endpoint current once before the number
    * policy and once inside the lepton delta. Both readings are defensive: the
    * stiff predictor and independent per-species stage already passed validated
-   * finite endpoints. */
+   * finite endpoints.
+   */
   if((stage == fault_thick_current && current_calls == 1)
      || (stage == fault_thick_lepton && current_calls == 2)) {
     return ghl_error_m1_invalid_state;
@@ -269,15 +273,17 @@ ghl_error_codes_t ghl_m1_finish_scaled_norm_ratio(
       abort();
     }
   }
-  /* ghl_m1_compute_eulerian_velocity is inlined, so the scaled-vector norm is
+  /*
+   * ghl_m1_compute_eulerian_velocity is inlined, so the scaled-vector norm is
    * its only interposable error conduit. The stiff predictor reads the same
    * velocity through the moments path, so the first norm failure under this
-   * stage can only be the thick/scattering dispatch recheck. */
+   * stage can only be the thick/scattering dispatch recheck.
+   */
   ++velocity_calls;
   if((stage == fault_velocity && velocity_calls == 1)
      || (stage == fault_jacobian_velocity && velocity_calls == jacobian_velocity_call)) {
-    /* ghl_m1_compute_eulerian_velocity maps any scaled-norm failure to
-     * ghl_error_u0_singular unconditionally. */
+    // ghl_m1_compute_eulerian_velocity maps any scaled-norm failure to
+    // ghl_error_u0_singular unconditionally.
     return ghl_error_m1_invalid_state;
   }
   return ghl_m1_real_finish_scaled_norm_ratio(
@@ -296,8 +302,8 @@ static void run_case(
   m1_setup_flat_metric(&metric);
   ghl_primitive_quantities prims = { 0 };
   if(stage == fault_velocity) {
-    /* A subluminal velocity keeps the physics valid; the interposed scaled-norm
-     * failure below is the only forced condition at this selected call. */
+    // A subluminal velocity keeps the physics valid; the interposed scaled-norm
+    // failure below is the only forced condition at this selected call.
     prims.vU[0] = 0.25;
     prims.u0 = 1.0;
   }
@@ -386,7 +392,8 @@ test_source_update_fault_injections(const ghl_m1_parameters *restrict m1_params)
  * The four counts below are the two independent per-species exchanges plus the
  * two final pair exchanges. The injection fires only on the final pair reads,
  * after both independent updates and the pair schedule all completed, so the
- * forced failure can only exercise the pair final rollback. */
+ * forced failure can only exercise the pair final rollback.
+ */
 static void run_pair_case(
       const ghl_m1_parameters *restrict m1_params,
       const fault_stage selected_stage,
@@ -467,8 +474,8 @@ static void test_jacobian_velocity_failure(const ghl_m1_parameters *params) {
   };
   const double U[4] = { 1., 0.25, 0., 0. };
   double matrix[4][4];
-  /* The final norm in the analytic assembly recovers the fluid velocity
-   * after differentiating the pressure. Locate it with a successful solve. */
+  // The final norm in the analytic assembly recovers the fluid velocity
+  // after differentiating the pressure. Locate it with a successful solve.
   velocity_calls = 0;
   M1_TEST_REQUIRE(
         ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure(
@@ -497,7 +504,7 @@ static void test_repaired_endpoint_closure(const ghl_m1_parameters *params) {
   const ghl_m1_neutrino_rates rates
         = { .species = ghl_m1_neutrino_nux, .n_eq = 1., .J_eq = 1., .mean_energy = 1. };
   const ghl_m1_neutrino_state input = { .E = 1., .N = 1., .F = { 0.1, 0., 0. } };
-  /* Fail the number repair after the energy and flux repair succeeded. */
+  // Fail the number repair after the energy and flux repair succeeded.
   {
     ghl_m1_neutrino_state out;
     ghl_m1_neutrino_exchange exchange;
@@ -554,8 +561,8 @@ static void test_repaired_endpoint_closure(const ghl_m1_parameters *params) {
         }
       }
       if(implicit && endpoint_component == 0) {
-        /* The control recorded the last pressure evaluation before repair.
-         * Fail that same call after the ordinary Newton solve converges. */
+        // The control recorded the last pressure evaluation before repair.
+        // Fail that same call after the ordinary Newton solve converges.
         stage = fault_implicit_endpoint_closure;
         closure_calls = repair_calls = 0;
         ghl_m1_neutrino_diagnostics diagnostics = { 0 };
@@ -596,8 +603,8 @@ static void test_time_integrator_closure_failure(const ghl_m1_parameters *params
   const ghl_m1_source_integrator_controls controls
         = { .time = { ghl_m1_time_integrator_backward_euler, .5, 0., .25, 4 } };
   stage = fault_time_integrator_closure;
-  /* The checked closure is requested for the initial current and again for
-   * the first energy stage. Both failures must leave outputs untouched. */
+  // The checked closure is requested for the initial current and again for
+  // the first energy stage. Both failures must leave outputs untouched.
   for(time_integrator_closure_call = 1; time_integrator_closure_call <= 2;
       ++time_integrator_closure_call) {
     closure_calls = 0;

@@ -10,10 +10,12 @@
 #include <stdint.h>
 #include <string.h>
 
-/* The table contains positive dimensionless rates. All expensive two-energy
+/*
+ * The table contains positive dimensionless rates. All expensive two-energy
  * kernel quadrature is offline. A moment-matched Fermi-Dirac spectrum determines the
  * lookup; neither weak-equilibrium degeneracy nor a leakage emissivity is
- * substituted for the transported number. */
+ * substituted for the transported number.
+ */
 
 /* Evaluate the degree-five fit at the normalized cell coordinate using Horner's rule. */
 static double direct_polynomial(const double p[6], const double u) {
@@ -44,18 +46,22 @@ static double direct_slope(const double p[6], const double u) {
   return (((5.0 * p[5] * u + 4.0 * p[4]) * u + 3.0 * p[3]) * u + 2.0 * p[2]) * u + p[1];
 }
 
-/* Stay farther from sharp decisions than the measured interpolation error,
- * using the existing physical table's rounding allowance. */
+/*
+ * Stay farther from sharp decisions than the measured interpolation error,
+ * using the existing physical table's rounding allowance.
+ */
 static bool direct_interior(double x, double low, double high) {
   const double margin = 256.0 * DBL_EPSILON * fmax(1.0, fmax(fabs(low), fabs(high)));
   return x > low + margin && x < high - margin;
 }
 
-/* From normalized moments, F2(eta_eq) = n, and the excess
+/*
+ * From normalized moments, F2(eta_eq) = n, and the excess
  * log(j) - (4/3) log(n) - log(3^(4/3)/4) depends only on transported eta.
  * Tabulating log(F2) against log(excess) gives log(Tnu/T) without solving
  * for transported eta. The number-equilibrium map supplies eta_eq and F3.
- * Both fits are restricted to the interior of the physical lookup domain. */
+ * Both fits are restricted to the interior of the physical lookup domain.
+ */
 static bool direct_coordinates(
       double n,
       double j,
@@ -98,8 +104,8 @@ static bool direct_coordinates(
                       / (GHL_NEPS_TAIL_TRANSPORT_HIGH - GHL_NEPS_TAIL_TRANSPORT_LOW);
     const double pos
           = (log_excess - GHL_NEPS_TAIL_TRANSPORT_LOW) * (transport_scale / 2);
-    /* The tail spans [-10,-6) with 256 cells. In binary arithmetic the
-     * offset from -10 and the scale by 64 are both exact. */
+    // The tail spans [-10,-6) with 256 cells. In binary arithmetic the
+    // offset from -10 and the scale by 64 are both exact.
     tr_index = (int)pos;
 #if FLT_RADIX != 2
     if(tr_index >= GHL_NEPS_TAIL_COUNT) {
@@ -120,13 +126,13 @@ static bool direct_coordinates(
     p = neps_direct_transport[tr_index][0];
   }
   const double ltheta = (ln - direct_polynomial(p, tr_u)) / 3.0;
-  /* Propagate the original Pauli cancellation allowance through log(excess)
-   * and the local polynomial. Degenerate spectra magnify that cancellation. */
+  // Propagate the original Pauli cancellation allowance through log(excess)
+  // and the local polynomial. Degenerate spectra magnify that cancellation.
   const double pauli_error
         = 16.0 * DBL_EPSILON * (1.0 + fabs(lj) + (4.0 / 3.0) * fabs(ln));
-  /* On |u|<=1 the sum of absolute derivative coefficients bounds
-   * the degree-five polynomial's slope. The generator rounds that global
-   * bound upward to a power of two. */
+  // On |u|<=1 the sum of absolute derivative coefficients bounds
+  // the degree-five polynomial's slope. The generator rounds that global
+  // bound upward to a power of two.
   const double low = electron ? ghl_neps_cold_log_theta[0] : ghl_neps_log_theta[0];
   const double high = ghl_neps_log_theta[GHL_NEPS_THETA_COUNT - 1];
   const double error = 16 * (pauli_error / excess);
@@ -141,8 +147,8 @@ static bool direct_coordinates(
   }
   *log_theta = ltheta;
   if(near_thermal) {
-    /* Preserve the sign of J_eq-J with the same solve as the fallback.
-     * A failed solve invalidates the entire coordinate tuple. */
+    // Preserve the sign of J_eq-J with the same solve as the fallback.
+    // A failed solve invalidates the entire coordinate tuple.
     return ghl_m1_neutrino_fermi_dirac_equilibrium(n, eta_eq, j_eq)
            == ghl_m1_neutrino_fermi_dirac_success;
   }
@@ -151,9 +157,11 @@ static bool direct_coordinates(
   return true;
 }
 
-/* Return the offset within one segment of the piecewise uniform electron
+/*
+ * Return the offset within one segment of the piecewise uniform electron
  * axis. Scalar bracketing truncates the local offset before adding the
- * integer origin. The three-axis interpolation needs the full coordinate. */
+ * integer origin. The three-axis interpolation needs the full coordinate.
+ */
 static inline double electron_axis_offset(const double eta, int *origin) {
   if(eta < -5.0) {
     *origin = 0;
@@ -184,8 +192,8 @@ static void bracket_in_range(
       double x,
       int *index,
       double *weight) {
-  /* Piecewise regular axes give a cheap proposed interval. The actual
-   * endpoints decide the interval, including ties and roundoff near nodes. */
+  // Piecewise regular axes give a cheap proposed interval. The actual
+  // endpoints decide the interval, including ties and roundoff near nodes.
   int guess;
   if(axis == ghl_neps_eta_e) {
     guess = electron_axis_cell(x);
@@ -196,8 +204,8 @@ static void bracket_in_range(
   if(guess >= size - 1) {
     guess = size - 2;
   }
-  /* A miss still bounds the remaining search, including on the
-   * nonuniform heavy-flavor tail. Keep the upper endpoint in the last cell. */
+  // A miss still bounds the remaining search, including on the
+  // nonuniform heavy-flavor tail. Keep the upper endpoint in the last cell.
   int lo = 0, hi = size - 1;
   if(x < axis[guess]) {
     hi = guess;
@@ -229,7 +237,7 @@ bracket(const double *axis, const int size, double x, int *index, double *weight
   }
   const double lo_edge = axis[0], hi_edge = axis[size - 1];
   if(x < lo_edge || x > hi_edge) {
-    /* The roundoff allowance is scaled by the full axis. */
+    // The roundoff allowance is scaled by the full axis.
     const double edge = x < lo_edge ? lo_edge : hi_edge;
     const double tolerance
           = 256.0 * DBL_EPSILON * fmax(1.0, fmax(fabs(lo_edge), fabs(hi_edge)));
@@ -242,16 +250,18 @@ bracket(const double *axis, const int size, double x, int *index, double *weight
   return true;
 }
 
-/* The fast path proposes a cell on each uniform or piecewise uniform
- * axis. Use original endpoint checks and roundoff fallback near boundaries. */
+/*
+ * The fast path proposes a cell on each uniform or piecewise uniform
+ * axis. Use original endpoint checks and roundoff fallback near boundaries.
+ */
 static inline bool bracket_electron_axis(double x, int *index, double *weight) {
   if(!(x > -10.0 && x < 30.0)) {
     return bracket(ghl_neps_eta_e, GHL_NEPS_ELECTRON_COUNT, x, index, weight);
   }
   const int cell = electron_axis_cell(x);
-  /* The three cell maps are monotone and exact at grid nodes. The last
-   * segment's subtraction is exact near 30, so x < 30 selects a valid cell.
-   * Roundoff can promote x just below an interior node to that node. */
+  // The three cell maps are monotone and exact at grid nodes. The last
+  // segment's subtraction is exact near 30, so x < 30 selects a valid cell.
+  // Roundoff can promote x just below an interior node to that node.
   if(x < ghl_neps_eta_e[cell]) {
     return bracket(ghl_neps_eta_e, GHL_NEPS_ELECTRON_COUNT, x, index, weight);
   }
@@ -263,8 +273,8 @@ static inline bool bracket_electron_axis(double x, int *index, double *weight) {
 /* The caller has already clamped the number coordinate to the table. */
 static inline void bracket_number_axis(double x, int *index, double *weight) {
   int cell = (int)number_axis_coordinate(x);
-  /* Every node maps exactly to its integer coordinate. Monotonic rounding
-   * can promote a value just below a node to that node's integer. */
+  // Every node maps exactly to its integer coordinate. Monotonic rounding
+  // can promote a value just below a node to that node's integer.
   if(cell == GHL_NEPS_NUMBER_COUNT - 1 || x < ghl_neps_eta_eq[cell]) {
     --cell;
   }
@@ -272,8 +282,10 @@ static inline void bracket_number_axis(double x, int *index, double *weight) {
   *weight = (x - ghl_neps_eta_eq[cell]) * 2.0;
 }
 
-/* Clamp only inside the existing roundoff envelope. The grid axes have
- * fixed uniform steps or the three documented electron spacings. */
+/*
+ * Clamp only inside the existing roundoff envelope. The grid axes have
+ * fixed uniform steps or the three documented electron spacings.
+ */
 static inline bool clamp_axis(double *x, const double lo, const double hi) {
   if(!isfinite(*x)) {
     return false;
@@ -344,8 +356,10 @@ accumulate_log_rates(int e, int n, int t, double w, double log_rates[2]) {
   }
 }
 
-/* Interpolate the two log rates quadratically in electron degeneracy and
- * linearly in number degeneracy and log temperature ratio. */
+/*
+ * Interpolate the two log rates quadratically in electron degeneracy and
+ * linearly in number degeneracy and log temperature ratio.
+ */
 static void interpolate_heavy_pair(
       const int index[3],
       const double fraction[3],
@@ -388,16 +402,20 @@ static uint32_t projected_log_codes(const unsigned char node[4]) {
          | ((uint32_t)node[3] << 24);
 }
 
-/* Split a convex interpolation of uint16 codes into a tabulated exponent
- * and a cubic remainder. Its relative error is below 1.6e-10. */
+/*
+ * Split a convex interpolation of uint16 codes into a tabulated exponent
+ * and a cubic remainder. Its relative error is below 1.6e-10.
+ */
 static double exp_quantized_log(const double code) {
   const int k = (int)(code * (1.0 / 32));
   const double y = (code - 32.0 * k) * (1.0 / 4096);
   return neps_exp_grid[k] * (1.0 + y * (1.0 + y * (0.5 + y / 6.0)));
 }
 
-/* The shared cold/warm axis contains only one seam plane. Use the original
- * bracket for domain checks, then select a subcell on the refined grid. */
+/*
+ * The cold and warm tables share one temperature plane. Use the original
+ * bracket for domain checks, then select a subcell on the refined grid.
+ */
 static void interpolate_electron_pair(
       const int species,
       const int index[3],
@@ -454,7 +472,7 @@ ghl_error_codes_t ghl_m1_neutrino_inelastic_equilibrium_moments(
   const long double unit
         = multiplicity * GHL_NEPS_A_NM * T * T * T * length_nm * length_nm * length_nm;
   const long double n = unit * F2, J = unit * T * F3 * 1.602176634e-6L / E0;
-  /* Check the upper bounds before narrowing and the lower bounds after rounding. */
+  // Check the upper bounds before narrowing and the lower bounds after rounding.
   if(!(n <= DBL_MAX && J <= DBL_MAX && (double)n > 0.0 && (double)J > 0.0)) {
     return ghl_error_m1_microphysics_failure;
   }
@@ -463,8 +481,10 @@ ghl_error_codes_t ghl_m1_neutrino_inelastic_equilibrium_moments(
   return ghl_success;
 }
 
-/* Same-material electron flavors can reuse the binary64 unit factors and
- * electron-axis bracket. Acquire both only when their normal checks run. */
+/*
+ * Same-material electron flavors can reuse the binary64 unit factors and
+ * electron-axis bracket. Acquire both only when their normal checks run.
+ */
 typedef struct {
   double number_unit, energy_unit, rate_scale, electron_weight;
   int electron_index;
@@ -490,8 +510,8 @@ ghl_error_codes_t ghl_m1_neutrino_inelastic_narrow(
       double J,
       bool preserve_J,
       ghl_m1_neutrino_inelastic_coefficients *result) {
-  /* Check the range before conversion and positivity after rounding to double.
-   * A positive T^5 rate can round to zero even when the moments are normal. */
+  // Check the range before conversion and positivity after rounding to double.
+  // A positive T^5 rate can round to zero even when the moments are normal.
   if(!(fabsl(lambda) <= DBL_MAX && (double)lambda > 0.0 && fabsl(drag) <= DBL_MAX
        && (double)drag > 0.0 && fabsl(equilibrium) <= DBL_MAX
        && (double)equilibrium > 0.0)) {
@@ -523,10 +543,12 @@ ghl_error_codes_t ghl_m1_neutrino_inelastic_source(
   if(!isfinite(result->energy_source)) {
     return ghl_error_m1_invalid_state;
   }
-  /* Exact l=0 coefficients obey Q+Gamma_H J >= 0. Preserve this inequality
+  /*
+   * Exact l=0 coefficients obey Q+Gamma_H J >= 0. Preserve this inequality
    * after independent interpolation, so cooling cannot outrun flux damping
    * and turn an admissible rest-frame beam into |F|>E. The diagnostic exposes
-   * any use of the bound; it is not a validation claim for angular dynamics. */
+   * any use of the bound; it is not a validation claim for angular dynamics.
+   */
   if(result->energy_source < 0.0) {
     const double minimum_drag = -result->energy_source / J;
     if(result->momentum_relaxation < minimum_drag) {
@@ -552,8 +574,8 @@ static ghl_error_codes_t evaluate_coefficients(
     *coefficients = result;
     return ghl_success;
   }
-  /* The warm table blocks follow the M1 species order. The cold extension
-   * only has electron-flavor blocks. */
+  // The warm table blocks follow the M1 species order. The cold extension
+  // only has electron-flavor blocks.
   if((unsigned)rates->species >= ghl_m1_neutrino_species_count) {
     return ghl_error_m1_microphysics_failure;
   }
@@ -569,12 +591,12 @@ static ghl_error_codes_t evaluate_coefficients(
     if(J != 0.0 || n_com != 0.0) {
       return ghl_error_m1_invalid_state;
     }
-    /* No seed neutrinos, no scattering, and no spontaneous source. */
+    // No seed neutrinos, no scattering, and no spontaneous source.
     *coefficients = result;
     return ghl_success;
   }
-  /* A cached J_eq may come from either reconstruction. Reuse only an
-   * exact-key result so the exact fallback is independent of call history. */
+  // A cached J_eq may come from either reconstruction. Reuse only an
+  // exact-key result so the exact fallback is independent of call history.
   const bool calibrated
         = rates->inelastic_energy_scale != 0.0 || rates->inelastic_number_scale != 0.0;
   const bool at_equilibrium_number = calibrated && n_com == rates->n_eq;
@@ -622,9 +644,9 @@ static ghl_error_codes_t evaluate_coefficients(
         material->units_ready = true;
       }
     }
-    /* Scale the common per-species units exactly for the four heavy
-     * flavors. Keep the long-double path near thermal equilibrium, where
-     * a rounded coordinate could change the sign of energy exchange. */
+    // Scale the common per-species units exactly for the four heavy
+    // flavors. Keep the long-double path near thermal equilibrium, where
+    // a rounded coordinate could change the sign of energy exchange.
     if(!electron) {
       n_unit *= 4.;
       energy_unit *= 4.;
@@ -660,9 +682,9 @@ static ghl_error_codes_t evaluate_coefficients(
     if(rates->inelastic_energy_scale != 0.0) {
       exact_energy_unit *= rates->inelastic_energy_scale;
     }
-    /* Validated scales are positive when present. The units use at most
-     * four powers of T and one scale. The fixed unit factors and their
-     * intermediate products lie between 2^-256 and 2^256. */
+    // Validated scales are positive when present. The units use at most
+    // four powers of T and one scale. The fixed unit factors and their
+    // intermediate products lie between 2^-256 and 2^256.
 #if FLT_RADIX != 2 || LDBL_MAX_EXP <= 5 * DBL_MAX_EXP + 256 \
       || LDBL_MIN_EXP >= 5 * (DBL_MIN_EXP - DBL_MANT_DIG) - 256
     if(!isfinite(n_unit) || !isfinite(exact_energy_unit) || n_unit <= 0.0L
@@ -687,12 +709,12 @@ static ghl_error_codes_t evaluate_coefficients(
       }
       const ghl_m1_neutrino_fermi_dirac_status_t reconstruction
             = ghl_m1_neutrino_fermi_dirac_reconstruct(n, j, &theta, &eta_nu);
-      /* The exact Pauli limit is a valid Fermi-Dirac state below the lookup range. */
+      // The exact Pauli limit is a valid Fermi-Dirac state below the lookup range.
       if(reconstruction == ghl_m1_neutrino_fermi_dirac_success && theta == 0.0
          && may_omit) {
         return outside_radiation_domain(true, coefficients);
       }
-      /* Successful reconstruction gives a finite temperature, including zero. */
+      // Successful reconstruction gives a finite temperature, including zero.
       if(reconstruction != ghl_m1_neutrino_fermi_dirac_success || theta <= 0.0) {
         return ghl_error_m1_invalid_state;
       }
@@ -712,7 +734,7 @@ static ghl_error_codes_t evaluate_coefficients(
 
   const double cold_edge = electron ? ghl_neps_cold_log_theta[0] : ghl_neps_log_theta[0];
   const double hot_edge = ghl_neps_log_theta[GHL_NEPS_THETA_COUNT - 1];
-  /* Fixed-number inversion can amplify moment roundoff near degeneracy. */
+  // Fixed-number inversion can amplify moment roundoff near degeneracy.
   const double temperature_tolerance = 1.0e-10;
   if(log_theta < cold_edge) {
     if(log_theta < cold_edge - temperature_tolerance) {
@@ -753,7 +775,7 @@ static ghl_error_codes_t evaluate_coefficients(
     }
     bracket_number_axis(eta_eq, &index[1], &weight[1]);
 
-    /* Cold and warm tables share the plane at Tnu/T = 0.25. */
+    // Cold and warm tables share the plane at Tnu/T = 0.25.
     const double seam = ghl_neps_log_theta[0];
     if(log_theta < seam - 256.0 * DBL_EPSILON * fabs(seam)) {
       bracket_in_range(
@@ -761,8 +783,8 @@ static ghl_error_codes_t evaluate_coefficients(
             &weight[2]);
     }
     else {
-      /* The temperature was bounded above. Within the seam tolerance,
-       * use the shared first plane of the warm and cold tables. */
+      // The temperature is within bounds. Near the shared temperature plane,
+      // use the shared first plane of the warm and cold tables.
       bracket_in_range(
             ghl_neps_log_theta, GHL_NEPS_THETA_COUNT, fmax(log_theta, seam), &index[2],
             &weight[2]);

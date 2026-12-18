@@ -9,9 +9,8 @@
 #include "m1_test_utils.h"
 
 /*
- * Direct property and boundary coverage for the optional M1 diffusion
- * helpers. The test checks Jthick, harmonic diffusion coefficients, metric
- * face distances, and transactional rejection of invalid inputs.
+ * Check Jthick, harmonic diffusion coefficients and metric face distances.
+ * Invalid inputs must leave the diffusion outputs unchanged.
  */
 
 static void fail_test(const char *message) {
@@ -63,8 +62,8 @@ static void check_thin_limit_speed(const ghl_metric_quantities *metric) {
     M1_TEST_CHECK(speed == 1.0);
   }
 
-  /* The normal light-cone component is representable even when malformed
-   * transverse metric components overflow flux raising or normalization. */
+  // The normal light-cone component is representable even when malformed
+  // transverse metric components overflow flux raising or normalization.
   bad = *metric;
   bad.gammaUU[1][1] = DBL_MAX;
   const ghl_m1_rad_state large_transverse = { .E = 1.0, .F = { 0.0, 2.0, 0.0 } };
@@ -79,8 +78,8 @@ static void check_thin_limit_speed(const ghl_metric_quantities *metric) {
         &bad, &transverse, ghl_m1_dirn0, &speed));
   M1_TEST_CHECK(speed == 1.0);
 
-  /* Here the projected direction is finite but multiplying it by the lapse
-   * overflows. The raw normal light-cone speed is still representable. */
+  // Here the projected direction is finite but multiplying it by the lapse
+  // overflows. The raw normal light-cone speed is still representable.
   bad.gammaUU[1][1] = 1.0;
   bad.gammaUU[0][1] = bad.gammaUU[1][0] = 2.0;
   bad.lapse = DBL_MAX;
@@ -88,8 +87,8 @@ static void check_thin_limit_speed(const ghl_metric_quantities *metric) {
         &bad, &transverse, ghl_m1_dirn0, &speed));
   M1_TEST_CHECK(speed == DBL_MAX);
 
-  /* Only the upper triangle enters the x projection here. A malformed
-   * asymmetric metric can overflow the projection or the lapse product. */
+  // Only the upper triangle enters the x projection here. A malformed
+  // asymmetric metric can overflow the projection or the lapse product.
   bad.gammaUU[1][0] = 0;
   for(int i = 0; i < 2; ++i) {
     bad.gammaUU[0][1] = i ? DBL_MAX : 2;
@@ -99,7 +98,7 @@ static void check_thin_limit_speed(const ghl_metric_quantities *metric) {
     M1_TEST_CHECK(speed == DBL_MAX);
   }
 
-  /* Restore a nearly transverse projection with the lapse. */
+  // Restore a nearly transverse projection with the lapse.
   bad = *metric;
   bad.gammaUU[0][0] = 0x1p-1040;
   bad.lapse = 0x1p600;
@@ -108,7 +107,7 @@ static void check_thin_limit_speed(const ghl_metric_quantities *metric) {
         &bad, &faint, ghl_m1_dirn0, &speed));
   M1_TEST_CHECK(speed == 0x1p-440);
 
-  /* If the original norm cannot be represented, retain the cone. */
+  // If the original norm cannot be represented, retain the cone.
   bad.gammaUU[1][1] = 0.0625;
   faint.F[0] = faint.F[1] = nextafter(0.0, 1.0);
   ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
@@ -504,7 +503,7 @@ static void check_diffusion_transport_boundaries(
     }
   }
 
-  /* Each early successful return also supports an omitted blend output. */
+  // Each early successful return also supports an omitted blend output.
   for(int no_op = 0; no_op < 3; ++no_op) {
     corrected = 17.0;
     if(ghl_m1_compute_diffusion_flux(
@@ -769,8 +768,8 @@ static void check_shifted_diffusion(const ghl_m1_parameters *params) {
   ghl_metric_quantities metric;
   ghl_initialize_metric(15, 8, 0, 0, 1, 0, 0, 1, 0, 1, &metric);
   const double velocity[3] = { 0.5, 0.5, 0.5 };
-  /* With W=2 the advective flux is 8J/3. Exercise a subnormal
-   * advection, a subnormal lapse product and exact shift cancellation. */
+  // With W=2 the advective flux is 8J/3. Exercise a subnormal
+  // advection, a subnormal lapse product and exact shift cancellation.
   const double rest[3] = { 0 };
   const double grad[3] = { 1 };
   double result;
@@ -808,7 +807,7 @@ static void check_shifted_diffusion(const ghl_m1_parameters *params) {
               1, 1, &result, NULL)
         == ghl_success);
   M1_TEST_CHECK(result == 0);
-  /* Overflow in alpha F_adv is offset by the small volume. */
+  // Overflow in alpha F_adv is offset by the small volume.
   metric.lapse = 0x1p1022;
   metric.betaU[0] = 0;
   metric.sqrt_detgamma = 0.125;
@@ -819,8 +818,8 @@ static void check_shifted_diffusion(const ghl_m1_parameters *params) {
         == ghl_success);
   M1_TEST_CHECK(result == 0x1p1022);
   ghl_initialize_metric(15, 8, 0, 0, 1, 0, 0, 1, 0, 1, &metric);
-  /* W = 2, J = 3 gives F_adv = 8 and E = 15. The shift cancels
-   * advection, leaving only -alpha W D (1 + Vx^2) grad_x J. */
+  // W = 2, J = 3 gives F_adv = 8 and E = 15. The shift cancels
+  // advection, leaving only -alpha W D (1 + Vx^2) grad_x J.
   for(int sign = -1; sign <= 1; ++sign) {
     const double gradient[3] = { sign, 0, 0 };
     double flux;
@@ -928,8 +927,8 @@ int main(int argc, char **argv) {
     fail_test("below-threshold diffusion gate was not an exact no-op");
   }
 
-  /* At the threshold the active branch is selected, including E_floor in the
-   * shift term. This is a pinned independent oracle for the entire blend. */
+  // At the threshold the active branch is selected, including E_floor in the
+  // shift term. Check the full blend against the reference value.
   if(ghl_m1_compute_diffusion_flux(
            &params, &flat_metric, ghl_m1_dirn0, 0.7, 0.06, 0.8, true, 0.92, true, grad,
            1.0, V_static, 0.5, 1.0 / 6.0, 0.5, &corrected, &a_face)
@@ -980,7 +979,7 @@ int main(int argc, char **argv) {
   check_close(a_face, expected_a, "moving blend factor mismatch");
   check_close(corrected, moving_expected, "moving corrected flux mismatch");
 
-  /* An invalid face velocity is a deliberate no-op, not a published flux. */
+  // An invalid face velocity must leave the flux unchanged.
   const double invalid_V[3] = { 1.0, 0.0, 0.0 };
   if(ghl_m1_compute_diffusion_flux(
            &params, &flat_metric, ghl_m1_dirn0, 0.42, 1.0, 0.8, true, 0.9, true, grad,
@@ -989,8 +988,8 @@ int main(int argc, char **argv) {
      || corrected != 0.42 || a_face != 1.0) {
     fail_test("invalid face velocity did not take the documented no-op path");
   }
-  /* An indefinite face metric makes the quadratic contraction negative, so
-   * the velocity gate must reject the negative-norm arm. */
+  // An indefinite face metric makes the quadratic contraction negative, so
+  // the velocity check must reject a negative norm.
   ghl_metric_quantities indefinite_metric = flat_metric;
   indefinite_metric.gammaDD[0][0] = -1.0;
   indefinite_metric.gammaUU[0][0] = -1.0;

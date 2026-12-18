@@ -81,12 +81,12 @@ ghl_error_codes_t ghl_m1_compute_neutrino_species_tmunu_lowered(
     return ghl_error_m1_invalid_state;
   }
 
-  /* Lower-triangle entries stay zero, preserving the canonical
-   * ghl_stress_energy upper-triangle read contract. */
+  // Only the upper triangle of ghl_stress_energy is read.
+  // Leave the lower triangle zero.
   ghl_stress_energy candidate = { 0 };
   ghl_stress_energy tensors[3] = { 0 };
   for(int species = 0; species < 3; ++species) {
-    /* A zero E/F state contributes zero tensor, irrespective of N. */
+    // A zero E/F state contributes zero tensor, irrespective of N.
     if(states[species].E == 0.0 && states[species].F[0] == 0.0
        && states[species].F[1] == 0.0 && states[species].F[2] == 0.0) {
       continue;
@@ -113,8 +113,8 @@ ghl_error_codes_t ghl_m1_compute_neutrino_species_tmunu_lowered(
 
   for(int mu = 0; mu < 4; ++mu) {
     for(int nu = mu; nu < 4; ++nu) {
-      /* Add opposite signs first when possible to avoid intermediate
-       * overflow. Keep both rounding errors through cancellation. */
+      // Add opposite signs first when possible to avoid intermediate
+      // overflow. Keep both rounding errors through cancellation.
       const double a = tensors[0].T4[mu][nu];
       const double b = tensors[1].T4[mu][nu];
       const double c = tensors[2].T4[mu][nu];

@@ -16,31 +16,30 @@ extern "C" {
  * @brief Pointwise composition of grey neutrino M1 stress-energy tensors for
  *        host spacetime coupling.
  *
- * These operations take canonical undensitized pointwise inputs (metric,
+ * Supply undensitized values at one point (metric,
  * fluid primitives, and per-species neutrino states) and return neutrino
  * stress-energy contributions. They are host-neutral: number-density floor
  * policy, densitization, species aggregation beyond the fixed grey
- * three-species sum, storage packing, and grid publication remain caller or
+ * three-species sum, storage layout, and writing to the grid remain caller or
  * host responsibilities.
  */
 
-/** @ingroup m1_closure
- *
- * Compose one species of neutrino stress-energy from canonical undensitized
+/**
+ * @ingroup m1_closure
+ * @brief Compute one species' neutrino stress-energy from undensitized
  * pointwise inputs.
  *
  * This runs the M1 closure solve from @p m1_params, @p metric, @p prims, and
  * the E/F moments of @p state, then builds the contravariant stress-energy
  * tensor R^{mu nu} with spacetime indices 0 through 3. As with
- * ghl_m1_compute_neutrino_stress_energy, this E/F-only path intentionally
+ * ghl_m1_compute_neutrino_stress_energy, this E/F-only calculation
  * ignores state->N and any number-floor policy; species summation and
  * number-state policy belong to the caller.
  *
  * The fluid primitives and the state E/F_i are validated for finiteness, and
- * the composed candidate is verified finite before publication. Output is
+ * all tensor components must be finite. The result is
  * written into every symmetric entry of ghl_stress_energy::T4, so both
- * T4[mu][nu] and T4[nu][mu] are populated (a superset of the canonical
- * upper-triangle contract).
+ * T4[mu][nu] and T4[nu][mu] contain the same value.
  *
  * On every error @p Rmunu is unchanged.
  *
@@ -49,7 +48,7 @@ extern "C" {
  * @param prims     Pointwise fluid primitives; required.
  * @param state     Per-species neutrino state supplying E/F moments; required.
  * @param Rmunu     Output contravariant neutrino stress-energy; required.
- * @return @c ghl_success on publication, @c ghl_error_m1_null_pointer for a
+ * @return @c ghl_success on success, @c ghl_error_m1_null_pointer for a
  *         NULL required pointer, @c ghl_error_m1_invalid_state for nonfinite
  *         inputs or a nonfinite candidate, or the first error returned by the
  *         closure solve or stress-energy construction.
@@ -61,9 +60,9 @@ ghl_error_codes_t ghl_m1_compute_neutrino_species_stress_energy(
       const ghl_m1_neutrino_state *restrict state,
       ghl_stress_energy *restrict Rmunu);
 
-/** @ingroup m1_closure
- *
- * Compose the covariant T_{mu nu} stress-energy tensor of one M1 state
+/**
+ * @ingroup m1_closure
+ * @brief Compose the covariant T_{mu nu} stress-energy tensor of one M1 state
  * directly, from the actual closure and moments.
  *
  * The assembled Eulerian identities use the same E/F moments and the same
@@ -79,11 +78,10 @@ ghl_error_codes_t ghl_m1_compute_neutrino_species_stress_energy(
  *
  * Shared input validation follows ghl_m1_compute_stress_energy: non-NULL inputs,
  * the shared realizability cone on @p rad_state, and the closure finiteness,
- * trace and symmetry contract of
+ * trace and symmetry checks in
  * ghl_m1_validate_closure_tensor. The composed candidate is verified finite
- * before publication. Output is written into every symmetric entry of
- * ghl_stress_energy::T4, so both T4[mu][nu] and T4[nu][mu] are populated (a
- * superset of the canonical upper-triangle contract).
+ * before writing every symmetric entry of
+ * ghl_stress_energy::T4, including the lower triangle.
  *
  * On every error @p Rmunu_lowered is unchanged.
  *
@@ -92,7 +90,7 @@ ghl_error_codes_t ghl_m1_compute_neutrino_species_stress_energy(
  * @param rad_state     Eulerian E/F moments of the state; required.
  * @param closure       Contravariant closure pressure of the state; required.
  * @param Rmunu_lowered Output covariant stress-energy tensor; required.
- * @return @c ghl_success on publication, @c ghl_error_m1_null_pointer for a
+ * @return @c ghl_success on success, @c ghl_error_m1_null_pointer for a
  *         NULL required pointer, @c ghl_error_m1_invalid_metric for a
  *         nonpositive or nonfinite lapse, @c ghl_error_m1_invalid_state for
  *         nonfinite inputs or a nonfinite candidate, or the first error
@@ -105,9 +103,9 @@ ghl_error_codes_t ghl_m1_compute_stress_energy_covariant(
       const ghl_m1_closure *restrict closure,
       ghl_stress_energy *restrict Rmunu_lowered);
 
-/** @ingroup m1_closure
- *
- * Compose the whole covariant T_{mu nu} tensor summed over the three grey
+/**
+ * @ingroup m1_closure
+ * @brief Compose the whole covariant T_{mu nu} tensor summed over the three grey
  * neutrino species.
  *
  * The neutrino states are undensitized. For each species the closure is
@@ -118,11 +116,11 @@ ghl_error_codes_t ghl_m1_compute_stress_energy_covariant(
  * irrespective of its N.
  *
  * The independent (upper-triangle) entries of @p Rmunu_lowered are written
- * following the canonical ghl_stress_energy packing, so readers must use
+ * following the ghl_stress_energy storage order, so readers must use
  * T4[min(mu,nu)][max(mu,nu)]. Adding a matter base, compact ten-component
- * packing, and grid publication remain host responsibilities.
+ * packing, and writing to the grid remain host responsibilities.
  *
- * The computation is transactional: any NULL input, any failing species, or
+ * A NULL input, a failed species calculation, or
  * a nonfinite component leaves @p Rmunu_lowered unchanged.
  *
  * @param m1_params         M1 closure parameters; required.
@@ -131,7 +129,7 @@ ghl_error_codes_t ghl_m1_compute_stress_energy_covariant(
  * @param states            Three grey species neutrino states; required.
  * @param Rmunu_lowered     Output covariant species-summed neutrino tensor;
  *                          required.
- * @return @c ghl_success on publication, @c ghl_error_m1_null_pointer for a
+ * @return @c ghl_success on success, @c ghl_error_m1_null_pointer for a
  *         NULL required pointer, @c ghl_error_m1_invalid_state for nonfinite
  *         inputs or a nonfinite lowered component, or the first error
  *         returned by a per-species composition.

@@ -92,7 +92,7 @@ static inline const ghl_nrpyleakage_medium *nrpyl_select_medium(
   return selected;
 }
 
-/* Legacy leakage uses unity recoil factors on active free targets. */
+/* Use unit recoil factors for free nucleons in the default leakage rates. */
 static inline ghl_error_codes_t nrpyl_select_nc_recoil(
       const ghl_nrpyleakage_config *config,
       const ghl_nrpyleakage_medium *medium,
@@ -185,8 +185,10 @@ static inline ghl_error_codes_t nrpyl_selected_capture_absorption(
   return ghl_success;
 }
 
-/* Preserve decay rates whose dimensionless or cgs intermediates lose
- * range. The opacity correction is applied after geometric conversion. */
+/*
+ * Preserve decay rates whose dimensionless or cgs intermediates lose
+ * range. The opacity correction is applied after geometric conversion.
+ */
 typedef struct {
   nrpyl_beta_moments emission, opacity, geom_correction;
   double log_opacity[2];
@@ -233,8 +235,8 @@ static ghl_error_codes_t nrpyl_recover_decay_tail(
   }
   const double scale = log_opacity + log_targets[sign < 0];
   const double units = NRPyLeakage_units_geom_to_cgs_L;
-  /* Finish both moments even on overflow. The leakage drivers sanitize
-   * each public output separately, preserving finite sibling moments. */
+  // Finish both moments even on overflow. The leakage drivers sanitize
+  // each public output separately, preserving finite sibling moments.
   ghl_error_codes_t status = ghl_success;
   double opacity[2], correction[2];
   for(int k = 0; k < 2; ++k) {
@@ -268,8 +270,10 @@ static ghl_error_codes_t nrpyl_recover_decay_tail(
   return status;
 }
 
-/* A cgs opacity can lose range before multiplication by the equilibrium
- * density in the diffusion-to-loss-time ratio. */
+/*
+ * A cgs opacity can lose range before multiplication by the equilibrium
+ * density in the diffusion-to-loss-time ratio.
+ */
 static inline double nrpyl_effective_emission_with_decay(
       double free_rate,
       double tau,
@@ -285,8 +289,8 @@ static inline double nrpyl_effective_emission_with_decay(
   if(!tail->recovered || nrpyl_isnormal(opacity)) {
     const double rate
           = nrpyl_effective_emission_rate(free_rate, tau, opacity, phase_space);
-    /* Even a normal opacity can give an overflowing diffusion ratio.
-     * Retry only when division lost a potentially representable rate. */
+    // Even a normal opacity can give an overflowing diffusion ratio.
+    // Retry only when division lost a potentially representable rate.
     if(rate != 0.0 || opacity == 0.0) {
       return rate;
     }
@@ -338,8 +342,8 @@ static inline ghl_error_codes_t nrpyl_add_decay_pair(
              || !nrpyl_isnormal(sign > 0 ? state->Y_pn : state->Y_np)))) {
     const ghl_error_codes_t recovery = nrpyl_recover_decay_tail(
           medium, state, T, eta, sign, emission != NULL, tail);
-    /* Range failures leave a complete tail for final output sanitization.
-     * Input and quadrature errors still leave public outputs untouched. */
+    // Range failures leave a complete tail for final output sanitization.
+    // Input and quadrature errors still leave public outputs untouched.
     return recovery == ghl_error_nrpyleakage_nonfinite_output ? ghl_success : recovery;
   }
   inverse[0] += absorption->number;

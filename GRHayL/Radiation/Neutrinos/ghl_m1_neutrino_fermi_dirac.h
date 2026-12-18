@@ -9,11 +9,13 @@ typedef enum {
   ghl_m1_neutrino_fermi_dirac_below_pauli_bound = 2
 } ghl_m1_neutrino_fermi_dirac_status_t;
 
-/* Internal bracketed inversion. For equilibrium, target = ln = log(n)
+/*
+ * Internal bracketed inversion. For equilibrium, target = ln = log(n)
  * and moment returns J. For reconstruction, target is the positive log
  * excess above the Pauli bound and moment returns the temperature ratio.
  * Supply finite inputs, a bracket containing the root, a seed in [lo,hi]
- * and distinct writable outputs. Failure leaves both outputs unchanged. */
+ * and distinct writable outputs. Failure leaves both outputs unchanged.
+ */
 ghl_m1_neutrino_fermi_dirac_status_t ghl_m1_neutrino_fermi_dirac_invert(
       bool reconstruct,
       double ln,
@@ -24,7 +26,8 @@ ghl_m1_neutrino_fermi_dirac_status_t ghl_m1_neutrino_fermi_dirac_invert(
       double *eta,
       double *moment);
 
-/* Private helpers for a massless, isotropic Fermi-Dirac spectral ansatz, not
+/*
+ * Private helpers for a massless, isotropic Fermi-Dirac spectral ansatz, not
  * an exact reconstruction of an arbitrary grey radiation distribution.
  * Fk(eta) = integral_0^infinity x^k/(1+exp(x-eta)) dx (unnormalized).
  * Inputs n and J are n_phys/(g A T^3), J_phys/(g A T^4), respectively,
@@ -36,11 +39,14 @@ ghl_m1_neutrino_fermi_dirac_status_t ghl_m1_neutrino_fermi_dirac_invert(
  */
 ghl_m1_neutrino_fermi_dirac_status_t
 ghl_m1_neutrino_fermi_dirac_integrals(double eta, double *F2, double *F3);
-/* Fixed-number equilibrium at the matter temperature (Tnu/T = 1).
- * Vacuum n=0 returns eta=-INFINITY and J=0. */
+/*
+ * Fixed-number equilibrium at the matter temperature (Tnu/T = 1).
+ * Vacuum n=0 returns eta=-INFINITY and J=0.
+ */
 ghl_m1_neutrino_fermi_dirac_status_t
 ghl_m1_neutrino_fermi_dirac_equilibrium(double n, double *eta, double *J);
-/* Recover Tnu/T and eta from two moments. Vacuum requires both n=J=0,
+/*
+ * Recover Tnu/T and eta from two moments. Vacuum requires both n=J=0,
  * returns Tnu/T=0 and eta=-INFINITY. On the zero-temperature Pauli bound,
  * including roundoff-sized deviations, returns Tnu/T=0, eta=+INFINITY.
  * Thus infinity in eta is an intentional boundary marker, not an error.

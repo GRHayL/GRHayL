@@ -46,8 +46,8 @@ static ghl_error_codes_t ghl_m1_neutrino_collision_rhs_core(
   const bool pair_energy_active
         = ghl_m1_pair_energy_active(&rates[0]) || ghl_m1_pair_energy_active(&rates[1]);
 
-  /* Share the same validated frame for all species even when the caller
-   * does not retain it for the Jacobian. Only the geometry needs clearing. */
+  // Share the same validated frame for all species even when the caller
+  // does not retain it for the Jacobian. Only the geometry needs clearing.
   ghl_m1_neutrino_collision_prepared local;
   if(!prepared) {
     local.geometry = (ghl_m1_collision_geometry){ 0 };
@@ -58,8 +58,8 @@ static ghl_error_codes_t ghl_m1_neutrino_collision_rhs_core(
   for(int species = 0; species < ghl_m1_neutrino_species_count; ++species) {
     const bool pair_current
           = (pair_number_active || pair_energy_active) && species != ghl_m1_neutrino_nux;
-    /* Compare every earlier species in this trial, including signed zeros.
-     * Number densities and weak rates always retain their own species. */
+    // Compare every earlier species in this trial, including signed zeros.
+    // Number densities and weak rates always retain their own species.
     const ghl_m1_collision_species_prepared *same_moments = NULL;
     for(int prior = 0; !probe && prior < species; ++prior) {
       if(!memcmp(&state[species].E, &state[prior].E, sizeof(double))
@@ -97,8 +97,8 @@ static ghl_error_codes_t ghl_m1_neutrino_collision_rhs_core(
     }
     candidate[species].N_rad_rhs = ordinary_N;
     candidate[species].E_rad_rhs = ordinary_EF.S_E;
-    /* The validated electron number source is purely charged current
-     * until the shared pair source is added below. */
+    // The validated electron number source is purely charged current
+    // until the shared pair source is added below.
     candidate[species].L_rad_cc_rhs = species == ghl_m1_neutrino_nux
                                             ? 0.0
                                             : rates[species].lepton_weight * ordinary_N;
@@ -126,15 +126,15 @@ static ghl_error_codes_t ghl_m1_neutrino_collision_rhs_core(
     }
   }
 
-  /* Pair emission and the reciprocal plasmon/brems reactions add the same
-   * signed number source to both electron flavors. */
+  // Pair emission and the reciprocal plasmon/brems reactions add the same
+  // signed number source to both electron flavors.
   if(pair_number_active) {
     double pair_number_source;
     if(trial[0].dilute_lte) {
       const double gain
             = ghl_m1_pair_forward_number(trial[0].eta_N_pair, forward[0], 1.0);
-      /* Rate validation and the two current builders already established
-       * finite nonnegative factors. Keep the product scaled through subtraction. */
+      // Rate validation and the two current builders already established
+      // finite nonnegative factors. Keep the product scaled through subtraction.
       ghl_scaled_positive loss
             = ghl_scaled_positive_from_double(trial[0].inverse_number);
       for(int s = 0; s < 2; ++s) {
@@ -163,9 +163,9 @@ static ghl_error_codes_t ghl_m1_neutrino_collision_rhs_core(
     candidate[ghl_m1_neutrino_anue].N_rad_rhs = anue_number;
   }
 
-  /* Pair spectra affect E and F through the partner-dependent effective
-   * absorption; they have no one-species number or charged-current lepton
-   * contribution. */
+  // Pair spectra affect E and F through the partner-dependent effective
+  // absorption; they have no one-species number or charged-current lepton
+  // contribution.
   if(pair_energy_active) {
     for(int species = ghl_m1_neutrino_nue; species <= ghl_m1_neutrino_anue; ++species) {
       const int partner = species == ghl_m1_neutrino_nue ? ghl_m1_neutrino_anue
@@ -178,7 +178,7 @@ static ghl_error_codes_t ghl_m1_neutrino_collision_rhs_core(
       if(error != ghl_success) {
         return error;
       }
-      /* Reuse the exact moments computed in the ordinary source pass. */
+      // Reuse the exact moments computed in the ordinary source pass.
       ghl_m1_sources pair_EF = { 0 };
       const ghl_m1_comoving *moments = &prepared->species[species].comoving;
       const ghl_m1_collision_geometry *geometry = &prepared->geometry;
@@ -206,8 +206,8 @@ static ghl_error_codes_t ghl_m1_neutrino_collision_rhs_core(
   }
 
   for(int species = 0; species < ghl_m1_neutrino_species_count; ++species) {
-    /* Ordinary sources and every pair addition were checked before storing
-     * them above. Negation preserves their finite representability. */
+    // Ordinary sources and every pair addition were checked before storing
+    // them above. Negation preserves their finite representability.
     candidate[species].E_matter_rhs = -candidate[species].E_rad_rhs;
     candidate[species].L_matter_cc_rhs = -candidate[species].L_rad_cc_rhs;
     for(int direction = 0; direction < 3; ++direction) {
@@ -216,7 +216,7 @@ static ghl_error_codes_t ghl_m1_neutrino_collision_rhs_core(
     }
   }
 
-  /* Publish the three species together; every earlier return preserves rhs. */
+  // Write rhs for all three species together. An error leaves rhs unchanged.
   for(int species = 0; species < ghl_m1_neutrino_species_count; ++species) {
     rhs[species] = candidate[species];
   }
@@ -256,10 +256,12 @@ ghl_error_codes_t ghl_m1_compute_neutrino_collision_rhs_prepared(
   return error;
 }
 
-/* Directional derivative of the comoving moments at fixed Eulerian E,F.
+/*
+ * Directional derivative of the comoving moments at fixed Eulerian E,F.
  * Write J = W^2(E - 2 V.F + V.P.V), H_i = W(F_i - P_ij V^j - J V_i).
  * First differentiate at fixed thin weight w, then propagate dw through
- * z J^2 - H^2 = 0, z = xi^2. Only the thick basis depends on velocity. */
+ * z J^2 - H^2 = 0, z = xi^2. Only the thick basis depends on velocity.
+ */
 static bool matter_moment_tangent(
       const ghl_metric_quantities *metric,
       const ghl_m1_collision_geometry *g,
@@ -350,7 +352,7 @@ bool ghl_m1_neutrino_collision_matter_probe(
     dv[i] = g->VU[i] - base->geometry.VU[i];
     dvd[i] = g->VD[i] - base->geometry.VD[i];
   }
-  /* Restrict the omitted quadratic terms to binary64 roundoff. */
+  // Restrict the omitted quadratic terms to binary64 roundoff.
   const double norm = ghl_m1_compensated_dot3(dv, dvd);
   if(!(norm >= 0.0 && norm <= DBL_EPSILON)) {
     return false;
@@ -362,8 +364,8 @@ bool ghl_m1_neutrino_collision_matter_probe(
                &trial.species[s].comoving)) {
         return false;
       }
-      /* The tangent updates J and H, but retains the base pressure.
-       * Counterflow currents need the perturbed pressure as well. */
+      // The tangent updates J and H, but retains the base pressure.
+      // Counterflow currents need the perturbed pressure as well.
       const ghl_m1_comoving *m = &trial.species[s].comoving;
       if(m->Hn > 0.5 * g->W * m->J) {
         return false;

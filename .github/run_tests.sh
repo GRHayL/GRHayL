@@ -60,7 +60,7 @@ decompress_bz2() {
 et_legacy_testdata_ref=$(cat .github/et-legacy-testdata-ref)
 general_testdata_ref=$et_legacy_testdata_ref
 if [[ $mode == --macos-ci ]]; then
-  # Preserve the refs used by the macOS workflows for the unpinned fixtures.
+  # Use the same TestData revisions as the macOS jobs.
   general_testdata_ref=main
 fi
 test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${general_testdata_ref}"
@@ -106,7 +106,7 @@ et_legacy() {
 }
 
 con2prim() {
-  # These coupled fixtures must match the generator replay and CI consumers.
+  # Use the same files for local and CI comparisons with the generated data.
   con2prim_testdata_ref=$(cat .github/con2prim-testdata-ref)
   local test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}"
   download_test_data con2prim/metric_Bfield_initial_data.bin
@@ -196,6 +196,8 @@ neutrino_replays() {
   download_test_data Neutrinos/nrpyleakage_constant_density_sphere_unperturbed.bin
   download_test_data Neutrinos/nrpyleakage_constant_density_sphere_perturbed.bin
 
+  # The luminosity pair depends on the leakage scattering implementation.
+  local test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/$(cat .github/nrpyleakage-luminosities-testdata-ref)"
   download_test_data Neutrinos/nrpyleakage_luminosities_unperturbed.bin
   download_test_data Neutrinos/nrpyleakage_luminosities_perturbed.bin
 

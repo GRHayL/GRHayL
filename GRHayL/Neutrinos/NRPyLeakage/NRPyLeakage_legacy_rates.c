@@ -33,7 +33,7 @@ evaluate_fermi_dirac_integral(const int k, const double z, double *const integra
   if(!robust_isfinite(z)) {
     return ghl_error_nrpyleakage_nonfinite_output;
   }
-  /* Call sites supply a local output and one of the supported keys 2--5. */
+  // Call sites supply a local output and one of the supported keys 2--5.
   (void)NRPyLeakage_Fermi_Dirac_integrals(k, z, integral);
   const bool invalid_integral = !robust_isfinite(*integral) || (*integral <= 0.0);
   if(invalid_integral) {
@@ -500,7 +500,7 @@ ghl_error_codes_t NRPyLeakage_compute_legacy_raw_rates_from_thermo_with_mask(
   if(err != ghl_success) {
     return err;
   }
-  /* Kernel evaluation validates every published raw species. */
+  // The kernel checks the raw rates for each species before returning them.
   *raw = result;
   return ghl_success;
 }

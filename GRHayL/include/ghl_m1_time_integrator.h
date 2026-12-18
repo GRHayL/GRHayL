@@ -19,8 +19,10 @@ typedef struct ghl_m1_time_integrator_controls {
   double relative_tolerance;   /**< Finite and positive. */
   double absolute_tolerance;   /**< Finite, nonnegative; densitized E/F units. */
   double min_substep_fraction; /**< Smallest attempted h/dt, in (0,1]. */
-  /** Positive outer trial budget. One trial compares one full method step
-   * with two half method steps: up to three BE or six SDIRK Newton solves. */
+  /**
+   * Positive outer trial budget. One trial compares one full method step
+   * with two half method steps: up to three BE or six SDIRK Newton solves.
+   */
   unsigned int max_step_attempts;
 } ghl_m1_time_integrator_controls;
 
@@ -33,8 +35,10 @@ typedef struct ghl_m1_time_integrator_diagnostics {
   bool projection_observed;       /**< Newton trials only, not endpoint repair. */
 } ghl_m1_time_integrator_diagnostics;
 
-/** @ingroup m1_solver
- * Optional frozen-background, constant-grey-rate E/F-only integration.
+/**
+ * @ingroup m1_solver
+ * @brief Optional frozen-background, constant-grey-rate E/F-only integration.
+ *
  * U={sqrt(gamma)*E,sqrt(gamma)*F_i}; dt is coordinate time. BE or L-stable
  * Alexander SDIRK2 (gamma=1-1/sqrt(2)) advances with step doubling. Accept the
  * TWO-HALF-STEP solution, not extrapolation. Estimate |fine-coarse|/(2^p-1),
@@ -77,17 +81,21 @@ ghl_error_codes_t ghl_m1_time_integrator_evolve_EF(
       const ghl_m1_time_integrator_controls *controls,
       ghl_m1_time_integrator_diagnostics *diagnostics);
 
-/** Complete-source controls. All components use time.relative_tolerance;
+/**
+ * Complete-source controls. All components use time.relative_tolerance;
  * E/F absolute scales are densitized, number/lepton scales undensitized.
- * Absolute tolerances must be finite and nonnegative. No implicit defaults. */
+ * Absolute tolerances must be finite and nonnegative. No implicit defaults.
+ */
 typedef struct ghl_m1_source_integrator_controls {
   ghl_m1_time_integrator_controls time;
   double number_absolute_tolerance;
   double lepton_absolute_tolerance;
 } ghl_m1_source_integrator_controls;
 
-/** @ingroup m1_solver
- * Optional complete frozen-background, constant-grey-rate source integration.
+/**
+ * @ingroup m1_solver
+ * @brief Optional complete frozen-background, constant-grey-rate source integration.
+ *
  * Advances undensitized {E,F_i,N}, using BE or SDIRK2 stages and step doubling
  * for ALL state components and the signed charged-current lepton increment.
  * N uses each E/F stage's Gamma_N, not a final full-step BE correction.
@@ -109,7 +117,7 @@ typedef struct ghl_m1_source_integrator_controls {
  *
  * All pointers are required. n_b_cons is positive, dt is coordinate time and
  * nonnegative. Zero dt still validates inputs/current/bounds. State and exchange
- * are published together only on success; both remain unchanged on any failure,
+ * change together only on success. Both remain unchanged on failure,
  * even after partial advancement. Diagnostics report attempted work. Input and
  * output state may alias. Existing BE APIs/defaults and host IMEX stages are
  * unchanged; do not apply another source update to this result.
@@ -127,8 +135,10 @@ ghl_error_codes_t ghl_m1_time_integrator_evolve_source(
       ghl_m1_neutrino_exchange *exchange,
       const ghl_m1_source_integrator_controls *controls,
       ghl_m1_time_integrator_diagnostics *diagnostics);
-/** @ingroup m1_solver
- * Fixed-work alternative to evolve_source: exactly two ROS2-W half-steps.
+/**
+ * @ingroup m1_solver
+ * @brief Fixed-work alternative to evolve_source: exactly two ROS2-W half-steps.
+ *
  * Each substep freezes an analytic approximate source Jacobian, factors
  * I-c*h*A once and solves two stages (c=1+1/sqrt(2)). Closure and number-current
  * normalization are refreshed at actual stages and endpoints. No Newton,
@@ -138,7 +148,7 @@ ghl_error_codes_t ghl_m1_time_integrator_evolve_source(
  * fails atomically; the caller must choose an appropriate interval.
  *
  * The frozen-grey/single-species restrictions, input validation, exchange,
- * aliasing and publication contract of evolve_source apply. Existing solver
+ * aliasing and output rules of evolve_source apply. Existing solver
  * defaults and host IMEX stages are unchanged. Diagnostics count substeps;
  * newton_iterations and largest_accepted_error remain zero (no estimate).
  */

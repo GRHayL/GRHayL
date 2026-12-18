@@ -11,8 +11,10 @@ static inline double lu_subtract_product(double a, double b, double c) {
   return a - b * c;
 }
 
-/* Form 2^shift * multiplier * numerator / pivot without rounding an
- * intermediate quotient into the subnormal range. */
+/*
+ * Form 2^shift * multiplier * numerator / pivot without rounding an
+ * intermediate quotient into the subnormal range.
+ */
 static double
 scaled_quotient(double multiplier, double numerator, double pivot, int shift) {
   if(!isfinite(numerator)) {
@@ -28,8 +30,10 @@ scaled_quotient(double multiplier, double numerator, double pivot, int shift) {
   return scalbn(m * n / p, em + en - ep + shift);
 }
 
-/* A subnormal update cannot affect a row whose ulp exceeds twice
- * DBL_MIN. Ignore such rows when deciding whether to scale the RHS. */
+/*
+ * A subnormal update cannot affect a row whose ulp exceeds twice
+ * DBL_MIN. Ignore such rows when deciding whether to scale the RHS.
+ */
 static double smallest_coupling(
       size_t n,
       const double matrix[],
@@ -47,9 +51,11 @@ static double smallest_coupling(
   return smallest;
 }
 
-/* A tiny RHS update can become a leading term after division by a
+/*
+ * A tiny RHS update can become a leading term after division by a
  * later pivot. Keep the pending rows in common binary units during
- * both elimination and back substitution. */
+ * both elimination and back substitution.
+ */
 static bool scale_rhs_for_column(
       size_t n,
       double b[],
@@ -60,8 +66,8 @@ static bool scale_rhs_for_column(
   if(numerator == 0.0 || !isfinite(numerator) || smallest == DBL_MAX) {
     return true;
   }
-  /* Find the minimum shift that normalizes the smallest update. Computing
-   * its mantissa separately avoids underflow in the range check itself. */
+  // Find the minimum shift that normalizes the smallest update. Computing
+  // its mantissa separately avoids underflow in the range check itself.
   int es, en, ep;
   const double ms = frexp(smallest, &es);
   const double mn = frexp(fabs(numerator), &en);
@@ -80,8 +86,10 @@ static bool scale_rhs_for_column(
   return true;
 }
 
-/* In a one-shot solve, eliminate b along with the matrix. For reusable LU,
- * keep the lower triangle and apply the row swaps to earlier columns too. */
+/*
+ * In a one-shot solve, eliminate b along with the matrix. For reusable LU,
+ * keep the lower triangle and apply the row swaps to earlier columns too.
+ */
 static ghl_error_codes_t dense_eliminate(
       const size_t n,
       double matrix[],
@@ -106,9 +114,9 @@ static ghl_error_codes_t dense_eliminate(
     if(!isfinite(pivot_size) || pivot_size <= DBL_MIN) {
       return ghl_error_m1_dense_singular_pivot;
     }
-    /* A subnormal multiplier can lose significant bits or vanish.
-     * For reusable LU retain the entire unnormalized lower column in
-     * that case. Complement the pivot index to mark deferred division. */
+    // A subnormal multiplier can lose significant bits or vanish.
+    // For reusable LU retain the entire unnormalized lower column in
+    // that case. Complement the pivot index to mark deferred division.
     const bool deferred = pivots != NULL && smallest / pivot_size < DBL_MIN;
     if(pivots != NULL) {
       pivots[k] = deferred ? ~pivot_row : pivot_row;
@@ -150,9 +158,9 @@ static ghl_error_codes_t dense_eliminate(
           a[i][j] = pivots != NULL ? lu_subtract_product(old, factor, upper)
                                    : old - factor * upper;
         }
-        /* A later large unknown can amplify a lost Schur complement entry.
-         * Check small differences in units where even the least subnormal
-         * is normal. The LU buffers cannot store a separate exponent. */
+        // A later large unknown can amplify a lost Schur complement entry.
+        // Check small differences in units where even the least subnormal
+        // is normal. The LU buffers cannot store a separate exponent.
         if(fabs(old) < DBL_MIN && fabs(a[i][j]) < DBL_MIN && entry != 0.0
            && upper != 0.0) {
           const double product
@@ -177,9 +185,11 @@ static ghl_error_codes_t dense_eliminate(
   return ghl_success;
 }
 
-/* Subtract the larger magnitude from DBL_MAX so the available range
+/*
+ * Subtract the larger magnitude from DBL_MAX so the available range
  * is exact near overflow. An increment below half an ulp cannot overflow
- * even when the larger operand equals DBL_MAX. */
+ * even when the larger operand equals DBL_MAX.
+ */
 static bool difference_overflows(double rhs, double update) {
   if(!isfinite(update)) {
     return true;
@@ -202,14 +212,14 @@ static ghl_error_codes_t dense_back_substitute(
       int shift,
       bool reusable_lu) {
   const double (*const a)[n] = (const double (*)[n])matrix;
-  /* Halving cannot bring a nonfinite pending row into range. */
+  // Halving cannot bring a nonfinite pending row into range.
   for(size_t i = 0; i < n; ++i) {
     if(!isfinite(b[i])) {
       return ghl_error_m1_dense_nonfinite_solution;
     }
   }
-  /* Substitute by column so each quotient can be applied to every
-   * remaining row and restored to physical units before storing it. */
+  // Substitute by column so each quotient can be applied to every
+  // remaining row and restored to physical units before storing it.
   for(size_t i = n; i-- > 0;) {
     const double numerator = b[i];
     const double pivot = a[i][i];
@@ -235,8 +245,8 @@ static ghl_error_codes_t dense_back_substitute(
       double update = (rescale || extra)
                             ? scaled_quotient(a[j][i], numerator, pivot, extra)
                             : a[j][i] * z;
-      /* A product can overflow even when subtraction cancels it. Reduce
-       * the common exponent until both product and difference fit. */
+      // A product can overflow even when subtraction cancels it. Reduce
+      // the common exponent until both product and difference fit.
       while(difference_overflows(b[j], update)) {
         if(!isfinite(a[j][i])) {
           return ghl_error_m1_dense_nonfinite_solution;
@@ -252,8 +262,8 @@ static ghl_error_codes_t dense_back_substitute(
         --extra;
         update = scaled_quotient(a[j][i], numerator, pivot, extra);
       }
-      /* Earlier rows may have forced a smaller exponent after the
-       * normalization above. Check that this product still fits exactly. */
+      // Earlier rows may have forced a smaller exponent after the
+      // normalization above. Check that this product still fits exactly.
       if(shift < column_shift && fabs(update) < DBL_MIN
          && scalbn(update, column_shift - shift)
                   != scaled_quotient(
@@ -322,8 +332,8 @@ ghl_error_codes_t ghl_m1_dense_lu_solve_checked(
     b[k] = b[p];
     b[p] = temporary;
   }
-  /* Apply L by columns, preserving the right-hand side in shared units.
-   * An ordinary multiplier can still produce a subnormal update. */
+  // Apply L by columns, preserving the right-hand side in shared units.
+  // An ordinary multiplier can still produce a subnormal update.
   int shift = 0;
   for(size_t j = 0; j + 1 < n; ++j) {
     const bool deferred = pivots[j] >= n;
@@ -363,8 +373,8 @@ ghl_error_codes_t ghl_m1_dense_linear_solve_equilibrated_checked(
       return ghl_error_m1_dense_invalid_scale;
     }
   }
-  /* Multiply the entire scaled RHS by 2^shift if any quotient could
-   * be subnormal. A common factor preserves the equations and pivoting. */
+  // Multiply the entire scaled RHS by 2^shift if any quotient could
+  // be subnormal. A common factor preserves the equations and pivoting.
   int shift = 0;
   for(size_t i = 0; i < n; ++i) {
     if(b[i] != 0.0 && isfinite(b[i])) {
@@ -387,8 +397,8 @@ ghl_error_codes_t ghl_m1_dense_linear_solve_equilibrated_checked(
       return ghl_error_m1_dense_nonfinite_scaled_entry;
     }
     for(size_t j = 0; j < n; ++j) {
-      /* Extended intermediates avoid avoidable overflow in the unit
-       * conversion; the actual LU remains the same binary64 algorithm. */
+      // Extended intermediates avoid avoidable overflow in the unit
+      // conversion; the actual LU remains the same binary64 algorithm.
       const double entry = a[i][j];
       if(scale[j] != scale[i]) {
         const long double scaled = (long double)entry * scale[j] / scale[i];

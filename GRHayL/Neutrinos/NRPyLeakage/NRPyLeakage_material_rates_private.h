@@ -41,7 +41,7 @@ static bool nrpyl_material_from_log(double logarithm, double *value) {
 
 static double nrpyl_material_log_fermi(int order, double eta, double fd) {
   if(eta < -40.0 && !nrpyl_isnormal(fd)) {
-    /* At eta < -40 the next fugacity term is below binary64 precision. */
+    // At eta < -40 the next fugacity term is below binary64 precision.
     return lgamma(order + 1.0) + eta;
   }
   return log(fd);
@@ -206,7 +206,7 @@ static bool nrpyl_material_cc_moment(
   const double log_unblocked
         = emits ? log_emission + (logs ? logs[0] : log(unblocked)) : -INFINITY;
   /*
-   * A subnormal population can be published, but its rounded value can
+   * A subnormal population can be returned, but its rounded value can
    * lose most of the precision of the stimulated slope.
    */
   const double log_equilibrium
@@ -264,8 +264,10 @@ static ghl_error_codes_t nrpyl_material_publish_cc(
   return ghl_success;
 }
 
-/* Evaluate only the stimulated slopes for balanced capture. Leave the
- * logarithmic range handling and any decay contributions to fill_cc. */
+/*
+ * Evaluate only the stimulated slopes for balanced capture. Leave the
+ * logarithmic range handling and any decay contributions to fill_cc.
+ */
 static inline bool nrpyl_material_capture_slopes(
       const nrpyl_material_state *state,
       double T,
@@ -278,9 +280,9 @@ static inline bool nrpyl_material_capture_slopes(
   const double emit = sign > 0 ? state->Y_pn : state->Y_np;
   const double absorb = sign > 0 ? state->Y_np : state->Y_pn;
   const ghl_nrpyleakage_moment_pair_v1 *lte = &out->species[species].equilibrium;
-  /* Keep the shifted arguments and vacancy exponents away from the
-   * exponential tails. Reserve half the exponent range for the moments
-   * and blocking factors in the full calculation. */
+  // Keep the shifted arguments and vacancy exponents away from the
+  // exponential tails. Reserve half the exponent range for the moments
+  // and blocking factors in the full calculation.
   const double scales[]
         = { emission_scale * emit, T * emission_scale * emit, opacity_scale * absorb };
   if(!(fabs(eta) <= 100.0 && fabs(state->mu_e) <= 100.0 * T

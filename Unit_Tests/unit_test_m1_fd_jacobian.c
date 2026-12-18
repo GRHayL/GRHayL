@@ -9,11 +9,9 @@
 #include <string.h>
 
 /*
- * Regression coverage for the shared E/F finite-difference scale used by the
- * neutrino implicit Jacobian.  The tests deliberately keep the radiation
- * energy many orders above E_floor while one or more flux components are
- * exactly zero.  Every independently evaluated difference below uses the
- * coupled energy-scale step expected by the private Jacobian helper.
+ * Check the finite-difference step in the implicit neutrino Jacobian.
+ * For E much larger than E_floor and one or more zero flux components,
+ * use the energy scale to perturb both E and F_i.
  */
 
 static bool check_observer_contract;
@@ -497,9 +495,9 @@ static void check_invalid_fd_step_rejection(
               m1_params, metric, prims, rates, -1.0, U, U, residual, jacobian),
         ghl_error_m1_invalid_state, "forward residual hard-error propagation", 382);
 
-  /* An overflowing forward energy perturbation permits a backward retry.
-   * The backward trial is finite, but its invalid frozen rates must retain
-   * their microphysics error instead of becoming a Jacobian-domain error. */
+  // An overflowing forward energy perturbation permits a backward retry.
+  // The backward trial is finite, but its invalid frozen rates must retain
+  // their microphysics error instead of becoming a Jacobian-domain error.
   ghl_m1_parameters large_step_params = *m1_params;
   large_step_params.fd_epsilon_rel = 0.5;
   ghl_m1_neutrino_rates invalid_rates = *rates;
@@ -526,9 +524,9 @@ static void check_invalid_fd_step_rejection(
         ghl_error_m1_microphysics_failure, "backward residual hard-error propagation",
         385);
 
-  /* A positive step below the spacing at DBL_MAX must advance by one ULP.
-   * The forward ULP overflows; the backward ULP remains finite and preserves
-   * the hard error from the frozen rates. */
+  // A positive step below the spacing at DBL_MAX must advance by one ULP.
+  // The forward ULP overflows; the backward ULP remains finite and preserves
+  // the hard error from the frozen rates.
   ghl_m1_parameters sub_ulp_params = *m1_params;
   sub_ulp_params.fd_epsilon_rel = nextafter(0.0, 1.0);
   sub_ulp_params.fd_epsilon_abs = 0.0;
@@ -566,8 +564,8 @@ static void check_finite_trial_displacement_overflow(
   zero_rates.eta_N = 0.0;
   zero_rates.eta_E = 0.0;
 
-  /* The step is DBL_MAX in the x-flux column. Rounding the finite trial
-   * flux at a half-ULP tie makes trial-minus-iterate overflow. */
+  // The step is DBL_MAX in the x-flux column. Rounding the finite trial
+  // flux at a half-ULP tie makes trial-minus-iterate overflow.
   const double ulp = DBL_MAX - nextafter(DBL_MAX, 0.0);
   const double offset = 1.5 * ulp;
   for(int backward = 0; backward < 2; ++backward) {
@@ -834,8 +832,8 @@ static void test_weighted_merit_boundaries(
               m1_params, metric, U, U_base, nonfinite_residual)),
         "nonfinite weighted-merit residual was not rejected", 724);
 
-  /* NaN would evade the fmax accumulation, so a nonfinite state or base
-   * operand must be rejected even when every residual component is zero. */
+  // NaN would evade the fmax accumulation, so a nonfinite state or base
+  // operand must be rejected even when every residual component is zero.
   const double nonfinite_U[4] = { 2.0, NAN, 0.0, 0.0 };
   M1_TEST_REQUIRE(
         isinf(ghl_m1_newton_weighted_merit(
@@ -848,8 +846,8 @@ static void test_weighted_merit_boundaries(
               m1_params, metric, U, nonfinite_U_base, residual)),
         "nonfinite weighted-merit base state was not rejected", 727);
 
-  /* Finite inputs whose relative-tolerance term overflows give a nonfinite
-   * denominator, which must not be divided into the residual. */
+  // Finite inputs whose relative-tolerance term overflows give a nonfinite
+  // denominator, which must not be divided into the residual.
   ghl_m1_parameters overflow_tolerance_params = *m1_params;
   overflow_tolerance_params.newton_tolerance = DBL_MAX;
   M1_TEST_REQUIRE(
@@ -857,8 +855,8 @@ static void test_weighted_merit_boundaries(
               &overflow_tolerance_params, metric, U, U_base, residual)),
         "overflowing weighted-merit denominator was not rejected", 728);
 
-  /* This is an exported entry point and must report "no admissible merit"
-   * rather than dereferencing a missing operand. */
+  // This is an exported entry point and must report "no admissible merit"
+  // rather than dereferencing a missing operand.
   M1_TEST_REQUIRE(
         isinf(ghl_m1_newton_weighted_merit(NULL, metric, U, U_base, residual))
               && isinf(
@@ -975,8 +973,8 @@ static void test_linear_rejection_boundaries(
       context.jacobian[row][column] = 0.0;
     }
   }
-  /* Finite input entries can overflow during elimination. The scaled-pivot
-   * guard must reject the resulting infinite pivot before back substitution. */
+  // Finite input entries can overflow during elimination. The scaled-pivot
+  // guard must reject the resulting infinite pivot before back substitution.
   context.jacobian[0][0] = 1.0;
   context.jacobian[0][1] = 1.0;
   context.jacobian[1][0] = -0x1p971;
@@ -1251,7 +1249,7 @@ trial_residual(const void *restrict context, const double U[4], double residual[
   if(call == 1) {
     return ghl_success;
   }
-  /* Calls 2 through 12 try step sizes 1 through 1/1024 before projection. */
+  // Calls 2 through 12 try step sizes 1 through 1/1024 before projection.
   return call <= 12 ? sequence->trial : sequence->projected;
 }
 
@@ -1289,7 +1287,7 @@ static ghl_error_codes_t small_step_jacobian(
   (void)U;
   (void)residual;
   set_identity_matrix(jacobian);
-  /* Residual 1 needs a 1e-12 correction, inside the configured 1e-10 tolerance. */
+  // Residual 1 needs a 1e-12 correction, inside the configured 1e-10 tolerance.
   jacobian[0][0] = 1.0e12;
   return ghl_success;
 }
@@ -1440,8 +1438,8 @@ static void test_newton_retry_boundaries(
               && memcmp(output, unchanged_output, sizeof(output)) == 0,
         "Newton small-step callback failure changed the output", 777);
 
-  /* This residual is at least 3/4 for every E, despite its tiny first
-   * Newton correction. A correction-only rule would falsely report success. */
+  // This residual is at least 3/4 for every E, despite its tiny first
+  // Newton correction. A correction-only rule would falsely report success.
   const ghl_m1_newton_callbacks no_root_callbacks
         = { .residual = no_root_small_step_residual,
             .jacobian = no_root_small_step_jacobian,
@@ -1458,9 +1456,9 @@ static void test_newton_retry_boundaries(
               && diagnostics.residual_weighted_merit > 1.0,
         "Newton small-step no-root case published false convergence", 778);
 
-  /* The linear residual has its root below the energy floor. Its full Newton
-   * correction is small, but the trial is inadmissible and projection cannot
-   * lower the residual at the floor. */
+  // The linear residual has its root below the energy floor. Its full Newton
+  // correction is small, but the trial is inadmissible and projection cannot
+  // lower the residual at the floor.
   ghl_m1_parameters floor_params = *m1_params;
   floor_params.E_floor = 1.0;
   const ghl_m1_newton_callbacks floor_callbacks
@@ -1479,9 +1477,9 @@ static void test_newton_retry_boundaries(
               && diagnostics.residual_weighted_merit > 1.0,
         "Newton inadmissible small trial published false convergence", 779);
 
-  /* A callback may succeed without checking the physical state domain. The
-   * driver must not publish a zero-merit iterate below E_floor or one whose
-   * components are nonfinite. */
+  // A callback may succeed without checking the physical state domain. The
+  // driver must reject a zero-merit iterate below E_floor or one whose
+  // components are nonfinite.
   const ghl_m1_newton_callbacks zero_residual_callbacks
         = { .residual = zero_residual_for_any_state,
             .jacobian = scripted_identity_jacobian,
@@ -1562,8 +1560,8 @@ static void test_newton_extreme_admissibility(
         memcmp(output, unchanged, sizeof(output)) == 0,
         "unrealizable Newton target published output", 781);
 
-  /* Densitizing a positive floor can lose more than one ulp when the product
-   * is subnormal. Such a round trip must not be accepted as a floor tie. */
+  // Densitizing a positive floor can lose more than one ulp when the product
+  // is subnormal. Such a round trip must not be accepted as a floor tie.
   const double volumes[] = { 0.5, 1.0e-20 };
   const double floors[] = { 0x1p-1074, 1.0e-300 };
   for(size_t i = 0; i < sizeof(volumes) / sizeof(volumes[0]); ++i) {
@@ -1602,9 +1600,9 @@ static void test_newton_extreme_admissibility(
   expect_solver_failure(
         &huge_floor, &volume_metric, &fixed, "overflowing densitized Newton floor", 783);
 
-  /* The residual callback succeeds at every trial, but each correction of the
-   * DBL_MAX iterate overflows to a nonfinite state. The driver's own check must
-   * reject all of them rather than publish one. */
+  // The residual callback succeeds at every trial, but each correction of the
+  // DBL_MAX iterate overflows to a nonfinite state. The driver must
+  // reject all of them.
   const ghl_m1_newton_callbacks fixed_callbacks
         = { .residual = fixed_newton_residual, .jacobian = fixed_newton_jacobian };
   const double overflow_base[4] = { DBL_MAX, 0.0, 0.0, 0.0 };
@@ -1691,8 +1689,8 @@ static void test_public_newton_boundaries(
         ghl_m1_newton_project_admissible(m1_params, metric, NULL),
         ghl_error_m1_null_pointer, "NULL-output admissibility projection", 709);
 
-  /* Densitizing a finite energy can overflow the projected conservative
-   * vector; the projection must reject it transactionally. */
+  // Densitizing a finite energy can overflow the projected conservative
+  // vector. The projection must reject it without changing the output.
   {
     ghl_metric_quantities overflow_metric = *metric;
     overflow_metric.sqrt_detgamma = ldexp(1.0, 512);
@@ -1916,8 +1914,10 @@ static void test_neutrino_schedule_driver(void) {
         "exhausted schedule lost diagnostics or changed its input state", 796);
 }
 
-/* Failed thin updates must leave the input and diagnostics intact even when
- * the failure occurs after the explicit E/F increment has been computed. */
+/*
+ * Failed thin updates must leave the input and diagnostics intact even when
+ * the failure occurs after the explicit E/F increment has been computed.
+ */
 static void test_repair_budget_overflow(
       const ghl_m1_parameters *params,
       const ghl_metric_quantities *metric) {
@@ -1966,7 +1966,7 @@ static void test_number_current_boundaries(void) {
         ghl_m1_neutrino_build_current_with_pressure(
               NULL, &metric, &nu, &state, &moments, &closure, rest, 1., &current),
         ghl_error_m1_null_pointer, "pressure projection needs primitives", 0);
-  /* A single residual moment rules out the exact vacuum normalization. */
+  // A single residual moment rules out the exact vacuum normalization.
   double *fields[]
         = { &state.N,   &state.E,    &state.F[0],    &state.F[1],    &state.F[2],
             &moments.J, &moments.Hn, &moments.HU[0], &moments.HU[1], &moments.HU[2] };
@@ -1979,8 +1979,8 @@ static void test_number_current_boundaries(void) {
     M1_TEST_REQUIRE(current.Gamma_N == 7., "invalid vacuum published current", i);
     *fields[i] = 0.;
   }
-  /* An inconsistent inverse metric can invalidate the alignment test.
-   * The direct pressure projection must still reject a spacelike current. */
+  // An inconsistent inverse metric can invalidate the alignment test.
+  // The direct pressure projection must still reject a spacelike current.
   const ghl_primitive_quantities prims = { .vU = { .9375 } };
   state = (ghl_m1_neutrino_state){ .N = 1., .E = 1., .F = { .75 } };
   moments = (ghl_m1_comoving){ .J = 1., .Hn = 2. };
@@ -2013,7 +2013,7 @@ static void test_coordinate_number_flux_range(void) {
   M1_TEST_REQUIRE(
         ghl_m1_neutrino_coordinate_number_flux(&metric, &state, 0, .25, velocity) == 0.,
         "null transport cannot use a fluid rest frame", 2);
-  /* Scaling E by 1/2 would make the normal component subnormal. */
+  // Scaling E by 1/2 would make the normal component subnormal.
   metric.betaU[0] = 0.;
   state.F[0] = velocity[0] = DBL_MIN;
   M1_TEST_REQUIRE(
@@ -2021,7 +2021,7 @@ static void test_coordinate_number_flux_range(void) {
               &metric, &state, 0, .25 * DBL_MIN, velocity)
               == .25 * DBL_MIN,
         "subnormal scaled normal flux", 3);
-  /* The energy flux overflows before multiplication by N/E. */
+  // The energy flux overflows before multiplication by N/E.
   metric.lapse = DBL_MAX;
   metric.betaU[0] = -DBL_MAX;
   state.E = 1.5;
@@ -2059,7 +2059,7 @@ static void test_neutrino_implicit_partial_branches(
         ghl_m1_neutrino_finite_difference_delta(-0.25, 0.5, &used_delta), ghl_success,
         "finite-difference displacement", 790);
   M1_TEST_REQUIRE(used_delta == 0.75, "finite-difference displacement was wrong", 790);
-  /* Each member is an independent public required pointer. */
+  // Each member is an independent public required pointer.
   for(int missing = 0; missing < 10; ++missing) {
     ghl_m1_neutrino_state output = state;
     ghl_m1_neutrino_exchange exchange = { 0 };
@@ -2103,8 +2103,8 @@ static void test_neutrino_implicit_partial_branches(
           "thin invalid scalar published update", 802);
   }
 
-  /* Finite source terms can still overflow when multiplied by the timestep
-   * and transformed back to the lab-frame E/F update. */
+  // Finite source terms can still overflow when multiplied by the timestep
+  // and transformed back to the lab-frame E/F update.
   ghl_primitive_quantities moving_prims = prims;
   moving_prims.vU[0] = 0.75; /* v_x = 0.6 in the flat metric. */
   ghl_m1_neutrino_rates thin_overflow_rates = { 0 };
@@ -2140,8 +2140,8 @@ static void test_neutrino_implicit_partial_branches(
                        == 0,
         "thin E/F overflow changed state, exchange, or diagnostics", 821);
 
-  /* Absorption can leave E/F finite but below the strict J_floor required by
-   * a fresh endpoint current. The first E/F repair does not impose J_floor. */
+  // Absorption can leave E/F finite but below the strict J_floor required by
+  // a fresh endpoint current. The first E/F repair does not impose J_floor.
   ghl_primitive_quantities rest_prims = prims;
   rest_prims.vU[1] = 0.0;
   ghl_m1_neutrino_parameters floor_nu = nu;
@@ -2170,9 +2170,9 @@ static void test_neutrino_implicit_partial_branches(
                        == 0,
         "J-floor current failure changed state, exchange, or diagnostics", 822);
 
-  /* Align the fluid velocity with the flux: these lab-frame E/F values are
-   * isotropic in the comoving frame and give Gamma_N = 1.25. The number
-   * endpoint then exceeds DBL_MAX with otherwise valid frozen rates. */
+  // Align the fluid velocity with the flux: these lab-frame E/F values are
+  // isotropic in the comoving frame and give Gamma_N = 1.25. The number
+  // endpoint then exceeds DBL_MAX with otherwise valid frozen rates.
   ghl_primitive_quantities number_prims = prims;
   number_prims.vU[0] = 0.6;
   number_prims.vU[1] = 0.0;
@@ -2227,8 +2227,8 @@ static void test_neutrino_implicit_partial_branches(
                        == 0,
         "number endpoint overflow changed state, exchange, or diagnostics", 823);
 
-  /* A representable number endpoint may still overflow its coordinate
-   * number flux when the inverse spatial metric amplifies transport velocity. */
+  // A representable number endpoint may still overflow its coordinate
+  // number flux when the inverse spatial metric amplifies transport velocity.
   ghl_metric_quantities small_metric = *metric;
   small_metric.gammaDD[0][0] = 1.0e-4;
   small_metric.gammaUU[0][0] = 1.0e4;
@@ -2269,8 +2269,8 @@ static void test_neutrino_implicit_partial_branches(
                        == 0,
         "endpoint-current overflow changed state, exchange, or diagnostics", 824);
 
-  /* Electron charged-current exchange is finite before division by a positive
-   * subnormal baryon density, but the matter increment is not representable. */
+  // Electron charged-current exchange is finite before division by a positive
+  // subnormal baryon density, but the matter increment is not representable.
   ghl_m1_neutrino_rates exchange_overflow_rates = { 0 };
   exchange_overflow_rates.species = ghl_m1_neutrino_nue;
   exchange_overflow_rates.lepton_weight = 1.0;
@@ -2302,9 +2302,9 @@ static void test_neutrino_implicit_partial_branches(
                        == 0,
         "exchange overflow changed state, exchange, or diagnostics", 825);
 
-  /* The zero-flux predictor forms lapse*dt*sqrt(gamma) before the Newton
-   * driver checks the metric. Its negative-product arm is reachable through
-   * this private boundary and must leave the guess at U_in. */
+  // The zero-flux predictor forms lapse*dt*sqrt(gamma) before the Newton
+  // driver checks the metric. If the product is negative, the predictor
+  // must leave the initial guess at U_in.
   ghl_metric_quantities negative_lapse_metric = *metric;
   negative_lapse_metric.lapse = -1.0;
   const double predictor_input[4] = { 1.0, 0.0, 0.0, 0.0 };
@@ -2332,8 +2332,8 @@ static void test_neutrino_implicit_partial_branches(
         memcmp(newton_output, unchanged_output, sizeof(newton_output)) == 0,
         "Newton published output after negative predictor metric", 826);
 
-  /* The predictor's conserved value can remain finite while division by a
-   * small but valid volume makes the undensitized trial energy overflow. */
+  // The predictor's conserved value can remain finite while division by a
+  // small but valid volume makes the undensitized trial energy overflow.
   ghl_metric_quantities half_volume_metric = *metric;
   half_volume_metric.gammaDD[0][0] = 0.25;
   half_volume_metric.gammaUU[0][0] = 4.0;
@@ -2412,8 +2412,8 @@ static void test_neutrino_implicit_partial_branches(
           "thin rejected endpoint published update", 804 + invalid);
   }
 
-  /* Transverse flux suppresses the isotropic predictor just as longitudinal
-   * flux does; the unmodified nonlinear residual must still converge. */
+  // Transverse flux suppresses the isotropic predictor just as longitudinal
+  // flux does; the unmodified nonlinear residual must still converge.
   for(int direction = 1; direction < 3; ++direction) {
     double base[4] = { 1.0, 0.0, 0.0, 0.0 };
     base[direction + 1] = 0.1;
@@ -2442,8 +2442,8 @@ static void test_neutrino_implicit_partial_branches(
     }
   }
 
-  /* Predictor failure is advisory; Newton must still reject invalid inputs
-   * without exposing a partially constructed initial guess as a solution. */
+  // Predictor failure is advisory; Newton must still reject invalid inputs
+  // without exposing a partially constructed initial guess as a solution.
   for(int invalid = 0; invalid < 4; ++invalid) {
     double base[4] = { 1.0, 0.0, 0.0, 0.0 };
     double dt = 0.1;
@@ -2478,8 +2478,8 @@ static void test_neutrino_implicit_partial_branches(
           "invalid predictor published a solution", 811 + invalid);
   }
 
-  /* The predictor validates the immutable metric at its own boundary; each
-   * lapse/volume reject arm is a separate condition. */
+  // The predictor checks the fixed metric before use. Each
+  // invalid lapse or volume is checked separately.
   {
     const double invalid_predictor_metric[] = { NAN, 0.0, -1.0, INFINITY };
     const double predictor_base[4] = { 1.0, 0.0, 0.0, 0.0 };
@@ -2550,10 +2550,12 @@ static void observe_trial_admissibility(
 static void test_newton_independent_trial_admissibility(
       const ghl_m1_parameters *params,
       const ghl_metric_quantities *metric) {
-  /* A generic residual callback can evaluate an inadmissible trial
+  /*
+   * A generic residual callback can evaluate an inadmissible trial
    * successfully. The driver must independently reject it. This affine
    * equation has its root below the energy floor; every trial lowers E
-   * from the floor and is rejected without asking for projection. */
+   * from the floor and is rejected without asking for projection.
+   */
   ghl_m1_parameters floor_params = *params;
   floor_params.E_floor = 1.0;
   const affine_newton_context context = { .target = { -0.5, 0.0, 0.0, 0.0 } };
@@ -2591,9 +2593,9 @@ static void test_newton_callback_metric_rejection(
     invalid_metric.sqrt_detgamma = invalid_volumes[c];
     fixed_newton_context context = { 0 };
     set_identity_matrix(context.jacobian);
-    /* A finite nonpositive volume reaches the converged-iterate check.
-     * A nonfinite volume gives infinite merit; a successful constant
-     * residual then reaches the trial check and metric-error notification. */
+    // A finite nonpositive volume reaches the converged-iterate check.
+    // A nonfinite volume gives infinite merit; a successful constant
+    // residual then reaches the trial check and metric-error notification.
     context.residual[0] = isfinite(invalid_volumes[c]) ? 0.0 : 1.0;
     for(int observed = 0; observed < 2; ++observed) {
       completion_record completion = { 0 };
@@ -2648,7 +2650,7 @@ static void check_analytic_frozen_jacobian(const ghl_m1_parameters *m1_params) {
       double plus[4], minus[4], rp[4], rm[4];
       memcpy(plus, U, sizeof(plus));
       memcpy(minus, U, sizeof(minus));
-      /* Use the centered truncation/roundoff balance, scaled by energy. */
+      // Use the centered truncation/roundoff balance, scaled by energy.
       const double step = cbrt(DBL_EPSILON) * U[0];
       plus[column] += step;
       minus[column] -= step;
@@ -2662,7 +2664,7 @@ static void check_analytic_frozen_jacobian(const ghl_m1_parameters *m1_params) {
             ghl_success, "analytic comparison negative probe", m);
       for(int row = 0; row < 4; ++row) {
         const double central = (rp[row] - rm[row]) / (plus[column] - minus[column]);
-        /* Match the existing FD regression comparison tolerances. */
+        // Use the same tolerances as the Fermi-Dirac tests.
         M1_TEST_REQUIRE_CLOSE(
               analytic[row][column], central, 3.0e-8, 3.0e-10,
               "analytic versus centered residual derivative", 10 * m + column);
@@ -2753,8 +2755,8 @@ int main(void) {
   test_neutrino_implicit_partial_branches(&m1_params, &metric);
   test_public_newton_boundaries(&m1_params, &metric);
   test_newton_coverage_boundaries(&m1_params, &metric);
-  /* Repeat independent scenarios to establish the observer's success and
-   * failure notification contract without changing solver outcomes. */
+  // Repeat independent scenarios to establish the observer's success and
+  // failure notifications without changing solver outcomes.
   check_observer_contract = true;
   test_public_newton_boundaries(&m1_params, &metric);
   test_newton_coverage_boundaries(&m1_params, &metric);
@@ -2793,8 +2795,8 @@ int main(void) {
   check_full_zero_flux_columns(
         &m1_params, &nu_params, &metric, &prims, &rates, &full_zero_state, 1.0);
 
-  /* Keep this explicit reference check separate so a zero column cannot be
-   * hidden by a common-rescaling assertion. */
+  // Keep this explicit reference check separate so a zero column cannot be
+  // hidden by a common-rescaling assertion.
   double reference_U[4];
   make_U(&metric, &partial_zero_state, reference_U);
   double reference_residual[4];

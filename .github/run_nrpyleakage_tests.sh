@@ -34,20 +34,9 @@ if [[ $2 == enabled ]]; then
 fi
 
 manifest=Unit_Tests/neutrino_reference/SHA256SUMS
-fixtures=${NEUTRINO_FIXTURE_DIR:-}
-if [[ -z $fixtures ]]; then
-  ref=$(<.github/neutrino-replay-testdata-ref)
-  if [[ ! $ref =~ ^[0-9a-f]{40}$ ]]; then
-    echo "Expected a full TestData commit SHA in .github/neutrino-replay-testdata-ref" >&2
-    exit 1
-  fi
-  fixtures=$(mktemp -d)
-  trap 'rm -rf -- "$fixtures"' EXIT
-  url="https://raw.githubusercontent.com/GRHayL/TestData/$ref/Neutrinos"
-  for name in "${required[@]}"; do
-    curl -fL --retry 5 -o "$fixtures/$name" "$url/$name"
-  done
-fi
+fixtures=$(mktemp -d)
+trap 'rm -rf -- "$fixtures"' EXIT
+python3 Unit_Tests/neutrino_reference/stage_leakage.py "$fixtures" "${required[@]}"
 
 for name in "${required[@]}"; do
   expected=$(awk -v name="$name" '$2 == name {print $1}' "$manifest")

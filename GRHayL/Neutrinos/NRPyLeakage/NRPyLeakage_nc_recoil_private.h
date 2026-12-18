@@ -9,8 +9,10 @@
 extern "C" {
 #endif
 
-/* Convert table order [target][moment] to the provider's [moment][target]
- * only after all interpolated factors pass validation. */
+/*
+ * Convert table order [target][moment] to the provider's [moment][target]
+ * only after all interpolated factors pass validation.
+ */
 static inline ghl_error_codes_t
 nrpyl_nc_publish_factors(const double result[3][2][2], double out[3][2][2]) {
   for(int s = 0; s < 3; ++s) {

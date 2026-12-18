@@ -19,7 +19,7 @@ static void check_cone_limits(void) {
     metric.gammaUU[0][0] = scale * scale;
     ghl_abort_if_error(ghl_m1_compute_covariant_flux_norm(&metric, beam, &norm));
     CHECK(norm == 2. * scale);
-    /* Constant E = 1, with flux theta times the candidate flux. */
+    // Constant E = 1, with flux theta times the candidate flux.
     ghl_abort_if_error(ghl_m1_transport_cone_blend_factor(
           &params, &metric, 0., 1., zero, 1., beam, &theta));
     CHECK(theta == 1. / norm);
@@ -27,19 +27,19 @@ static void check_cone_limits(void) {
           &params, &metric, 0., 1., zero, norm, beam, &theta));
     CHECK(theta == 1.);
   }
-  /* The floor, rather than the flux, limits the 3 -> 1 energy update. */
+  // The floor, rather than the flux, limits the 3 -> 1 energy update.
   ghl_abort_if_error(ghl_m1_transport_cone_blend_factor(
         &params, NULL, 2., 3., zero, 1., zero, &theta));
   CHECK(fabs(theta - .5) <= DBL_EPSILON);
-  /* The energy difference overflows, but its convex combination has a
-   * finite zero at the midpoint. */
+  // The energy difference overflows, but its convex combination has a
+  // finite zero at the midpoint.
   ghl_abort_if_error(ghl_m1_transport_cone_blend_factor(
         &params, NULL, 0., DBL_MAX, zero, -DBL_MAX, zero, &theta));
   CHECK(theta == nextafter(.5, 0.));
 
-  /* An overflowing flux difference selects the weighted update. Upward
-   * rounding can overflow trial energy even when the endpoint energies fit.
-   * The search must retain an admissible fraction. */
+  // An overflowing flux difference selects the weighted update. Upward
+  // rounding can overflow trial energy even when the endpoint energies fit.
+  // The search must retain an admissible fraction.
   const double opposing[3] = { -.75 * DBL_MAX }, streaming[3] = { DBL_MAX };
   const ghl_m1_parameters strict_cone = { .epsilon_c = .25 };
   const int rounding = fegetround();
@@ -53,7 +53,7 @@ static void check_cone_limits(void) {
     double low[3] = { 0. }, candidate[3] = { 0. };
     low[i] = DBL_MAX;
     candidate[i] = -DBL_MAX;
-    /* |1 - 2 theta| <= 1 - theta gives theta <= 2/3. */
+    // |1 - 2 theta| <= 1 - theta gives theta <= 2/3.
     ghl_abort_if_error(ghl_m1_transport_cone_blend_factor(
           &params, NULL, 0., DBL_MAX, low, 0., candidate, &theta));
     CHECK(fabs(theta - 2. / 3.) <= DBL_EPSILON);
@@ -114,8 +114,8 @@ static void check_cone_limits(void) {
     metric.gammaUU[0][0] = scale;
     CHECK(ghl_m1_compute_covariant_flux_norm(&metric, large, &norm)
           == ghl_error_m1_invalid_state);
-    /* The whole candidate has an overflowing norm. Scaling its flux by
-     * theta makes it admissible at theta = 1/sqrt(gamma^xx + 1). */
+    // The whole candidate has an overflowing norm. Scaling its flux by
+    // theta makes it admissible at theta = 1/sqrt(gamma^xx + 1).
     ghl_abort_if_error(ghl_m1_transport_cone_blend_factor(
           &params, &metric, 0., DBL_MAX, zero, DBL_MAX, large, &theta));
     CHECK(fabs(theta - 1. / sqrt(scale + 1.)) <= 2. * DBL_EPSILON);
@@ -203,8 +203,8 @@ static void check_face_limits(void) {
           == ghl_error_m1_null_pointer);
     CHECK(probes == 1 && factor == -1.);
   }
-  /* A previously accepted trial can fail when the host re-evaluates the
-   * actual retained face. Neither failure mode may commit the trial. */
+  // A previously accepted trial can fail when the host re-evaluates the
+  // actual retained face. Neither failure mode may commit the trial.
   for(int status = -1; status <= 0; ++status) {
     face_recheck probe = { .recheck_status = status };
     double theta[3] = { 1., .5, .25 }, factor = -1.;
@@ -250,8 +250,8 @@ static void check_dense_input_limits(void) {
 }
 
 static void check_scaled_solves(void) {
-  /* A normal multiplier times the RHS can round to zero before the
-   * next division. Check both triangular orientations and reuse L and U. */
+  // A normal multiplier times the RHS can round to zero before the
+  // next division. Check both triangular orientations and reuse L and U.
   for(int k = 0; k < 2; ++k) {
     const double t = k ? 0.5 : 0x1p-600;
     const double r = k ? 0x1p-1074 : 0x1p-600;
@@ -272,8 +272,8 @@ static void check_scaled_solves(void) {
       }
     }
   }
-  /* The last column can double the first RHS before the middle column
-   * cancels its contribution. Both column orders have the same solution. */
+  // The last column can double the first RHS before the middle column
+  // cancels its contribution. Both column orders have the same solution.
   for(int sign = -1; sign <= 1; sign += 2) {
     double a[9] = { 1., sign, -sign, 0., 1., 0., 0., 0., 1. }, lu[9];
     const double large = 1.e308;
@@ -286,8 +286,8 @@ static void check_scaled_solves(void) {
     ghl_abort_if_error(ghl_m1_dense_lu_solve_checked(3, lu, pivots, x));
     CHECK(x[0] == large && x[1] == large && x[2] == large);
   }
-  /* Deferred division keeps a multiplier smaller than the least subnormal.
-   * The large first RHS restores a finite, nonzero coupling. */
+  // Deferred division keeps a multiplier smaller than the least subnormal.
+  // The large first RHS restores a finite, nonzero coupling.
   double lu[3][3] = { { 0x1p600 }, { 0x1p-500, 1. }, { 0x1p599, 0., 1. } };
   size_t pivot[3];
   double rhs[3] = { 0x1p600, 0., 0x1p599 };
@@ -295,8 +295,8 @@ static void check_scaled_solves(void) {
   ghl_abort_if_error(ghl_m1_dense_lu_solve_checked(3, &lu[0][0], pivot, rhs));
   CHECK(rhs[0] == 1. && rhs[1] == -0x1p-500 && rhs[2] == 0.);
 
-  /* A subnormal intermediate update re-enters normal range at the
-   * second pivot. Exercise both elimination and back substitution. */
+  // A subnormal intermediate update re-enters normal range at the
+  // second pivot. Exercise both elimination and back substitution.
   const double units[2] = { 1., 1. };
   double x[2];
   for(int i = 0; i < 2; ++i) {
@@ -325,8 +325,8 @@ static void check_dense_extreme_products(void) {
   const double units[3] = { 1., 1., 1. };
   size_t pivots[3];
   double a[9], rhs[3], x[3];
-  /* The first Schur complement contains -2^-1201. Dropping it
-   * would give x[2] = 0 instead of 2^-201 after the pivot swap. */
+  // The first Schur complement contains -2^-1201. Dropping it
+  // would give x[2] = 0 instead of 2^-201 after the pivot swap.
   const double t = 0x1p-600;
   const double matrix[9] = { 2., t, 0., t, 0., 1., 0., 1., 0. };
   const double load[3] = { 0., 0., 0x1p1000 };
@@ -342,8 +342,8 @@ static void check_dense_extreme_products(void) {
   CHECK(ghl_m1_dense_lu_factor_checked(3, a, pivots)
         == ghl_error_m1_dense_scaling_underflow);
 
-  /* A deferred multiplier can produce an exact subnormal coupling or
-   * one halfway between adjacent subnormals. Only the first fits. */
+  // A deferred multiplier can produce an exact subnormal coupling or
+  // one halfway between adjacent subnormals. Only the first fits.
   for(int k = 0; k < 2; ++k) {
     double small[9] = { 1., 1. + .5 * k, 0., 0x1p-1074, 0., 1., 0., 1., 0. };
     const ghl_error_codes_t status = ghl_m1_dense_lu_factor_checked(3, small, pivots);
@@ -358,8 +358,8 @@ static void check_dense_extreme_products(void) {
     }
   }
 
-  /* The product 2 * 2^1023 overflows before cancellation with b[0].
-   * Larger coefficients require more than one binary shift. */
+  // The product 2 * 2^1023 overflows before cancellation with b[0].
+  // Larger coefficients require more than one binary shift.
   for(int k = 0; k < 2; ++k) {
     const double coefficient = k ? 8. : 2.;
     const double upper[4] = { coefficient, coefficient, 0., 1. };
@@ -380,20 +380,20 @@ static void check_dense_extreme_products(void) {
     ghl_abort_if_error(ghl_m1_dense_lu_solve_checked(2, a, pivots, rhs));
     CHECK(rhs[0] == expected && rhs[1] == large[1]);
   }
-  /* Subtracting the smaller operand from DBL_MAX rounds the available
-   * range upward at this tie. Division by two restores a normal result. */
+  // Subtracting the smaller operand from DBL_MAX rounds the available
+  // range upward at this tie. Division by two restores a normal result.
   double tie[4] = { 2., -0x1.8p971, 0., 1. };
   double near_max[2] = { 0x1.ffffffffffffep1023, 1. };
   ghl_abort_if_error(ghl_m1_dense_linear_solve_checked(2, tie, near_max, x));
   CHECK(x[0] == 0x1p1023 && x[1] == 1.);
 
-  /* A zero diagonal can acquire a normal pivot during elimination. */
+  // A zero diagonal can acquire a normal pivot during elimination.
   double normal[4] = { 1., 1., 1., 0. };
   ghl_abort_if_error(ghl_m1_dense_lu_factor_checked(2, normal, pivots));
   CHECK(normal[3] == -1.);
 
-  /* Scaling the first row down must preserve the much smaller product
-   * in the next row. Only the power-of-two multiplier survives exactly. */
+  // Scaling the first row down must preserve the much smaller product
+  // in the next row. Only the power-of-two multiplier survives exactly.
   for(int k = 0; k < 2; ++k) {
     double mixed[9] = { DBL_MAX, 0., DBL_MAX, 0., 1., 0x1p-1074, 0., 0., 1. };
     double b[3] = { 0., 0., k ? 1.5 : 2. };
@@ -407,7 +407,7 @@ static void check_dense_extreme_products(void) {
     }
   }
 
-  /* A damaged upper factor cannot be fixed by halving. */
+  // A damaged upper factor cannot be fixed by halving.
   normal[1] = INFINITY;
   double finite_rhs[2] = { 0., 1. };
   CHECK(ghl_m1_dense_lu_solve_checked(2, normal, pivots, finite_rhs)
@@ -417,8 +417,8 @@ static void check_dense_extreme_products(void) {
 static void check_dense_range_errors(void) {
   double x[3];
   const double t = 0x1p-600;
-  /* A common rescaling would overflow an independent row. Both forward
-   * and backward substitution must diagnose the incompatible range. */
+  // A common rescaling would overflow an independent row. Both forward
+  // and backward substitution must diagnose the incompatible range.
   for(int i = 0; i < 2; ++i) {
     double a[9] = { 1., 0., 0., 0., 1., 0., 0., 0., 1. };
     a[i ? 2 : 6] = t;
@@ -428,19 +428,19 @@ static void check_dense_range_errors(void) {
     CHECK(ghl_m1_dense_lu_solve_checked(3, a, pivots, b)
           == ghl_error_m1_dense_scaling_underflow);
   }
-  /* Halving the pending rows to hold the first sum would erase the
-   * smallest nonzero RHS in the second row. */
+  // Halving the pending rows to hold the first sum would erase the
+  // smallest nonzero RHS in the second row.
   double upper_large[9] = { 1., 0., -1., 0., 1., 0., 0., 0., 1. };
   double mixed[3] = { DBL_MAX, 0x1p-1074, DBL_MAX };
   CHECK(ghl_m1_dense_linear_solve_checked(3, upper_large, mixed, x)
         == ghl_error_m1_dense_scaling_underflow);
-  /* An update at DBL_MIN is already normal. An unnecessary common shift
-   * would overflow the unrelated last row. */
+  // An update at DBL_MIN is already normal. An unnecessary common shift
+  // would overflow the unrelated last row.
   double edge[9] = { 1., 0., 0., .5, 1., 0., 0., 0., 1. },
          load[3] = { 2. * DBL_MIN, 0., DBL_MAX };
   ghl_abort_if_error(ghl_m1_dense_linear_solve_checked(3, edge, load, x));
   CHECK(x[0] == 2. * DBL_MIN && x[1] == -DBL_MIN && x[2] == DBL_MAX);
-  /* A finite first pivot can require a deferred multiplier. */
+  // A finite first pivot can require a deferred multiplier.
   double lower[4] = { 0x1p600, 0., t, 1. };
   double rhs[2] = { 0x1p600, 0. };
   ghl_abort_if_error(ghl_m1_dense_linear_solve_checked(2, lower, rhs, x));
@@ -461,7 +461,7 @@ static void check_dense_range_errors(void) {
   CHECK(ghl_m1_dense_lu_solve_checked(2, lower, bad, rhs)
         == ghl_error_m1_dense_invalid_pivot);
 
-  /* Distinguish initial overflow from loss caused by the common shift. */
+  // Distinguish initial overflow from loss caused by the common shift.
   for(int k = 0; k < 3; ++k) {
     double a[4] = { 1., 0., 0., 1. }, b[2] = { DBL_MIN, k == 2 ? INFINITY : DBL_MAX };
     const double scale[2] = { 4., k == 0 ? 1. : .5 };
@@ -469,8 +469,8 @@ static void check_dense_range_errors(void) {
           == (k == 0 ? ghl_error_m1_dense_scaling_underflow
                      : ghl_error_m1_dense_nonfinite_scaled_entry));
   }
-  /* Rescaling an off-diagonal entry may preserve it exactly, round a
-   * nonzero subnormal, or round it to zero. */
+  // Rescaling an off-diagonal entry may preserve it exactly, round a
+  // nonzero subnormal, or round it to zero.
   for(int k = 0; k < 3; ++k) {
     double a[4] = { 1., k * 0x1p-1074 + 0x1p-1074, 0., 1. }, b[2] = { 0., 0. };
     const double scale[2] = { 2., 1. };
@@ -483,7 +483,7 @@ static void check_dense_range_errors(void) {
       CHECK(status == ghl_error_m1_dense_scaling_underflow);
     }
   }
-  /* Nonfinite inputs on the deferred paths must never produce success. */
+  // Nonfinite inputs on the deferred paths must never produce success.
   double invalid_rhs[2] = { INFINITY, 0. }, deferred[4] = { 0x1p600, 0., t, 1. };
   CHECK(ghl_m1_dense_linear_solve_checked(2, deferred, invalid_rhs, x)
         == ghl_error_m1_dense_nonfinite_solution);
@@ -527,8 +527,8 @@ static void check_dense_solves(void) {
   double pivot_inf = INFINITY;
   CHECK(ghl_m1_dense_lu_factor_checked(1, &pivot_inf, pivot) != ghl_success);
 
-  /* The off-diagonal update is below one ulp of the receiving row.
-   * Scaling up the entire RHS to retain it would overflow. */
+  // The off-diagonal update is below one ulp of the receiving row.
+  // Scaling up the entire RHS to retain it would overflow.
   double triangular[2][2] = { { 1., 1e-300 }, { 0., 1. } };
   double wide_rhs[2] = { 1e300, 1e-100 };
   const double identity[2] = { 1., 1. };
@@ -537,8 +537,8 @@ static void check_dense_solves(void) {
         == ghl_success);
   CHECK(x[0] == 1e300 && x[1] == 1e-100);
 
-  /* Both systems have finite inputs. Scaling overflows first the RHS,
-   * then the off-diagonal coefficient when the RHS is zero. */
+  // Both systems have finite inputs. Scaling overflows first the RHS,
+  // then the off-diagonal coefficient when the RHS is zero.
   const double units[2] = { .25, 1. };
   double large_rhs[2] = { DBL_MAX, 0. }, zero_rhs[2] = { 0. };
   double coupled[2][2] = { { 1., DBL_MAX }, { 0., 1. } };
@@ -548,7 +548,7 @@ static void check_dense_solves(void) {
   CHECK(ghl_m1_dense_linear_solve_equilibrated_checked(
               2, &coupled[0][0], zero_rhs, x, units)
         != ghl_success);
-  /* The equilibrated solution fits, but restoring physical units overflows. */
+  // The equilibrated solution fits, but restoring physical units overflows.
   double half = .5, large_value = DBL_MAX;
   const double unit = 2.;
   CHECK(ghl_m1_dense_linear_solve_equilibrated_checked(1, &half, &large_value, x, &unit)
@@ -561,7 +561,7 @@ static void check_flux_precision(void) {
   ghl_abort_if_error(
         ghl_calculate_Rusanov_flux(&left, &right, &physical, &physical, 1, 2., &flux));
   CHECK(flux == 1.);
-  /* Small limiter weights survive multiplication by a large flux. */
+  // Small limiter weights survive multiplication by a large flux.
   ghl_abort_if_error(
         ghl_m1_compute_four_point_blended_flux(0x1p60, -1., 0x1p-60, false, 1., &flux));
   CHECK(flux == 0x1p-60);
@@ -576,7 +576,7 @@ static void check_flux_precision(void) {
         &p, NULL, 0., .5 * DBL_MIN, zero, .5 * DBL_MIN, outside, &theta));
   CHECK(theta * DBL_MIN == .5 * DBL_MIN);
 
-  /* A rounded velocity near the light cone still represents this W. */
+  // A rounded velocity near the light cone still represents this W.
   ghl_metric_quantities g;
   ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &g);
   const double v[3] = { 1. - 0x1p-40 };
@@ -586,8 +586,8 @@ static void check_flux_precision(void) {
         &p, &g, 0, 0., 1., 1., true, 1., true, zero, W, v, 1000., 0., 1., &flux,
         &blend));
   CHECK(blend == 0. && fabs(flux / (W * W * v[0]) - 4. / 3.) < 1.e-14);
-  /* A large gradient exceeds double before the diffusion coefficient
-   * is applied. An unrepresentable result must be rejected atomically. */
+  // A large gradient exceeds double before the diffusion coefficient
+  // is applied. An unrepresentable result must be rejected atomically.
   g.gammaUU[0][0] = 4.;
   g.gammaDD[0][0] = .25;
   g.sqrt_detgamma = .5;

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Independent build+run for the NEPS reference replay harness.
-# Builds in /tmp and replays the production coefficient API.
+# Build and run the NEPS comparison independently.
+# Build in /tmp and check the public coefficient functions.
 # Honors CC and CXX from the environment, including compiler commands with
 # wrappers or arguments. An unset CC falls back to the compiler recorded by
 # the GRHayL configure run in the generated Makefile where available; the

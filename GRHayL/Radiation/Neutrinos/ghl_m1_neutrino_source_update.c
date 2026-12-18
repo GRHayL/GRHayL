@@ -21,16 +21,18 @@ bool ghl_m1_neutrino_scaled_product_meets_threshold(
   return inclusive ? comparison >= 0 : comparison > 0;
 }
 
-/* Compute (initial + dtau * source) / (1 + dtau * opacity).  The direct
+/*
+ * Compute (initial + dtau * source) / (1 + dtau * opacity).  The direct
  * expression is retained when all intermediates are representable so normal
- * range results keep their established evaluation order. */
+ * range results keep their established evaluation order.
+ */
 static bool ghl_m1_neutrino_compute_be_ratio(
       const double initial,
       const double source,
       const double dtau,
       const double opacity,
       double *restrict ratio) {
-  /* The stiff predictor supplies validated moments, rates, and proper time. */
+  // The stiff predictor supplies validated moments, rates, and proper time.
 
   const double source_product = dtau * source;
   const double opacity_product = dtau * opacity;
@@ -62,7 +64,7 @@ void ghl_m1_neutrino_compute_be_damping(
       const double dtau,
       const double opacity,
       double *restrict damped) {
-  /* Callers supply a finite flux component and nonnegative stiffness factors. */
+  // Callers supply a finite flux component and nonnegative stiffness factors.
 
   const double opacity_product = dtau * opacity;
   const double denominator = 1.0 + opacity_product;
@@ -81,26 +83,18 @@ void ghl_m1_neutrino_compute_be_damping(
   const ghl_scaled_positive denominator_scaled
         = ghl_scaled_positive_add(one_scaled, opacity_product_scaled);
   double magnitude = 0.0;
-  /* Here the direct denominator overflowed: division only reduces magnitude. */
+  // Here the direct denominator overflowed: division only reduces magnitude.
   ghl_m1_scaled_positive_divide(&initial_scaled, &denominator_scaled, &magnitude);
   *damped = copysign(magnitude, initial);
 }
 
 /*
- * Host-neutral source-policy dispatcher for one grey neutrino species.
- *
- * The established GRHayL implicit solver remains the zero-valued/default
- * policy. The opt-in branched policy is deliberately a thin dispatch layer:
- * branch selection is based only on the frozen stage rates and
- * dt_alpha = alpha * dt; all candidates are kept private until their endpoint
- * current and exchange packet have
- * validated, and the source base is always state_transport.  In particular,
- * state_input is retained for the public pre-transport validation contract;
- * every branched source candidate is evaluated from state_transport. This
- * uses the post-transport predictor as both its old and source-base radiation
- * state.
- *
- * No host schedule, grid, matter update, or stage-global state belongs here.
+ * Update the sources of one grey neutrino species.
+ * The default (zero) selects the implicit solver. The branched solver uses
+ * the frozen rates and dt_alpha = alpha * dt. Both use state_transport
+ * as the initial state for the source step. The pre-transport state_input
+ * is used only for validation. Check the final current and exchange before
+ * writing the outputs.
  */
 
 static void ghl_m1_neutrino_zero_exchange(ghl_m1_neutrino_exchange *restrict exchange) {
@@ -216,9 +210,9 @@ static ghl_error_codes_t ghl_m1_neutrino_compute_endpoint_lepton_delta(
   }
 
   const double dt_alpha = metric->lapse * dt;
-  /* Current construction guarantees positive finite Gamma_N. The charged-
-   * current helper below validates dt_alpha and both physical endpoint values
-   * before doing arithmetic, returning the same invalid-state error. */
+  // Current construction guarantees positive finite Gamma_N. The charged-
+  // current helper below validates dt_alpha and both physical endpoint values
+  // before doing arithmetic, returning the same invalid-state error.
   return ghl_m1_neutrino_charged_current_lepton_delta(
         rates, dt_alpha, number_initial, number_projected, physical_number_endpoint,
         physical_number_gamma, dL_rad_cc);
@@ -255,16 +249,18 @@ static ghl_error_codes_t ghl_m1_neutrino_apply_ye_policy(
     return ghl_success;
   }
 
-  /* The three-species composition source is +DrN_nue-DrN_anue.  The
-   * exchange stores an unsigned per-species number increment, so the
-   * validated species lepton weight supplies the sign here. */
+  // The three-species composition source is +DrN_nue-DrN_anue.  The
+  // exchange stores an unsigned per-species number increment, so the
+  // validated species lepton weight supplies the sign here.
   const double dL_rad_total = rates->lepton_weight * exchange->dN_rad_total;
   return ghl_m1_compute_neutrino_lepton_increment(
         rates, dL_rad_total, n_b_cons, &exchange->dYe_matter);
 }
 
-/* Dispatch guarantees exact Eulerian rest. Retain the transport closure
- * and moment checks, including their fallback and realizability contracts. */
+/*
+ * Dispatch guarantees exact Eulerian rest. Retain the transport closure
+ * and moment checks, including their fallback and realizability checks.
+ */
 static ghl_error_codes_t ghl_m1_neutrino_build_stiff_predictor(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_m1_neutrino_parameters *restrict nu_params,
@@ -299,9 +295,9 @@ static ghl_error_codes_t ghl_m1_neutrino_build_stiff_predictor(
     return moments_error;
   }
 
-  /* At rest J = E and H_i = F_i. Reconstructing a spacetime tensor and
-   * raising its indices would subtract large shift/lapse terms to recover
-   * these same moments, losing even the conserved energy in pure scattering. */
+  // At rest J = E and H_i = F_i. Reconstructing a spacetime tensor and
+  // raising its indices would subtract large shift/lapse terms to recover
+  // these same moments, losing even the conserved energy in pure scattering.
   ghl_m1_neutrino_state candidate = *state_transport;
   if(!ghl_m1_neutrino_compute_be_ratio(
            comoving.J, rates->eta_E, dt_alpha, rates->kappa_a_E, &candidate.E)) {
@@ -358,8 +354,8 @@ static ghl_error_codes_t ghl_m1_neutrino_try_thin_branch(
     return error;
   }
 
-  /* The implicit thin branch computes the number update after the explicit
-   * E/F endpoint, using that endpoint's Gamma_N and backward Euler. */
+  // The implicit thin branch computes the number update after the explicit
+  // E/F endpoint, using that endpoint's Gamma_N and backward Euler.
   ghl_m1_neutrino_current endpoint_current;
   error = ghl_m1_neutrino_derive_current(
         m1_params, nu_params, metric, prims, &candidate, &endpoint_current);
@@ -394,9 +390,9 @@ static ghl_error_codes_t ghl_m1_neutrino_try_thin_branch(
 
   error = ghl_m1_neutrino_build_exchange(
         state_transport, &candidate, rates, dL_rad_cc, metric, n_b_cons, exchange);
-  /* Keep the exchange failure guard after endpoint validation.
-   * Finite endpoints alone do not prove representable differences or
-   * densitized exchange products. */
+  // Keep the exchange failure guard after endpoint validation.
+  // Finite endpoints alone do not prove representable differences or
+  // densitized exchange products.
   if(error != ghl_success) {
     return error;
   }
@@ -419,8 +415,8 @@ static ghl_error_codes_t ghl_m1_neutrino_try_thick_branch(
       ghl_m1_neutrino_exchange *restrict exchange,
       bool *restrict closure_fallback_used) {
 
-  /* At Eulerian rest the thick and scattering branches share
-   * the same backward-Euler update for energy and flux. */
+  // At Eulerian rest the thick and scattering branches share
+  // the same backward-Euler update for energy and flux.
   ghl_m1_neutrino_state candidate;
   ghl_error_codes_t error = ghl_m1_neutrino_build_stiff_predictor(
         m1_params, nu_params, metric, prims, rates, state_transport, dt,
@@ -431,7 +427,7 @@ static ghl_error_codes_t ghl_m1_neutrino_try_thick_branch(
 
   const double dt_alpha = metric->lapse * dt;
 
-  /* Update N after the E/F predictor, using the endpoint current. */
+  // Update N after the E/F predictor, using the endpoint current.
   bool endpoint_fallback = false;
   const ghl_m1_rad_state endpoint_rad = ghl_m1_neutrino_project_rad_state(&candidate);
   ghl_m1_closure endpoint_closure;
@@ -447,8 +443,8 @@ static ghl_error_codes_t ghl_m1_neutrino_try_thick_branch(
   error = ghl_m1_neutrino_derive_current_from_closure(
         m1_params, nu_params, metric, prims, &candidate, &endpoint_closure,
         &endpoint_current);
-  /* The number update needs the current derived from the new E and F.
-   * A failed current evaluation must leave the input state unchanged. */
+  // The number update needs the current derived from the new E and F.
+  // A failed current evaluation must leave the input state unchanged.
 
   if(error != ghl_success) {
     return error;
@@ -477,9 +473,9 @@ static ghl_error_codes_t ghl_m1_neutrino_try_thick_branch(
         m1_params, nu_params, metric, prims, rates, dt, state_transport->N,
         number_projected, &candidate, physical_number_endpoint, number_endpoint_gamma,
         &lepton_fallback, &dL_rad_cc);
-  /* The number policy can project the endpoint onto equilibrium.
-   * Validate the physical charged-current increment separately before
-   * using it to update the matter electron fraction. */
+  // The number policy can project the endpoint onto equilibrium.
+  // Validate the physical charged-current increment separately before
+  // using it to update the matter electron fraction.
   if(error != ghl_success) {
     return error;
   }
@@ -487,7 +483,7 @@ static ghl_error_codes_t ghl_m1_neutrino_try_thick_branch(
 
   error = ghl_m1_neutrino_build_exchange(
         state_transport, &candidate, rates, dL_rad_cc, metric, n_b_cons, exchange);
-  /* Retain exchange validation and rollback at this endpoint too. */
+  // Retain exchange validation and rollback at this endpoint too.
 
   if(error != ghl_success) {
     return error;
@@ -547,8 +543,8 @@ static bool ghl_m1_neutrino_thick_limit_selected(
 
   const double opacity_factors[2] = { rates->kappa_a_E, rates->kappa_tr };
   ghl_scaled_positive opacity_product;
-  /* The dispatcher has validated both finite nonnegative opacities. The
-   * scaled product has no binary64 exponent-range failure. */
+  // The dispatcher has validated both finite nonnegative opacities. The
+  // scaled product has no binary64 exponent-range failure.
   (void)ghl_m1_scaled_positive_product(opacity_factors, 2, &opacity_product);
   if(opacity_product.mantissa == 0.0) {
     return false;
@@ -654,7 +650,7 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
           false, neutrino_diagnostics, true);
   }
   const double dt_alpha = metric->lapse * dt;
-  /* The lapse is positive and dt is nonnegative. */
+  // The lapse is positive and dt is nonnegative.
   if(!isfinite(dt_alpha)) {
     return ghl_m1_neutrino_publish_dispatch_failure(
           ghl_error_m1_invalid_state, state_transport, state_out, exchange, diagnostics,
@@ -686,8 +682,8 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
           neutrino_diagnostics, false);
   }
 
-  /* Frozen-coefficient shortcuts and number projection do not solve the
-   * radiation-dependent equations. Opt-in spectra use the coupled solve. */
+  // Frozen-coefficient shortcuts and number projection do not solve the
+  // radiation-dependent equations. Opt-in spectra use the coupled solve.
   const bool trial_dependent = ghl_m1_uses_transported_opacity(nu_params, rates)
                                || rates->inelastic_scattering;
   if(trial_dependent && selected.policy == ghl_m1_neutrino_source_branched_compatibility
@@ -696,8 +692,8 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
           ghl_error_m1_invalid_state, state_transport, state_out, exchange, diagnostics,
           false, neutrino_diagnostics, true);
   }
-  /* Dispatch changes the algorithm, not the caller's closure acceptance
-   * policy. The default implicit policy retains its established semantics. */
+  // Dispatch changes the algorithm, not the caller's closure acceptance
+  // policy. The default implicit policy retains its established semantics.
   const bool reject_spectral_closure_fallback
         = trial_dependent
           && selected.policy == ghl_m1_neutrino_source_branched_compatibility
@@ -718,19 +714,21 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
                                           & ghl_m1_solution_path_closure_fallback)
                                          != 0u;
     if(reject_spectral_closure_fallback && diagnostics->closure_fallback_used) {
-      /* Discard candidate convergence/repair accounting with its endpoint. */
+      // Discard candidate convergence/repair accounting with its endpoint.
       return ghl_m1_neutrino_publish_dispatch_failure(
             ghl_error_m1_implicit_solve_failure, state_transport, state_out, exchange,
             diagnostics, true, neutrino_diagnostics, true);
     }
     if(error == ghl_success) {
-      /* The default implicit solver uses ordinary backward Euler number
+      /*
+       * The default implicit solver uses ordinary backward Euler number
        * integration. Its physical endpoint N is nonnegative, the input N is
        * at least N_floor, and repair can only raise an endpoint below that
        * floor toward the input. The signed total-number change therefore has
        * no greater magnitude than the charged-current change whose Ye
        * division already succeeded in exchange assembly. This policy update
-       * therefore cannot fail after a successful ordinary implicit solve. */
+       * therefore cannot fail after a successful ordinary implicit solve.
+       */
       ghl_m1_neutrino_apply_ye_policy(selected.ye_policy, rates, n_b_cons, exchange);
       diagnostics->path = ghl_m1_neutrino_source_path_general_implicit;
       *neutrino_diagnostics = candidate_neutrino_diagnostics;
@@ -751,10 +749,12 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
     return error;
   }
 
-  /* Compatibility branches are fail-closed on closure fallback unless
+  /*
+   * Compatibility branches are fail-closed on closure fallback unless
    * the host explicitly opts into the fallback candidate.  The pre-check
    * catches the input closure; implicit routes check the full Newton trace
-   * below because trial states can select a different endpoint status. */
+   * below because trial states can select a different endpoint status.
+   */
   bool preclosure_fallback = false;
   if(!selected.allow_closure_fallback) {
     ghl_m1_closure preclosure;
@@ -800,18 +800,20 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
     double V_con[3], W;
     error = ghl_m1_compute_eulerian_velocity_validated(
           metric, prims_frozen, V_con, NULL, &W);
-    /* Validate velocity before choosing between the rest-frame update
-     * and the implicit moving-fluid solve. */
+    // Validate velocity before choosing between the rest-frame update
+    // and the implicit moving-fluid solve.
     if(error != ghl_success) {
       return ghl_m1_neutrino_publish_dispatch_failure(
             error, state_transport, state_out, exchange, diagnostics,
             closure_fallback_used, neutrino_diagnostics, true);
     }
-    /* Comoving J/H damping solves the Eulerian source equations only at
+    /*
+     * Comoving J/H damping solves the Eulerian source equations only at
      * exact Eulerian rest. A moving-fluid boost is a predictor, not a finite
      * source update: pure scattering must preserve E - V^i F_i. Keep the
-     * selected branch label, but solve the physical residual before publishing
-     * either moving-fluid stiff endpoint and retain its Newton diagnostics. */
+     * selected branch label, but solve the physical residual before returning
+     * either moving-fluid stiff endpoint and retain its Newton diagnostics.
+     */
     use_implicit = V_con[0] != 0.0 || V_con[1] != 0.0 || V_con[2] != 0.0;
   }
 
@@ -854,9 +856,9 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
       return error;
     }
     if(error != ghl_success) {
-      /* The legacy solver accounts for its own hard failure through the
-       * diagnostics object passed above. Preserve that single increment when
-       * the dispatcher converts the result to its transactional failure form. */
+      // The legacy solver accounts for its own hard failure through the
+      // diagnostics object passed above. Preserve that single increment when
+      // restoring the state and clearing the exchange on failure.
       *neutrino_diagnostics = candidate_neutrino_diagnostics;
       return ghl_m1_neutrino_publish_dispatch_failure(
             error, state_transport, state_out, exchange, diagnostics,
@@ -889,11 +891,13 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
 
   if(!use_implicit) {
     candidate_neutrino_diagnostics.source_converged++;
-    /* No Newton solve ran on this branch.  Publish a complete "no implicit
+    /*
+     * This branch skips Newton iteration. Return a complete "no implicit
      * solve" record instead of leaving the initializer's INFINITY sentinels
      * beside convergence flags: ghl_m1_implicit_solve_diagnostics documents
      * that success implies residual_scaled_norm <= 1.  diagnostics->path
-     * identifies which branch produced the endpoint. */
+     * identifies which branch produced the endpoint.
+     */
     diagnostics->implicit.newton_iterations = 0;
     diagnostics->implicit.line_search_backtracks = 0;
     diagnostics->implicit.fallback_substeps = 1;

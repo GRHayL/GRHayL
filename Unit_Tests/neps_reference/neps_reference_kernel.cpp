@@ -1,8 +1,10 @@
-/* Test-only reference glue over the external nuX headers.
+/*
+ * Use the external nuX headers to calculate reference values.
  * Provides Fermi-Dirac integrals, the physical constants, and the raw
  * in/out NEPS kernel values per species index (0 nue, 1 anue, 2 nux, 3 anux)
  * for the independent triangular integration in generate_reference.py.
- * Not production code; not linked into libghl. */
+ * This code is compiled only for the test.
+ */
 #define CCTK_HOST
 #define CCTK_DEVICE
 #include <cmath>

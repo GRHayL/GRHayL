@@ -7,10 +7,10 @@
 extern "C" {
 #endif
 
-/** @file ghl_m1_transport.h
+/**
+ * @file ghl_m1_transport.h
  * @ingroup m1_transport
- *
- * Blend an admissible low-order flux L^L with the candidate flux L^C
+ * @brief Blend an admissible low-order flux L^L with the candidate flux L^C
  * when the grid does not resolve the mean free path.
  *
  *     L^theta = L^L + theta (L^C - L^L),   0 <= theta <= 1.
@@ -20,13 +20,14 @@ extern "C" {
  * limited flux to both cells sharing the face.
  */
 
-/** @ingroup m1_transport
- * Admissibility probe callback used by
+/**
+ * @ingroup m1_transport
+ * @brief Callback that checks whether a face state is admissible for
  * ghl_m1_transport_retained_actual_face_factor.
  *
  * The host supplies the trial theta, with its three species entries already
  * scaled by the current common retention factor, and evaluates the actual
- * candidate face state under its own domain/ownership policy. Return values:
+ * candidate face state on the domains it manages. Return values:
  *
  *   - 1 : admissible at the supplied (already scaled) theta;
  *   - 0 : inadmissible at that point, bisection may continue;
@@ -37,8 +38,9 @@ extern "C" {
 typedef int (
       *ghl_m1_transport_admissibility_probe)(const double theta[3], void *context);
 
-/** @ingroup m1_transport
- * Strict-cone low-order-anchor blend factor between an admissible anchor and
+/**
+ * @ingroup m1_transport
+ * @brief Strict-cone low-order-anchor blend factor between an admissible anchor and
  * a candidate state.
  *
  * Tests the blended state
@@ -97,27 +99,28 @@ ghl_error_codes_t ghl_m1_transport_cone_blend_factor(
       const double candidate_F[3],
       double *restrict theta);
 
-/** @ingroup m1_transport
- * Retained actual-face factor protocol for the conservative low-order-anchor
+/**
+ * @ingroup m1_transport
+ * @brief Retained actual-face factor protocol for the conservative low-order-anchor
  * correction over the three M1 species.
  *
- * Each probe must reconstruct from immutable low-order faces before testing
+ * Each call must reconstruct from the original low-order faces before testing
  * the supplied species bounds. It must not modify theta or retain its pointer.
- * The context and callback side effects remain caller-owned: failure does not
- * undo a probe's private mutations. The diagnostic count and factor outputs
+ * The caller manages the callback context. A failed search does not
+ * undo changes made by the callback. The evaluation count and factor
  * must be disjoint from theta and the callback's mutable storage.
  *
  * The host restores its immutable per-species upper bounds theta[3] and
  * converges a single common scalar retention factor over its participating
- * domains. The routine FIRST probes the original supplied theta (the upper
+ * domains. First test the supplied theta (the upper
  * bound); if that point is already admissible it returns with factor = 1 and
- * performs no further recheck, matching the accepted protocol. Otherwise it
- * probes the zero state as the anchor and bisects the common factor between
+ * performs no further recheck, since the upper bound works. Otherwise it
+ * tests zero as the lower bound and bisects the common factor between
  * the zero anchor and the upper bound.
  *
  * Unlike ghl_m1_transport_cone_blend_factor this search is over the host's
- * OWN probe, which may not be monotone in the factor (a nonmonotone probe can
- * arise from a rounded face flux). NO claim is made that the returned factor
+ * admissibility test. Nonmonotone behavior can
+ * arise from rounding the face flux. There is no guarantee that the factor
  * is a greatest representable admissible factor or that the predicate is
  * monotone under rounding. What is guaranteed is the retained actual-face
  * protocol:
@@ -125,7 +128,7 @@ ghl_error_codes_t ghl_m1_transport_cone_blend_factor(
  *   - whenever the search path runs, the final retained state
  *     upper[3] * (returned factor) is re-evaluated by probe exactly once at
  *     its actual final point and committed ONLY after that re-evaluation
- *     returns admissible (the critical recheck against a nonmonotone probe);
+ *     returns admissible when checked again, even for a nonmonotone test;
  *   - on any error theta[] and *factor are left unchanged;
  *   - *probe_evaluations counts the total number of probe() calls made.
  *
@@ -140,7 +143,7 @@ ghl_error_codes_t ghl_m1_transport_cone_blend_factor(
  *     [0, 1];
  *   - ghl_error_m1_implicit_admissibility if the zero-scaled probe (the
  *     anchor) is not admissible, or the final re-evaluated retained state is
- *     reported inadmissible (a nonmonotone-probe artifact);
+ *     reported inadmissible when checked again;
  *   - ghl_error_m1_microphysics_failure if probe reports a fatal evaluation
  *     error (returns negative or > 1).
  */
@@ -151,10 +154,12 @@ ghl_error_codes_t ghl_m1_transport_retained_actual_face_factor(
       size_t *restrict probe_evaluations,
       double *restrict factor);
 
-/* The number-density-only endpoint opacity helper
+/*
+ * The number-density-only endpoint opacity helper
  * ghl_m1_compute_neutrino_transport_opacities is declared in ghl_m1.h beside
  * the state-aware and closure-based variants; ghl_m1.h is included above, so
- * including this header remains sufficient to call it. */
+ * including this header remains sufficient to call it.
+ */
 
 #ifdef __cplusplus
 }

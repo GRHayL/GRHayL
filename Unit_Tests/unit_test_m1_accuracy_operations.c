@@ -37,10 +37,10 @@ static void state_transport_opacity(void) {
   double out[3] = { -1, -2, -3 };
   ghl_abort_if_error(ghl_m1_compute_neutrino_transport_opacities_from_states(
         &p, nu, &g, &v, states, rates, out));
-  /* Forward annihilation emission contributes zero energy opacity. */
+  // Forward annihilation emission contributes zero energy opacity.
   CHECK(out[0] == 1. && out[1] == 2. && out[2] == 3.);
-  /* Inverse plasmon extinction still scales with the partner density.
-   * The two density ratios are 2 and 1 for nue and anue, respectively. */
+  // Inverse plasmon extinction still scales with the partner density.
+  // The two density ratios are 2 and 1 for nue and anue, respectively.
   const int plasmon = ghl_m1_neutrino_pair_process_plasmon;
   rates[0].eta_E_pair[plasmon] = .5;
   rates[1].eta_E_pair[plasmon] = 1.;
@@ -67,7 +67,7 @@ static void state_transport_opacity(void) {
   ghl_abort_if_error(ghl_m1_compute_neutrino_transport_opacities_from_states(
         &p, nu, &g, &v, states, rates, out));
   CHECK(out[0] == 1.5 && out[1] == 1. && out[2] == 3.);
-  /* Both species must use the same inverse plasmon selection. */
+  // Both species must use the same inverse plasmon selection.
   rates[1].pair_inverse = ghl_pair_inverse_disable_plasmon;
   ghl_m1_neutrino_collision_rhs collision[3] = { { .E_rad_rhs = -1. } };
   const ghl_m1_neutrino_collision_rhs saved_collision[3] = { { .E_rad_rhs = -1. } };
@@ -108,7 +108,7 @@ static void species_stress_energy(void) {
 
   ghl_abort_if_error(ghl_m1_compute_neutrino_species_stress_energy(
         &params, &metric, &prims, state, &tensor));
-  /* At rest with zero flux, P^ij = E delta^ij/3 and R^00 = E/alpha^2. */
+  // At rest with zero flux, P^ij = E delta^ij/3 and R^00 = E/alpha^2.
   for(int mu = 0; mu < 4; ++mu) {
     for(int nu = 0; nu < 4; ++nu) {
       const double expected = mu != nu ? 0. : mu == 0 ? .75 : 1.;
@@ -117,7 +117,7 @@ static void species_stress_energy(void) {
   }
   ghl_abort_if_error(ghl_m1_compute_neutrino_species_tmunu_lowered(
         &params, &metric, &prims, state, &tensor));
-  /* The zero E/F species contributes nothing, and R_00 = alpha^2 sum(E). */
+  // The zero E/F species contributes nothing, and R_00 = alpha^2 sum(E).
   for(int mu = 0; mu < 4; ++mu) {
     for(int nu = mu; nu < 4; ++nu) {
       const double expected = mu != nu ? 0. : mu == 0 ? 36. : 3.;
@@ -193,7 +193,7 @@ static void pair_number_boundaries(void) {
     rates[s].pair_inverse = ghl_pair_inverse_default;
     rates[s].eta_N_pair[plasmon] = 0.;
   }
-  /* With all pair channels disabled neither leg can lose particles. */
+  // With all pair channels disabled neither leg can lose particles.
   for(int empty = 0; empty < 2; ++empty) {
     ghl_m1_neutrino_state initial[2] = { { .E = 2., .N = .5 }, { .E = 2., .N = .5 } };
     initial[empty].N = 0.;
@@ -220,8 +220,8 @@ static void streaming_limits(void) {
   CHECK(ghl_m1_set_state_admission((ghl_m1_state_admission_t)99, &p)
         == ghl_error_m1_invalid_state_admission);
   ghl_abort_if_error(ghl_m1_set_state_admission(ghl_m1_state_admission_positive, &p));
-  /* For this oblique ray, the first squared rescale can round one ulp
-   * outside the cone. A second repair must be an exact no-op. */
+  // For this oblique ray, the first squared rescale can round one ulp
+  // outside the cone. A second repair must be an exact no-op.
   p.epsilon_c = .1;
   ghl_metric_quantities flat;
   ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &flat);
@@ -247,9 +247,9 @@ static void streaming_limits(void) {
   ghl_abort_if_error(ghl_m1_realizability_repair(&p, &g, &rad));
   CHECK(rad.F[0] == 0x1p-600);
 
-  /* A stationary beam has zero contravariant spatial and covariant time
-   * components. A distribution with equal transverse counter-streams
-   * has the same cancellation along x, with nonzero transverse pressure. */
+  // A stationary beam has zero contravariant spatial and covariant time
+  // components. A distribution with equal transverse counter-streams
+  // has the same cancellation along x, with nonzero transverse pressure.
   ghl_stress_energy up, down;
   for(int i = 0; i < 2; ++i) {
     const double f = i == 0 ? 1. : .5;
@@ -265,14 +265,14 @@ static void streaming_limits(void) {
     CHECK(down.T4[0][0] == (1. - f * f) * (1. - f * f));
     CHECK(down.T4[0][1] == -f * (1. - f * f));
   }
-  /* The covariant projection itself can exceed binary64. */
+  // The covariant projection itself can exceed binary64.
   g.betaU[0] = -DBL_MAX;
   rad = (ghl_m1_rad_state){ .E = 2., .F = { 2. } };
   const ghl_m1_closure beam = { .P = { { 2. } } };
   CHECK(ghl_m1_compute_stress_energy_covariant(&p, &g, &rad, &beam, &down)
         == ghl_error_m1_invalid_state);
-  /* For gamma^xx = 4 the beam has P^xx = 4 E, outside binary64.
-   * Neither the primary nor the Eulerian closure can publish it. */
+  // For gamma^xx = 4 the beam has P^xx = 4 E, outside binary64.
+  // Both the primary and Eulerian closures must reject it.
   ghl_metric_quantities stretched;
   ghl_initialize_metric(1., 0., 0., 0., .25, 0., 0., 1., 0., 1., &stretched);
   const ghl_m1_rad_state large = { .E = 0x1p1022, .F = { 0x1p1021 } };
@@ -282,8 +282,8 @@ static void streaming_limits(void) {
               &p, &stretched, &stationary, &large, &untouched)
         != ghl_success);
   CHECK(untouched.chi == -1.);
-  /* A near-stationary pair of rays also exercises the small nonzero
-   * energy contraction in the moving frame. */
+  // A near-stationary pair of rays also exercises the small nonzero
+  // energy contraction in the moving frame.
   const double f = 1. - 0x1p-20;
   rad = (ghl_m1_rad_state){ .E = 1., .F = { f } };
   ghl_m1_closure c = { .P = { { f * f }, { 0., 1. - f * f } } };
@@ -301,8 +301,8 @@ static void streaming_limits(void) {
   const double expected = 1. - f * f + f * f * longitudinal / (1. - f * f);
   CHECK(fabs(com.J / expected - 1.) < 1.e-9);
 
-  /* With a moderately forward spectrum and faster fluid, the current
-   * is counterstreaming in the comoving frame. */
+  // With a moderately forward spectrum and faster fluid, the current
+  // is counterstreaming in the comoving frame.
   rad.F[0] = .75;
   ghl_abort_if_error(
         ghl_m1_closure_private_eulerian_pressure(&g, &rad, .75, c.P, &c.chi));
@@ -314,8 +314,8 @@ static void streaming_limits(void) {
   CHECK(fabs(velocity[0] - (.75 - c.P[0][0] * f) / (1. - .75 * f)) < 1.e-14);
   CHECK(flux[0] == 2. * velocity[0]);
 
-  /* The shift is smaller than half an ulp of the primitive velocity.
-   * For a parallel beam the thick bracket reduces to (1 - V)^2. */
+  // The shift is smaller than half an ulp of the primitive velocity.
+  // For a parallel beam the thick bracket reduces to (1 - V)^2.
   g.betaU[0] = 0x1p-55;
   rad.F[0] = 1.;
   double thick;
@@ -325,7 +325,7 @@ static void streaming_limits(void) {
   const double reference = 3. * gap * gap / (2. + gap * (2. - gap));
   CHECK(valid && fabs(thick / reference - 1.) < 1.e-14);
 
-  /* Volume 8 restores products that round to zero before densitization. */
+  // Volume 8 restores products that round to zero before densitization.
   ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 64., &g);
   ghl_metric_quantities dx = { .lapse = 0x1p-54 }, dy = { 0 }, dz = { 0 };
   ghl_extrinsic_curvature K = { .K = { { 0x1p-53 } } };
@@ -347,8 +347,8 @@ static void streaming_limits(void) {
   ghl_abort_if_error(
         ghl_m1_compute_geometry_sources(&p, &g, &dx, &dy, &dz, &K, &rad, &c, &source));
   CHECK(source.S_E == 4. * 0x1p-1074);
-  /* A transverse flux component can disappear in F/|F| but survive
-   * multiplication by the lapse or energy. */
+  // A transverse flux component can disappear in F/|F| but survive
+  // multiplication by the lapse or energy.
   ghl_initialize_metric(0x1p100, 0., 0., 0., 1., 0., 0., 1., 0., 1., &g);
   rad = (ghl_m1_rad_state){ .E = 0x1p100, .F = { 0x1p99, DBL_MIN } };
   double speed;
@@ -389,8 +389,8 @@ static void check_range_limits(void) {
   ghl_m1_compensated_pair sum = { 0 };
   ghl_m1_add_triple_product(&sum, DBL_MIN, 0.25, INFINITY);
   CHECK(!isfinite(sum.hi + sum.lo));
-  /* Lowering must propagate a nonfinite factor in either metric slot
-   * and recover finite products even with a large second factor. */
+  // Lowering must propagate a nonfinite factor in either metric slot
+  // and recover finite products even with a large second factor.
   double lowered[3][3];
   const double tensor[3][3] = { { 1, 0x1p-600 }, { 0x1p-600, 0 } };
   g.gammaDD[1][1] = 0x1p600;
@@ -404,8 +404,8 @@ static void check_range_limits(void) {
   ghl_m1_lower_spatial_tensor(&g, c.P, lowered);
   CHECK(isnan(lowered[0][0]));
 
-  /* Near the light cone, recomputation from the primitive velocity
-   * must reject both overflow and a negative metric contraction. */
+  // Near the light cone, recomputation from the primitive velocity
+  // must reject both overflow and a negative metric contraction.
   const double light[] = { 1, 0, 0 };
   double W;
   ghl_primitive_quantities damaged = { .vU = { DBL_MAX } };
@@ -415,7 +415,7 @@ static void check_range_limits(void) {
   CHECK(ghl_m1_lorentz_factor(&g, NULL, diagonal, &W) == ghl_error_u0_singular);
   m1_setup_flat_metric(&g);
 
-  /* Equal first two scales and a small third axis require diagonal equilibration. */
+  // Equal first two scales and a small third axis require diagonal equilibration.
   g.gammaDD[0][0] = g.gammaDD[1][1] = 0x1p600;
   g.gammaDD[2][2] = 0x1p-600;
   const double x[] = { 1, 0.5, 1 };
@@ -424,8 +424,8 @@ static void check_range_limits(void) {
   CHECK(norm == 0x1p300 * sqrt(1.25));
   CHECK(ghl_m1_scaled_norm_ratio(g.gammaDD, x, DBL_MIN, &norm)
         == ghl_error_m1_invalid_state);
-  /* A vanished normalized contraction is an error. A representable
-   * contraction divided by a sufficiently large scale may round to zero. */
+  // A vanished normalized contraction is an error. A representable
+  // contraction divided by a sufficiently large scale may round to zero.
   norm = -1;
   CHECK(ghl_m1_finish_equilibrated_norm_ratio(0., 0, 1., &norm)
         == ghl_error_m1_invalid_state);
@@ -456,7 +456,7 @@ static void check_supplied_pressure(void) {
   ghl_m1_rad_state rad = { .E = 1, .F = { 1 } };
   ghl_m1_closure c = { .P = { { 1 } } };
   double J, H[3];
-  /* Neither endpoint admits the interior covariance projection. */
+  // Neither endpoint admits the interior covariance projection.
   for(int i = 0; i < 2; i++) {
     rad.F[0] = i;
     ghl_abort_if_error(
@@ -468,7 +468,7 @@ static void check_supplied_pressure(void) {
   ghl_m1_comoving com;
   ghl_abort_if_error(ghl_m1_compute_comoving_moments(&p, &g, &rest, &rad, &c, &com));
   CHECK(com.J == 1 && com.HU[0] == 1);
-  /* A resolved trace offset forbids both beam substitution and trace repair. */
+  // A resolved trace offset forbids both beam substitution and trace repair.
   c.P[0][0] += 32 * DBL_EPSILON;
   ghl_abort_if_error(ghl_m1_compute_comoving_moments(&p, &g, &v, &rad, &c, &com));
   const double u = v.vU[0];

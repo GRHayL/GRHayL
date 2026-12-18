@@ -9,11 +9,13 @@
 
 #include "m1_thcm1_fixture_utils.h"
 
-/* The transport fixture wire format is intentionally shared by the
+/*
+ * The transport tests share a file format with the
  * constant-volume and prepared variable-volume families.  The first six
  * fields are controls, fields 6..9 are the four stencil-cell volumes, fields
  * 10..29 are four five-component states, and fields 30..39 are the two
- * five-component physical face fluxes. */
+ * five-component physical face fluxes.
+ */
 #define M1_THCM1_TRANSPORT_INPUT_COUNT           50
 #define M1_THCM1_TRANSPORT_OUTPUT_COUNT          5
 #define M1_THCM1_TRANSPORT_FACE_VOLUME_INDEX     0
@@ -32,9 +34,9 @@
 /*
  * Host-boundary preparation for the THC variable-volume convention.
  *
- * This adapter deliberately stages into local candidates and publishes only
+ * Copy the temporary stencil to the output only
  * after every volume and operand has been checked.  Thus a bad volume cannot
- * leave a partially weighted stencil in a caller-owned output buffer.
+ * leave a partially weighted stencil in the output buffer.
  */
 int m1_thcm1_transport_prepare_volume_weighted(
       const double cell_volumes[4],
@@ -48,15 +50,19 @@ int m1_thcm1_transport_prepare_volume_weighted(
       char *restrict error,
       const size_t error_size);
 
-/* Match the existing fixture producer's scale convention after the same
+/*
+ * Use the same scale as the reference calculation after the same
  * volume preparation: face physical operands and speed times the first two
- * stencil rows.  The stored normalization is metadata, not a tolerance. */
+ * stencil rows.  The stored normalization is metadata, not a tolerance.
+ */
 int m1_thcm1_transport_compute_weighted_normalization(
       const double input[M1_THCM1_TRANSPORT_INPUT_COUNT],
       double normalization[M1_THCM1_TRANSPORT_OUTPUT_COUNT]);
 
-/* Stored transport replay and focused comparator tests use the shared
- * strict_relative_2e-12_propagated_response_v1 two-state comparator. */
+/*
+ * Stored transport replay and focused comparator tests use the shared
+ * strict_relative_2e-12_propagated_response_v1 two-state comparator.
+ */
 static inline int m1_thcm1_transport_compare_paired(
       const m1_thcm1_fixture_record *restrict record,
       const double *restrict computed_normalization,
@@ -70,8 +76,10 @@ static inline int m1_thcm1_transport_compare_paired(
         error, error_size);
 }
 
-/* Standard offline replay: evaluate the current library only on the baseline
- * input and use the retained THC perturbation as the response envelope. */
+/*
+ * Compare the current library's result only at the unperturbed
+ * input and use the retained THC perturbation as the response envelope.
+ */
 static inline int m1_thcm1_transport_compare_baseline_response(
       const m1_thcm1_fixture_record *restrict record,
       const char *restrict policy,

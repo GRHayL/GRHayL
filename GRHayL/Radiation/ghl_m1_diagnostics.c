@@ -62,10 +62,10 @@ ghl_error_codes_t ghl_m1_compute_diagnostics(
     return error;
   }
 
-  /* r is the squared reduced-flux magnitude, so its admissible limit is
-   * 1 - epsilon_c. */
+  // r is the squared reduced-flux magnitude, so its admissible limit is
+  // 1 - epsilon_c.
   const double r_limit = 1.0 - m1_params->epsilon_c;
-  /* Realizability returns a squared norm, which cannot be negative. */
+  // Realizability returns a squared norm, which cannot be negative.
   const double r_diag = fmin(r_from_state, r_limit);
   diagnostics->closure_xi = closure->xi;
   diagnostics->closure_root_residual = closure->root_residual;
@@ -74,7 +74,7 @@ ghl_error_codes_t ghl_m1_compute_diagnostics(
   diagnostics->r = r_diag;
   diagnostics->chi_eddington = closure->chi;
 
-  // These fields are workflow-owned and may be filled by callers after closure
+  // Callers may fill these fields after computing the closure
   // diagnostics.
   ghl_m1_reset_optional_diagnostics(diagnostics);
 

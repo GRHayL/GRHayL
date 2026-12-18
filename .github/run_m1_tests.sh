@@ -69,9 +69,9 @@ download_test_data() {
 }
 
 run_m1_tests() {
-  # Retained fixtures come from pinned TestData downloads unless the caller
+  # Download reference files at the specified TestData revision unless the caller
   # supplies a raw or gzip directory. Both downloaded and decompressed data
-  # are runner-owned temporary directories; caller inputs remain untouched.
+  # go into temporary directories. Leave the supplied files unchanged.
   source .github/prepare_m1_fixtures.sh
 
   m1_fixture_source="${M1_FIXTURE_DIR:-}"
@@ -87,7 +87,7 @@ run_m1_tests() {
     m1_fixture_source=$(mktemp -d "${TMPDIR:-/tmp}/grhayl_m1_downloads.XXXXXXXX")
     created_directories+=("$m1_fixture_source")
     for m1_fixture_member in "${m1_fixture_members[@]}" transported_r2_reference.bin; do
-      # The parent EXIT trap owns the whole download directory, including any
+      # The EXIT trap removes the download directory, including any
       # partial curl output; no subshell-created path needs separate cleanup.
       (cd "$m1_fixture_source" && download_test_data "radiation/$m1_fixture_member")
     done
@@ -108,7 +108,7 @@ run_m1_tests() {
 
     if (( m1_fixture_is_raw )); then
       # Complete raw input is replayed directly from the supplied directory,
-      # which stays caller-owned and untouched; any .gz counterparts are
+      # without changing its contents. Matching .gz files are
       # redundant because raw members take precedence.
       m1_fixture_dir="$m1_fixture_source"
     else

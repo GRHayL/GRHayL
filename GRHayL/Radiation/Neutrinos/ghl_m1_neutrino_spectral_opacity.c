@@ -25,8 +25,8 @@ static bool scale_opacity(
     }
   }
 
-  /* Keep the exponents separate so the final opacity can be represented
-   * even when the squared ratio alone overflows or underflows. */
+  // Keep the exponents separate so the final opacity can be represented
+  // even when the squared ratio alone overflows or underflows.
   int ratio_exponent, baseline_exponent;
   const long double r = frexpl(ratio, &ratio_exponent);
   const long double b = frexpl(baseline, &baseline_exponent);
@@ -85,14 +85,14 @@ ghl_error_codes_t ghl_m1_neutrino_spectral_opacities_validated(
   }
   const double mean = J / n_com;
   const double ordinary_ratio = mean / rates->mean_energy;
-  /* The quotients are nonnegative. Use the wide calculation when rounding
-   * produces DBL_MAX so the upper bound is tested at the wider precision. */
+  // The quotients are nonnegative. Use the wide calculation when rounding
+  // produces DBL_MAX so the upper bound is tested at the wider precision.
   const bool ordinary = mean >= DBL_MIN && mean <= DBL_MAX && ordinary_ratio >= DBL_MIN
                         && ordinary_ratio < DBL_MAX;
   long double ratio = ordinary_ratio;
   if(!ordinary) {
-    /* Combine exponents before restoring the range of the quotient so the
-     * intermediate J/n_com cannot overflow or underflow. */
+    // Combine exponents before restoring the range of the quotient so the
+    // intermediate J/n_com cannot overflow or underflow.
     int energy_exponent, number_exponent, mean_exponent;
     const double energy = frexp(J, &energy_exponent);
     const double number = frexp(n_com, &number_exponent);
@@ -104,9 +104,9 @@ ghl_error_codes_t ghl_m1_neutrino_spectral_opacities_validated(
   if(!(ratio <= DBL_MAX)) {
     return ghl_error_m1_invalid_state;
   }
-  /* J, n_com, and mean_energy are positive finite doubles. With enough
-   * exponent range for the smallest double divided by two largest doubles,
-   * neither division can round to zero in long double. */
+  // J, n_com, and mean_energy are positive finite doubles. With enough
+  // exponent range for the smallest double divided by two largest doubles,
+  // neither division can round to zero in long double.
 #if LDBL_MIN_EXP > DBL_MIN_EXP - DBL_MANT_DIG - 2 * DBL_MAX_EXP - 2
   if(!(ratio > 0.0L)) {
     return ghl_error_m1_invalid_state;
@@ -205,7 +205,7 @@ static ghl_error_codes_t compute_neutrino_transport_opacities(
     }
     else if(rates[s].inelastic_scattering) {
       ghl_m1_neutrino_inelastic_coefficients inelastic;
-      /* The spectral opacity pass validated this unchanged packet. */
+      // The spectral opacity pass validated this unchanged packet.
       const ghl_error_codes_t error = ghl_m1_neutrino_inelastic_coefficients_validated(
             &rates[s], current[s].J, current[s].n_com, &inelastic, NULL);
       if(error != ghl_success) {

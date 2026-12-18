@@ -3,10 +3,14 @@
 
 #include "ghl_m1.h"
 
-/* Private closure machinery shared with radiation kernels and focused tests.
- * This header is not installed and is not part of the public M1 API. */
-/* Fixed-fluid derivatives used by the coupled collision linearization.
- * false requests finite differences for a branch or unrepresentable result. */
+/*
+ * Private closure machinery shared with radiation kernels and focused tests.
+ * This header is not installed and is not part of the public M1 API.
+ */
+/*
+ * Fixed-fluid derivatives used by the coupled collision linearization.
+ * false requests finite differences for a branch or unrepresentable result.
+ */
 bool ghl_m1_closure_private_radiation_derivatives(
       const ghl_metric_quantities *metric,
       const ghl_primitive_quantities *prims,
@@ -34,9 +38,11 @@ bool ghl_m1_eulerian_minerbo_projection(
       double *J,
       double projected[3]);
 
-/* Exact-trial preparation shared by the coupled grey source and Jacobian.
+/*
+ * Exact-trial preparation shared by the coupled grey source and Jacobian.
  * Implemented in ghl_m1_comoving_moments.c; declared here so general M1
- * kernels and the neutrino coupled source agree on its signature. */
+ * kernels and the neutrino coupled source agree on its signature.
+ */
 ghl_error_codes_t ghl_m1_compute_comoving_moments_prepared(
       const ghl_m1_parameters *params,
       const ghl_metric_quantities *metric,
@@ -89,8 +95,10 @@ ghl_error_codes_t ghl_m1_closure_private_finalize_fallback(
       const ghl_m1_closure *candidate,
       ghl_m1_closure *closure);
 
-/* Validate a constructed fallback candidate before publishing any output.
- * Kept separate from pressure construction so rejection is directly testable. */
+/*
+ * Check the fallback tensor before writing any output.
+ * Kept separate from pressure construction so rejection is directly testable.
+ */
 ghl_error_codes_t ghl_m1_closure_private_publish_fallback(
       const ghl_m1_parameters *params,
       const ghl_metric_quantities *metric,

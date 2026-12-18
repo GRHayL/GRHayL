@@ -3,8 +3,10 @@
 
 #include "m1_test_utils.h"
 
-/* Exercise quadratic range handling through the real paired solver, after the public
- * rate and current validation boundaries. No private-helper substitution. */
+/*
+ * Exercise quadratic range handling through the real paired solver, after the public
+ * rate and current validation boundaries. No private-helper substitution.
+ */
 static void test_pair_quadratic_range_rejection(const ghl_m1_parameters *params) {
   const struct {
     double q, n_eq, N, dt;
@@ -18,7 +20,7 @@ static void test_pair_quadratic_range_rejection(const ghl_m1_parameters *params)
   m1_setup_flat_metric(&metric);
   ghl_primitive_quantities prims = { .rho = 1.0, .u0 = 1.0 };
   for(size_t c = 0; c < sizeof(cases) / sizeof(cases[0]); ++c) {
-    /* The plasmon number reaction obeys the occupancy-product quadratic. */
+    // The plasmon number reaction obeys the occupancy-product quadratic.
     ghl_m1_neutrino_parameters nu[2] = { { 0 } };
     ghl_m1_neutrino_rates rates[2];
     ghl_m1_neutrino_state input[2], output[2];

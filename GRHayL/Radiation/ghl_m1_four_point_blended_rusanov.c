@@ -19,13 +19,15 @@ static double ghl_m1_minmod_scaled_ratio(
     return theta * ratio;
   }
 
-  /* Recover the scaled ratio when the quotient alone loses range. */
+  // Recover the scaled ratio when the quotient alone loses range.
   return ghl_m1_scaled_product_ratio(theta, fabs(slope), 1.0, fabs(central_slope), true);
 }
 
-/* The public Radiation Rusanov wrapper documents undensitized operands.
+/*
+ * The public Radiation Rusanov wrapper documents undensitized operands.
  * Keep this volume-weighted wrapper local while sharing the unit-agnostic
- * scalar arithmetic with that public wrapper. */
+ * scalar arithmetic with that public wrapper.
+ */
 static ghl_error_codes_t ghl_m1_compute_neutrino_four_point_rusanov_flux(
       const double state_L[ghl_m1_neutrino_transport_component_count],
       const double state_R[ghl_m1_neutrino_transport_component_count],
@@ -33,7 +35,7 @@ static ghl_error_codes_t ghl_m1_compute_neutrino_four_point_rusanov_flux(
       const double physical_flux_R[ghl_m1_neutrino_transport_component_count],
       const double speed,
       double flux[ghl_m1_neutrino_transport_component_count]) {
-  /* The transport core supplies local arrays and validated finite operands. */
+  // The transport core supplies local arrays and validated finite operands.
   double candidate_flux[ghl_m1_neutrino_transport_component_count];
   for(int component = 0; component < ghl_m1_neutrino_transport_component_count;
       ++component) {
@@ -71,10 +73,12 @@ ghl_error_codes_t ghl_m1_compute_four_point_flux_limiter(
   double candidate_phi = 0.0;
   bool candidate_sawtooth = false;
   if(ghl_m1_same_nonzero_sign(dup, duc) && ghl_m1_same_nonzero_sign(dum, duc)) {
-    /* theta == 0 selects phi = 0 for every stencil.  Forming the
+    /*
+     * theta == 0 selects phi = 0 for every stencil.  Forming the
      * ratios first lets an overflowing ratio turn 0 * inf into NaN, and fmin
-     * then returns its other argument -- silently publishing the undissipated
-     * phi = 1.  Decide on theta before any division. */
+     * then selects its other argument, giving the undissipated flux at
+     * phi = 1.  Decide on theta before any division.
+     */
     if(m1_params->minmod_theta == 0.0) {
       candidate_phi = 0.0;
     }
@@ -110,8 +114,8 @@ ghl_error_codes_t ghl_m1_compute_four_point_opacity_suppression(
   }
 
   double candidate_A = 1.0;
-  /* Divide by the smaller factor first when the width would overflow.
-   * Its reciprocal can still be a representable subnormal. */
+  // Divide by the smaller factor first when the width would overflow.
+  // Its reciprocal can still be a representable subnormal.
   const double smaller = fmin(delta, kappa_face);
   const double larger = fmax(delta, kappa_face);
   if(smaller > 1.0 && larger > DBL_MAX / smaller) {
@@ -145,8 +149,8 @@ ghl_error_codes_t ghl_m1_compute_four_point_blended_flux(
 
   const double dissipation = sawtooth ? 1.0 : A;
   if(ghl_m1_opposite_nonzero_sign(flux_high, flux_low)) {
-    /* Accumulate the weighted fluxes separately to avoid rounding their
-     * difference. Keep the low part of 1-phi for small positive phi. */
+    // Accumulate the weighted fluxes separately to avoid rounding their
+    // difference. Keep the low part of 1-phi for small positive phi.
     const ghl_m1_compensated_pair weight = ghl_m1_compensated_sum(1.0, -phi);
     ghl_m1_compensated_pair sum = { flux_high, 0.0 };
     ghl_m1_add_triple_product(&sum, -flux_high, weight.hi, dissipation);
@@ -158,14 +162,14 @@ ghl_error_codes_t ghl_m1_compute_four_point_blended_flux(
     *flux_num = sum.hi + sum.lo;
     return ghl_success;
   }
-  /* Form the high-order weight independently. A small positive phi can
-   * disappear in 1 - phi even when its flux contribution is significant. */
+  // Form the high-order weight independently. A small positive phi can
+  // disappear in 1 - phi even when its flux contribution is significant.
   const double low_weight = dissipation * (1.0 - phi);
   const double high_weight = (1.0 - dissipation) + dissipation * phi;
   const double difference = flux_high - flux_low;
   if(low_weight < DBL_MIN && dissipation > 0.0 && phi < 1.0) {
-    /* Here 1 - low_weight rounds to one. Combine the exponents before
-     * rounding the low flux contribution to avoid losing it entirely. */
+    // Here 1 - low_weight rounds to one. Combine the exponents before
+    // rounding the low flux contribution to avoid losing it entirely.
     *flux_num
           = flux_high
             + ghl_m1_scaled_product_ratio(dissipation, 1.0 - phi, flux_low, 1.0, false);
@@ -191,8 +195,8 @@ static ghl_error_codes_t ghl_m1_compute_neutrino_four_point_transport_core(
       double flux_tilde[ghl_m1_neutrino_transport_component_count],
       double rusanov_flux_tilde[ghl_m1_neutrino_transport_component_count],
       ghl_m1_four_point_transport_diagnostics *restrict diagnostics) {
-  /* Keep all candidates local until every component has passed validation so
-   * that a failed volume-weighted operation cannot publish a partial result. */
+  // Keep all candidates local until every component has passed validation so
+  // a failed volume-weighted calculation leaves all outputs unchanged.
   if(m1_params == NULL || state_stencil == NULL || physical_flux_L == NULL
      || physical_flux_R == NULL || flux_tilde == NULL) {
     return ghl_error_m1_null_pointer;
@@ -206,8 +210,8 @@ static ghl_error_codes_t ghl_m1_compute_neutrino_four_point_transport_core(
 
   const double face_speed = fmax(speed_L, speed_R);
 
-  /* Validate all volume-weighted operands before invoking the private
-   * componentwise Rusanov arithmetic. */
+  // Validate all volume-weighted operands before invoking the private
+  // componentwise Rusanov arithmetic.
   double state_L[ghl_m1_neutrino_transport_component_count];
   double state_R[ghl_m1_neutrino_transport_component_count];
   double flux_L[ghl_m1_neutrino_transport_component_count];
@@ -252,7 +256,7 @@ static ghl_error_codes_t ghl_m1_compute_neutrino_four_point_transport_core(
     const double dum = state_stencil[1][component] - state_stencil[0][component];
     const double duc = state_stencil[2][component] - state_stencil[1][component];
     const double dup = state_stencil[3][component] - state_stencil[2][component];
-    /* A stencil slope beyond double range is rejected. */
+    // A stencil slope beyond double range is rejected.
     if(!isfinite(dum) || !isfinite(duc) || !isfinite(dup)) {
       return ghl_error_m1_invalid_state;
     }
@@ -265,14 +269,14 @@ static ghl_error_codes_t ghl_m1_compute_neutrino_four_point_transport_core(
     const double flux_high
           = ghl_rusanov_average_finite(flux_L[component], flux_R[component]);
     double blended_flux = 0.0;
-    /* The helpers above establish finite fluxes, phi and suppression in
-     * [0,1]; the output is a local object. Validation cannot fail here. */
+    // The helpers above establish finite fluxes, phi and suppression in
+    // [0,1]; the output is a local object. Validation cannot fail here.
     (void)ghl_m1_compute_four_point_blended_flux(
           flux_high, flux_low[component], phi, sawtooth, opacity_suppression,
           &blended_flux);
 
-    /* Apply the optical width to the flux before its reciprocal loses
-     * precision. The two factors are both greater than one here. */
+    // Apply the optical width to the flux before its reciprocal loses
+    // precision. The two factors are both greater than one here.
     if(!sawtooth && opacity_suppression < DBL_MIN && m1_params->mindiss == 0.0) {
       const double low = (flux_low[component] / kappa_face) / delta_x;
       const double high = (flux_high / kappa_face) / delta_x;
@@ -326,7 +330,7 @@ static ghl_error_codes_t compute_densitized_transport_flux(
       double flux_tilde[ghl_m1_neutrino_transport_component_count],
       double rusanov_flux_tilde[ghl_m1_neutrino_transport_component_count],
       ghl_m1_four_point_transport_diagnostics *restrict diagnostics) {
-  /* Validate before preparing operands or touching caller outputs. */
+  // Validate before preparing operands or touching caller outputs.
   if(m1_params == NULL || metric_face == NULL || state_stencil == NULL
      || physical_flux_L == NULL || physical_flux_R == NULL || flux_tilde == NULL) {
     return ghl_error_m1_null_pointer;

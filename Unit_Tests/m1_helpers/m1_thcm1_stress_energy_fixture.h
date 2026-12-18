@@ -3,10 +3,10 @@
 
 /*
  * Replay the portable stress_energy pairs exported from the Verification/
- * CL-04 campaign.  The fixture contains the complete consumed radiation
+ * CL-04 calculations. Each pair includes the full radiation
  * state, ADM metric, and fluid velocity for each pair.  The current public
  * implementation is evaluated at both endpoints and compared with the stored
- * THC_M1 baseline, perturbed endpoint, and paired response.
+ * THC_M1 unperturbed result, perturbed result, and their difference.
  */
 
 #include "ghl_m1.h"

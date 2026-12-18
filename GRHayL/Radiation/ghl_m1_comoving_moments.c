@@ -18,10 +18,12 @@ static ghl_error_codes_t ghl_m1_validate_inputs(
   return ghl_m1_validate_closure_tensor(metric, rad_state, closure);
 }
 
-/* Near streaming, boosting the rounded Eulerian pressure can give
+/*
+ * Near streaming, boosting the rounded Eulerian pressure can give
  * |H| > J. Use the longitudinal and transverse eigenvalues of
  * C = P/E - F F/E^2 before rounding P. Callers may supply any pressure,
- * so verify the Eulerian Minerbo tensor before using this identity. */
+ * so verify the Eulerian Minerbo tensor before using this identity.
+ */
 bool ghl_m1_eulerian_minerbo_projection(
       const ghl_metric_quantities *metric,
       const ghl_primitive_quantities *prims,
@@ -52,12 +54,12 @@ bool ghl_m1_eulerian_minerbo_projection(
   }
   const double A = ghl_m1_beam_factor(metric, prims, rad, V);
   const double q = 1.0 / SQR(W);
-  /* Factor chi - f^2 at its double root f = 1. */
+  // Factor chi - f^2 at its double root f = 1.
   const double longitudinal = SQR(D / (1.0 + f)) * (6.0 * f * f + 10.0 * f + 5.0) / 15.0;
   const double transverse = 0.5 * (D - longitudinal);
   const double parallel2 = SQR(1.0 - A) / (1.0 - D);
   const double perpendicular2 = (A * (2.0 - A) - D) / (1.0 - D) - q;
-  /* J/E = W^2 (A^2 + V.C.V), F - P.V = A F - E C.V. */
+  // J/E = W^2 (A^2 + V.C.V), F - P.V = A F - E C.V.
   *J = rad->E * ((SQR(A) + longitudinal * parallel2 + transverse * perpendicular2) / q);
   const double weight = A + (transverse - longitudinal) * (1.0 - A) / (1.0 - D);
   for(int i = 0; i < 3; ++i) {
@@ -112,22 +114,22 @@ static ghl_error_codes_t ghl_m1_compute_comoving_moments_internal(
   const bool beam = fabs(flux_factor - 1.0) <= 8.0 * DBL_EPSILON
                     && ghl_m1_is_null_beam(metric, rad_state)
                     && ghl_m1_matches_beam_pressure(rad_state, closure, F_con);
-  /* Match the high-W equilibrium branch in the pressure closure. At
-   * moderate boosts, snapping nearby states to H=0 erases the small
-   * scattering flux that the implicit stage must resolve. */
+  // Match the high-W equilibrium branch in the pressure closure. At
+  // moderate boosts, snapping nearby states to H=0 erases the small
+  // scattering flux that the implicit stage must resolve.
   const bool at_rest = VU[0] == 0.0 && VU[1] == 0.0 && VU[2] == 0.0;
   if(W > 2.0 && !beam) {
     const double isotropic_J = ghl_m1_isotropic_energy_from_flux(rad_state, VD, W);
     bool isotropic = isotropic_J > 0.0;
-    /* A transverse perturbation of P can leave J and F unchanged.
-     * Check the pressure itself before discarding H. In equilibrium
-     * P^ij = F^i V^j + (J/3) gamma^ij. */
+    // A transverse perturbation of P can leave J and F unchanged.
+    // Check the pressure itself before discarding H. In equilibrium
+    // P^ij = F^i V^j + (J/3) gamma^ij.
     for(int i = 0; i < 3 && isotropic; ++i) {
       for(int j = 0; j < 3 && isotropic; ++j) {
         const double adv = F_con[i] * VU[j];
         const double pressure = (isotropic_J / 3.0) * metric->gammaUU[i][j];
-        /* The trace correction can move even a small transverse
-         * component by a few ulps of E in an orthonormal frame. */
+        // The trace correction can move even a small transverse
+        // component by a few ulps of E in an orthonormal frame.
         const double tol = ghl_m1_tensor_term(
               sqrt(metric->gammaUU[i][i]), sqrt(metric->gammaUU[j][j]),
               4.0 * DBL_EPSILON * rad_state->E);
@@ -147,8 +149,8 @@ static ghl_error_codes_t ghl_m1_compute_comoving_moments_internal(
                         && ghl_m1_eulerian_minerbo_projection(
                               metric, prims, rad_state, closure, VU, W, flux_factor,
                               F_con, &J, projected);
-  /* For a null beam P^ij = F^i F^j/E. Contract the dyad before
-   * rounding its components: J = E W^2 (1 - F.V/E)^2. */
+  // For a null beam P^ij = F^i F^j/E. Contract the dyad before
+  // rounding its components: J = E W^2 (1 - F.V/E)^2.
   double beam_factor = 0.0;
   if(beam) {
     beam_factor = ghl_m1_beam_factor(metric, prims, rad_state, VU);
@@ -164,9 +166,9 @@ static ghl_error_codes_t ghl_m1_compute_comoving_moments_internal(
     double contraction = rad_state->E - 2.0 * FdotV + PVV;
     if(fabs(contraction) < sqrt(DBL_EPSILON) * rad_state->E) {
       contraction = ghl_m1_energy_contraction(rad_state, P_DD, VU, 1.0);
-      /* Near a parallel beam the longitudinal pressure can round to E.
-       * Recover its low bits using P_parallel = E - P_transverse. Only
-       * correct trace roundoff, not a resolved discrepancy in supplied P. */
+      // Near a parallel beam the longitudinal pressure can round to E.
+      // Recover its low bits using P_parallel = E - P_transverse. Only
+      // correct trace roundoff, not a resolved discrepancy in supplied P.
       const double remainder
             = ghl_m1_pressure_trace_gap(rad_state->E, metric->gammaDD, closure->P);
       if(fabs(remainder) <= 4.0 * DBL_EPSILON * rad_state->E) {
@@ -175,8 +177,8 @@ static ghl_error_codes_t ghl_m1_compute_comoving_moments_internal(
     }
     J = SQR(W) * contraction;
     if(!isfinite(J)) {
-      /* Evaluate the same contraction in units of its largest input. The
-       * unscaled 2*FdotV can overflow even when the signed sum is finite. */
+      // Evaluate the same contraction in units of its largest input. The
+      // unscaled 2*FdotV can overflow even when the signed sum is finite.
       double scale = fabs(rad_state->E);
       for(int i = 0; i < 3; ++i) {
         scale = fmax(scale, fabs(rad_state->F[i]));
@@ -184,8 +186,8 @@ static ghl_error_codes_t ghl_m1_compute_comoving_moments_internal(
           scale = fmax(scale, fabs(P_DD[i][j]));
         }
       }
-      /* Realizability established E > 0 and finite F; closure validation
-       * already checked this same lowered pressure tensor for finiteness. */
+      // Realizability established E > 0 and finite F; closure validation
+      // already checked this same lowered pressure tensor for finiteness.
       double scaled_FdotV = 0.0, scaled_PVV = 0.0;
       for(int i = 0; i < 3; ++i) {
         scaled_FdotV += (rad_state->F[i] / scale) * VU[i];
@@ -218,7 +220,7 @@ static ghl_error_codes_t ghl_m1_compute_comoving_moments_internal(
       candidate.HU[i] = W * fma(-J, VU[i], projected[i]);
     }
     else {
-      /* Retain the transverse residual when the advective terms cancel. */
+      // Retain the transverse residual when the advective terms cancel.
       ghl_m1_compensated_pair residual = { F_con[i], 0.0 };
       for(int j = 0; j < 3; ++j) {
         ghl_m1_add_product(&residual, -closure->P[i][j], VD[j]);
@@ -232,9 +234,9 @@ static ghl_error_codes_t ghl_m1_compute_comoving_moments_internal(
   }
 
   for(int i = 0; i < 3; i++) {
-    /* At rest H_i is F_i. A round trip through the inverse metric
-     * can erase a small covariant component. */
-    /* Lower the velocity before scaling to retain small components. */
+    // At rest H_i is F_i. A round trip through the inverse metric
+    // can erase a small covariant component.
+    // Lower the velocity before scaling to retain small components.
     if(isotropic_pressure) {
       candidate.HD[i] = -W * (J * VD[i] + (rad_state->E / 3.0) * VD[i]);
     }

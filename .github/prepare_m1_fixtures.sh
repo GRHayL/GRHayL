@@ -1,5 +1,5 @@
 #!/bin/bash
-# Prepare a raw M1 fixture directory from raw or gzip-compressed payloads.
+# Copy or decompress M1 reference files into an empty directory.
 #
 # Standalone usage:
 #   .github/prepare_m1_fixtures.sh SOURCE_DIR DEST_DIR
@@ -11,13 +11,12 @@
 # SOURCE_DIR supplies each expected member as either "name.bin" (raw) or
 # "name.bin.gz" (gzip-compressed). Raw members take precedence when both
 # forms are present. DEST_DIR must exist, be a directory, and be empty; it
-# receives raw "name.bin" copies or decompressed payloads upon success.
+# receives raw "name.bin" copies or decompressed files.
 # SOURCE_DIR is never modified. A missing member, a failed gzip
 # decompression/integrity check, or a failed copy returns nonzero and names
 # the member. Prepared members in DEST_DIR are removed on failure.
 
-# Expected M1 fixture member inventory, shared by the standalone invocation
-# and the .github/run_tests.sh M1 replay path.
+# Both the standalone script and .github/run_tests.sh use this file list.
 m1_fixture_members=(
   pointwise_closure_moments.bin
   m1_thcm1_instantaneous_sources.bin

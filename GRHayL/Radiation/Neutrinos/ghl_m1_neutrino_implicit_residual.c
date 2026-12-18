@@ -138,8 +138,8 @@ static ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual_core(
     }
   }
 
-  /* The Newton projection is intentionally E/F-only: no number-current floor,
-   * Gamma_N, or N_source is inspected here. */
+  // The Newton projection is intentionally E/F-only: no number-current floor,
+  // Gamma_N, or N_source is inspected here.
   ghl_m1_sources EF_sources = { 0 };
   error = ghl_m1_neutrino_compute_EF_interaction_sources_with_closure_validated(
         m1_params, metric, prims_frozen, &rad_state, rates, closure_fallback_observed,
@@ -148,7 +148,7 @@ static ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual_core(
     return error;
   }
 
-  /* The number update and Jacobian also require a finite proper timestep. */
+  // The number update and Jacobian also require a finite proper timestep.
   if(!isfinite(metric->lapse * dt)) {
     return ghl_error_m1_invalid_state;
   }
@@ -184,9 +184,11 @@ ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual_validated(
         context, dt, U_base, U, false, closure_fallback_observed, NULL, residual);
 }
 
-/* Same computation, additionally publishing the trial closure that the source
+/*
+ * Also return the closure that the source
  * evaluation already solved. A Newton Jacobian callback for this exact trial
- * state can reuse it instead of solving the identical closure again. */
+ * state can reuse it instead of solving the identical closure again.
+ */
 ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual_validated_with_closure(
       const ghl_m1_neutrino_implicit_context *restrict context,
       const double dt,

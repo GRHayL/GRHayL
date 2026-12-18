@@ -243,7 +243,7 @@ static void test_Noble_newton_budgets(void) {
     }
   }
 
-  // An outer residual must not consume the density left by exhausted inner
+  // The outer residual must ignore the density left by unsuccessful inner
   // retries. With Gamma=2 this inner equation is linear and its root is 1/2.6.
   eos.neos = 1;
   eos.Gamma_ppoly[0] = eos.Gamma_th = 2.0;
@@ -624,7 +624,7 @@ static void test_Noble_EOS_domains(void) {
             rho, press, eps, 0.2, 0, 0, 0, 0, 0,
             ghl_hybrid_compute_entropy_function(&eos, rho, press), 0.1, 0, &source);
       source.u0 = W;
-      // Unmagnetized Minkowski conservative equations provide the oracle.
+      // Use the unmagnetized conservative equations in Minkowski space as the reference.
       ghl_conservative_quantities cons;
       ghl_initialize_conservatives(
             rho * W, Z - press - rho * W, 0.2 * Z, 0, 0, source.entropy * W, 0, &cons);
@@ -1020,7 +1020,7 @@ static void test_Font1D_convergence_and_failures(void) {
   if(enthalpy_error != ghl_error_c2p_singular) {
     ghl_error("Font accepted zero enthalpy\n");
   }
-  // The rejected update would otherwise publish rho = D = 4 as a retry seed.
+  // The rejected update would otherwise set the next density guess to rho = D = 4.
   ghl_hybrid_compute_P_cold_and_eps_cold = Font_nonfinite_enthalpy_EOS;
   const ghl_error_codes_t nonfinite_enthalpy_error = ghl_hybrid_Font1D_loop(
         &eos, 3, 1e-15, 1, 9, 9, 0, 0, &cons, 1, &rho_out, &n_iter);

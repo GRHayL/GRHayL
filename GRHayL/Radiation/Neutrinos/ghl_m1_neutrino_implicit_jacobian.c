@@ -50,7 +50,7 @@ ghl_error_codes_t ghl_m1_neutrino_finite_difference_delta(
  * false requests the finite-difference path: a non-regular closure branch
  * (endpoint or admissibility fallback), a nonrepresentable derivative, or a
  * nonfinite assembly. There is no partial use of derivative columns, and the
- * published matrix is unchanged when false is returned.
+ * output matrix is unchanged when the function returns false.
  */
 bool ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure(
       const ghl_m1_neutrino_implicit_context *restrict context,
@@ -91,7 +91,7 @@ bool ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure(
   }
 
   double V[3], VD[3], W;
-  /* The pressure derivatives already validated this Eulerian velocity. */
+  // The pressure derivatives already validated this Eulerian velocity.
   if(ghl_m1_compute_eulerian_velocity_validated(metric, prims, V, VD, &W)
      != ghl_success) {
     return false;
@@ -105,7 +105,7 @@ bool ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure(
 
   double candidate[4][4];
   for(int q = 0; q < 4; ++q) {
-    /* J = W2*(E - 2 F.V + P:(V x V)) */
+    // J = W2*(E - 2 F.V + P:(V x V))
     double lower[3][3], pv = 0.0;
     ghl_m1_lower_spatial_tensor(metric, (const double (*)[3])dP[q], lower);
     for(int i = 0; i < 3; ++i) {
@@ -115,7 +115,7 @@ bool ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure(
     }
     const double dJ = W2 * ((q == 0 ? 1.0 : 0.0) - 2.0 * (q > 0 ? V[q - 1] : 0.0) + pv);
 
-    /* HU[i] = W*(F^i - P^m_i V_m - J V^i); Hn = -V_m HU^m; HD = gammaDD HU */
+    // HU[i] = W*(F^i - P^m_i V_m - J V^i); Hn = -V_m HU^m; HD = gammaDD HU
     double hu[3], dHn = 0.0, dHD[3];
     for(int i = 0; i < 3; ++i) {
       double pvi = 0.0;
@@ -153,7 +153,7 @@ bool ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure(
   return true;
 }
 
-/* No pre-solved closure: solve it internally (the common verifier path). */
+/* Compute the closure before evaluating the Jacobian. */
 bool ghl_m1_neutrino_compute_implicit_jacobian_analytic(
       const ghl_m1_neutrino_implicit_context *restrict context,
       const double dt,
@@ -236,8 +236,8 @@ static ghl_error_codes_t ghl_m1_neutrino_compute_implicit_jacobian_core(
         return fd_error;
       }
 
-      /* One-sided backward difference when the forward perturbation leaves the
-       * admissible domain. */
+      // One-sided backward difference when the forward perturbation leaves the
+      // admissible domain.
       U_perturbed[n] = U[n] - delta;
       if(U_perturbed[n] == U[n]) {
         U_perturbed[n] = nextafter(U[n], -INFINITY);

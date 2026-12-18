@@ -11,7 +11,7 @@
  * The solve follows the shared Newton/line-search/substep pattern but uses
  * frozen rates and primitives instead of Con2Prim or opacity callbacks. After
  * required pointers are validated, a failure leaves state_in and a zero packet
- * published; terminal recovery never publishes a partial source update.
+ * as outputs. Never return a partial source update after exhausting retries.
  */
 
 static ghl_error_codes_t ghl_m1_neutrino_publish_hard_failure(
@@ -77,15 +77,15 @@ ghl_error_codes_t ghl_m1_try_neutrino_explicit_thin_update_with_diagnostics(
     return ghl_error_m1_invalid_state;
   }
 
-  /* Preserve the public input guards even when this branch is not selected.
-   * Spectrum-dependent number and energy must be solved together. */
+  // Preserve the public input guards even when this branch is not selected.
+  // Spectrum-dependent number and energy must be solved together.
   if(ghl_m1_uses_transported_opacity(nu_params, rates) || rates->inelastic_scattering) {
     return ghl_success;
   }
 
-  /* This is the two-inequality four-point reference branch selector. A thick packet is a
-   * successful non-selection so the validation host can retain its implicit
-   * source solve without changing the default GRHayL algorithm. */
+  // This is the two-inequality four-point reference branch selector. A thick packet is a
+  // successful non-selection so the validation host can retain its implicit
+  // source solve without changing the default GRHayL algorithm.
   if(!(dt_alpha * rates->kappa_a_E < 1.0) || !(dt_alpha * rates->kappa_s < 1.0)) {
     return ghl_success;
   }
@@ -114,21 +114,25 @@ ghl_error_codes_t ghl_m1_try_neutrino_explicit_thin_update_with_diagnostics(
     candidate.F[direction] += dt_alpha * EF_sources.S[direction];
   }
 
-  /* The explicit source increment can move a near-streaming state a few
+  /*
+   * The explicit source increment can move a near-streaming state a few
    * ulps outside the realizability cone even when the input was repaired.
-   * Repair the complete candidate transactionally so the diagnostics-aware
-   * API accounts for both E/F and N mutations. */
+   * Repair the entire state together so the diagnostics
+   * record changes to both E/F and N.
+   */
   error = ghl_m1_repair_neutrino_state(
         m1_params, nu_params, metric, &candidate, candidate_diagnostics_ptr);
   if(error != ghl_success) {
     return error;
   }
 
-  /* The implicit source route updates N after the explicit E/F endpoint.
+  /*
+   * The implicit source route updates N after the explicit E/F endpoint.
    * Gamma_N therefore belongs to the repaired endpoint current, and the
    * number update is backward Euler with the same frozen rates used for E/F.
    * The endpoint closure depends only on E/F, so solve it once and derive
-   * both endpoint currents from it. */
+   * both endpoint currents from it.
+   */
   const ghl_m1_rad_state endpoint_rad = ghl_m1_neutrino_project_rad_state(&candidate);
   ghl_m1_closure endpoint_closure;
   error = ghl_m1_compute_closure_with_primitives(
@@ -153,9 +157,9 @@ ghl_error_codes_t ghl_m1_try_neutrino_explicit_thin_update_with_diagnostics(
   }
   const double physical_number_endpoint = candidate.N;
 
-  /* Apply the configured number floor before constructing the exchange packet.
-   * E/F are already repaired above; this second repair is consequently an
-   * N-only operation for the successful thin branch. */
+  // Apply the configured number floor before constructing the exchange packet.
+  // E/F are already repaired above; this second repair is consequently an
+  // N-only operation for the successful thin branch.
   const double pre_repair_EF[4]
         = { candidate.E, candidate.F[0], candidate.F[1], candidate.F[2] };
   error = ghl_m1_repair_neutrino_state(
@@ -164,8 +168,8 @@ ghl_error_codes_t ghl_m1_try_neutrino_explicit_thin_update_with_diagnostics(
     return error;
   }
 
-  /* The repaired closure above stays valid exactly while E/F are unchanged;
-   * a repair that nevertheless mutates E/F falls back to a fresh derive. */
+  // The repaired closure above stays valid exactly while E/F are unchanged;
+  // a repair that nevertheless mutates E/F falls back to a fresh derive.
   if(candidate.E == pre_repair_EF[0] && candidate.F[0] == pre_repair_EF[1]
      && candidate.F[1] == pre_repair_EF[2] && candidate.F[2] == pre_repair_EF[3]) {
     error = ghl_m1_neutrino_derive_current_from_closure(
@@ -184,9 +188,9 @@ ghl_error_codes_t ghl_m1_try_neutrino_explicit_thin_update_with_diagnostics(
     return error;
   }
 
-  /* Use the un-repaired backward-Euler endpoint for charged-current exchange.
-   * A number-floor increment is numerical repair bookkeeping and must not be
-   * counted again as a physical matter-lepton source. */
+  // Use the un-repaired backward-Euler endpoint for charged-current exchange.
+  // Changes due to the number floor are numerical corrections and must not be
+  // counted again as a physical matter-lepton source.
   const double dL_rad_cc = ghl_m1_neutrino_backward_euler_lepton_delta_validated(
         rates->lepton_weight, state_in->N, physical_number_endpoint);
   error = ghl_m1_neutrino_assemble_exchange(
@@ -249,7 +253,8 @@ static ghl_error_codes_t ghl_m1_neutrino_newton_jacobian(
       double jacobian[4][4]) {
 
   const ghl_m1_neutrino_newton_context *restrict solve_context = context;
-  /* Analytic first: the implicit-function-theorem derivative needs only the
+  /*
+   * Analytic first: the implicit-function-theorem derivative needs only the
    * closure at the trial state, replacing the perturbed residual evaluations.
    * Finite differences remain the fallback for trial states whose closure
    * leaves the regular branch. The residual callback sets this attempt's flag
@@ -257,10 +262,11 @@ static ghl_error_codes_t ghl_m1_neutrino_newton_jacobian(
    * analytic attempt when the flag is set avoids a doomed closure solve and
    * derivative assembly on a non-regular state. The flag is sticky within an
    * attempt, so a rejected line-search trial may also route to FD; that is
-   * conservative and correct in both directions. */
-  /* The driver calls the Jacobian after a successful residual at U, or
-   * after promoting the last accepted line-search trial to U. In both cases
-   * the most recent residual supplied the closure for this iterate. */
+   * conservative and correct in both directions.
+   */
+  // The driver calls the Jacobian after a successful residual at U, or
+  // after promoting the last accepted line-search trial to U. In both cases
+  // the most recent residual supplied the closure for this iterate.
   if(solve_context->validated.use_analytic_jacobian
      && !*solve_context->closure_fallback_observed
      && ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure(
@@ -273,7 +279,8 @@ static ghl_error_codes_t ghl_m1_neutrino_newton_jacobian(
         residual, jacobian);
 }
 
-/* At high scattering depth, roundoff in H_i is multiplied by h*kappa_tr
+/*
+ * At high scattering depth, roundoff in H_i is multiplied by h*kappa_tr
  * in the momentum residual. Scale those equations, but keep the independent
  * energy balance resolved. For h = alpha*dt, C = E - V.F, Q = eta - a*J,
  * a = kappa_a_E and b = a/kappa_tr, backward Euler gives
@@ -283,7 +290,8 @@ static ghl_error_codes_t ghl_m1_neutrino_newton_jacobian(
  * Eliminating V.H = W(C-J) gives the exact affine equation
  *   (1-b+b/W^2) delta E - (1-b) V.delta F = h (eta-a*C)/W.
  * Its derivative needs no differences of stiff Jacobian rows. The public
- * residual remains in Eulerian units, as does the input to the FD Jacobian. */
+ * residual remains in Eulerian units, as does the input to the FD Jacobian.
+ */
 static ghl_error_codes_t
 stiff_residual(const void *context, const double U[4], double residual[4]) {
   const ghl_m1_neutrino_newton_context *solve = context;
@@ -330,7 +338,7 @@ ghl_error_codes_t ghl_m1_neutrino_build_EF_initial_guess(
       const double U_in[4],
       double U_initial[4],
       bool *restrict closure_fallback_observed) {
-  /* The checked Newton entry supplies this private predictor's pointers. */
+  // The checked Newton entry supplies this private predictor's pointers.
   *closure_fallback_observed = false;
   for(int i = 0; i < 4; ++i) {
     U_initial[i] = U_in[i];
@@ -404,9 +412,9 @@ static ghl_error_codes_t ghl_m1_neutrino_attempt_newton_step_with_initial_guess(
   const double h = metric->lapse * dt_sub;
   const double depth = h * rates->kappa_tr;
   double physical_residual[4], V[3], W;
-  /* Limit amplification of moment roundoff to the requested relative
-   * tolerance, allowing 32 eps for the contractions forming J and H.
-   * Leave ordinary depths, exact rest and nonlinear pair gains unchanged. */
+  // Limit amplification of moment roundoff to the requested relative
+  // tolerance, allowing 32 eps for the contractions forming J and H.
+  // Leave ordinary depths, exact rest and nonlinear pair gains unchanged.
   const double tolerance = validated_context->m1_params->newton_tolerance;
   const double limit = fmax(1.0, tolerance / (32.0 * DBL_EPSILON));
   if(depth > limit && isfinite(depth) && !validated_context->pair_emission
@@ -414,8 +422,8 @@ static ghl_error_codes_t ghl_m1_neutrino_attempt_newton_step_with_initial_guess(
               metric, validated_context->prims_frozen, V, NULL, &W)
               == ghl_success
      && W > 1.0) {
-    /* Only absorption stiffens the balance row. Scaling it with the
-     * scattering depth would discard the conserved mode as kappa_s grows. */
+    // Only absorption stiffens the balance row. Scaling it with the
+    // scattering depth would discard the conserved mode as kappa_s grows.
     const double b = rates->kappa_a_E / rates->kappa_tr;
     const double absorption = h * rates->kappa_a_E / W;
     const double scale = limit / fmax(limit, absorption);
@@ -437,8 +445,8 @@ static ghl_error_codes_t ghl_m1_neutrino_attempt_newton_step_with_initial_guess(
         validated_context->m1_params, validated_context->metric, &callbacks,
         &solve_context, U_in, U_initial, U_out, diagnostics);
 
-  /* The merit describes the equations Newton solved. Retain the raw
-   * Eulerian residual norm of the accepted trial for host diagnostics. */
+  // The merit describes the equations Newton solved. Retain the raw
+  // Eulerian residual norm of the accepted trial for host diagnostics.
   if(error == ghl_success && solve_context.physical_residual != NULL) {
     diagnostics->residual_max_norm = 0.0;
     for(int i = 0; i < 4; ++i) {
@@ -604,8 +612,8 @@ ghl_error_codes_t ghl_m1_neutrino_attempt_EF_newton_step_with_predictor(
                                                      .rates = rates,
                                                      .use_analytic_jacobian = true,
                                                      .pair_emission = pair_emission };
-  /* The candidate goes through the original checked nonlinear solve.
-   * Projection or failure retries the original starting point. */
+  // The candidate goes through the original checked nonlinear solve.
+  // Projection or failure retries the original starting point.
   if(U_predictor != NULL) {
     double candidate[4];
     ghl_m1_newton_diagnostics trial_diagnostics;
@@ -670,7 +678,7 @@ void ghl_m1_neutrino_populate_mean_energy_diagnostics(
   neutrino_diagnostics->mean_energy_diag_invalid = 1;
   const double tol_meandiff = 1.0e-3;
 
-  /* The post-update comoving grey mean energy is J Gamma_N / N. */
+  // The post-update comoving grey mean energy is J Gamma_N / N.
   if(!isfinite(state_out->N) || state_out->N <= nu_params->N_floor
      || !isfinite(current->J) || !isfinite(current->Gamma_N)) {
     return;
@@ -737,14 +745,12 @@ static ghl_error_codes_t solve_neutrino_implicit_homogeneous_update(
           neutrino_diagnostics);
   }
 
-  /* Once all output pointers are known, state, exchange, and the solve
-   * diagnostics are transactional.  Initializing solve_diagnostics here keeps
-   * every hard-failure return below from leaving a caller-supplied struct
-   * untouched, matching the output-initialization contract used by the thin
-   * wrapper above and by ghl_m1_solve_neutrino_source_update.
-   * Neutrino diagnostics are observability state: every later hard failure
-   * increments source_failures, while exhausted retry schedules increment
-   * source_terminal_fallbacks. */
+  /*
+   * Initialize the outputs before checking the state so that a failed solve
+   * returns the input state, zero exchange and initialized solve diagnostics.
+   * Count hard failures in source_failures and exhausted retry schedules in
+   * source_terminal_fallbacks.
+   */
   *state_out = *state_in;
   *exchange = (ghl_m1_neutrino_exchange){ 0 };
   ghl_m1_initialize_implicit_solve_diagnostics(solve_diagnostics);
@@ -753,7 +759,7 @@ static ghl_error_codes_t solve_neutrino_implicit_homogeneous_update(
   ghl_m1_initialize_implicit_solve_diagnostics(&candidate_solve_diagnostics);
   ghl_m1_neutrino_diagnostics candidate_neutrino_diagnostics = *neutrino_diagnostics;
 
-  /* Validate basic inputs. */
+  // Validate basic inputs.
   if(!isfinite(dt) || dt < 0.0 || !isfinite(n_b_cons) || n_b_cons <= 0.0
      || !isfinite(thermalized_number_threshold)) {
     return ghl_m1_neutrino_publish_hard_failure(
@@ -767,9 +773,9 @@ static ghl_error_codes_t solve_neutrino_implicit_homogeneous_update(
   }
 
   const double dt_alpha = metric->lapse * dt;
-  /* dt is finite and nonnegative above and the lapse is finite and positive.
-   * Their product can only be nonfinite here when it overflows, so retain
-   * that distinct validation. */
+  // dt is finite and nonnegative above and the lapse is finite and positive.
+  // Their product can only be nonfinite here when it overflows, so retain
+  // that distinct validation.
   if(!isfinite(dt_alpha)) {
     return ghl_m1_neutrino_publish_hard_failure(
           ghl_error_m1_invalid_state, neutrino_diagnostics);
@@ -793,10 +799,12 @@ static ghl_error_codes_t solve_neutrino_implicit_homogeneous_update(
     return ghl_m1_neutrino_publish_hard_failure(rates_error, neutrino_diagnostics);
   }
 
-  /* The public solver consumes a full N/E/F state. Validate that state with
+  /*
+   * The public solver takes a full N/E/F state. Check that state with
    * the shared fresh-current path before entering Newton so a nonrepairable
    * input failure is deterministic and cannot be converted into a fallback
-   * solve failure. The endpoint current is recomputed after E/F converges. */
+   * solve failure. The endpoint current is recomputed after E/F converges.
+   */
   ghl_m1_neutrino_current input_current;
   const ghl_error_codes_t input_current_error = ghl_m1_neutrino_derive_current(
         m1_params, nu_params, metric, prims_frozen, state_in, &input_current);
@@ -814,7 +822,7 @@ static ghl_error_codes_t solve_neutrino_implicit_homogeneous_update(
 
   const double sqrt_detgamma = metric->sqrt_detgamma;
 
-  /* Densitized input unknowns U_in = (tildeE, tildeF_i). */
+  // Densitized input unknowns U_in = (tildeE, tildeF_i).
   double U_in[4] = { 0.0, 0.0, 0.0, 0.0 };
   U_in[0] = state_in->E * sqrt_detgamma;
   for(int i = 0; i < 3; i++) {
@@ -834,18 +842,20 @@ static ghl_error_codes_t solve_neutrino_implicit_homogeneous_update(
   if(successful_substeps > 0) {
     ghl_m1_neutrino_state candidate = *state_in;
     ghl_m1_neutrino_exchange candidate_exchange = { 0 };
-    /* Undensitize the converged E/F_i. */
+    // Undensitize the converged E/F_i.
     const double inv_sqrt_detgamma = 1.0 / sqrt_detgamma;
     candidate.E = U_final[0] * inv_sqrt_detgamma;
     for(int i = 0; i < 3; i++) {
       candidate.F[i] = U_final[i + 1] * inv_sqrt_detgamma;
     }
 
-    /* Apply the selected endpoint-number policy with dt_alpha = dt*lapse and
+    /*
+     * Apply the selected endpoint-number policy with dt_alpha = dt*lapse and
      * the fresh endpoint current normalization. Gamma_N is not a fluid
      * Lorentz factor. A negative threshold selects ordinary backward Euler.
      * The endpoint closure depends only on E/F, so solve it once and derive
-     * both endpoint currents from it. */
+     * both endpoint currents from it.
+     */
     double N_out = 0.0;
     const ghl_m1_rad_state endpoint_rad = ghl_m1_neutrino_project_rad_state(&candidate);
     ghl_m1_closure endpoint_closure;
@@ -872,7 +882,7 @@ static ghl_error_codes_t solve_neutrino_implicit_homogeneous_update(
     const double physical_number_endpoint = N_out;
     candidate.N = N_out;
 
-    /* A finite endpoint can still overflow an accumulated repair budget. */
+    // A finite endpoint can still overflow an accumulated repair budget.
     const double pre_repair_EF[4]
           = { candidate.E, candidate.F[0], candidate.F[1], candidate.F[2] };
     n_error = ghl_m1_repair_neutrino_state(
@@ -881,11 +891,13 @@ static ghl_error_codes_t solve_neutrino_implicit_homogeneous_update(
       return ghl_m1_neutrino_publish_hard_failure(n_error, neutrino_diagnostics);
     }
 
-    /* Repair may have changed N. Endpoint diagnostics use the published
+    /*
+     * Repair may have changed N. Compute the final diagnostics from the returned
      * candidate, while charged-current exchange below uses the un-repaired
      * physical endpoint selected by the number policy. The repaired closure
      * stays valid exactly while E/F are unchanged; a repair that mutates E/F
-     * falls back to a fresh derive. */
+     * falls back to a fresh derive.
+     */
     if(candidate.E == pre_repair_EF[0] && candidate.F[0] == pre_repair_EF[1]
        && candidate.F[1] == pre_repair_EF[2] && candidate.F[2] == pre_repair_EF[3]) {
       n_error = ghl_m1_neutrino_derive_current_from_closure(
@@ -900,9 +912,9 @@ static ghl_error_codes_t solve_neutrino_implicit_homogeneous_update(
       return ghl_m1_neutrino_publish_hard_failure(n_error, neutrino_diagnostics);
     }
 
-    /* The bound applies to the final repaired endpoint.  Check it before
-     * constructing any exchange packet so a rejected endpoint publishes no
-     * derived source data. */
+    // The bound applies to the final repaired endpoint.  Check it before
+    // computing the exchange so a rejected state returns no
+    // derived source data.
     ghl_m1_neutrino_populate_mean_energy_diagnostics(
           &candidate, &endpoint_current, nu_params, rates,
           &candidate_neutrino_diagnostics);
@@ -912,8 +924,8 @@ static ghl_error_codes_t solve_neutrino_implicit_homogeneous_update(
       return ghl_m1_neutrino_publish_hard_failure(en_error, neutrino_diagnostics);
     }
 
-    /* Populate dYe_matter from the signed charged-current packet only. The
-     * explicit n_b_cons argument fixes the host's baryon-number convention. */
+    // Populate dYe_matter from the signed charged-current packet only. The
+    // explicit n_b_cons argument fixes the host's baryon-number convention.
     double dL_rad_cc = 0.0;
     const ghl_error_codes_t cc_error = ghl_m1_neutrino_charged_current_lepton_delta(
           rates, dt_alpha, state_in->N, number_projected, physical_number_endpoint,
@@ -928,7 +940,7 @@ static ghl_error_codes_t solve_neutrino_implicit_homogeneous_update(
       return ghl_m1_neutrino_publish_hard_failure(ye_error, neutrino_diagnostics);
     }
 
-    /* Update diagnostics. */
+    // Update diagnostics.
     candidate_neutrino_diagnostics.source_converged++;
 
     candidate_solve_diagnostics.newton_iterations = schedule_result.total_iterations;
@@ -974,8 +986,8 @@ ghl_error_codes_t ghl_m1_solve_neutrino_implicit_homogeneous_update_with_number_
       ghl_m1_neutrino_exchange *restrict exchange,
       ghl_m1_implicit_solve_diagnostics *restrict solve_diagnostics,
       ghl_m1_neutrino_diagnostics *restrict neutrino_diagnostics) {
-  /* Production homogeneous updates adopt the analytic Jacobian; the residual
-   * path still routes non-regular closure states to finite differences. */
+  // Use the analytic Jacobian for homogeneous updates. The residual
+  // path still routes non-regular closure states to finite differences.
   return solve_neutrino_implicit_homogeneous_update(
         m1_params, nu_params, metric, prims_frozen, rates, dt, n_b_cons,
         thermalized_number_threshold, true, true, state_in, state_out, exchange,

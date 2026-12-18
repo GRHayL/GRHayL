@@ -1,4 +1,4 @@
-/* Transported grey r^2 closure regression. */
+/* Check the grey opacity correction proportional to r^2. */
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_spectral_solve.h"
 #include "ghl_m1.h"
 #include "ghl_nrpyleakage_nc_recoil.h"
@@ -33,9 +33,9 @@ static ghl_m1_neutrino_rates grey_rates(double ka_n, double ka_e, double k_s) {
                               .J_eq = 1.0,
                               .mean_energy = 1.0,
                               .opacities_are_energy_squared = true };
-  /* The provider validator enforces the stimulated-emission Kirchhoff
-   * products; keep every emissivity consistent with the altered opacities
-   * (n_eq == J_eq == mean_energy == 1 here, so the products are exact). */
+  // The provider validator enforces the stimulated-emission Kirchhoff
+  // products; keep every emissivity consistent with the altered opacities
+  // (n_eq == J_eq == mean_energy == 1 here, so the products are exact).
   r.kappa_a_N = r.kappa_a_N_cc = r.eta_N = r.eta_N_cc = ka_n;
   r.kappa_a_E = r.eta_E = ka_e;
   r.kappa_s = k_s;
@@ -49,8 +49,8 @@ static void check_mean_energy_scaling(void) {
   ghl_m1_neutrino_opacities out = { .kappa_a_N = -7.0 };
   const ghl_m1_neutrino_opacities sentinel = out;
 
-  /* ratio = (J/n)/mean_energy = 2 gives one common r^2 = 4 multiplier on every
-   * constituent; kappa_tr is the sum of the scaled energy channels. */
+  // ratio = (J/n)/mean_energy = 2 gives one common r^2 = 4 multiplier on every
+  // constituent; kappa_tr is the sum of the scaled energy channels.
   ghl_abort_if_error(
         ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, 2.0, 1.0, &out));
   CHECK(out.mean_energy_ratio == 2.0);
@@ -62,8 +62,8 @@ static void check_mean_energy_scaling(void) {
   CHECK_CLOSE_TO(out.absorption_energy_factor, 4.0L);
   CHECK_CLOSE_TO(out.scattering_factor, 4.0L);
 
-  /* A zero constituent stays zero with unit factor; the active channels
-   * retain their own baselines for multiplication. */
+  // A zero constituent stays zero with unit factor; the active channels
+  // retain their own baselines for multiplication.
   r.kappa_s = 0.0;
   r.kappa_tr = r.kappa_a_E;
   ghl_abort_if_error(
@@ -72,8 +72,8 @@ static void check_mean_energy_scaling(void) {
   CHECK_CLOSE_TO(out.kappa_a_N, 4.0L * 1.25e-2L);
   CHECK_CLOSE_TO(out.kappa_a_E, 4.0L * 2.5e-2L);
 
-  /* The empty spectrum and the exact LTE anchor publish the supplied packet
-   * unchanged, avoiding a quotient's rounding error on huge coefficients. */
+  // The empty spectrum and exact LTE state return the supplied values
+  // unchanged, avoiding a quotient's rounding error on huge coefficients.
   r = grey_rates(1.e300, 2.e300, 3.e300);
   ghl_abort_if_error(
         ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, 0.0, 0.0, &out));
@@ -86,8 +86,8 @@ static void check_mean_energy_scaling(void) {
         && out.kappa_s == r.kappa_s && out.kappa_tr == r.kappa_tr
         && out.mean_energy_ratio == 1.0);
 
-  /* An undefined spectrum mixes zero number with finite energy, or conversely;
-   * both reject transactionally. */
+  // An undefined spectrum mixes zero number with finite energy, or conversely;
+  // both fail without changing the outputs.
   out = sentinel;
   CHECK(ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, 1.0, 0.0, &out)
         == ghl_error_m1_invalid_state);
@@ -96,14 +96,14 @@ static void check_mean_energy_scaling(void) {
         == ghl_error_m1_invalid_state);
   CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0);
 
-  /* A scaled constituent that cannot be represented rejects transactionally;
-   * nothing partially scaled is published. */
+  // If a scaled term cannot be represented, reject the calculation
+  // without writing any of the scaled values.
   r = grey_rates(DBL_MAX / 2.0, 1.0, 1.0);
   CHECK(ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, 4.0, 1.0, &out)
         == ghl_error_m1_invalid_state);
   CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0);
 
-  /* Individually representable energy opacities can overflow when summed. */
+  // Individually representable energy opacities can overflow when summed.
   r = grey_rates(0.0, DBL_MAX / 5.0, DBL_MAX / 5.0);
   CHECK(ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, 2.0, 1.0, &out)
         == ghl_error_m1_invalid_state);
@@ -120,25 +120,25 @@ static void check_mean_energy_scaling(void) {
         == ghl_error_m1_invalid_state);
   CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0);
 
-  /* Same energy as LTE with different number still requires scaling. */
+  // Same energy as LTE with different number still requires scaling.
   ghl_abort_if_error(
         ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, r.J_eq, 2.0, &out));
   CHECK(out.kappa_s == 0.25 && out.mean_energy_ratio == 0.5);
 
-  /* DBL_MAX itself is an admissible ratio with all coefficients inactive. */
+  // DBL_MAX itself is an admissible ratio with all coefficients inactive.
   r = grey_rates(0.0, 0.0, 0.0);
   ghl_abort_if_error(
         ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, DBL_MAX, 1.0, &out));
   CHECK(out.mean_energy_ratio == DBL_MAX && out.kappa_tr == 0.0);
 
-  /* A normal comoving mean can produce a subnormal ratio. */
+  // A normal comoving mean can produce a subnormal ratio.
   r.J_eq = r.mean_energy = 2.0;
   ghl_abort_if_error(
         ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, DBL_MIN, 1.0, &out));
   CHECK(out.mean_energy_ratio == DBL_MIN / 2.0 && out.kappa_tr == 0.0);
 
-  /* Dividing the smallest positive moment by DBL_MAX rounds to zero in
-   * double. A wider type can retain a positive ratio until publication. */
+  // Dividing the smallest positive moment by DBL_MAX rounds to zero in
+  // double. A wider type can retain a positive ratio until the final conversion.
   out = sentinel;
 #if LDBL_MIN_EXP == DBL_MIN_EXP && LDBL_MANT_DIG == DBL_MANT_DIG
   CHECK(ghl_m1_compute_neutrino_spectral_opacities(
@@ -151,12 +151,12 @@ static void check_mean_energy_scaling(void) {
   CHECK(out.mean_energy_ratio == 0.0 && out.kappa_tr == 0.0);
 #endif
 
-  /* A finite normal ratio can produce a subnormal opacity. */
+  // A finite normal ratio can produce a subnormal opacity.
   r = grey_rates(0.0, 0.0, DBL_MIN);
   ghl_abort_if_error(
         ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, 0.5, 1.0, &out));
   CHECK(out.kappa_s == DBL_MIN / 4.0 && out.scattering_factor == 0.25);
-  /* A subnormal comoving mean still gives the exact, normal LTE ratio. */
+  // A subnormal comoving mean still gives the exact, normal LTE ratio.
   r = grey_rates(0., 0., 1.);
   r.J_eq = r.mean_energy = DBL_MIN;
   ghl_abort_if_error(
@@ -165,7 +165,7 @@ static void check_mean_energy_scaling(void) {
   out = sentinel;
 
 #if LDBL_MAX_EXP > DBL_MAX_EXP
-  /* A finite wide ratio can still produce an unrepresentable opacity. */
+  // A finite wide ratio can still produce an unrepresentable opacity.
   r = grey_rates(0.0, 0.0, 1.0);
   r.mean_energy = r.J_eq = 4.0;
   CHECK(ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, DBL_MAX, 0.5, &out)
@@ -173,8 +173,8 @@ static void check_mean_energy_scaling(void) {
   CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0);
 #endif
 
-  /* The multiplier can overflow or underflow while its product with the
-   * baseline remains representable. Only the diagnostic factor saturates. */
+  // The multiplier can overflow or underflow while its product with the
+  // baseline remains representable. Only the diagnostic factor saturates.
   r = grey_rates(0.0, 1.e-200, 0.0);
   ghl_abort_if_error(
         ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, 1.e200, 1.0, &out));
@@ -185,15 +185,15 @@ static void check_mean_energy_scaling(void) {
   CHECK(close_to(out.kappa_a_E, 1.e-200L) && out.absorption_energy_factor == 0.0);
   out = sentinel;
 
-  /* A packet without its LTE mean energy cannot form a finite positive ratio
-   * and rejects without touching the output. */
+  // A packet without its LTE mean energy cannot form a finite positive ratio
+  // and rejects without touching the output.
   r = grey_rates(1.0, 1.0, 1.0);
   r.mean_energy = 0.0;
   CHECK(ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, 2.0, 1.0, &out)
         != ghl_success);
   CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0);
 
-  /* Disabling transported scaling returns the stored packet exactly. */
+  // Disabling transported scaling returns the stored packet exactly.
   r = grey_rates(1.0, 1.0, 1.0);
   nu.transported_spectrum = false;
   ghl_abort_if_error(
@@ -231,7 +231,7 @@ static void check_nc_material_mode(void) {
                 rates.spectral.temperature_MeV, rates.spectral.eta, rates.spectral.eta,
                 material)
           == ghl_success);
-    /* The material recoil factor is anchored at 50 MeV. */
+    // The material recoil factor is anchored at 50 MeV.
     rates.kappa_s = rates.kappa_tr = material[s][1][1];
 #else
     rates.kappa_s_energy_squared = rates.kappa_s;
@@ -253,12 +253,12 @@ static void check_mixed_opacity(void) {
   const ghl_m1_neutrino_parameters nu = { .transported_spectrum = true };
   ghl_m1_neutrino_rates rates = nc_rates(0);
   ghl_m1_neutrino_opacities opacity;
-  /* A caller supplying only a material total has specified no E^2 term. */
+  // A caller supplying only a material total has specified no E^2 term.
   ghl_abort_if_error(
         ghl_m1_compute_neutrino_spectral_opacities(&nu, &rates, 2., 1., &opacity));
   CHECK(opacity.kappa_s == rates.kappa_s && opacity.scattering_factor == 1.);
 
-  /* Either constituent can round away in the LTE sum and dominate after dilation. */
+  // Either constituent can round away in the LTE sum and dominate after dilation.
   rates.kappa_s_energy_squared = 1.e-200;
   rates.kappa_s_fixed = 1.;
   ghl_abort_if_error(
@@ -325,8 +325,8 @@ static void check_transport_pair_selection(void) {
         &p, nu, &metric, &rest, states, rates, opacity));
   CHECK(opacity[0] == 1. && opacity[1] == 1. && opacity[2] == 1.);
 
-  /* A mismatched pair selection makes the joint opacity undefined, even
-   * when each frozen rate packet is individually valid. */
+  // A mismatched pair selection makes the joint opacity undefined, even
+  // when each frozen rate packet is individually valid.
   rates[1].pair_inverse = ghl_pair_inverse_disable_plasmon;
   const double sentinel[3] = { -1., -2., -3. };
   memcpy(opacity, sentinel, sizeof opacity);
@@ -334,7 +334,7 @@ static void check_transport_pair_selection(void) {
               &p, nu, &metric, &rest, states, rates, opacity)
         == ghl_error_m1_invalid_state);
   CHECK(memcmp(opacity, sentinel, sizeof opacity) == 0);
-  /* Inelastic scattering needs both moments for a nonvacuum spectrum. */
+  // Inelastic scattering needs both moments for a nonvacuum spectrum.
   rates[1].pair_inverse = ghl_pair_inverse_default;
   rates[1].inelastic_scattering = true;
   ghl_m1_neutrino_state depleted[3];
@@ -380,7 +380,7 @@ static void check_r2_reference(const char *path) {
       CHECK(J != baseline_J);
     }
     ghl_m1_neutrino_rates rates = nc_rates(species);
-    rates.opacities_are_energy_squared = true; /* Analytic E^2 opacity fixture. */
+    rates.opacities_are_energy_squared = true; /* Analytic E^2 opacity model. */
     rates.J_eq = rates.mean_energy = mean;
     rates.kappa_a_N = kn;
     rates.kappa_a_E = ke;
@@ -419,7 +419,7 @@ static void opacity_failure_transaction(void) {
         == ghl_error_m1_invalid_state);
   CHECK(memcmp(&out, &before, sizeof(out)) == 0);
 
-  /* A fixed opacity still requires a physical transported spectrum. */
+  // A fixed opacity still requires a physical transported spectrum.
   const double invalid[][2]
         = { { 1, 0 }, { 0, 1 }, { -1, 1 }, { 1, -1 }, { NAN, 1 }, { 1, INFINITY } };
   for(int fixed = 0; fixed <= 1; ++fixed) {
@@ -448,11 +448,11 @@ static void check_opacity_boundaries(void) {
   CHECK(ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, DBL_MAX, DBL_MIN, &out)
         == ghl_error_m1_invalid_state);
   CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0);
-  /* A tiny final opacity may round to zero; no physical floor is imposed. */
+  // A tiny final opacity may round to zero; no physical floor is imposed.
   ghl_abort_if_error(
         ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, DBL_MIN, DBL_MAX, &out));
   CHECK(out.kappa_s == 0.0 && out.kappa_tr == 0.0);
-  /* Stored grey coefficients suffice; no spectral weights are required. */
+  // Stored grey coefficients suffice; no spectral weights are required.
   ghl_abort_if_error(ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, 6, 1, &out));
   CHECK(fabs(out.kappa_s / 1.6 - 1.0) < 2.e-12);
   r.kappa_s = r.kappa_tr = DBL_MAX / 4;
@@ -477,7 +477,7 @@ static void check_opacity_boundaries(void) {
   r.n_eq = r.J_eq = r.mean_energy = 1.;
   r.eta_E = r.kappa_a_E = r.kappa_s = DBL_MAX * .1875;
   r.kappa_tr = r.kappa_a_E + r.kappa_s;
-  /* Each scaled constituent fits, while their sum exceeds DBL_MAX. */
+  // Each scaled constituent fits, while their sum exceeds DBL_MAX.
   CHECK(ghl_m1_compute_neutrino_spectral_opacities(&nu, &r, 2., 1., &out)
         == ghl_error_m1_invalid_state);
   r.eta_E = r.kappa_a_E = r.kappa_tr = DBL_MAX / 2.;

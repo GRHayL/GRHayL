@@ -3,9 +3,11 @@
 
 #include "ghl_radiation.h"
 
-/* Private boundary between the provider's shared cache/orchestration and
+/*
+ * Private boundary between the provider's shared cache/orchestration and
  * tabulated-EOS plus NRPyLeakage physics. Disabled-HDF5 builds provide the
- * same callbacks from a separate stub branch in the implementation TU. */
+ * same callbacks from a separate stub branch in the implementation TU.
+ */
 ghl_error_codes_t ghl_m1_neutrino_rate_backend_initialize(void);
 
 ghl_error_codes_t ghl_m1_neutrino_rate_backend_temperature_from_eps(
@@ -43,8 +45,10 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble(
       double beta_kirchhoff_relative_mismatch[ghl_m1_neutrino_species_count],
       bool beta_kirchhoff_mismatch_valid[ghl_m1_neutrino_species_count]);
 
-/* Both mismatch outputs are optional. Omit both when neither diagnostics
- * nor a cache will consume the ordinary capture coefficients. */
+/*
+ * Both mismatch outputs are optional. Omit both when neither diagnostics
+ * nor a cache will use the ordinary capture coefficients.
+ */
 ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
       const ghl_nrpyleakage_medium *medium,
       bool ordinary,

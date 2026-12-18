@@ -16,7 +16,7 @@
  *
  * These checks use high-precision blocking references, exact equilibrium
  * identities, stable order-zero Fermi values, and a hand-calculated
- * asymmetric optical-depth stencil. They complement EOS-table golden replays,
+ * asymmetric optical-depth stencil. The EOS tests use stored results,
  * which only detect changes relative to one earlier implementation.
  */
 
@@ -82,7 +82,7 @@ static void check_robust_classifiers(void) {
 }
 
 /**
- * Check analytic identities behind corrected production emission rates.
+ * Check analytic identities for the corrected emission rates.
  *
  * These manufactured values independently expose the diffusion coefficient,
  * bremsstrahlung density power, and four-species heavy-lepton convention.
@@ -194,7 +194,7 @@ static void check_fdm1h_references(void) {
   /*
    * References are 80-digit evaluations of
    *   2 integral_0^infinity du / (1 + exp(u^2 - phi)).
-   * Interior points exercise every rational fit. Values adjacent to each seam
+   * Test each rational fit at interior points. Values on both sides of each join
    * verify that both neighboring fits retain the same independently evaluated
    * limit. Fukushima reports errors below 13 double-precision ulps; 64 epsilon
    * also covers correctly rounded decimal conversion and libm variation.
@@ -404,7 +404,7 @@ static void check_output_fallbacks(void) {
 #if NRPyLeakage_enable_nc_recoil_form_factors
   for(int targets = 0; targets <= 1; ++targets) {
     double factors[3][2][2];
-    /* Suppressed recoil needs no table access, even outside its T domain. */
+    // Suppressed recoil needs no table access, even outside its T domain.
     ghl_abort_if_error(
           nrpyl_nc_recoil_for_active_targets(targets, true, 0., 0., 0., factors));
     for(int s = 0; s < 3; ++s) {
@@ -496,7 +496,7 @@ static ghl_error_codes_t mock_eos_failure(
 }
 #endif
 
-/** Check public leakage error, consistency, and finite-output contracts. */
+/** Check leakage errors, consistency and finiteness of the outputs. */
 static void check_public_api_contracts(void) {
   const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
   const ghl_neutrino_optical_depths tau = { 0 };
@@ -1243,7 +1243,7 @@ static void check_spectral_detailed_balance(void) {
 }
 
 /**
- * Check the production beta-moment helpers against high-precision arithmetic
+ * Compare the beta moments with high-precision
  * references.
  *
  * The references are 100-digit evaluations of the published Takahashi
@@ -1347,7 +1347,7 @@ static void check_strongly_blocked_channel_limit(void) {
     ghl_error("Strongly blocked channel has the wrong limiting behavior\n");
   }
 
-  /* Exact Boltzmann-limit oracle after numerator and denominator underflow. */
+  /* Use the exact Boltzmann limit when both moments underflow. */
   nrpyl_beta_moments boltzmann_limit;
   ghl_abort_if_error(nrpyl_compute_beta_absorption_moments(
         1.0, 0.0, -750.0, 1, 2.0, &boltzmann_limit));
@@ -1414,7 +1414,7 @@ static void check_strongly_blocked_channel_limit(void) {
         ratio_tolerance * 6.60463190730837778e3);
 }
 
-/* Separate angular/provider/source controls qualify the point-alpha model. */
+/* Separate tests check the angular dependence, rate provider and source for pointlike alpha particles. */
 static void check_point_alpha_state(double rho, double reference) {
   const double Xn = .3, Xp = .2;
   ghl_nrpyleakage_medium m = { .use_coherent_scattering = true,

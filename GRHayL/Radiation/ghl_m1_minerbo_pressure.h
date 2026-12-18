@@ -35,7 +35,7 @@ static inline double minerbo_thin_pressure_component(
     return numerator / flux_norm_sq;
   }
 
-  /* Delay subnormal rounding until after dividing by the flux shape norm. */
+  // Delay subnormal rounding until after dividing by the flux shape norm.
   return ghl_m1_scaled_product_ratio(energy, F_mu, F_nu, flux_norm_sq, false);
 }
 
@@ -72,8 +72,8 @@ static inline ghl_error_codes_t build_minerbo_workspace(
     }
 
     const double alpha = metric->lapse;
-    /* Store the spatial projector directly. Its 00 component is
-     * beta^i beta_i even when alpha^2 exceeds the double range. */
+    // Store the spatial projector directly. Its 00 component is
+    // beta^i beta_i even when alpha^2 exceeds the double range.
     ws->gDD[0][0] = beta2;
     for(int i = 0; i < 3; ++i) {
       ws->gDD[0][i + 1] = betaD[i];
@@ -97,8 +97,8 @@ static inline ghl_error_codes_t build_minerbo_workspace(
   for(int i = 0; i < 3; ++i) {
     ws->FD[i + 1] = rad_state->F[i];
   }
-  /* F_mu is Eulerian-spatial, so n^mu F_mu = 0 fixes the time component:
-   * F_0 = beta^i F_i.  Establish it before any spacetime norm is formed. */
+  // F_mu is Eulerian-spatial, so n^mu F_mu = 0 fixes the time component:
+  // F_0 = beta^i F_i.  Establish it before any spacetime norm is formed.
   ws->FD[0] = 0.0;
   for(int i = 0; !spatial_beam && i < 3; ++i) {
     ws->FD[0] += metric->betaU[i] * ws->FD[i + 1];
@@ -112,8 +112,8 @@ static inline ghl_error_codes_t build_minerbo_workspace(
     F_scale = fmax(F_scale, fabs(ws->FD[mu]));
   }
 
-  /* At exact four-dimensional zero flux, the dyadic thin tensor is zero.
-   * Test the flux itself so norm underflow cannot select this policy. */
+  // At exact four-dimensional zero flux, the dyadic thin tensor is zero.
+  // Test the flux itself so norm underflow cannot select this policy.
   if(F_scale == 0.0) {
     for(int mu = 0; mu < 4; ++mu) {
       for(int nu = 0; nu < 4; ++nu) {
@@ -122,16 +122,16 @@ static inline ghl_error_codes_t build_minerbo_workspace(
     }
   }
   else {
-    /* The thin tensor depends on direction, not flux magnitude. Normalize
-     * before squaring to avoid both norm under/overflow and E/F^2 overflow
-     * for otherwise representable pressure tensors. */
+    // The thin tensor depends on direction, not flux magnitude. Normalize
+    // before squaring to avoid both norm under/overflow and E/F^2 overflow
+    // for otherwise representable pressure tensors.
     double F_shape[4] = { 0.0 };
     for(int mu = 0; mu < 4; ++mu) {
       F_shape[mu] = ws->FD[mu] / F_scale;
     }
-    /* F_mu is Eulerian-spatial. Contract only its spatial components with
-     * gamma^ij; the equivalent four-dimensional expression subtracts large
-     * beta^i beta^j / alpha^2 terms and loses precision at small lapse. */
+    // F_mu is Eulerian-spatial. Contract only its spatial components with
+    // gamma^ij; the equivalent four-dimensional expression subtracts large
+    // beta^i beta^j / alpha^2 terms and loses precision at small lapse.
     double F2_shape_acc = 0.0;
     for(int i = 0; i < 3; ++i) {
       for(int j = 0; j < 3; ++j) {
@@ -139,14 +139,14 @@ static inline ghl_error_codes_t build_minerbo_workspace(
       }
     }
     const double F2_shape = F2_shape_acc;
-    /* The validated finite SPD metric and nonzero normalized covector make
-     * this quadratic form strictly positive and representable. */
+    // The validated finite SPD metric and nonzero normalized covector make
+    // this quadratic form strictly positive and representable.
     for(int mu = 0; mu < 4; ++mu) {
       for(int nu = 0; nu < 4; ++nu) {
         if((ws->FD[mu] != 0.0 && fabs(F_shape[mu]) < DBL_MIN)
            || (ws->FD[nu] != 0.0 && fabs(F_shape[nu]) < DBL_MIN)) {
-          /* A normalized component may underflow even though the
-           * energy-weighted dyad is normal. Combine all exponents first. */
+          // A normalized component may underflow even though the
+          // energy-weighted dyad is normal. Combine all exponents first.
           int ee, em, en, es, ef;
           const double scale = frexp(F_scale, &es);
           const double numerator = frexp(rad_state->E, &ee) * frexp(ws->FD[mu], &em)
@@ -162,9 +162,9 @@ static inline ghl_error_codes_t build_minerbo_workspace(
       }
     }
   }
-  /* Eliminate the comoving flux before constructing P_thick. With
-   * p = J_thick/3 the V_mu V_nu coefficient reduces to -(E + p).
-   * This avoids subtracting two terms of order W^2 E. */
+  // Eliminate the comoving flux before constructing P_thick. With
+  // p = J_thick/3 the V_mu V_nu coefficient reduces to -(E + p).
+  // This avoids subtracting two terms of order W^2 E.
   const int exponent = ghl_m1_energy_exponent(rad_state->E);
   const double E = scalbn(rad_state->E, -exponent);
   double F[4], shifted[4];
@@ -224,9 +224,11 @@ static inline ghl_error_codes_t evaluate_lowered_pressure(
   return ghl_success;
 }
 
-/* The scalar root search carries the covariant spatial pressure with its
+/*
+ * The scalar root search carries the covariant spatial pressure with its
  * residual. Only the selected trial needs a raised, trace-checked tensor.
- * Keep the original contraction order, including for endpoint fallbacks. */
+ * Keep the original contraction order, including for endpoint fallbacks.
+ */
 static inline void raise_minerbo_pressure(
       const ghl_metric_quantities *metric,
       double energy_scale,
@@ -244,8 +246,8 @@ static inline void raise_minerbo_pressure(
       }
     }
   }
-  /* Restore the energy trace within the boost-dependent roundoff
-   * allowance. The tensor validator checks larger discrepancies. */
+  // Restore the energy trace within the boost-dependent roundoff
+  // allowance. The tensor validator checks larger discrepancies.
   double trace_acc = 0.0;
   for(int i = 0; i < 3; ++i) {
     for(int j = 0; j < 3; ++j) {
@@ -255,8 +257,8 @@ static inline void raise_minerbo_pressure(
   const double trace_error = energy_scale - trace_acc;
   const double trace_envelope = 256.0 * DBL_EPSILON * (1.0 + 4.0 * W * W)
                                 * fmax(fabs(trace_acc), energy_scale);
-  /* Adding a one-ulp trace error isotropically can overwhelm the small
-   * transverse pressure of a narrow beam. Keep those components intact. */
+  // Adding a one-ulp trace error isotropically can overwhelm the small
+  // transverse pressure of a narrow beam. Keep those components intact.
   if(fabs(trace_error) > 4.0 * DBL_EPSILON * energy_scale
      && fabs(trace_error) <= trace_envelope) {
     for(int i = 0; i < 3; ++i) {

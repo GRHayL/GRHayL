@@ -89,8 +89,8 @@ ghl_error_codes_t ghl_m1_neutrino_build_current_with_pressure(
     return ghl_error_m1_invalid_state;
   }
   if(!(comoving->J > nu_params->J_floor)) {
-    /* The admitted exact vacuum has no number current or radiation-frame
-     * velocity. Keep the source normalization defined without J division. */
+    // The admitted exact vacuum has no number current or radiation-frame
+    // velocity. Keep the source normalization defined without J division.
     if(nu_params->J_floor == 0.0 && state->N == 0.0 && state->E == 0.0
        && state->F[0] == 0.0 && state->F[1] == 0.0 && state->F[2] == 0.0
        && comoving->J == 0.0 && comoving->Hn == 0.0 && comoving->HU[0] == 0.0
@@ -102,16 +102,18 @@ ghl_error_codes_t ghl_m1_neutrino_build_current_with_pressure(
   }
   const double gamma_floor = nu_params->Gamma_N_floor == 0.0 ? 64.0 * DBL_EPSILON
                                                              : nu_params->Gamma_N_floor;
-  /* Counter-streaming radiation can leave Gamma_N much smaller than
+  /*
+   * Counter-streaming radiation can leave Gamma_N much smaller than
    * either term in W - Hn/J. Eliminate H using the Eulerian moments:
    * Gamma_N = W (E - F.V)/J, v_N^i = (F^i - P^ij V_j)/(E - F.V).
-   * Use a common binary scale so the two differences retain low bits. */
+   * Use a common binary scale so the two differences retain low bits.
+   */
   const double hn_over_J = comoving->Hn / comoving->J;
   const bool counterflow = closure != NULL && hn_over_J > 0.5 * W;
   double Gamma_N = W - hn_over_J;
   double denominator = 0.0, F_con[3];
-  /* For a beam both the numerator and denominator of v_N contain
-   * E - F.V. Cancel that factor analytically, including in counterflow. */
+  // For a beam both the numerator and denominator of v_N contain
+  // E - F.V. Cancel that factor analytically, including in counterflow.
   const ghl_m1_rad_state rad = ghl_m1_neutrino_project_rad_state(state);
   const bool beam
         = closure != NULL && ghl_m1_get_beam_flux(metric, &rad, closure, F_con);
@@ -121,8 +123,8 @@ ghl_error_codes_t ghl_m1_neutrino_build_current_with_pressure(
   else if(counterflow) {
     int exponent;
     frexp(state->E, &exponent);
-    /* Use the same unrounded F - P.V as the comoving boost. Near
-     * streaming the rounded pressure can make the current spacelike. */
+    // Use the same unrounded F - P.V as the comoving boost. Near
+    // streaming the rounded pressure can make the current spacelike.
     denominator = ghl_m1_neutrino_projected_flux(
           metric, prims, &rad, closure, V_con, W, exponent, F_con);
     Gamma_N = W * (denominator / scalbn(comoving->J, -exponent));
@@ -137,17 +139,19 @@ ghl_error_codes_t ghl_m1_neutrino_build_current_with_pressure(
     candidate.HU[i] = comoving->HU[i];
   }
 
-  /* N=0 carries no number current.  Gamma_N is only needed to define the
+  /*
+   * N=0 carries no number current.  Gamma_N is only needed to define the
    * velocity of a nonzero number current; in the zero-density limit that
    * velocity is undefined and a singular Gamma_N must not reject an otherwise
-   * valid E/F state.  Keep the nonzero-N path strict and fail closed. */
+   * valid E/F state.  Keep the nonzero-N path strict and fail closed.
+   */
   if(!isfinite(Gamma_N) || !(Gamma_N > gamma_floor)) {
     if(state->N != 0.0) {
       return ghl_error_m1_invalid_state;
     }
-    /* W is a finite positive normalization for the zero-density limit.  It
-     * keeps downstream source formulas such as N/Gamma_N defined while the
-     * physical number current remains exactly zero. */
+    // W is a finite positive normalization for the zero-density limit.  It
+    // keeps terms such as N/Gamma_N defined while the
+    // physical number current remains exactly zero.
     candidate.Gamma_N = W;
     candidate.n_com = 0.0;
     for(int i = 0; i < 3; i++) {
@@ -177,8 +181,8 @@ ghl_error_codes_t ghl_m1_neutrino_build_current_with_pressure(
       candidate.number_transport_velocity[i] = (W * V_con[i] + reduced_flux) / Gamma_N;
     }
     candidate.number_flux[i] = state->N * candidate.number_transport_velocity[i];
-    /* H^i/J can underflow even when n_com H^i/J is normal. Retain
-     * that contribution separately from the fluid advection term. */
+    // H^i/J can underflow even when n_com H^i/J is normal. Retain
+    // that contribution separately from the fluid advection term.
     if(!beam && !counterflow && comoving->HU[i] != 0.0 && fabs(reduced_flux) < DBL_MIN) {
       const double diffusive = ghl_m1_scaled_product_ratio(
             n_com, comoving->HU[i], 1.0, comoving->J, false);
@@ -342,12 +346,12 @@ double ghl_m1_neutrino_coordinate_number_flux(
   double candidate = ghl_m1_difference_of_products(
         metric->lapse, flux, metric->betaU[direction], state->N);
   if(state->N != 0.0 && state->E > 0.0 && flux == state->N * velocity[direction]) {
-    /* At Eulerian rest and for beams, v_N^d = F^d/E. Subtract the
-     * shift before dividing to preserve a stationary current. */
+    // At Eulerian rest and for beams, v_N^d = F^d/E. Subtract the
+    // shift before dividing to preserve a stationary current.
     const double normal = ghl_m1_compensated_dot3(metric->gammaUU[direction], state->F);
     if(velocity[direction] != normal / state->E || fabs(velocity[direction]) < DBL_MIN) {
-      /* An isotropic comoving field moves with the fluid. If the fluid
-       * is stationary in these coordinates, v_N^d = beta^d / alpha. */
+      // An isotropic comoving field moves with the fluid. If the fluid
+      // is stationary in these coordinates, v_N^d = beta^d / alpha.
       if(velocity[direction] == metric->betaU[direction] / metric->lapse
          && velocity[direction] != 0.0) {
         double W, VD[3];
@@ -361,8 +365,8 @@ double ghl_m1_neutrino_coordinate_number_flux(
       }
       return candidate;
     }
-    /* A common binary scale keeps the energy flux in range even
-     * when number and energy have very different magnitudes. */
+    // A common binary scale keeps the energy flux in range even
+    // when number and energy have very different magnitudes.
     int exponent;
     const double energy = frexp(state->E, &exponent);
     const double scaled_normal = scalbn(normal, -exponent);

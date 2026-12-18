@@ -1,18 +1,22 @@
 #include "ghl_m1_transport.h"
 #include "ghl_m1_utils.h"
 
-/* Limit the flux correction so the updated energy and flux remain inside
+/*
+ * Limit the flux correction so the updated energy and flux remain inside
  * the realizability cone. Use nested hypot calls for the identity metric
- * and the scaled Cholesky norm for a general inverse spatial metric. */
+ * and the scaled Cholesky norm for a general inverse spatial metric.
+ */
 
-/* Validate the cell metric used by the strict cone and report whether it is
+/*
+ * Validate the cell metric used by the strict cone and report whether it is
  * exactly the identity. The inverse spatial metric gammaUU must be finite,
  * symmetric to rounding, and positive definite. This check runs for every
  * state, including a zero flux (whose scaled-norm short-circuit would
  * otherwise skip the factorization), so it is performed explicitly here.
  * Returns ghl_success and sets *is_identity on a valid metric; returns
  * ghl_error_m1_invalid_metric otherwise. Both pointers are caller-local and
- * checked at the public boundary. */
+ * checked at the public boundary.
+ */
 static ghl_error_codes_t ghl_m1_transport_validate_cone_metric(
       const ghl_metric_quantities *restrict metric,
       int *restrict is_identity) {
@@ -53,7 +57,8 @@ static ghl_error_codes_t ghl_m1_transport_validate_cone_metric(
   return ghl_success;
 }
 
-/* Admissibility of one M1 state in the strict cone
+/*
+ * Admissibility of one M1 state in the strict cone
  *
  *     norm_F <= beam_factor * E,   E >= E_floor (> 0 if E_floor == 0).
  *
@@ -64,7 +69,8 @@ static ghl_error_codes_t ghl_m1_transport_validate_cone_metric(
  * endpoints are finite, so it returns 0 (inadmissible) for any nonfinite
  * E or norm rather than letting such a state pass the floor test. The
  * scaled norm checks F directly and hypot propagates nonfinite F. The public
- * entry point handles invalid metrics before evaluating trials. */
+ * entry point handles invalid metrics before evaluating trials.
+ */
 static int ghl_m1_transport_state_admissible(
       const double beam_factor,
       const double E_floor,
@@ -82,7 +88,7 @@ static int ghl_m1_transport_state_admissible(
     return 0;
   }
 
-  /* A rounded subnormal norm can hide a superluminal flux. */
+  // A rounded subnormal norm can hide a superluminal flux.
   static const double flat[3][3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
   const double (*inverse)[3] = is_identity ? flat : metric->gammaUU;
   const double bound = beam_factor * E;
@@ -105,8 +111,8 @@ static int ghl_m1_transport_state_admissible(
   if(norm_F > bound) {
     return 0;
   }
-  /* At the rounded boundary also require the strict comparison used by
-   * the collision solver. The two evaluation orders can differ by ulps. */
+  // At the rounded boundary also require the strict comparison used by
+  // the collision solver. The two evaluation orders can differ by ulps.
   if(bound - norm_F <= 8.0 * DBL_EPSILON * bound) {
     double factor;
     return ghl_m1_scaled_covector_norm_ratio(inverse, F, E, &factor) == ghl_success
@@ -149,8 +155,10 @@ ghl_error_codes_t ghl_m1_compute_covariant_flux_norm(
   return ghl_success;
 }
 
-/* Bracket an admissible fraction at 0 and an inadmissible one at 1.
- * Stop when the midpoint rounds to either endpoint. */
+/*
+ * Bracket an admissible fraction at 0 and an inadmissible one at 1.
+ * Stop when the midpoint rounds to either endpoint.
+ */
 static inline ghl_error_codes_t bisect_admissible_fraction(
       int (*probe)(double, void *),
       void *context,
@@ -249,15 +257,15 @@ ghl_error_codes_t ghl_m1_transport_cone_blend_factor(
 
   beam_factor = sqrt(1.0 - m1_params->epsilon_c);
 
-  /* The low-order anchor must itself be admissible. */
+  // The low-order anchor must itself be admissible.
   if(!ghl_m1_transport_state_admissible(
            beam_factor, energy_floor, metric, is_identity, low_E, low_F)) {
     return ghl_error_m1_implicit_admissibility;
   }
 
-  /* An admissible candidate uses the full correction; a candidate whose state
-   * is nonfinite or whose norm overflows is simply inadmissible and engages
-   * the search rather than failing the factor. */
+  // An admissible candidate uses the full correction; a candidate whose state
+  // is nonfinite or whose norm overflows is simply inadmissible and engages
+  // the search rather than failing the factor.
   if(ghl_m1_transport_state_admissible(
            beam_factor, energy_floor, metric, is_identity, candidate_E, candidate_F)) {
     *theta = 1.0;
@@ -276,7 +284,7 @@ ghl_error_codes_t ghl_m1_transport_cone_blend_factor(
   for(int i = 0; i < 3; ++i) {
     search.dF[i] = candidate_F[i] - low_F[i];
   }
-  /* A finite convex combination can survive an overflowing difference. */
+  // A finite convex combination can survive an overflowing difference.
   search.weighted = !isfinite(search.dE) || !isfinite(search.dF[0])
                     || !isfinite(search.dF[1]) || !isfinite(search.dF[2]);
   return bisect_admissible_fraction(probe_cone_fraction, &search, theta);

@@ -11,9 +11,11 @@ typedef struct {
   uint64_t state;
 } m1_test_rng;
 
-/* SplitMix64-v1: state advance, finalizer, and high-bit conversion are part of
- * the deterministic replay contract. Unsigned overflow is defined by C99 for
- * uint64_t. */
+/*
+ * Keep the SplitMix64-v1 update, finalizer and high-bit conversion fixed
+ * to reproduce the same random states. C99 defines unsigned arithmetic
+ * modulo 2^64 for uint64_t.
+ */
 static inline uint64_t m1_test_rng_next_u64(m1_test_rng *restrict rng) {
   uint64_t z = (rng->state += UINT64_C(0x9e3779b97f4a7c15));
   z = (z ^ (z >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
@@ -191,14 +193,11 @@ static inline double m1_invariant_slack(const double scale) {
   return 128.0 * DBL_EPSILON * fmax(1.0, fabs(scale));
 }
 
-/* Compare two published closures by their named members.
- *
- * ghl_m1_closure mixes doubles with int/enum/bool, so it carries tail padding
- * whose bytes C does not define across a struct assignment (C11 6.2.6.1p6).
- * memcmp over the whole object therefore tests representation equality, not
- * the transactional contract these tests mean to assert: that no member was
- * published.  Compare the members instead.  Doubles are compared exactly on
- * purpose -- an unchanged closure must be bit-for-bit unchanged. */
+/*
+ * Compare closure members exactly to detect changes after a failed update.
+ * A structure assignment can leave padding bytes unspecified (C11 6.2.6.1p6),
+ * so comparing the entire structure with memcmp can give a false mismatch.
+ */
 static inline int m1_closure_identical(
       const ghl_m1_closure *restrict a,
       const ghl_m1_closure *restrict b) {

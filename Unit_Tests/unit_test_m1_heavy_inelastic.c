@@ -1,4 +1,4 @@
-/* Integration invariants. Independent microscopic oracle: neps_reference/. */
+/* Check inelastic scattering. See neps_reference/ for independent rates. */
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_fermi_dirac.h"
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_implicit.h"
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_inelastic.h"
@@ -19,8 +19,10 @@ static ghl_m1_parameters params;
 static ghl_metric_quantities metric;
 static ghl_primitive_quantities prims;
 static const ghl_m1_neutrino_parameters nu = { .Gamma_N_floor = 1.e-14 };
-/* Retain archived NEPS integration tolerance; the microscopic error is
- * measured separately, never hidden inside this numerical tolerance. */
+/*
+ * Retain archived NEPS integration tolerance; the microscopic error is
+ * measured separately, never hidden inside this numerical tolerance.
+ */
 static bool near(const double actual, const double expected) {
   return isfinite(actual) && isfinite(expected)
          && fabs(actual - expected) <= 2.e-8 * fmax(fabs(actual), fabs(expected));
@@ -84,7 +86,7 @@ static int update(
   return err;
 }
 static void thermalization(void) {
-  /* Reuse the archived dilute, nondegenerate, degenerate witnesses. */
+  // Use the stored dilute, nondegenerate and degenerate states.
   const double etas[] = { -3, 0, 4 };
   for(unsigned i = 0; i < sizeof(etas) / sizeof(*etas); ++i) {
     ghl_m1_neutrino_rates r = make_rates(3, -1);
@@ -110,8 +112,8 @@ static void thermalization(void) {
       CHECK((out.E - s.E) * sign < 0);
       CHECK(fabs(out.E - eq.E) < fabs(s.E - eq.E));
       CHECK(fabs(out.F[0]) < fabs(s.F[0]));
-      /* Independently evaluate the published BE equation, including endpoint
-       * number dependence, rather than accepting diagnostics alone. */
+      // Independently evaluate the backward Euler equation, including endpoint
+      // number dependence, rather than accepting diagnostics alone.
       ghl_abort_if_error(
             ghl_m1_compute_neutrino_inelastic_coefficients(&r, out.E, out.N, &c));
       CHECK(fabs(out.E - s.E - dt * c.energy_source)
@@ -121,7 +123,7 @@ static void thermalization(void) {
     ghl_m1_neutrino_state s = eq;
     s.E *= 1.2;
     ghl_abort_if_error(update(&r, &s, 1.e5 / c.energy_relaxation, &out));
-    CHECK(fabs(out.E - eq.E) < 2.e-5 * eq.E); /* archived stiff relaxation witness */
+    CHECK(fabs(out.E - eq.E) < 2.e-5 * eq.E); /* Stiff relaxation case from the reference data. */
     prims.vU[0] = 0.15;
     ghl_abort_if_error(update(&r, &s, 0.02 / c.energy_relaxation, &out));
     prims.vU[0] = 0;
@@ -221,8 +223,8 @@ static void instantaneous(void) {
   ghl_abort_if_error(ghl_m1_compute_neutrino_transport_opacities_from_states(
         &params, all_nu, &metric, &prims, all_states, all_rates, opacity));
   CHECK(opacity[0] == 0 && opacity[1] == 0 && near(opacity[2], c.momentum_relaxation));
-  /* Compare shared material lookups against standalone flavor calls for
-   * every electron-channel mask, including different spectra per leg. */
+  // Compare shared material lookups against standalone flavor calls for
+  // every electron-channel mask, including different spectra per leg.
   for(int j = 0; j < 2; ++j) {
     all_states[j].E *= (1. + .1 * j) / 4.;
     all_states[j].N /= 4.;
@@ -254,8 +256,8 @@ static void instantaneous(void) {
   CHECK(ghl_m1_compute_neutrino_transport_opacities(all_rates, partner_number, opacity)
         != ghl_success);
   CHECK(opacity[0] == -1 && opacity[1] == -1 && opacity[2] == -1);
-  /* Ordinary emission/absorption and elastic drag coexist at the same
-   * equilibrium without turning scattering into a number reaction. */
+  // Ordinary emission/absorption and elastic drag coexist at the same
+  // equilibrium without turning scattering into a number reaction.
   ghl_m1_neutrino_rates combined = r;
   combined.kappa_a_N = 0.4;
   combined.kappa_a_E = 0.7;
@@ -284,8 +286,8 @@ static void instantaneous(void) {
   ghl_m1_neutrino_rates disabled[3], enabled[3];
   double mismatch[3];
   bool valid[3];
-  /* Existing raw-kernel thermo witness; this is a branch-preservation check,
-   * not a microscopic oracle or an EOS interpolation test. */
+  // Check the reaction selected at the tabulated thermodynamic state.
+  // The microscopic rates and EOS interpolation are tested separately.
   const int disabled_mask
         = provider.channel_mask & ~ghl_neutrino_rate_channel_inelastic_scattering;
   ghl_abort_if_error(ghl_m1_neutrino_rate_backend_assemble(
@@ -323,8 +325,8 @@ static void check_paired_coefficients(
       const ghl_m1_neutrino_state states[2]) {
   for(int material = 0; material < 4; ++material) {
     ghl_m1_neutrino_rates rates[2] = { initial[0], initial[1] };
-    /* Just below a grid node, adding the coordinate offset can round up.
-     * Also exercise separate material lookups for unequal mu_e or T. */
+    // Just below a grid node, adding the coordinate offset can round up.
+    // Also exercise separate material lookups for unequal mu_e or T.
     for(int s = 0; s < 2; ++s) {
       rates[s].spectral.mu_e_MeV
             = nextafter(-1.0, -INFINITY) * rates[s].spectral.temperature_MeV;
@@ -336,7 +338,7 @@ static void check_paired_coefficients(
       rates[1].spectral.temperature_MeV *= 1.125;
     }
     if(material == 3) {
-      /* A heavy-flavor partner uses a different table at the same T and mu_e. */
+      // A heavy-flavor partner uses a different table at the same T and mu_e.
       rates[1] = make_rates(rates[0].spectral.temperature_MeV, 0.);
       rates[1].spectral.mu_e_MeV = rates[0].spectral.mu_e_MeV;
     }
@@ -392,8 +394,8 @@ static void electron_pair_source(void) {
   }
 
   check_paired_coefficients(rates, input);
-  /* Inelastic scattering alone preserves the number moment. With charged
-   * current absorption active, the same spectral solve must evolve number. */
+  // Inelastic scattering alone preserves the number moment. With charged
+  // current absorption active, the same spectral solve must evolve number.
   for(int target_is_zero = 0; target_is_zero <= 1; ++target_is_zero) {
     ghl_m1_neutrino_rates combined_rates = rates[0];
     if(target_is_zero) {
@@ -476,8 +478,8 @@ static void check_heavy_domain_policy(void) {
         &calibrated, calibrated.J_eq, calibrated.n_eq, &lte));
   CHECK(lte.temperature_ratio == 1.0 && lte.energy_source == 0.0);
   CHECK(lte.energy_relaxation > 0.0 && !lte.omitted_outside_radiation_domain);
-  /* Adjacent representable degeneracies straddle the first tail plane and
-   * the roundoff clamp at the upper boundary. Both joins must be continuous. */
+  // Adjacent representable degeneracies straddle the first tail plane and
+  // the roundoff clamp at the upper boundary. Both joins must be continuous.
   const double tail_edges[] = { 30.0, 64.0 };
   for(size_t i = 0; i < sizeof tail_edges / sizeof tail_edges[0]; ++i) {
     const double mu = tail_edges[i] * calibrated.spectral.temperature_MeV;
@@ -492,9 +494,9 @@ static void check_heavy_domain_policy(void) {
     CHECK_NEAR(lte.energy_relaxation, across.energy_relaxation);
     CHECK_NEAR(lte.momentum_relaxation, across.momentum_relaxation);
   }
-  /* Change the provider's number-density unit by a factor of eight while
-   * keeping energy units fixed. The same cooling state must give identical
-   * energy exchange and momentum relaxation in both representations. */
+  // Change the provider's number-density unit by a factor of eight while
+  // keeping energy units fixed. The same cooling state must give identical
+  // energy exchange and momentum relaxation in both representations.
   const double J = 1.125 * r.J_eq;
   ghl_m1_neutrino_inelastic_coefficients original, rescaled;
   ghl_abort_if_error(
@@ -551,9 +553,9 @@ static void check_number_grid_continuity(void) {
   ghl_m1_neutrino_inelastic_coefficients anchor;
   ghl_abort_if_error(
         ghl_m1_compute_neutrino_inelastic_coefficients(&rates, J, n, &anchor));
-  /* The cell proposal adds 12 to eta before rounding. At a node a
-   * neighboring binary64 number density can put eta in the previous cell
-   * even when its proposed coordinate rounds up to the node. */
+  // The cell proposal adds 12 to eta before rounding. At a node a
+  // neighboring binary64 number density can put eta in the previous cell
+  // even when its proposed coordinate rounds up to the node.
   for(int side = 0; side < 2; ++side) {
     double adjacent = n;
     for(int ulp = 0; ulp < 16; ++ulp) {
@@ -567,8 +569,8 @@ static void check_number_grid_continuity(void) {
     }
   }
 
-  /* The heavy-only degeneracy tail must never be used for either electron
-   * flavor. A failed material lookup leaves the entire pair unpublished. */
+  // The heavy-only degeneracy tail must never be used for either electron
+  // flavor. A failed material lookup leaves the entire pair unpublished.
   ghl_m1_neutrino_rates pair_rates[2] = { rates, rates };
   pair_rates[1].species = ghl_m1_neutrino_anue;
   pair_rates[1].lepton_weight = -1.;
@@ -588,8 +590,8 @@ static void check_number_grid_continuity(void) {
         &pair_rates[0], J, n, &pair_rates[1], J, n, ends));
   CHECK(ends[0].energy_relaxation > 0. && ends[1].energy_relaxation > 0.);
 
-  /* Equal spectra and material coordinates still have flavor-dependent
-   * scattering coefficients. A cache entry can only serve its own flavor. */
+  // Equal spectra and material coordinates still have flavor-dependent
+  // scattering coefficients. A cache entry can only serve its own flavor.
   ghl_m1_neutrino_inelastic_workspace workspace = { 0 };
   ghl_m1_neutrino_inelastic_coefficients cached;
   for(int s = 0; s < 2; ++s) {
@@ -603,8 +605,8 @@ static void check_number_grid_continuity(void) {
         &pair_rates[1], J, n, &cached, &workspace));
   CHECK(workspace.evaluations == 2 && workspace.hits == 1);
 
-  /* A common rescaling of both moments and their calibration units leaves
-   * the electron scattering coordinates unchanged, even without an EOS. */
+  // A common rescaling of both moments and their calibration units leaves
+  // the electron scattering coordinates unchanged, even without an EOS.
   pair_rates[0].inelastic_number_scale = pair_rates[0].inelastic_energy_scale = 2.;
   pair_rates[0].n_eq *= 2.;
   pair_rates[0].J_eq *= 2.;
@@ -613,8 +615,8 @@ static void check_number_grid_continuity(void) {
         &pair_rates[0], 2. * J, 2. * n, &rescaled));
   CHECK_NEAR(rescaled.energy_relaxation, ends[0].energy_relaxation);
   CHECK_NEAR(rescaled.momentum_relaxation, ends[0].momentum_relaxation);
-  /* A calibration changes units for nonequilibrium number moments too.
-   * The equilibrium energy must be reconstructed at that number. */
+  // A calibration changes units for nonequilibrium number moments too.
+  // The equilibrium energy must be reconstructed at that number.
   ghl_m1_neutrino_rates unscaled = rates;
   unscaled.spectral.mu_e_MeV = pair_rates[0].spectral.mu_e_MeV;
   ghl_m1_neutrino_inelastic_coefficients reference;
@@ -627,8 +629,8 @@ static void check_number_grid_continuity(void) {
   CHECK_NEAR(rescaled.J_eq_number, 2. * reference.J_eq_number);
   CHECK(!near(rescaled.J_eq_number, pair_rates[0].J_eq));
 
-  /* Roundoff-sized excursions past the hot table edge clamp to its final
-   * cell. A larger excursion is outside the electron scattering domain. */
+  // Roundoff-sized excursions past the hot table edge clamp to its final
+  // cell. A larger excursion is outside the electron scattering domain.
   ghl_m1_neutrino_inelastic_coefficients hot_edge;
   ghl_abort_if_error(ghl_m1_neutrino_inelastic_equilibrium_moments(
         4. * T * (1. + 1.e-12), 0., 1., &n, &J));
@@ -644,9 +646,9 @@ static void check_number_grid_continuity(void) {
 }
 
 static void check_pauli_limit(void) {
-  /* For a filled massless Fermi sphere of unit radius, the dimensionless
-   * number and energy moments are 1/3 and 1/4. Recover their two code-unit
-   * conversion factors from the ordinary eta=0 packet. */
+  // For a filled massless Fermi sphere of unit radius, the dimensionless
+  // number and energy moments are 1/3 and 1/4. Recover their two code-unit
+  // conversion factors from the ordinary eta=0 packet.
   ghl_m1_neutrino_rates rates = make_rates(3., 0.);
   double F2, F3;
   CHECK(ghl_m1_neutrino_fermi_dirac_integrals(0., &F2, &F3)
@@ -661,12 +663,12 @@ static void check_pauli_limit(void) {
         ghl_m1_compute_neutrino_inelastic_coefficients(&rates, J, n, &coeff));
   CHECK(coeff.omitted_outside_radiation_domain && coeff.energy_source == 0.
         && coeff.momentum_relaxation == 0. && coeff.energy_relaxation == 0.);
-  /* A moment below the Pauli bound remains invalid with omission enabled. */
+  // A moment below the Pauli bound remains invalid with omission enabled.
   CHECK(ghl_m1_compute_neutrino_inelastic_coefficients(&rates, 0.9 * J, n, &coeff)
         == ghl_error_m1_invalid_state);
 
-  /* The source API must propagate both invalid spectral moments and an
-   * inconsistent vacuum without publishing either source. */
+  // The source API must propagate both invalid spectral moments and an
+  // inconsistent vacuum without writing either source.
   ghl_m1_sources source = { .S_E = -2. };
   double number_source = -3.;
   ghl_m1_neutrino_state state = { .E = 0.9 * J, .N = n };
@@ -701,7 +703,7 @@ static void check_invalid_equilibrium(void) {
                  { 1., 3.e77, 4. }, /* F3 exceeds binary64 range. */
                  { DBL_MAX, 0., 4. },
                  { DBL_MIN, 0., 4. },
-                 /* J scales as T^4, so it can leave binary64 range before n does. */
+                 // J scales as T^4, so it can leave binary64 range before n does.
                  { 1.e82, 0., 4. },
                  { 1.e-90, 0., 4. } };
   for(size_t i = 0; i < sizeof inputs / sizeof inputs[0]; ++i) {
@@ -733,8 +735,8 @@ static void check_invalid_coefficient_inputs(void) {
         == ghl_error_m1_null_pointer);
   CHECK(ghl_m1_neutrino_inelastic_coefficients_validated(&r, r.J_eq, r.n_eq, NULL, NULL)
         == ghl_error_m1_null_pointer);
-  /* The number-density unit scales as T^3. These finite moments exceed
-   * the binary64 coordinate range when evaluated at the smallest normal T. */
+  // The number-density unit scales as T^3. These finite moments exceed
+  // the binary64 coordinate range when evaluated at the smallest normal T.
   ghl_m1_neutrino_rates cold = r;
   cold.species = ghl_m1_neutrino_nue;
   cold.lepton_weight = cold.spectral.sign = 1;
@@ -743,9 +745,9 @@ static void check_invalid_coefficient_inputs(void) {
         == ghl_error_m1_invalid_state);
   CHECK(!memcmp(pair, before, sizeof pair));
 
-  /* The fast electron coordinates may underflow even with positive moments.
-   * Also exercise the case where matching a finite number requires an
-   * equilibrium energy outside double range. */
+  // The fast electron coordinates may underflow even with positive moments.
+  // Also exercise the case where matching a finite number requires an
+  // equilibrium energy outside double range.
   ghl_m1_neutrino_rates electron = cold;
   electron.spectral.temperature_MeV = r.spectral.temperature_MeV;
   const double least = nextafter(0., 1.);
@@ -774,15 +776,15 @@ static void check_invalid_coefficient_inputs(void) {
     CHECK(ghl_m1_compute_neutrino_inelastic_coefficients(&r, r.J_eq, bad[i], pair)
           == ghl_error_m1_invalid_state);
   }
-  /* The physical density is positive but division by the spectral number
-   * unit takes it below the smallest representable table coordinate. */
+  // The physical density is positive but division by the spectral number
+  // unit takes it below the smallest representable table coordinate.
   CHECK(ghl_m1_compute_neutrino_inelastic_coefficients(
               &r, r.J_eq, nextafter(0., 1.), pair)
         == ghl_error_m1_invalid_state);
   CHECK(ghl_m1_compute_neutrino_inelastic_coefficients(&r, 0., r.n_eq, pair)
         == ghl_error_m1_invalid_state);
-  /* The heavy-flavor radiation omission option cannot repair missing
-   * material data below the electron degeneracy axis. */
+  // The heavy-flavor radiation omission option cannot repair missing
+  // material data below the electron degeneracy axis.
   r.omit_inelastic_outside_radiation_domain = true;
   r.spectral.mu_e_MeV = -11. * r.spectral.temperature_MeV;
   CHECK(ghl_m1_compute_neutrino_inelastic_coefficients(&r, r.J_eq, r.n_eq, pair)
@@ -795,8 +797,8 @@ static void check_invalid_coefficient_inputs(void) {
   CHECK(memcmp(before, pair, sizeof before) == 0);
 
 #if FLT_RADIX == 2 && DBL_MAX_EXP == 1024 && LDBL_MAX_EXP > DBL_MAX_EXP
-  /* Scale the calibration units inversely to T^3 and T^4. This keeps the
-   * reconstructed spectra in-domain while the T^5 rates exceed DBL_MAX. */
+  // Scale the calibration units inversely to T^3 and T^4. This keeps the
+  // reconstructed spectra in-domain while the T^5 rates exceed DBL_MAX.
   const ghl_m1_neutrino_species_t flavors[]
         = { ghl_m1_neutrino_nue, ghl_m1_neutrino_nux };
   for(size_t i = 0; i < sizeof flavors / sizeof flavors[0]; ++i) {
@@ -817,14 +819,14 @@ static void check_invalid_coefficient_inputs(void) {
 #endif
 }
 
-/* Witnesses for the uncovered direct-map boundary arcs, extreme-magnitude
- * validation arcs, and the pair material-key arc. Each case is derived from
- * the table coordinates (Fermi-Dirac normalized moments) and asserts either
- * the documented failure code with an untouched output, or the numerical
- * outcome recovered by the exact Fermi-Dirac path. */
+/*
+ * Check the limits of the Fermi-Dirac moment table and the material
+ * inputs for pair reactions. Compare with the exact Fermi-Dirac calculation
+ * or check the error code and verify that the output is unchanged.
+ */
 static void check_dimensional_coefficients(void) {
-  /* A bad product in any channel invalidates the entire packet, even
-   * when a calibrated energy would otherwise replace that channel. */
+  // A bad product in any channel invalidates the entire packet, even
+  // when a calibrated energy would otherwise replace that channel.
   const double calibrated = 1.;
   for(int k = 0; k < 3; ++k) {
     for(int high = 0; high < 2; ++high) {
@@ -842,8 +844,8 @@ static void check_dimensional_coefficients(void) {
     }
   }
 
-  /* A beam with J=4 cools at 6 energy units per unit time. Independent
-   * interpolation must never damp its flux more slowly than that. */
+  // A beam with J=4 cools at 6 energy units per unit time. Independent
+  // interpolation must never damp its flux more slowly than that.
   const double drag[] = { 1., 1.5, 2. };
   for(int i = 0; i < 3; ++i) {
     ghl_m1_neutrino_inelastic_coefficients c = { .energy_relaxation = 2.,
@@ -872,9 +874,9 @@ static void check_neps_boundary_witnesses(void) {
   memset(&c, 0x3c, sizeof c);
   memcpy(&before, &c, sizeof c);
 
-  /* A dilute thermal state normalizes to ln(n) below the direct equilibrium
-   * map. The exact fallback cannot represent eta = -20 on any table, so the
-   * state is rejected without publication. */
+  // A dilute thermal state normalizes to ln(n) below the direct equilibrium
+  // map. The exact fallback cannot represent eta = -20 on any table, so the
+  // state is rejected without changing the output.
   {
     ghl_m1_neutrino_state dilute;
     ghl_abort_if_error(ghl_m1_neutrino_inelastic_equilibrium_moments(
@@ -884,7 +886,7 @@ static void check_neps_boundary_witnesses(void) {
     CHECK(!memcmp(&c, &before, sizeof c));
   }
 
-  /* Both flavors reject energies below the fixed-number Pauli bound. */
+  // Both flavors reject energies below the fixed-number Pauli bound.
   const double pauli_log
         = (4. / 3.) * 1.0986122886681096914 - 2. * 0.69314718055994530942;
   for(int k = 0; k < 2; ++k) {
@@ -897,8 +899,8 @@ static void check_neps_boundary_witnesses(void) {
     CHECK(!memcmp(&c, &before, sizeof c));
   }
 
-  /* Positive excess below the cold tail and number above the direct
-   * equilibrium map both require full inversion and lie outside the table. */
+  // Positive excess below the cold tail and number above the direct
+  // equilibrium map both require full inversion and lie outside the table.
   const double cold_J = exp((4. / 3.) * log(F2) + pauli_log + exp(-11.)) * nue.J_eq / F3;
   CHECK(ghl_m1_compute_neutrino_inelastic_coefficients(&nue, cold_J, nue.n_eq, &c)
         == ghl_error_m1_microphysics_failure);
@@ -908,8 +910,8 @@ static void check_neps_boundary_witnesses(void) {
         == ghl_error_m1_microphysics_failure);
   CHECK(!memcmp(&c, &before, sizeof c));
 
-  /* Re-evaluate the fixed-number target across dilute and degenerate
-   * spectra. Roundoff in the energy units must not create appreciable heat. */
+  // Re-evaluate the fixed-number target across dilute and degenerate
+  // spectra. Roundoff in the energy units must not create appreciable heat.
   for(int eta = -10; eta <= 10; ++eta) {
     double N, J;
     ghl_abort_if_error(
@@ -924,14 +926,14 @@ static void check_neps_boundary_witnesses(void) {
           <= 16. * DBL_EPSILON * result.energy_relaxation * target);
   }
 
-  /* An enormous energy per particle lies above the transport fit and
-   * exceeds the temperature domain after full inversion. */
+  // An enormous energy per particle lies above the transport fit and
+  // exceeds the temperature domain after full inversion.
   CHECK(ghl_m1_compute_neutrino_inelastic_coefficients(
               &heavy, 1.e10 * heavy.J_eq, heavy.n_eq, &c)
         == ghl_error_m1_microphysics_failure);
   CHECK(!memcmp(&c, &before, sizeof c));
 
-  /* A less extreme hot dilute state remains in the table at theta = 2. */
+  // A less extreme hot dilute state remains in the table at theta = 2.
   {
     ghl_m1_neutrino_state hot;
     ghl_abort_if_error(
@@ -942,9 +944,9 @@ static void check_neps_boundary_witnesses(void) {
     CHECK(result.energy_source < 0.);
   }
 
-  /* At the hot table boundary the exact inversion must recover theta = 4
-   * over a range of degeneracies, including points within roundoff of
-   * the edge on either side. */
+  // At the hot table boundary the exact inversion must recover theta = 4
+  // over a range of degeneracies, including points within roundoff of
+  // the edge on either side.
   for(int eta = -4; eta <= 2; ++eta) {
     for(int side = -10; side <= 4; ++side) {
       ghl_m1_neutrino_state edge;
@@ -958,8 +960,8 @@ static void check_neps_boundary_witnesses(void) {
     }
   }
 
-  /* The T^5 fast-path scale overflows binary64 at T = 1e69 and underflows to
-   * zero at T = 1e-70; both published relaxations fail validation. */
+  // The T^5 fast-path scale overflows binary64 at T = 1e69 and underflows to
+  // zero at T = 1e-70. Both relaxation rates fail validation.
   for(int sign = -1; sign <= 1; sign += 2) {
     ghl_m1_neutrino_rates extreme = nue;
     extreme.spectral.temperature_MeV = sign > 0 ? 1.e69 : 1.e-70;
@@ -973,8 +975,8 @@ static void check_neps_boundary_witnesses(void) {
     CHECK(!memcmp(&c, &before, sizeof c));
   }
 
-  /* At heavy-flavor equilibrium the wide T^5 products are positive on
-   * extended-precision platforms but both rates round to zero in double. */
+  // At heavy-flavor equilibrium the wide T^5 products are positive on
+  // extended-precision platforms but both rates round to zero in double.
   {
     const ghl_m1_neutrino_rates cold = make_rates(1.e-70, 0.);
     CHECK(ghl_m1_compute_neutrino_inelastic_coefficients(&cold, cold.J_eq, cold.n_eq, &c)
@@ -982,8 +984,8 @@ static void check_neps_boundary_witnesses(void) {
     CHECK(!memcmp(&c, &before, sizeof c));
   }
 
-  /* The slow path's final product overflows binary64 when a deeply cooled
-   * heavy state sits at T = 1e60: valid rates, invalid energy source. */
+  // The slow path's final product overflows binary64 when a deeply cooled
+  // heavy state sits at T = 1e60: valid rates, invalid energy source.
   {
     ghl_m1_neutrino_rates hot = heavy;
     hot.spectral.temperature_MeV = 1.e60;
@@ -996,8 +998,8 @@ static void check_neps_boundary_witnesses(void) {
     CHECK(!memcmp(&c, &before, sizeof c));
   }
 
-  /* Mild cooling: the existing drag already exceeds the bound
-   * floor, so no bound is applied. */
+  // Mild cooling: the existing drag already exceeds the bound
+  // floor, so no bound is applied.
   {
     ghl_m1_neutrino_inelastic_coefficients eq_c;
     ghl_abort_if_error(ghl_m1_compute_neutrino_inelastic_coefficients(
@@ -1008,8 +1010,8 @@ static void check_neps_boundary_witnesses(void) {
     CHECK(!result.momentum_bound_applied);
   }
 
-  /* A heavy first flavor cannot share electron material in pair evaluation;
-   * both members still match their single evaluations. */
+  // A heavy first flavor cannot share electron material in pair evaluation;
+  // both members still match their single evaluations.
   {
     ghl_m1_neutrino_rates anue = nue;
     anue.species = ghl_m1_neutrino_anue;
@@ -1030,8 +1032,8 @@ static void check_neps_boundary_witnesses(void) {
     }
   }
 
-  /* mu_e/T overflows binary64: the electron-axis bracket rejects nonfinite
-   * coordinates even inside an otherwise valid normalized state. */
+  // mu_e/T overflows binary64: the electron-axis bracket rejects nonfinite
+  // coordinates even inside an otherwise valid normalized state.
   {
     ghl_m1_neutrino_rates extreme = nue;
     extreme.spectral.temperature_MeV = 1.e-70;
@@ -1047,8 +1049,8 @@ static void check_neps_boundary_witnesses(void) {
   }
 
 #if FLT_RADIX == 2 && DBL_MAX_EXP == 1024 && LDBL_MAX_EXP > DBL_MAX_EXP
-  /* Finite inputs drive the normalized energy above DBL_MAX or below the
-   * subnormal floor. */
+  // Finite inputs drive the normalized energy above DBL_MAX or below the
+  // subnormal floor.
   const double least = nextafter(0., 1.);
   const ghl_m1_neutrino_species_t flavors[]
         = { ghl_m1_neutrino_nue, ghl_m1_neutrino_nux };
@@ -1063,8 +1065,8 @@ static void check_neps_boundary_witnesses(void) {
     }
   }
 
-  /* A finite calibration makes the number unit subnormal and selects the
-   * wide calculation. The physical energy and scattering rates are unchanged. */
+  // A finite calibration makes the number unit subnormal and selects the
+  // wide calculation. The physical energy and scattering rates are unchanged.
   {
     ghl_m1_neutrino_rates cold = nue;
     cold.spectral.temperature_MeV = ldexp(3., -75);
@@ -1089,7 +1091,7 @@ static void check_neps_boundary_witnesses(void) {
     CHECK_NEAR(result.J_eq_number, reference.J_eq_number);
     CHECK_NEAR(result.energy_source, reference.energy_source);
     CHECK(result.momentum_bound_applied == reference.momentum_bound_applied);
-    /* Use the same subnormal number unit at thermal equilibrium. */
+    // Use the same subnormal number unit at thermal equilibrium.
     for(int i = 1; i <= 12; ++i) {
       const double N = i * scaled_number;
       ghl_abort_if_error(ghl_m1_compute_neutrino_inelastic_coefficients(
@@ -1099,8 +1101,8 @@ static void check_neps_boundary_witnesses(void) {
             ghl_m1_compute_neutrino_inelastic_coefficients(&cold, target, N, &result));
       CHECK_NEAR(result.temperature_ratio, 1.);
       CHECK_NEAR(result.J_eq_number, target);
-      /* Near equilibrium, the exact solve replaces the polynomial fit
-       * and supplies the fixed point. */
+      // Near equilibrium, the exact solve replaces the polynomial fit
+      // and supplies the fixed point.
       const double exact = result.J_eq_number;
       ghl_abort_if_error(
             ghl_m1_compute_neutrino_inelastic_coefficients(&cold, exact, N, &result));
@@ -1123,7 +1125,7 @@ static void boundaries(void) {
   CHECK(ghl_m1_compute_neutrino_inelastic_coefficients(&r, DBL_MIN, s.N, &c)
         != ghl_success);
   CHECK(memcmp(&c, &sentinel, sizeof(c)) == 0);
-  /* E and F alone do not determine the fixed-number scattering source. */
+  // E and F alone do not determine the fixed-number scattering source.
   const ghl_m1_rad_state rad = ghl_m1_neutrino_project_rad_state(&s);
   ghl_m1_sources ef = { .S_E = -13., .S = { 1., 2., 3. } };
   const ghl_m1_sources ef_before = ef;
@@ -1148,8 +1150,10 @@ static void boundaries(void) {
   CHECK(c.energy_source == 0 && c.energy_relaxation == 0 && c.momentum_relaxation == 0);
 }
 
-/* Frozen coefficients isolate the rest-frame integrator from the nonlinear
- * scattering closure. Energy relaxes at 1, flux at 2, number stays fixed. */
+/*
+ * Frozen coefficients isolate the rest-frame integrator from the nonlinear
+ * scattering closure. Energy relaxes at 1, flux at 2, number stays fixed.
+ */
 static void check_frozen_relaxation(void) {
   ghl_m1_neutrino_rates rates = { .species = ghl_m1_neutrino_nux,
                                   .n_eq = 1.,
@@ -1185,7 +1189,7 @@ static void check_frozen_relaxation(void) {
 }
 
 int main(void) {
-  /* Existing NEPS numerical configuration, unchanged convergence criterion. */
+  // Existing NEPS numerical configuration, unchanged convergence criterion.
   ghl_abort_if_error(ghl_m1_initialize_with_newton_tolerances(
         1.e-10, 1.e-40, 1.e-6, 1.e-6, 1.e-40, 80, 1.e-9, 1.e-35, &params));
   ghl_initialize_metric(1, 0, 0, 0, 1, 0, 0, 1, 0, 1, &metric);

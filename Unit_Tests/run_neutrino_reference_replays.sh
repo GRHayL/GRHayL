@@ -11,23 +11,25 @@ radiation=$(<.github/radiation-testdata-ref)
 [[ $neutrinos =~ ^[0-9a-f]{40}$ && $radiation =~ ^[0-9a-f]{40}$ ]]
 url=https://raw.githubusercontent.com/GRHayL/TestData
 
-# Stage just the additional panels here. The leakage runner verifies its own inputs.
-for name in alpha_scattering_grey_reference.bin heavy_nucleus_weakrates_clean_comparison.bin \
-    material_capture_reference.bin electron_pair_grey_reference.bin thermal_pair_weakrates_comparison.bin \
-    electron_pair_occupation_reference.bin stimulated_cc_reference.bin \
-    electron_pair_annihilation_reference.bin pair_annihilation_energy_reference.bin \
-    nc_recoil_cold_reference.bin transported_r2_reference.bin transported_alpha_nulib_comparison.bin; do
-  if [[ -n ${NEUTRINO_FIXTURE_DIR:-} ]]; then
-    cp "$NEUTRINO_FIXTURE_DIR/$name" "$fixtures/"
-  else
-    curl -fsSL --retry 5 -o "$fixtures/$name" "$url/$neutrinos/Neutrinos/$name"
-  fi
-done
-for name in neps_{nue,anue,nux}_independent.bin; do
-  if [[ -n ${NEUTRINO_FIXTURE_DIR:-} && -f $NEUTRINO_FIXTURE_DIR/$name ]]; then
-    cp "$NEUTRINO_FIXTURE_DIR/$name" "$fixtures/"
-  elif [[ -n ${M1_FIXTURE_DIR:-} && -f $M1_FIXTURE_DIR/$name ]]; then
+# Download the additional data here. The leakage runner handles the other inputs.
+python3 "$references/stage_leakage.py" "$fixtures" \
+  alpha_scattering_grey_reference.bin heavy_nucleus_weakrates_clean_comparison.bin \
+  material_capture_reference.bin electron_pair_grey_reference.bin thermal_pair_weakrates_comparison.bin \
+  stimulated_cc_reference.bin electron_pair_annihilation_reference.bin \
+  pair_annihilation_energy_reference.bin nc_recoil_cold_reference.bin
+
+for name in neps_{nue,anue,nux}_independent.bin transported_r2_reference.bin \
+    transported_alpha_nulib_comparison.bin electron_pair_occupation_reference.bin; do
+  if [[ -n ${M1_FIXTURE_DIR:-} && -f $M1_FIXTURE_DIR/$name ]]; then
     cp "$M1_FIXTURE_DIR/$name" "$fixtures/"
+  elif [[ -n ${NEUTRINO_FIXTURE_DIR:-} && -f $NEUTRINO_FIXTURE_DIR/$name ]]; then
+    cp "$NEUTRINO_FIXTURE_DIR/$name" "$fixtures/"
+  elif [[ -n ${M1_FIXTURE_DIR:-} ]]; then
+    echo "Missing M1 fixture: $M1_FIXTURE_DIR/$name" >&2
+    exit 1
+  elif [[ $radiation == ae6164beb1c32ada23338bbf516348356608fef2 && $name == transported_alpha_nulib_comparison.bin ]]; then
+    # This one panel predates the radiation split and was absent at the original M1 pin.
+    curl -fsSL --retry 5 -o "$fixtures/$name" "$url/176ef77dc907722e484db3dc58469443ca6ff146/Neutrinos/$name"
   else
     curl -fsSL --retry 5 -o "$fixtures/$name" "$url/$radiation/radiation/$name"
   fi

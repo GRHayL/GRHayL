@@ -5,7 +5,7 @@
 #include "ghl_nrpyleakage_material.h"
 #include "ghl_radiation.h"
 
-/* Preserve the generated expression name while sharing its tested policy. */
+/* Keep the generated name for the function that replaces nonfinite cgs values with the floor. */
 #define EnsureFinite(x) nrpyl_finite_cgs_or_floor(x)
 
 /*
@@ -515,8 +515,8 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
         return ghl_error_nrpyleakage_nonfinite_output;
       }
       if(logs && s < 2) {
-        /* The equilibrium checks above already validate each Fermi moment.
-         * For a vanishing dilute population the finite eta supplies log(F). */
+        // The equilibrium checks above already validate each Fermi moment.
+        // For a vanishing dilute population the finite eta supplies log(F).
         logs->equilibrium[s] = (ghl_nrpyleakage_moment_pair_v1){
           nrpyl_material_log_equilibrium(T, eta[s], fermi[s].F2, 2),
           nrpyl_material_log_equilibrium(T, eta[s], fermi[s].F3, 3)
@@ -815,7 +815,7 @@ NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_config(
 }
 
 /*
- * Publish the combined leakage outputs and pair coefficients only on success.
+ * Write the leakage results and pair coefficients only if both calculations succeed.
  * The caller can reuse the coefficients for the same fluid state, optical
  * depths, and interaction selection.
  */
@@ -861,7 +861,7 @@ NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coeffici
   return ghl_success;
 }
 
-/* Use the historical leakage selection without medium corrections. */
+/* Use the default leakage channels without medium corrections. */
 ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms(
       const ghl_eos_parameters *restrict eos,
       const double rho,

@@ -10,13 +10,11 @@
 #include <string.h>
 
 /*
- * Seeded local-contract coverage for grey three-species neutrino M1.
+ * Check grey M1 transport for three neutrino species.
  *
- * The local-contract section generates reproducible
- * admissible inputs, runs the public local operators on a baseline and a
- * matched radiation perturbation, and checks finite-value, identity,
- * realizability, species, and transactional contracts. A separate fixture
- * section replays stored independent THC_M1 observations on current GRHayL.
+ * Use a fixed seed to generate admissible states and paired perturbations.
+ * Check finiteness, realizability, species identities and preservation of
+ * outputs on failure. Compare separately with the stored THC_M1 results.
  */
 
 static void require_condition(
@@ -115,8 +113,8 @@ static void check_closure(
       trace += (long double)metric->gammaDD[i][j] * closure->P[i][j];
     }
   }
-  /* Directed zero-flux cases below check the trace with the production
-   * invariant allowance; the generated nonzero-flux cases check it here. */
+  // The zero-flux cases below check the trace with the library's
+  // invariant allowance; the generated nonzero-flux cases check it here.
   if(nonzero_flux) {
     require_condition(
           m1_nearly_equal((double)trace, state->E, 5.0e-10, 5.0e-12),
@@ -204,7 +202,7 @@ static void check_closure_decomposition_diagnostic(
                     2.0e-14),
         "decomposition trace identities failed", case_index, -1);
 
-  /* The published basis and weights reconstruct either closure path. */
+  // The returned basis and weights reconstruct either closure.
   for(int i = 0; i < 3; ++i) {
     for(int j = 0; j < 3; ++j) {
       double reconstructed = 0.0;
@@ -294,7 +292,7 @@ static void check_transactional_contracts(
 
   const int species = ghl_m1_neutrino_nue;
 
-  /* Invalid number-flux input must not publish output. */
+  // Invalid number flux must leave the output unchanged.
   ghl_m1_neutrino_state invalid_state = test_case->state;
   invalid_state.E = NAN;
   double number_flux[3] = { 31.0, 32.0, 33.0 };
@@ -314,7 +312,7 @@ static void check_transactional_contracts(
           "transport velocity changed after rejected input", case_index, species);
   }
 
-  /* Invalid frozen rates must leave both source outputs untouched. */
+  // Invalid frozen rates must leave both source outputs untouched.
   ghl_m1_neutrino_rates invalid_rates = test_case->rates[species];
   invalid_rates.kappa_a_E = -1.0;
   invalid_rates.eta_E = 1.0;
@@ -334,7 +332,7 @@ static void check_transactional_contracts(
               && sources.S[2] == sources_before.S[2] && N_source == 55.0,
         "source output changed after rejected rates", case_index, species);
 
-  /* Invalid supplied closure must not publish a stress-energy tensor. */
+  // An invalid closure must leave the stress-energy tensor unchanged.
   ghl_m1_closure invalid_closure = *closure;
   invalid_closure.P[0][0] = NAN;
   ghl_stress_energy stress_energy;
@@ -358,7 +356,7 @@ static void check_transactional_contracts(
     }
   }
 
-  /* Nonfinite repair input must be rejected before the state is published. */
+  // Reject nonfinite input before changing the state.
   ghl_m1_neutrino_state invalid_repair_state = test_case->state;
   invalid_repair_state.E = NAN;
   const double N_before = invalid_repair_state.N;
@@ -419,7 +417,7 @@ static void evaluate_pointwise_fixture(
       }
     }
   }
-  /* Frozen controls of the retained pointwise producer. */
+  // Frozen controls of the retained pointwise producer.
   ghl_m1_parameters params;
   ghl_error_codes_t error
         = ghl_m1_initialize(1e-8, 1e-12, 1.0, 1e-6, 1e-10, 100, 1e-10, &params);
@@ -497,7 +495,7 @@ zero_flux_reference_trace_difference(const double *input, const double *referenc
   for(int i = 0; i < 9; ++i) {
     trace += (long double)input[8 + i] * reference[i];
   }
-  /* The published-tensor contract uses this bound in ghl_m1_utils.h. */
+  // Use the pressure tensor bound from ghl_m1_utils.h.
   return fabsl(trace - input[0])
          > 128.0L * DBL_EPSILON * fmaxl(fabsl(trace), fabsl(input[0]));
 }
@@ -526,8 +524,8 @@ static void check_covariance_admissibility(
       const double *actual,
       const bool fallback,
       const char *case_id) {
-  /* This named anchor has an identity spatial metric and x-aligned flux.
-   * Pin those assumptions before using its independent directional witness. */
+  // This reference state has an identity spatial metric and x-aligned flux.
+  // Check both assumptions before testing the directional bound.
   for(int i = 0; i < 3; ++i) {
     for(int j = 0; j < 3; ++j) {
       if(input[8 + 3 * i + j] != (i == j ? 1.0 : 0.0)) {
@@ -541,8 +539,8 @@ static void check_covariance_admissibility(
   }
   const double f = fabs(input[1] / E);
   const double tolerance = 1024.0 * DBL_EPSILON;
-  /* A negative Cxx/E proves nonrealizability without the production Jacobi
-   * validator. Both retained endpoints must retain this classification. */
+  // A negative Cxx/E proves nonrealizability without the library's Jacobi
+  // validator. Both retained endpoints must retain this classification.
   const long double reference_covariance
         = (long double)reference[0] / E - (long double)f * f;
   if(!(f > 0.0 && f <= 1.0) || !(reference_covariance < -tolerance)) {
@@ -564,8 +562,8 @@ static void check_covariance_admissibility(
       }
     }
   }
-  /* The published covariance is diagonal here, so these are its eigenvalues.
-   * Check the actual tensor, including trace, rather than only the formula. */
+  // The returned covariance is diagonal here, so these are its eigenvalues.
+  // Check the actual tensor, including trace, rather than only the formula.
   if(fabs((actual[0] + actual[4] + actual[8]) / E - 1.0) > 128.0 * DBL_EPSILON
      || actual[0] / E - f * f < -tolerance || actual[4] / E < -tolerance
      || actual[8] / E < -tolerance) {
@@ -638,16 +636,16 @@ static void check_pointwise_fixtures(const char *fixture_dir) {
   if(strcmp(fixtures.policy, "pointwise_a1_a2_v1") != 0) {
     ghl_error("unrecognized pointwise fixture comparison policy\n");
   }
-  /* The retained effective-packet corpus contains 56 pairs. This independent
-   * count prevents a shortened file/header from silently reducing coverage. */
+  // The retained effective-packet corpus contains 56 pairs. This independent
+  // count prevents a truncated file from silently skipping test cases.
   if(fixtures.record_count != 56) {
     ghl_error("pointwise fixture corpus is incomplete\n");
   }
   size_t sensitive = 0, controls = 0, admissibility_cases = 0, covariance_cases = 0;
   for(size_t i = 0; i < fixtures.record_count; ++i) {
     const m1_thcm1_fixture_record *record = &fixtures.records[i];
-    /* Packet ordering and seed/amplitude axes are those of the retained
-     * corpus; do not let unique-ID duplicates replace its physical cases. */
+    // Packet ordering and seed/amplitude axes are those of the retained
+    // corpus; do not let unique-ID duplicates replace its physical cases.
     if(i < sizeof(anchors) / sizeof(anchors[0])) {
       const char prefix[] = "rngpkt-v2-rd-";
       if(strncmp(record->case_id, prefix, sizeof(prefix) - 1) != 0
@@ -698,8 +696,8 @@ static void check_pointwise_fixtures(const char *fixture_dir) {
           record->baseline_input, record->baseline_output);
     const bool perturbed_difference = zero_flux_reference_trace_difference(
           record->perturbed_input, record->perturbed_output);
-    /* Explicitly reviewed policy exceptions, not a runtime skip-on-mismatch.
-     * A new discrepancy or a changed reference classification must fail. */
+    // Explicitly reviewed policy exceptions, not a runtime skip-on-mismatch.
+    // A new discrepancy or a changed reference classification must fail.
     const bool known_admissibility_case
           = strcmp(record->case_id, "rngpkt-v2-rd-radiation-anchor-energy-floor-a01")
                   == 0
@@ -711,8 +709,8 @@ static void check_pointwise_fixtures(const char *fixture_dir) {
               "fixture %s has an unreviewed zero-flux policy classification\n",
               record->case_id);
       }
-      /* These two records are local fallback-policy assertions, not standard
-       * cross-code replays. Preserve their existing two-state check. */
+      // These two records are local fallback-policy assertions, not standard
+      // cross-code replays. Preserve their existing two-state check.
       evaluate_pointwise_fixture(
             record->perturbed_input, perturbed, &perturbed_fallback);
       check_zero_flux_admissibility(
@@ -725,8 +723,8 @@ static void check_pointwise_fixtures(const char *fixture_dir) {
     evaluate_pointwise_fixture(record->perturbed_input, perturbed, &perturbed_fallback);
     if(strcmp(record->case_id, "rngpkt-v2-rd-radiation-anchor-realizability-cone-a01")
        == 0) {
-      /* This exact named pair is a local fallback-policy check, not agreement
-       * with nonrealizable THC moments. Other records keep strict replay. */
+      // This exact named pair is a local fallback-policy check, not agreement
+      // with nonrealizable THC moments. Other records keep strict replay.
       check_covariance_admissibility(
             record->baseline_input, record->baseline_output, baseline, baseline_fallback,
             record->case_id);
@@ -749,7 +747,7 @@ static void check_pointwise_fixtures(const char *fixture_dir) {
       ++controls;
     }
   }
-  /* Exact inventory of the retained directed corpus, not sampling quotas. */
+  // Exact inventory of the retained directed corpus, not sampling quotas.
   if(sensitive != 28 || controls != 25 || admissibility_cases != 2
      || covariance_cases != 1) {
     ghl_error(
@@ -801,9 +799,9 @@ static void check_shared_closure_boundary_contracts(void) {
     ghl_error("static zero-flux closure failed its pressure trace invariant\n");
   }
 
-  /* With zero Eulerian flux but a moving fluid, the primary covariant tensor
-   * can fail its observable trace check.  The documented fallback publishes
-   * an Eulerian Minerbo tensor and exposes the exceptional status. */
+  // With zero Eulerian flux but a moving fluid, the primary covariant tensor
+  // can fail its trace check. The fallback returns
+  // an Eulerian Minerbo tensor and exposes the exceptional status.
   prims.vU[0] = 0.4;
   prims.u0 = 1.0 / sqrt(1.0 - prims.vU[0] * prims.vU[0]);
   error = ghl_m1_compute_closure_with_primitives(
@@ -831,10 +829,8 @@ static void check_shared_closure_boundary_contracts(void) {
     ghl_error("moving zero-flux fallback failed its pressure trace invariant\n");
   }
 
-  /* A positive finite residual tolerance is part of the public control
-   * contract.  Setting it to the smallest representable positive value makes
-   * a finite nonzero solve residual observable without changing production
-   * tolerances or adding a test-only seam. */
+  // Set the residual tolerance to the smallest positive double so that
+  // a finite nonzero residual exceeds the tolerance.
   ghl_m1_parameters residual_params = params;
   const double true_min = nextafter(0.0, 1.0);
   if(ghl_m1_set_closure_residual_tolerance(true_min, &residual_params) != ghl_success) {
@@ -848,8 +844,8 @@ static void check_shared_closure_boundary_contracts(void) {
     ghl_error("closure residual acceptance boundary was not enforced\n");
   }
 
-  /* A one-iteration public solver configuration must publish the explicit
-   * iteration-exhausted status when residual acceptance is otherwise open. */
+  // With only one iteration, the solver must return the explicit
+  // iteration-exhausted status when residual acceptance is otherwise open.
   ghl_m1_parameters exhausted_params = params;
   if(ghl_m1_set_closure_solver_controls(true_min, 1, &exhausted_params) != ghl_success
      || ghl_m1_set_closure_residual_tolerance(1.0, &exhausted_params) != ghl_success) {
@@ -876,8 +872,8 @@ static void check_shared_closure_boundary_contracts(void) {
     ghl_error("rejected exhausted closure lost its transactional contract\n");
   }
 
-  /* This state selects the range-scaled residual path (E > sqrt(DBL_MAX))
-   * while remaining finite and inside the realizability cone. */
+  // This state selects the range-scaled residual path (E > sqrt(DBL_MAX))
+  // while remaining finite and inside the realizability cone.
   const double large_energy = nextafter(sqrt(DBL_MAX), INFINITY);
   const ghl_m1_rad_state scaled_state
         = { .E = large_energy, .F = { 0.25 * large_energy, 0.0, 0.0 } };
@@ -895,7 +891,8 @@ static void check_shared_closure_boundary_contracts(void) {
      || !isfinite(closure.root_residual)) {
     ghl_error("range-scaled closure state was not published\n");
   }
-  /* The Brent implementation accepts an endpoint when its bracket midpoint
+  /*
+   * The Brent implementation accepts an endpoint when its bracket midpoint
    * is no larger than tau (ghl_m1_closure.c:721-726). Each returned endpoint
    * is therefore at most 2*tau from the exact root; comparing two independent
    * homogeneous evaluations gives a 4*tau xi bound. For this static,
@@ -1001,9 +998,9 @@ static void check_near_zero_flux_closure(void) {
   ghl_metric_quantities metric;
   m1_setup_flat_metric(&metric);
 
-  /* Reproduced cases: E/F^2 overflows at 1e-155 and 1e-160, while F^2
-   * underflows at 1e-170. The safe nonzero reference has the same direction
-   * and negligible flux, without either intermediate range failure. */
+  // Reproduced cases: E/F^2 overflows at 1e-155 and 1e-160, while F^2
+  // underflows at 1e-170. The safe nonzero reference has the same direction
+  // and negligible flux, without either intermediate range failure.
   const double fluxes[] = { 1.0e-155, 1.0e-160, 1.0e-170 };
   const double velocities[] = { 0.0, 0.3 };
   const double tolerance = m1_invariant_slack(1.0);
@@ -1038,8 +1035,8 @@ static void check_near_zero_flux_closure(void) {
       double trace = 0.0;
       for(int i = 0; i < 3; ++i) {
         trace += closure.P[i][i];
-        /* The axis-aligned pressure is diagonal, so nonnegative diagonal
-         * entries also establish positive semidefiniteness. */
+        // The axis-aligned pressure is diagonal, so nonnegative diagonal
+        // entries also establish positive semidefiniteness.
         require_condition(
               closure.P[i][i] >= 0.0, "near-zero flux negative pressure", (int)f,
               (int)v);
@@ -1070,11 +1067,13 @@ static void check_nonzero_flux_admissibility_fallback(void) {
   ghl_metric_quantities metric;
   m1_setup_flat_metric(&metric);
   ghl_primitive_quantities prims = { .vU = { 0.0, 0.8, 0.0 }, .u0 = 5.0 / 3.0 };
-  /* Transverse motion makes this primary covariant pressure non-PSD. The
+  /*
+   * Transverse motion makes this primary covariant pressure non-PSD. The
    * documented fallback uses Eulerian f=3/10, whose Minerbo polynomial is
    * exactly chi=27673/75000. The three energy scales exercise ordinary,
    * low-energy, and normalized comoving admissibility arithmetic for the same
-   * physical tensor. */
+   * physical tensor.
+   */
   const double energies[] = { 1.0, 1.0e-20, nextafter(sqrt(DBL_MAX), INFINITY) };
   const double expected_chi = 27673.0 / 75000.0;
   const double tolerance = m1_invariant_slack(1.0);
@@ -1124,9 +1123,9 @@ static void check_closure_arithmetic_boundaries(void) {
             .P = { { 1.0, 2.0, 3.0 }, { 4.0, 5.0, 6.0 }, { 7.0, 8.0, 9.0 } } };
   ghl_m1_closure closure = { 0 };
 
-  /* A finite shift and coordinate velocity can cancel to an Eulerian-rest
-   * state, while beta^2 overflows the intermediate four-metric. The public
-   * closure must reject the workspace before publishing partial tensors. */
+  // A finite shift and coordinate velocity can cancel to an Eulerian-rest
+  // state, while beta^2 overflows the intermediate four-metric. The public
+  // closure must reject the workspace before writing any tensors.
   ghl_metric_quantities metric;
   m1_setup_flat_metric(&metric);
   metric.betaU[0] = DBL_MAX;
@@ -1142,9 +1141,9 @@ static void check_closure_arithmetic_boundaries(void) {
         m1_closure_identical(&closure, &sentinel),
         "workspace overflow published a partial closure", -1, -1);
 
-  /* The scaled norm result itself can exceed double range even though every
-   * metric/state operand is finite. Realizability must reject that result and
-   * leave the caller's output object untouched. */
+  // The scaled norm result itself can exceed double range even though every
+  // metric/state operand is finite. Realizability must reject that result and
+  // leave the caller's output object untouched.
   metric = (ghl_metric_quantities){ 0 };
   metric.lapse = metric.lapseinv = metric.lapseinv2 = 1.0;
   metric.detgamma = 1.0e-300;
@@ -1165,9 +1164,9 @@ static void check_closure_arithmetic_boundaries(void) {
         m1_closure_identical(&closure, &sentinel),
         "realizability overflow published a partial closure", -1, -1);
 
-  /* Keep the state realizable, but make the Eulerian fallback pressure
-   * unrepresentable through the inverse spatial metric. This reaches the
-   * fallback's public failure path after the primary PSD rejection. */
+  // Keep the state realizable, but make the Eulerian fallback pressure
+  // unrepresentable through the inverse spatial metric. This reaches the
+  // fallback's public failure path after the primary PSD rejection.
   prims = (ghl_primitive_quantities){ .vU = { 0.0, 0.8, 0.0 }, .u0 = 5.0 / 3.0 };
   const ghl_m1_rad_state overflowing_fallback = { .E = DBL_MAX, .F = { 0.0, 0.0, 0.0 } };
   closure = sentinel;
@@ -1180,11 +1179,13 @@ static void check_closure_arithmetic_boundaries(void) {
         m1_closure_identical(&closure, &sentinel),
         "fallback overflow published a partial closure", -1, -1);
 
-  /* Finite, realizable inputs can still exceed the representable range of
+  /*
+   * Finite, realizable inputs can still exceed the representable range of
    * individual closure operations. Each row explicitly documents both the
    * invalid-state result and the checked arithmetic stage that must reject it.
-   * The stage assertions keep this portability oracle from accepting a
-   * different evaluation path that merely happens to return the same error. */
+   * The stage checks prevent acceptance of a
+   * different evaluation path that merely happens to return the same error.
+   */
   const struct {
     double energy, lapse, shift, velocity;
     ghl_error_codes_t expected_error;
@@ -1192,11 +1193,11 @@ static void check_closure_arithmetic_boundaries(void) {
         = { /* Finite shifted coordinates reach a checked non-finite workspace
              * operation. */
             { DBL_MAX, 1.0, 2.0, 0.0, ghl_error_m1_invalid_state },
-            /* A finite high-energy state reaches the checked workspace arithmetic
-             * bound. */
+            // A finite high-energy state reaches the checked workspace arithmetic
+            // bound.
             { DBL_MAX, 2.0, 0.0, 0.0, ghl_error_m1_invalid_state },
-            /* A finite lapse and energy at the binary64 square boundary fail in
-             * the checked workspace arithmetic. */
+            // A finite lapse and energy at the binary64 square boundary fail in
+            // the checked workspace arithmetic.
             { sqrt(DBL_MAX), 1.0e100, 0.0, 0.0, ghl_error_m1_invalid_state }
           };
   for(size_t i = 0; i < sizeof(arithmetic_cases) / sizeof(arithmetic_cases[0]); ++i) {
@@ -1224,10 +1225,12 @@ static void check_closure_arithmetic_boundaries(void) {
           "closure arithmetic failure published partial output", (int)i, -1);
   }
 
-  /* At the exact binary64 speed endpoint, a flat metric reaches the
-   * unbracketed endpoint policy and then fails its residual gate. This keeps
-   * the endpoint contract separate from coordinate-scaling arithmetic and
-   * gives every supported compiler one documented result. */
+  /*
+   * At the exact binary64 speed endpoint, a flat metric reaches the
+   * unbracketed endpoint and then exceeds the residual tolerance. This keeps
+   * the endpoint checks separate from coordinate-scaling arithmetic and
+   * gives every supported compiler one documented result.
+   */
   const double speed = 0x1.fffffffffffffp-1;
   ghl_initialize_metric(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, &metric);
   prims = (ghl_primitive_quantities){ .vU = { speed, 0.0, 0.0 },
@@ -1243,10 +1246,12 @@ static void check_closure_arithmetic_boundaries(void) {
         m1_closure_identical(&closure, &sentinel),
         "rejected endpoint published a closure", -1, -1);
 
-  /* In a sheared SPD metric, raising the primary tensor loses enough
+  /*
+   * In a sheared SPD metric, raising the primary tensor loses enough
    * precision to violate its pressure trace even though the tensor is
    * positive semidefinite. Finite flux must not take the zero-flux trace
-   * fallback, and the invalid candidate must remain unpublished. */
+   * fallback. Reject the invalid candidate without changing the output.
+   */
   const double shear = 1.0 - 0x1p-10;
   ghl_initialize_metric(1.0, 0.0, 0.0, 0.0, 1.0, shear, 0.0, 1.0, 0.0, 1.0, &metric);
   prims = (ghl_primitive_quantities){ .u0 = 1.0 };
@@ -1264,9 +1269,9 @@ static void check_closure_arithmetic_boundaries(void) {
 }
 
 static void check_closure_psd_helper_boundaries(void) {
-  /* The private tensor validator also owns its Cholesky rejection. Test
-   * that local boundary directly: public operators reject this indefinite
-   * metric earlier, before reaching pressure validation. */
+  // The tensor validator also checks the Cholesky factorization. Test
+  // that local boundary directly: public operators reject this indefinite
+  // metric earlier, before reaching pressure validation.
   const ghl_metric_quantities indefinite
         = { .gammaDD = { { 1.0, 0.0, 0.0 }, { 0.0, -1.0, 0.0 }, { 0.0, 0.0, 1.0 } } };
   const ghl_m1_closure pressure
@@ -1276,9 +1281,9 @@ static void check_closure_psd_helper_boundaries(void) {
               == ghl_error_m1_invalid_state,
         "PSD helper accepted an indefinite metric", -1, -1);
 
-  /* A nonzero antisymmetric tensor has a zero symmetric part. The helper
-   * must reject that degenerate eigenproblem instead of normalizing by
-   * zero; the public validator separately rejects its asymmetry. */
+  // A nonzero antisymmetric tensor has a zero symmetric part. The helper
+  // must reject that degenerate eigenproblem instead of normalizing by
+  // zero; the public validator separately rejects its asymmetry.
   ghl_metric_quantities flat;
   m1_setup_flat_metric(&flat);
   const ghl_m1_closure antisymmetric
@@ -1363,8 +1368,8 @@ static void check_inline_wrapper_boundaries(void) {
         RHS(&state, &prims, &rates, &E, F, &N, true) == ghl_error_m1_invalid_metric,
         "RHS geometry failure", -1, -1);
   metric.lapse = 1.0;
-  /* A nonfinite metric-derivative field fails the shared derivative walk and
-   * must propagate transactionally through the explicit RHS. */
+  // A nonfinite metric-derivative field fails the shared derivative calculation and
+  // must leave the explicit RHS unchanged on failure.
   {
     ghl_metric_quantities bad_derivatives = derivative;
     bad_derivatives.lapse = NAN;
@@ -1388,8 +1393,8 @@ static void check_inline_wrapper_boundaries(void) {
         RHS(&state, &prims, &rates, &E, F, &N, true)
               == ghl_error_m1_microphysics_failure,
         "RHS interaction failure", -1, -1);
-  /* Isolate each publication component. Undensitized interaction sources
-   * remain finite; lapse weighting alone overflows E, N, or momentum. */
+  // Check each output component separately. Undensitized interaction sources
+  // remain finite; lapse weighting alone overflows E, N, or momentum.
   for(int component = 0; component < 3; ++component) {
     metric.lapse = component == 2 ? 100.0 : 2.0;
     metric.lapseinv = 1.0 / metric.lapse;
@@ -1527,7 +1532,7 @@ int main(int argc, char **argv) {
       ++species_runs;
     }
 
-    /* One shared E/F closure is intentionally reused for every species. */
+    // Reuse one E/F closure for all species.
     ghl_m1_closure closure = { 0 };
     error = ghl_m1_compute_neutrino_closure(
           &m1_params, &test_case.metric, &test_case.prims, &test_case.state, &closure);
@@ -1598,8 +1603,8 @@ int main(int argc, char **argv) {
           perturbed_stress_energy.T4[0][0] != stress_energy.T4[0][0],
           "radiation perturbation produced no stress response", case_index, -1);
 
-    /* Geometry and explicit RHS are exercised with finite generated metric
-     * derivatives. The no-interaction RHS must reproduce geometry exactly. */
+    // Geometry and explicit RHS are exercised with finite generated metric
+    // derivatives. The no-interaction RHS must reproduce geometry exactly.
     ghl_m1_sources geometry_sources;
     error = ghl_m1_compute_neutrino_geometry_sources(
           &m1_params, &test_case.metric, &test_case.metric_derivs[0],
@@ -1634,9 +1639,9 @@ int main(int argc, char **argv) {
     double perturbed_transport_velocity[3] = { 0.0, 0.0, 0.0 };
     const int transport_reference_species = ghl_m1_neutrino_nue;
 
-    /* The same transport result must be independent of the species-specific
-     * frozen rate bundle, and the supplied-closure path must agree with the
-     * fresh-closure path. */
+    // The same transport result must be independent of the species-specific
+    // frozen rates, and the supplied-closure calculation must agree with the
+    // fresh-closure path.
     for(int species = 0; species < ghl_m1_neutrino_species_count; ++species) {
       double fresh_flux[3], fresh_velocity[3];
       double null_rate_flux[3], null_rate_velocity[3];
@@ -1714,8 +1719,8 @@ int main(int argc, char **argv) {
       }
     }
 
-    /* Coordinate physical number fluxes must apply the lapse/shift conversion
-     * to the contravariant spatial number flux without densitization. */
+    // Coordinate physical number fluxes must apply the lapse/shift conversion
+    // to the contravariant spatial number flux without densitization.
     for(int direction = 0; direction < 3; ++direction) {
       double physical_number_flux = NAN;
       error = ghl_m1_compute_neutrino_physical_number_flux_from_closure(
@@ -1806,8 +1811,8 @@ int main(int argc, char **argv) {
           flux_tilde_N != 0.0 || test_case.state.N != test_case.perturbed_state.N,
           "baseline/perturbed number response was not exercised", case_index, -1);
 
-    /* The wavespeed cap and all three coordinate directions are exercised for
-     * each species' positive transport opacity. */
+    // The wavespeed cap and all three coordinate directions are exercised for
+    // each species' positive transport opacity.
     for(int species = 0; species < ghl_m1_neutrino_species_count; ++species) {
       for(int wave_direction = 0; wave_direction < 3; ++wave_direction) {
         double s_minus = NAN, s_plus = NAN;
@@ -1822,13 +1827,15 @@ int main(int argc, char **argv) {
       }
     }
 
-    /* Frozen-rate source, matter-coupling, backward-Euler, and lepton paths. */
+    // Frozen-rate source, matter-coupling, backward-Euler, and lepton paths.
     for(int species = 0; species < ghl_m1_neutrino_species_count; ++species) {
-      /* The single-species source API accepts only a complete one-species
-       * bundle. Electron-flavor aggregate number rates with a distinct
+      /*
+       * The single-species source API accepts only a complete one-species
+       * set of rates. Electron-flavor aggregate number rates with a distinct
        * charged-current subset require the paired source API; project the
-       * generated bundle to its valid single-species form for these local
-       * operator equivalence checks. */
+       * generated rates onto the valid single-species subset for these local
+       * operator equivalence checks.
+       */
       ghl_m1_neutrino_rates single_species_rates = test_case.rates[species];
       if(species != ghl_m1_neutrino_nux) {
         single_species_rates.kappa_a_N = single_species_rates.kappa_a_N_cc;

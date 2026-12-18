@@ -209,9 +209,9 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
   const double number_emissivity_conversion = volume * t0;
   const double energy_density_conversion = NRPyLeakage_MeV_to_erg * volume / E0;
   const double energy_emissivity_conversion = NRPyLeakage_MeV_to_erg * volume * t0 / E0;
-  /* In the Boltzmann tail F3 = 6 exp(eta) to binary64 precision.
-   * Request the logarithms before either unit system loses the energy
-   * target. Keep the ordinary path unchanged for resolved populations. */
+  // In the Boltzmann tail F3 = 6 exp(eta) to binary64 precision.
+  // Request the logarithms before either unit system loses the energy
+  // target. Keep the ordinary path unchanged for resolved populations.
   const double minority = -fabs(eta[0]);
   const bool dilute = minority < -40.0
                       && minority + log(24.0 * M_PI / NRPyLeakage_hc3) + 4.0 * log(T)
@@ -259,9 +259,9 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
           = multiplicity * rr->equilibrium.energy * energy_density_conversion;
     out->dilute_lte = dilute && s != ghl_m1_neutrino_nux;
     const bool tail = out->dilute_lte && eta[s] < 0.0;
-    /* Prepared material rates require positive moments outside the log
-     * tail. Multiplicity and volume only increase the number moment, but
-     * converting energy to geometric units can still underflow. */
+    // Prepared material rates require positive moments outside the log
+    // tail. Multiplicity and volume only increase the number moment, but
+    // converting energy to geometric units can still underflow.
     if(!tail && raw_J_eq <= 0.0) {
       return ghl_error_m1_microphysics_failure;
     }
@@ -301,8 +301,8 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
       }
       if(out->dilute_lte) {
         out->dilute_pair_inverse = out->pair_inverse;
-        /* Convert eta/(LTE * partner LTE) before projection. The number
-         * coefficient must be identical on the two legs. */
+        // Convert eta/(LTE * partner LTE) before projection. The number
+        // coefficient must be identical on the two legs.
         const int pl = ghl_m1_neutrino_pair_process_plasmon;
         const double log_time_volume = log(t0 / volume);
         out->eta_N_pair[pl]
@@ -329,7 +329,7 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
       }
     }
     else {
-      /* Thermal emissivities and equilibrium moments are per heavy species. */
+      // Thermal emissivities and equilibrium moments are per heavy species.
       out->kappa_a_N
             = material.heavy_thermal_emission.number * t0 / rr->equilibrium.number;
       out->kappa_a_E
@@ -358,7 +358,7 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
     };
     out->inelastic_scattering = (mask & inelastic_channel[s]) != 0;
     if(out->inelastic_scattering) {
-      /* Calibrate the FD scattering coordinates to the provider's LTE moments. */
+      // Calibrate the FD scattering coordinates to the provider's LTE moments.
       double fd_number, fd_energy;
       if(ghl_m1_neutrino_inelastic_equilibrium_moments(
                T, eta[s], multiplicity, &fd_number, &fd_energy)

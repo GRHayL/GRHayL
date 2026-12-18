@@ -9,9 +9,9 @@
 #include "m1_neutrino_seeded_test_utils.h"
 
 /*
- * Boundary and reference coverage for the grey neutrino Rusanov path. The
- * test checks number-current and physical-flux construction, validation and
- * transactional failures, plus seeded and retained trusted/perturbed pairs.
+ * Check the grey neutrino number current and Rusanov flux for generated
+ * states and stored unperturbed and perturbed pairs. Invalid inputs
+ * must leave the outputs unchanged.
  */
 
 static void fail_case(const char *message, const int case_index) {
@@ -40,7 +40,7 @@ static void check_densitized_jump(const ghl_m1_parameters *params) {
   }
   const double zero[3] = { 0 };
   double N, E, F[3];
-  /* The coordinate light speed cancels the volume exactly. */
+  // The coordinate light speed cancels the volume exactly.
   if(ghl_m1_compute_neutrino_rusanov_flux(
            params, &nu, &metric, ghl_m1_dirn0, &left, &right, &closure, &closure, zero,
            zero, zero, zero, 0x1p-500, &N, &E, F)
@@ -51,9 +51,9 @@ static void check_densitized_jump(const ghl_m1_parameters *params) {
 }
 
 static void check_densitized_cancellation(const ghl_m1_parameters *params) {
-  /* Stretch a transverse axis so the volume is 2^500 while the normal
-   * velocity remains unrestricted up to unity. A current with alpha v
-   * equal to the signed speed cancels a one-sided jump exactly. */
+  // Stretch a transverse axis so the volume is 2^500 while the normal
+  // velocity remains unrestricted up to unity. A current with alpha v
+  // equal to the signed speed cancels a one-sided jump exactly.
   ghl_metric_quantities metric;
   ghl_initialize_metric(4, 0, 0, 0, 1, 0, 0, 0x1p1000, 0, 1, &metric);
   const ghl_m1_neutrino_parameters nu = { 0 };
@@ -103,8 +103,8 @@ static void check_number_product_overflow(const ghl_m1_parameters *params) {
     .P = { { 100.0 / 3.0, 0.0, 0.0 }, { 0.0, 0.1 / 3.0, 0.0 }, { 0.0, 0.0, 0.1 / 3.0 } }
   };
   const ghl_m1_neutrino_parameters nu = { .N_floor = 0.0 };
-  /* A coordinate speed of two is subluminal in this metric. The number
-   * product still overflows for finite N=DBL_MAX on either face side. */
+  // A coordinate speed of two is subluminal in this metric. The number
+  // product still overflows for finite N=DBL_MAX on either face side.
   for(int side = 0; side < 2; ++side) {
     ghl_m1_neutrino_state state[2] = { { .N = 1.0, .E = 1.0 }, { .N = 1.0, .E = 1.0 } };
     double velocity[2][3] = { { 0.0 } };
@@ -678,8 +678,8 @@ static void check_neutrino_rusanov_boundaries(
      || flux_F[2] != 135.0) {
     fail_case("neutrino Rusanov direction/speed rejection changed outputs", 352);
   }
-  /* The face metric guard rejects a nonpositive or nonfinite volume before
-   * any state walk. */
+  // The face metric guard rejects a nonpositive or nonfinite volume before
+  // any state walk.
   {
     const double invalid_volumes[] = { NAN, 0.0, -1.0, INFINITY };
     for(size_t variant = 0;
@@ -1009,7 +1009,7 @@ static void check_rusanov_arithmetic_boundaries(const ghl_m1_parameters *params)
       number[1][0] = 0.25;
     }
     if(scenario == 2 || scenario == 3) {
-      /* E/F physical flux overflows on exactly one side, while N flux is zero. */
+      // E/F physical flux overflows on exactly one side, while N flux is zero.
       const int side = scenario - 2;
       metric.lapse = DBL_MAX;
       state[side].E = 8;
@@ -1022,7 +1022,7 @@ static void check_rusanov_arithmetic_boundaries(const ghl_m1_parameters *params)
       speed = 4;
     }
     if(scenario == 5) {
-      /* Each physical flux is finite; densitization alone overflows. */
+      // Each physical flux is finite; densitization alone overflows.
       metric.gammaDD[0][0] = metric.gammaDD[1][1] = metric.gammaDD[2][2] = 4;
       metric.gammaUU[0][0] = metric.gammaUU[1][1] = metric.gammaUU[2][2] = 0.25;
       metric.detgamma = 64;
@@ -1035,7 +1035,7 @@ static void check_rusanov_arithmetic_boundaries(const ghl_m1_parameters *params)
       state[1].N = DBL_MAX;
     }
     if(scenario == 6) {
-      /* A rounded supplied current above the product is still within tolerance. */
+      // A rounded supplied current above the product is still within tolerance.
       velocity[1][0] = 0.5;
       number[1][0] = nextafter(0.5, 1.0);
     }
@@ -1062,8 +1062,8 @@ static void check_stationary_current(
       const ghl_m1_neutrino_parameters *nu) {
   ghl_metric_quantities metric;
   ghl_initialize_metric(5, 3, 0, 0, 1, 0, 0, 1, 0, 1, &metric);
-  /* Eulerian rest, isotropic radiation comoving with stationary fluid,
-   * and a one-ulp departure from the first stationary solution. */
+  // Eulerian rest, isotropic radiation comoving with stationary fluid,
+  // and a one-ulp departure from the first stationary solution.
   for(int i = 0; i < 3; ++i) {
     const ghl_primitive_quantities prims
           = { .u0 = i == 1 ? 0.25 : 0.2, .vU = { i == 1 ? 0 : -3 } };
@@ -1225,7 +1225,7 @@ int main(int argc, char **argv) {
             case_index);
     }
 
-    /* The paired state is intentionally changed before this call. */
+    // Change the paired state before this call.
     if(actual_E == 0.0 || test_case.state.E == test_case.perturbed_state.E) {
       fail_case("baseline/perturbed energy response was not exercised", case_index);
     }

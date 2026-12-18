@@ -59,8 +59,8 @@ static int m1_thcm1_source_fixture_build_metric(
         input[M1_THCM1_SOURCE_GAMMA00 + 1 * 3 + 1],
         input[M1_THCM1_SOURCE_GAMMA00 + 1 * 3 + 2],
         input[M1_THCM1_SOURCE_GAMMA00 + 2 * 3 + 2], metric);
-  /* The source campaign consumed this retained sidecar volume.  Preserve it
-   * exactly for the matter-coupling units; do not substitute a fixture value. */
+  // Use the same volume as the original source calculation
+  // to preserve the units of the matter coupling.
   metric->sqrt_detgamma = input[M1_THCM1_SOURCE_SQRT_DETGAMMA];
   metric->detgamma = metric->sqrt_detgamma * metric->sqrt_detgamma;
   return isfinite(metric->sqrt_detgamma) && metric->sqrt_detgamma > 0.0;
@@ -144,9 +144,9 @@ static int m1_thcm1_source_fixture_evaluate_one(
   for(int i = 0; i < 3; ++i) {
     prims.vU[i] = input[M1_THCM1_SOURCE_V0 + i];
   }
-  /* Match source_campaign.cc::make_packet exactly.  The current source API
-   * recomputes W from vU, but the producer packet also materializes u0 and the
-   * replay must verify that complete primitive requirement. */
+  // Match source_campaign.cc::make_packet exactly.  The current source API
+  // recomputes W from vU, but the producer packet also materializes u0 and the
+  // replay must verify that complete primitive requirement.
   if(!(metric.lapse > 0.0) || !isfinite(metric.lapse)) {
     m1_thcm1_source_fixture_error(error, error_size, "source fixture lapse is invalid");
     return 0;
@@ -208,9 +208,9 @@ static int m1_thcm1_source_fixture_evaluate_one(
   }
 
   if(policy_case == 2) {
-    /* The pointwise owner independently proves this anchor's retained
-     * pressure is nonrealizable. Its derived source records must instead
-     * use the analytic Eulerian fallback at both paired inputs. */
+    // The pointwise test independently shows that this case's
+    // pressure is nonrealizable. Its derived source records must instead
+    // use the analytic Eulerian fallback at both paired inputs.
     const ghl_m1_rad_state radiation
           = { .E = state.E, .F = { state.F[0], state.F[1], state.F[2] } };
     ghl_m1_closure closure = { 0 };
@@ -313,9 +313,9 @@ static int m1_thcm1_source_fixture_normalization(
         = fmax(fabs(baseline[M1_THCM1_SOURCE_N]), fabs(perturbed[M1_THCM1_SOURCE_N]));
   const double e_scale
         = fmax(fabs(baseline[M1_THCM1_SOURCE_E]), fabs(perturbed[M1_THCM1_SOURCE_E]));
-  /* The exporter evaluates multiplication and addition separately in
-   * binary64. Materialize those products so compiler FMA contraction cannot
-   * change the fixture-metadata normalization by one rounding unit. */
+  // The exporter evaluates multiplication and addition separately in
+  // binary64. Materialize those products so compiler FMA contraction cannot
+  // change the normalization stored in the file by one rounding unit.
   const volatile double baseline_n_absorption
         = baseline[M1_THCM1_SOURCE_KAPPA_A_N] * baseline[M1_THCM1_SOURCE_N];
   const volatile double perturbed_n_absorption
@@ -438,9 +438,9 @@ int m1_thcm1_run_instantaneous_source_fixtures(
       else {
         ++covariance_policy_cases;
       }
-      /* These named records are local two-state admissibility/exchange
-       * checks.  They are deliberately excluded from source agreement counts
-       * because their published closure policy differs from THC_M1. */
+      // These named records are local two-state admissibility/exchange
+      // checks. Exclude them from the source comparison
+      // because the closure differs from THC_M1.
       continue;
     }
     double perturbed[M1_THCM1_SOURCE_FIXTURE_OUTPUT_COUNT] = { 0 };

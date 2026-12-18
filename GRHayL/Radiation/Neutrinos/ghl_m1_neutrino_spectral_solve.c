@@ -56,10 +56,12 @@ ghl_error_codes_t ghl_m1_spectral_compute_residual(
   c->closure_fallback
         |= closure.solve_status == ghl_m1_closure_solve_endpoint_fallback
            || closure.solve_status == ghl_m1_closure_solve_iteration_exhausted;
-  /* At Eulerian rest the closure drops out of J and Gamma_N. Group each
+  /*
+   * At Eulerian rest the closure drops out of J and Gamma_N. Group each
    * residual about its representable BE ratio to avoid amplifying a rounded
    * emissivity-minus-absorption cancellation in stiff problems. Opacities
-   * still depend on this trial and are differentiated by the Jacobian. */
+   * still depend on this trial and are differentiated by the Jacobian.
+   */
   if(c->prims->vU[0] + c->metric->betaU[0] == 0.0
      && c->prims->vU[1] + c->metric->betaU[1] == 0.0
      && c->prims->vU[2] + c->metric->betaU[2] == 0.0) {
@@ -134,9 +136,11 @@ ghl_error_codes_t ghl_m1_spectral_compute_residual(
   return ghl_success;
 }
 
-/* This is the ordinary mixed tolerance in undensitized units. The number
+/*
+ * This is the ordinary mixed tolerance in undensitized units. The number
  * equation's absolute tolerance is the energy tolerance divided by the fixed
- * equilibrium mean energy; its relative tolerance uses number density. */
+ * equilibrium mean energy; its relative tolerance uses number density.
+ */
 static double ghl_m1_spectral_compute_merit(
       const ghl_m1_spectral_context *c,
       const double x[5],
@@ -161,12 +165,12 @@ static double ghl_m1_spectral_compute_merit(
     if(denominator == 0.0 && r[i] == 0.0) {
       continue;
     }
-    /* The residual evaluator already checked r[i]. */
+    // The residual evaluator already checked r[i].
     if(!isfinite(denominator) || denominator <= 0.0) {
       return INFINITY;
     }
     value = fmax(value, fabs(r[i]) / denominator);
-    /* Diagnostics express all components in densitized energy units. */
+    // Diagnostics express all components in densitized energy units.
     double dimensional = fabs(r[i]) * unit;
     if(i == 4) {
       dimensional *= c->rates->mean_energy;
@@ -176,8 +180,10 @@ static double ghl_m1_spectral_compute_merit(
   return value;
 }
 
-/* Reuse GRHayL's pivoted dense solver; the nonlinear variables are already
- * nondimensionalized by fixed physical energy and number scales. */
+/*
+ * Reuse GRHayL's pivoted dense solver; the nonlinear variables are already
+ * nondimensionalized by fixed physical energy and number scales.
+ */
 static bool ghl_m1_spectral_compute_newton_step(
       double jac[5][5],
       const double r[5],
@@ -210,8 +216,8 @@ ghl_error_codes_t ghl_m1_spectral_compute_jacobian(
       memcpy(minus, x, sizeof(minus));
       plus[column] += delta;
       minus[column] -= delta;
-      /* Each derivative uses the same scattering branch as the base residual.
-       * The line search still evaluates the full source at every trial. */
+      // Each derivative uses the same scattering branch as the base residual.
+      // The line search still evaluates the full source at every trial.
       const bool good_plus
             = plus[column] != x[column]
               && ghl_m1_spectral_compute_residual(c, plus, rp) == ghl_success
@@ -254,7 +260,7 @@ ghl_error_codes_t ghl_m1_spectral_iterate_from_guess(
       ghl_m1_implicit_solve_diagnostics *diag) {
   double jac[5][5];
   const int max_iterations = c->m1->newton_max_iterations;
-  /* Evaluate the initial guess, then each accepted Newton step, including the last. */
+  // Evaluate the initial guess, then each accepted Newton step, including the last.
   for(int remaining = max_iterations; remaining >= 0; --remaining) {
     if(remaining < max_iterations) {
       double step[5], trial[5], trial_r[5], trial_norm;
@@ -314,8 +320,8 @@ bool ghl_m1_spectral_thermal_guess(
      || inelastic.energy_source <= 0.0) {
     return false;
   }
-  /* Boost an isotropic spectrum at the initial comoving thermal target.
-   * Newton recomputes the number current and target at the trial state. */
+  // Boost an isotropic spectrum at the initial comoving thermal target.
+  // Newton recomputes the number current and target at the trial state.
   const double J = inelastic.J_eq_number;
   const double enthalpy_W2 = (4.0 / 3.0) * J * W * W;
   guess.E = J + (4.0 / 3.0) * J * (W - 1.0) * (W + 1.0);
@@ -342,9 +348,9 @@ static ghl_error_codes_t ghl_m1_spectral_solve_step(
   memcpy(x, c->base, sizeof(x));
   ghl_error_codes_t error = ghl_m1_spectral_compute_residual(c, x, r);
   if(error != ghl_success) {
-    /* At Eulerian rest elastic scattering conserves E and N, so even the
-     * transported opacity is constant over the substep. If h*kappa exceeds
-     * binary64, solve the flux equation directly in the original units. */
+    // At Eulerian rest elastic scattering conserves E and N, so even the
+    // transported opacity is constant over the substep. If h*kappa exceeds
+    // binary64, solve the flux equation directly in the original units.
     if(error == ghl_error_m1_invalid_state && !c->rates->inelastic_scattering
        && c->rates->kappa_a_E == 0.0 && c->rates->kappa_a_N == 0.0
        && c->prims->vU[0] + c->metric->betaU[0] == 0.0
@@ -373,8 +379,8 @@ static ghl_error_codes_t ghl_m1_spectral_solve_step(
     return ghl_success;
   }
 
-  /* Reuse the existing frozen-rate solver only as a predictor. Its result is
-   * never accepted without the full radiation-dependent residual test. */
+  // Reuse the existing frozen-rate solver only as a predictor. Its result is
+  // never accepted without the full radiation-dependent residual test.
   ghl_m1_neutrino_state guess;
   if(c->h > 0.0
      && ghl_m1_neutrino_frozen_spectral_predictor(
@@ -400,9 +406,9 @@ static ghl_error_codes_t ghl_m1_spectral_solve_step(
     return error;
   }
 
-  /* In cold spectra the heating rate can increase with energy. Newton
-   * started on that side can step away from the hotter BE root. Retry
-   * from isotropic, fixed-number thermal equilibrium in the fluid frame. */
+  // In cold spectra the heating rate can increase with energy. Newton
+  // started on that side can step away from the hotter BE root. Retry
+  // from isotropic, fixed-number thermal equilibrium in the fluid frame.
   if(!ghl_m1_spectral_thermal_guess(c, initial, x, r)) {
     return error;
   }
@@ -451,9 +457,9 @@ ghl_error_codes_t ghl_m1_solve_neutrino_spectral_update_internal(
   if(error != ghl_success) {
     goto hard_failure;
   }
-  /* N_floor is an endpoint repair, not a bound on the physical collision
-   * solution. Keep physical N nonnegative during all substeps and repair only
-   * after convergence, separately from charged-current lepton exchange. */
+  // N_floor is an endpoint repair, not a bound on the physical collision
+  // solution. Keep physical N nonnegative during all substeps and repair only
+  // after convergence, separately from charged-current lepton exchange.
   ghl_m1_neutrino_parameters physical_nu = *nu_params;
   physical_nu.N_floor = 0.0;
   ghl_m1_spectral_context c = { .m1 = m1_params,
@@ -464,8 +470,8 @@ ghl_error_codes_t ghl_m1_solve_neutrino_spectral_update_internal(
                                 .energy_scale = fmax(state_in->E, rates->J_eq),
                                 .number_scale = fmax(state_in->N, rates->n_eq),
                                 .closure_fallback = false };
-  /* Positive admission permits exact vacuum. With zero LTE targets,
-   * Kirchhoff balance forces zero emission and scattering has no seeds. */
+  // Positive admission permits exact vacuum. With zero LTE targets,
+  // Kirchhoff balance forces zero emission and scattering has no seeds.
   if(!isfinite(dt * metric->lapse)) {
     error = ghl_error_m1_invalid_state;
     goto hard_failure;
@@ -504,7 +510,7 @@ ghl_error_codes_t ghl_m1_solve_neutrino_spectral_update_internal(
         success = false;
         break;
       }
-      /* Scaling and unpacking can change an invariant by one ulp. */
+      // Scaling and unpacking can change an invariant by one ulp.
       if(rates->eta_N == 0.0 && rates->kappa_a_N == 0.0) {
         next.N = endpoint.N;
       }
@@ -526,8 +532,8 @@ ghl_error_codes_t ghl_m1_solve_neutrino_spectral_update_internal(
                      : 0u);
     *solve_diagnostics = candidate;
     if(!success) {
-      /* Overflow in a scaled residual can be step-dependent. A material
-       * table failure, in contrast, cannot be cured by halving the step. */
+      // Overflow in a scaled residual can be step-dependent. A material
+      // table failure, in contrast, cannot be cured by halving the step.
       if(error != ghl_error_m1_invalid_state
          && !ghl_m1_schedule_error_allows_retry(error)) {
         goto hard_failure;

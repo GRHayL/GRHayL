@@ -12,7 +12,7 @@
  * @brief Stores HARM auxiliary variables for the Noble-style Con2Prim solvers.
  *
  * @details
- * This struct bundles frequently reused contractions, solver settings, and
+ * This structure stores frequently used contractions, solver settings, and
  * iteration state so the internal residual and validation routines can share
  * a compact argument list. This is a private solver type, not an installed API.
  * Each Newton invocation has its own iteration budget; n_iter accumulates

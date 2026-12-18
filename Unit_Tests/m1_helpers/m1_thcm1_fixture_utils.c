@@ -181,7 +181,7 @@ int m1_thcm1_fixture_record_valid(
     }
   }
   else {
-    /* A control must actually have identical consumed inputs. */
+    // A control case must use identical inputs in both calculations.
     for(size_t i = 0; i < record->input_count; ++i) {
       if(record->baseline_input[i] != record->perturbed_input[i]) {
         return 0;
@@ -210,7 +210,7 @@ static int m1_thcm1_fixture_unique_ids(
     m1_thcm1_fixture_set_error(error, error_size, "could not allocate fixture ID index");
     return 0;
   }
-  /* Sort borrowed IDs, not records: replay order stays unchanged. */
+  // Sort borrowed IDs, not records: replay order stays unchanged.
   for(int pair_ids = 0; pair_ids < 2; ++pair_ids) {
     for(size_t i = 0; i < collection->record_count; ++i) {
       ids[i]
@@ -232,9 +232,11 @@ static int m1_thcm1_fixture_unique_ids(
   return 1;
 }
 
-/* TestData/radiation/PROVENANCE.md defines this packed, little-endian layout.
- * Decode integers explicitly so fixture bytes do not depend on host endian or
- * compiler struct padding. */
+/*
+ * TestData/radiation/PROVENANCE.md defines this packed, little-endian layout.
+ * Decode integers explicitly so the file format is independent of byte order and
+ * compiler struct padding.
+ */
 static int m1_thcm1_fixture_read_u64(FILE *restrict file, uint64_t *restrict value) {
   unsigned char bytes[8];
   if(fread(bytes, 1, sizeof(bytes), file) != sizeof(bytes)) {
@@ -507,8 +509,8 @@ int m1_thcm1_fixture_load(
             && m1_thcm1_fixture_expect(file, "perturbed_reference_status")
             && fscanf(file, "%d", &record->perturbed_reference_status) == 1
             && m1_thcm1_fixture_expect(file, "record_end") &&
-            /* Do not assign record counts, or validate vectors through them,
-             * until both sides of each pair have independently parsed counts. */
+            // Do not assign record counts, or validate vectors through them,
+            // until both sides of each pair have independently parsed counts.
             baseline_input_count == perturbed_input_count
             && baseline_output_count == perturbed_output_count;
     if(ok) {
@@ -546,13 +548,15 @@ int m1_thcm1_fixture_load(
   return 1;
 }
 
-/* The pointwise and strict-pair fixture policies use an inclusive bound on
+/*
+ * The pointwise and strict pair comparisons use an inclusive bound on
  * error after input-defined normalization. The pointwise policy also adds an
  * absolute term to a symmetric relative term with a floor. The shared
- * ghl_pert_test_fail_with_tolerance() uses a strict absolute gate and a
+ * ghl_pert_test_fail_with_tolerance() uses a strict absolute bound and a
  * trusted-value-relative response, so it cannot express these policies.
- * The baseline/response policy below uses that helper where its semantics
- * match, with a documented range fallback for unrepresentable scaling. */
+ * Use that helper below for the unperturbed result and response where its comparisons
+ * match, with a documented range fallback for unrepresentable scaling.
+ */
 static int m1_thcm1_fixture_compare_one(
       const double actual,
       const double expected,
@@ -577,10 +581,12 @@ static int m1_thcm1_fixture_compare_one(
   return isfinite(error) && isfinite(bound) && error <= bound;
 }
 
-/* Return the relative response represented by the retained THC pair.  This
+/*
+ * Return the relative response represented by the retained THC pair.  This
  * follows the trusted/perturbed convention used by ghl_pert_test_fail: the
  * perturbation response is a target-local numerical envelope, while a zero
- * trusted value uses the recorded normalization as its scale. */
+ * trusted value uses the recorded normalization as its scale.
+ */
 static int m1_thcm1_fixture_response_relative(
       const double trusted,
       const double perturbed,
@@ -603,10 +609,12 @@ static int m1_thcm1_fixture_response_relative(
   return isfinite(*response_relative) && *response_relative >= 0.0;
 }
 
-/* This fallback is only for values that cannot be represented after exact
+/*
+ * This fallback is only for values that cannot be represented after exact
  * power-of-two normalization: normalization would overflow a value or erase
  * a nonzero subnormal.  Keep the original arithmetic for those range cases so
- * that the shared helper never sees collapsed inputs. */
+ * that the shared helper never sees collapsed inputs.
+ */
 static int m1_thcm1_fixture_compare_with_response_range_fallback(
       const double actual,
       const double trusted,
@@ -659,14 +667,16 @@ static int m1_thcm1_fixture_scale_value(
   return 1;
 }
 
-/* Apply the common trusted-baseline response bar through the established
+/*
+ * Compare the response to the reference perturbation with the shared
  * unit-test comparator.  Power-of-two scaling preserves the nonzero relative
  * comparisons while placing values near the normalization range.  The
- * shared helper has a strict `<` absolute gate, so its absolute tolerance is
- * disabled here and the retained inclusive `<=` gate is applied separately.
+ * shared helper uses a strict absolute bound, so its absolute tolerance is
+ * disabled here. Check the inclusive bound separately.
  * For a zero trusted value, scale the relative tolerance by the normalized
  * input scale so the shared helper's absolute zero-reference semantics match
- * the original normalized response rule. */
+ * the original normalized response rule.
+ */
 static int m1_thcm1_fixture_compare_with_response(
       const double actual,
       const double trusted,
@@ -732,11 +742,13 @@ static int m1_thcm1_fixture_compare_with_response(
     }
   }
 
-  /* The prior policy derives one exact response bound before comparing the
+  /*
+   * The prior policy derives one exact response bound before comparing the
    * current value. Pass that bound as rel_tol and make the shared helper's
    * perturbation response zero, avoiding a second relative-response formula
    * with different rounding. For a zero trusted value, actual is normalized
-   * directly above and the same bound is already in normalized units. */
+   * directly above and the same bound is already in normalized units.
+   */
   const double scaled_computed = scaled_actual;
   const double scaled_reference = trusted == 0.0 ? 0.0 : scaled_trusted;
   const int relative_failure = ghl_pert_test_fail_with_tolerance(
@@ -774,9 +786,9 @@ int m1_thcm1_fixture_compare_baseline_response(
                                                     .gate = "baseline" };
   }
 
-  /* Identical consumed inputs are controls.  They may certify fixed-input
-   * agreement, but a nonzero retained output response is malformed metadata,
-   * not sensitivity evidence. */
+  // Cases with identical inputs are controls. They can verify fixed-input
+  // agreement. A nonzero difference in the recorded outputs indicates
+  // inconsistent reference data.
   if(record->sensitivity_count == 0) {
     for(size_t component = 0; component < record->output_count; ++component) {
       if(record->baseline_output[component] != record->perturbed_output[component]) {
@@ -973,12 +985,14 @@ int m1_thcm1_fixture_compare_paired_strict_relative(
       double denominator = fmax(1.0e-300, fmax(fabs(actual), fabs(reference)));
       double bound = 2.0e-12;
       if(gate == 2) {
-        /* A difference of nearby outputs must not be tested relative to its
+        /*
+         * A difference of nearby outputs must not be tested relative to its
          * nearly zero value. Propagate the two retained endpoint bounds.
          * The three double subtractions contribute at most 4*DBL_EPSILON
          * times the summed endpoint scales (using epsilon conservatively
-         * rather than half-epsilon). This is not independent sensitivity
-         * evidence beyond the endpoint comparisons. */
+         * rather than half-epsilon). This bound adds no independent
+         * check of sensitivity beyond the endpoint comparisons.
+         */
         const double baseline_scale = fmax(
               1.0e-300,
               fmax(fabs(computed[0][component]), fabs(expected[0][component])));

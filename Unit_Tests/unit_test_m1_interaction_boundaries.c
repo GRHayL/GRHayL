@@ -21,8 +21,8 @@ static int failures;
 #define CHECK(condition) M1_TEST_RECORD_CHECK(failures, condition)
 
 static void check_orphan_provider_context(void) {
-  /* Adapter data without an adapter is invalid in either HDF5 mode; context
-   * validation precedes EOS lookup and must not publish a partial bundle. */
+  // Adapter data without an adapter is invalid in either HDF5 mode; context
+  // validation precedes EOS lookup and must leave all rates unchanged.
   ghl_neutrino_rate_provider_context provider
         = { .nu_x_multiplicity = 4, .equilibrium_recovery_rate = 1 };
   provider.medium_eos_adapter_context = &provider;
@@ -102,8 +102,8 @@ static void check_subnormal_forward_pair(
   CHECK(out[0].N == DBL_MIN && out[1].N == DBL_MIN);
   CHECK(out[0].E == 1. && out[1].E == 1.);
 
-  /* A logarithmic annihilation packet with fixed vacancy must yield
-   * the same equal gains on both legs as its linear coefficients. */
+  // A logarithmic annihilation packet with fixed vacancy must yield
+  // the same equal gains on both legs as its linear coefficients.
   for(int s = 0; s < 2; ++s) {
     rates[s].eta_N_pair[0] = .125;
     rates[s].eta_E_pair[0] = .25;
@@ -114,7 +114,7 @@ static void check_subnormal_forward_pair(
   ghl_abort_if_error(ghl_m1_solve_neutrino_pair_source_update(
         params, nu, metric, prims, rates, state, state, 2., 1., out, exchange,
         diagnostics, neutrino_diagnostics));
-  /* A shared reaction needs identical log-domain data on both legs. */
+  // A shared reaction needs identical log-domain data on both legs.
   for(int i = 0; i < 6; ++i) {
     ghl_m1_neutrino_log_annihilation *log_rates = &rates[1].log_annihilation;
     if(i == 0) {
@@ -173,8 +173,8 @@ static void check_subnormal_forward_pair(
     CHECK(rhs[0].N_rad_rhs == .125 && rhs[1].N_rad_rhs == .125);
   }
 
-  /* Forward-only annihilation stays finite even when the occupation ratio
-   * overflows. Its analytic Jacobian must request numerical differentiation. */
+  // Forward-only annihilation stays finite even when the occupation ratio
+  // overflows. Its analytic Jacobian must request numerical differentiation.
   for(int s = 0; s < 2; ++s) {
     rates[s].eta_N_pair[ghl_m1_neutrino_pair_process_plasmon] = 0.;
     rates[s].eta_N_pair[ghl_m1_neutrino_pair_process_pair] = .125;
@@ -195,7 +195,7 @@ static void check_subnormal_forward_pair(
     rates[s].J_eq = rates[s].n_eq = 1.;
   }
 
-  /* Finite emission rates can have an unrepresentable sum. */
+  // Finite emission rates can have an unrepresentable sum.
   for(int s = 0; s < 2; ++s) {
     rates[s].pair_inverse = ghl_pair_inverse_off;
     rates[s].eta_N_pair[ghl_m1_neutrino_pair_process_pair] = DBL_MAX;
@@ -242,7 +242,7 @@ static void check_partial_inverse_pair(
     ghl_m1_neutrino_collision_rhs rhs[3];
     ghl_abort_if_error(ghl_m1_compute_neutrino_collision_rhs(
           params, nu, metric, prims, state, rates, rhs));
-    /* The remaining inverse reactions balance their emissions at N=1. */
+    // The remaining inverse reactions balance their emissions at N=1.
     const double disabled = cases[i].disabled_emission;
     CHECK(rhs[0].N_rad_rhs == disabled && rhs[1].N_rad_rhs == disabled);
     const double total = emission[0] + emission[1] + emission[2];
@@ -273,8 +273,8 @@ static void check_partial_inverse_pair(
           < 32. * DBL_EPSILON);
   }
 
-  /* At LTE the reciprocal plasmon contribution cancels exactly. Adding
-   * the forward-only term to the plasmon emissivity first would lose it. */
+  // At LTE the reciprocal plasmon contribution cancels exactly. Adding
+  // the forward-only term to the plasmon emissivity first would lose it.
   ghl_m1_neutrino_rates rates[3] = { 0 };
   for(int s = 0; s < 3; ++s) {
     rates[s].species = (ghl_m1_neutrino_species_t)s;
@@ -387,7 +387,7 @@ static void check_transport_from_closures(
                                         .kappa_s = s + 1.,
                                         .kappa_tr = s + 1. };
   }
-  /* The scaled constituent reaches the smallest normal number exactly. */
+  // The scaled constituent reaches the smallest normal number exactly.
   rates[0].kappa_tr = rates[0].kappa_s = DBL_MIN / 4.;
   ghl_abort_if_error(ghl_m1_compute_neutrino_transport_opacities_from_states(
         params, nu, metric, prims, state, rates, from_states));
@@ -415,7 +415,7 @@ static void check_transport_from_closures(
         == ghl_error_m1_invalid_state);
   state[1].N = 1.;
 
-  /* Independent transported and pair contributions each fit on their own. */
+  // Independent transported and pair contributions each fit on their own.
   rates[0].kappa_s = rates[0].kappa_tr = DBL_MAX / 5.;
   rates[0].eta_E_pair[ghl_m1_neutrino_pair_process_plasmon] = DBL_MAX / 2.;
   CHECK(ghl_m1_compute_neutrino_transport_opacities_from_closures(
@@ -458,7 +458,7 @@ static void check_transport_from_closures(
   rates[2].inelastic_scattering = true;
   rates[2].spectral
         = (ghl_m1_neutrino_spectral_data){ .available = true, .temperature_MeV = 3. };
-  /* Scattering at nonzero energy with no particles is undefined. */
+  // Scattering at nonzero energy with no particles is undefined.
   CHECK(ghl_m1_compute_neutrino_transport_opacities_from_closures(
               params, nu, metric, prims, state, closure, rates, result)
         == ghl_error_m1_invalid_state);
@@ -532,11 +532,11 @@ static void check_pair_extinction_range(void) {
     { 0.0, 1.0, 1.0, 1.0, 0.0 },
     { 1.0, 1.0, 0.0, 1.0, 0.0 },
     { 3.0, 2.0, 4.0, 8.0, 0.75 },
-    /* A quotient rounded to zero and two distinct subnormal intermediates. */
+    // A quotient rounded to zero and two distinct subnormal intermediates.
     { smallest, 2.0, 2.0, 1.0, smallest },
     { DBL_MIN, 2.0, 4.0, 1.0, 2.0 * DBL_MIN },
     { 1.0, 1.0, smallest, smallest, 1.0 },
-    /* The first division overflows although the full ratio is finite. */
+    // The first division overflows although the full ratio is finite.
     { DBL_MAX, 0.5, 0.5, 2.0, 0.5 * DBL_MAX },
   };
   for(size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
@@ -668,7 +668,7 @@ static void check_spectral_rate_metadata(void) {
         == ghl_error_m1_microphysics_failure);
   rates.pair_inverse = ghl_pair_inverse_default;
 
-  /* Each metadata field is validated independently before any spectral use. */
+  // Each metadata field is validated independently before any spectral use.
   double *const finite_fields[]
         = { &spectral->temperature_MeV, &spectral->mu_e_MeV, &spectral->eta };
   for(size_t i = 0; i < sizeof finite_fields / sizeof finite_fields[0]; ++i) {
@@ -761,9 +761,9 @@ static void check_moment_interfaces(
                 == ghl_error_m1_invalid_state
           && ratio == -1.0);
   }
-  /* E^2 fits for both beams. Their comoving flux norm or squared energy
-   * leaves range during the root solve. Restarting in units of E must
-   * reproduce the unit-energy root and pressure. */
+  // E^2 fits for both beams. Their comoving flux norm or squared energy
+  // leaves range during the root solve. Restarting in units of E must
+  // reproduce the unit-energy root and pressure.
   const struct {
     double energy, velocity, flux_factor;
   } beams[] = { { 0.9 * sqrt(DBL_MAX), 0.6, -0.5 }, { 0x1p511, 0.75, -0.25 } };
@@ -789,16 +789,16 @@ static void check_moment_interfaces(
     }
   }
 
-  /* A tiny transverse flux makes the thin pressure dyad subnormal.
-   * Its two symmetric components must agree after rescaling. */
+  // A tiny transverse flux makes the thin pressure dyad subnormal.
+  // Its two symmetric components must agree after rescaling.
   ghl_m1_rad_state tail = { .E = 1.0, .F = { 0.4, 1.e-161, 1.e-161 } };
   ghl_m1_closure_decomposition_diagnostic unit;
   ghl_abort_if_error(ghl_m1_compute_closure_decomposition_diagnostic(
         params, metric, prims, &tail, &unit));
   CHECK(unit.Pthin_DD[1][2] == unit.Pthin_DD[2][1] && unit.Pthin_DD[1][2] > 0.0);
 
-  /* The three diagonal terms can overflow when summed before division.
-   * Check the trace per unit E against the scale-equivalent unit state. */
+  // The three diagonal terms can overflow when summed before division.
+  // Check the trace per unit E against the scale-equivalent unit state.
   ghl_m1_rad_state extreme = { .E = DBL_MAX, .F = { 0.4 * DBL_MAX, 0., 0. } };
   ghl_m1_closure_decomposition_diagnostic large;
   const ghl_error_codes_t trace_status = ghl_m1_compute_closure_decomposition_diagnostic(
@@ -849,8 +849,8 @@ static void check_moment_interfaces(
         != ghl_success);
   CHECK(!memcmp(&result, &before, sizeof result));
   species[2] = *state;
-  /* The closure admits a 128-epsilon cone tolerance, the tensor admits 64.
-   * Failure while lowering the third species must preserve the complete sum. */
+  // The closure admits a 128-epsilon cone tolerance, the tensor admits 64.
+  // Failure while lowering the third species must preserve the complete sum.
   species[2].E = 1.0;
   species[2].F[0] = sqrt(1.0 - params->epsilon_c) * (1.0 + 96.0 * DBL_EPSILON);
   ghl_abort_if_error(
@@ -864,7 +864,7 @@ static void check_moment_interfaces(
         == ghl_error_m1_invalid_state);
   CHECK(!memcmp(&result, &before, sizeof result));
   for(int k = 0; k < 3; ++k) {
-    /* Zero energy skips a species only if every component of F is zero. */
+    // Zero energy skips a species only if every component of F is zero.
     species[2] = (ghl_m1_neutrino_state){ 0 };
     species[2].F[k] = 1.;
     CHECK(ghl_m1_compute_neutrino_species_tmunu_lowered(
@@ -886,7 +886,7 @@ static void check_moment_interfaces(
     CHECK(!memcmp(&result, &before, sizeof result));
   }
 
-  /* Each tensor fits on its own while the sum of three energies overflows. */
+  // Each tensor fits on its own while the sum of three energies overflows.
   for(int s = 0; s < 3; ++s) {
     species[s] = (ghl_m1_neutrino_state){ .E = DBL_MAX / 2. };
   }
@@ -899,7 +899,7 @@ static void check_moment_interfaces(
         == ghl_error_m1_invalid_state);
   CHECK(!memcmp(&result, &before, sizeof result));
 
-  /* R_00 gains two powers of lapse when lowered at zero shift. */
+  // R_00 gains two powers of lapse when lowered at zero shift.
   ghl_metric_quantities stretched_time;
   ghl_initialize_metric(2., 0., 0., 0., 1., 0., 0., 1., 0., 1., &stretched_time);
   const ghl_m1_rad_state isotropic = ghl_m1_neutrino_project_rad_state(species);
@@ -948,8 +948,8 @@ static void check_spectral_source_updates(
               &exchange, &dispatch, &diag)
         == ghl_error_m1_invalid_state);
   CHECK(out.E == state.E && exchange.dE_rad == 0);
-  /* The moving zero-flux state selects a fallback pressure tensor even
-   * with a vanishing collision source. Check all Cartesian directions. */
+  // The moving zero-flux state selects a fallback pressure tensor even
+  // with a vanishing collision source. Check all Cartesian directions.
   ghl_m1_neutrino_source_options policy = opts;
   policy.thermalized_number_threshold = -1.0;
   for(int axis = 0; axis < 3; ++axis) {
@@ -973,9 +973,9 @@ static void check_spectral_source_updates(
         &policy, m1, nu, metric, prims, &rates, &state, &state, .1, 1., &out, &exchange,
         &dispatch, &diag));
   CHECK(!dispatch.closure_fallback_used && out.N == state.N && out.E == state.E);
-  /* Nucleus-only elastic scattering has kappa(T_rad)=kappa_LTE*(T_rad/T)^2.
-   * At fluid rest J=E and n=N, so the coupled spectral system reduces to
-   * constant E,N and the exact BE attenuation F/(1+dt*kappa). */
+  // Nucleus-only elastic scattering has kappa(T_rad)=kappa_LTE*(T_rad/T)^2.
+  // At fluid rest J=E and n=N, so the coupled spectral system reduces to
+  // constant E,N and the exact BE attenuation F/(1+dt*kappa).
   rates = (ghl_m1_neutrino_rates){
     .species = ghl_m1_neutrino_nux,
     .kappa_s = .4,
@@ -1008,8 +1008,8 @@ static void check_spectral_source_updates(
           &dispatch, &diag));
     CHECK(fabs(out.F[0] - .3 / (1 + .1 * kappa)) < 1.e-10);
   }
-  /* A caller-supplied E^2 absorption kernel needs only the equilibrium
-   * coefficients and the trial-state mean energy. */
+  // A caller-supplied E^2 absorption kernel needs only the equilibrium
+  // coefficients and the trial-state mean energy.
   state = (ghl_m1_neutrino_state){ .E = 2.0, .N = 1.0 };
   rates = (ghl_m1_neutrino_rates){ .species = ghl_m1_neutrino_nue,
                                    .opacities_are_energy_squared = true,
@@ -1035,10 +1035,12 @@ static void check_spectral_source_updates(
 }
 
 #ifndef GHL_DISABLE_HDF5
-/* Both electron LTE moments of the dilute leg round to zero. The plasmon
+/*
+ * Both electron LTE moments of the dilute leg round to zero. The plasmon
  * loss remains finite. Cancel the common fugacity analytically, using
  * the Sommerfeld polynomial for the other leg and the dilute F2/F3 limits.
- * The reference uses exact pi rather than the production fitted constants. */
+ * The reference uses exact pi instead of the fitted constants.
+ */
 static void check_dilute_plasmon(
       const ghl_m1_parameters *m1,
       const ghl_metric_quantities *metric,
@@ -1116,8 +1118,8 @@ static void check_dilute_plasmon(
         neutrino_diagnostics));
   CHECK(fabs(out[0].N + .25 * out[0].N * out[1].N - state[0].N) < 1.e-10);
   CHECK(fabs(out[1].N - out[0].N - 1.) < 1.e-14);
-  /* With either partner absent and the forward gain rounded to zero,
-   * the inverse process cannot deplete the other leg. */
+  // With either partner absent and the forward gain rounded to zero,
+  // the inverse process cannot deplete the other leg.
   for(int s = 0; s < 2; ++s) {
     ghl_m1_neutrino_state empty[2] = { state[0], state[1] };
     empty[s].N = 0.;
@@ -1126,8 +1128,8 @@ static void check_dilute_plasmon(
           neutrino_diagnostics));
     CHECK(out[0].N == empty[0].N && out[1].N == empty[1].N);
   }
-  /* Loss evaluation must stay finite even if the sum of two forward
-   * gains exceeds DBL_MAX before absorption is subtracted. */
+  // Loss evaluation must stay finite even if the sum of two forward
+  // gains exceeds DBL_MAX before absorption is subtracted.
   ghl_m1_neutrino_rates bright = rates[0], effective;
   bright.eta_E_pair[1] = bright.eta_E_pair[2] = 0x1p1023;
   bright.inverse_energy = 0x1p1023;
@@ -1135,7 +1137,7 @@ static void check_dilute_plasmon(
   ghl_abort_if_error(
         ghl_m1_pair_make_effective_rates(&bright, 1., 1., 1., &effective, &gain));
   CHECK(ghl_m1_pair_energy_source(&effective, 1., &gain) == 0x1p1023);
-  /* Both validation boundaries precede the scaled dilute loss. */
+  // Both validation boundaries precede the scaled dilute loss.
   for(int i = 0; i < 4; ++i) {
     ghl_m1_neutrino_rates bad[3] = { rates[0], rates[1], rates[2] };
     ghl_m1_neutrino_state input[3] = { state[0], state[1], state[2] };
@@ -1151,9 +1153,9 @@ static void check_dilute_plasmon(
           == (i < 2 ? ghl_error_m1_microphysics_failure : ghl_error_m1_invalid_state));
     CHECK(!memcmp(rhs, before, sizeof rhs));
   }
-  /* The dilute electron leg needs the logarithmic LTE conversion even
-   * while number density is representable. Check the grey bremsstrahlung
-   * inverse coefficient against detailed balance in physical units. */
+  // The dilute electron leg needs the logarithmic LTE conversion even
+  // while number density is representable. Check the grey bremsstrahlung
+  // inverse coefficient against detailed balance in physical units.
   const double shift = mu_e + 700. * T;
   const int brems = ghl_neutrino_rate_channel_electron_bremsstrahlung;
   ghl_abort_if_error(ghl_m1_neutrino_rate_backend_assemble(
@@ -1165,8 +1167,8 @@ static void check_dilute_plasmon(
     CHECK(fabs(number / rates[s].eta_N_pair[br] - 1.) < 1.e-10);
     CHECK(isfinite(rates[s].inverse_energy) && rates[s].inverse_energy > 0.);
   }
-  /* The more dilute original population has no representable FD energy for
-   * scattering calibration. Reject the requested channel explicitly. */
+  // The more dilute original population has no representable FD energy for
+  // scattering calibration. Reject the requested channel explicitly.
   CHECK(ghl_m1_neutrino_rate_backend_assemble(
               ghl_neutrino_rate_channel_nue_inelastic_scattering, 4., rho, T, Ye, muhat,
               mu_e, 0., 0., .6, .1, rates, mismatch, valid)

@@ -3,9 +3,11 @@
 
 #include "ghl_m1_neutrino_implicit.h"
 
-/* Enforce all five backward-Euler equations at the same endpoint. The
+/*
+ * Enforce all five backward-Euler equations at the same endpoint. The
  * radiation-dependent source is evaluated afresh at every trial; the
- * finite-difference fallback differentiates the complete operator. */
+ * finite-difference fallback differentiates the complete operator.
+ */
 typedef struct {
   const ghl_m1_parameters *m1;
   const ghl_m1_neutrino_parameters *nu;
@@ -16,9 +18,9 @@ typedef struct {
   double energy_scale;
   double number_scale;
   double base[5];
-  /* A collision-invariant number is known exactly, not a reconstructed
-   * product of a scaled Newton variable. Keep the null number equation but
-   * eliminate its physical trial dependence for pure scattering. */
+  // A collision-invariant number is known exactly, not a reconstructed
+  // product of a scaled Newton variable. Keep the null number equation but
+  // eliminate its physical trial dependence for pure scattering.
   double conserved_number;
   bool closure_fallback;
   ghl_m1_neutrino_inelastic_workspace inelastic_workspace;
@@ -35,8 +37,10 @@ ghl_error_codes_t ghl_m1_spectral_compute_jacobian(
       const double residual[5],
       double jacobian[5][5]);
 
-/* Construct a thermal Newton seed and its residual for an inelastic
- * heating step. Only use x and r on success. */
+/*
+ * Construct a thermal Newton seed and its residual for an inelastic
+ * heating step. Only use x and r on success.
+ */
 bool ghl_m1_spectral_thermal_guess(
       ghl_m1_spectral_context *c,
       const ghl_m1_neutrino_state *initial,

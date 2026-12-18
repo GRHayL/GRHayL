@@ -8,9 +8,8 @@
 #include "m1_test_utils.h"
 
 /*
- * Boundary and reference coverage for shared and typed M1 Rusanov fluxes.
- * The test checks component-wise arithmetic, physical/scalar wrappers, and
- * transactional validation against the retained generic corpus.
+ * Check the componentwise Rusanov flux and its M1 wrappers against the
+ * stored reference values. Verify that invalid inputs preserve the outputs.
  */
 
 static void fail_case(const char *message, const int case_index) {
@@ -164,7 +163,7 @@ static void check_shared_rusanov_boundaries(void) {
      || large_flux_output[0] != 156.0) {
     fail_case("shared Rusanov published an overflowing finite jump", 409);
   }
-  /* The dissipation product overflows while the fused expression is finite. */
+  // The dissipation product overflows while the fused expression is finite.
   const double product_state_L[1] = { 0.0 };
   const double product_state_R[1] = { 1.0e308 };
   const double product_flux[1] = { 1.7e308 };
@@ -175,8 +174,8 @@ static void check_shared_rusanov_boundaries(void) {
      || large_flux_output[0] != fma(-2.0, 1.0e308, 1.7e308)) {
     fail_case("shared Rusanov lost a fused overflowing-product result", 426);
   }
-  /* The rounded physical-flux average makes the fused result overflow; the
-   * exact result rounds to DBL_MAX and the half-scaled retry recovers it. */
+  // The rounded physical-flux average makes the fused result overflow; the
+  // exact result rounds to DBL_MAX and the half-scaled retry recovers it.
   const double rounded_state_L[1] = { 0x1p1023 };
   const double rounded_state_R[1] = { 0.0 };
   const double rounded_flux_L[1] = { DBL_MAX };
@@ -466,7 +465,7 @@ static void check_case(
   const double expected_N = 0.5 * (nflux_L + nflux_R) - 0.5 * speed * (N_R - N_L);
   check_close(actual_N, expected_N, "scalar Rusanov mismatch", case_index);
 
-  /* A late invalid-input failure must not publish a candidate. */
+  // An invalid input detected late must still leave the output unchanged.
   double rejected_E = 91.0;
   double rejected_F[3] = { 92.0, 93.0, 94.0 };
   if(ghl_m1_compute_rusanov_flux(

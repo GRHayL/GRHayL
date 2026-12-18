@@ -147,6 +147,9 @@ in a build configured with
 `--enable-nc-grey-recoil-form-factors`. Pass the pre-change leakage file to
 `unit_test_nrpyleakage_interactions` in an HDF5 build.
 
+For the following direct commands, use the historical tagged fixtures.
+For split TestData files, use the combined replay below.
+
 For the cold pair replay, run
 `test/unit_test_nrpyleakage_interactions --cold-pair-reference /path/to/TestData/Neutrinos/grey_pair_cold_nurates.bin`
 with HDF5 enabled. The input state and expected NuRates loss are in the fixture.
@@ -161,10 +164,20 @@ With HDF5 and neutral-current recoil enabled, run
 `bash Unit_Tests/run_neutrino_reference_replays.sh` from the configured
 GRHayL root. It checks the required SHA-256 entries, runs the standalone
 and M1 archive readers including their optional `--comparisons` panels,
-and runs the three independent NuRates scattering replays. Set
-`NEUTRINO_FIXTURE_DIR` to select a different TestData Neutrinos directory.
-The single-flavor script also supports the historical radiation directory
-when the sibling checkout lacks the corresponding Neutrinos file.
+and runs the three independent NuRates scattering replays.
+
+To run against local copies of the split fixtures, set both directories.
+
+```bash
+NEUTRINO_FIXTURE_DIR=/path/to/leakage/Neutrinos \
+M1_FIXTURE_DIR=/path/to/m1/radiation \
+bash Unit_Tests/run_neutrino_reference_replays.sh
+```
+
+The runners temporarily convert native leakage records to the tagged format
+expected by the archived readers and verify them against the original manifest.
+They also accept the historical tagged inputs. With neither variable set,
+the combined replay downloads fixtures from the pinned TestData revisions.
 
 The offline NuLib comparison in `nulib_check.py` writes
 `neps_nulib_reference.bin` to the specified output directory. Each of

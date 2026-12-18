@@ -11,8 +11,8 @@
  * composition within EOS bounds, and supplies zero Eulerian
  * velocity; it is not a successful primitive recovery. Arguments must be
  * non-NULL, and parameters, EOS atmosphere values, and metric lapse/shift must
- * already satisfy their public contracts. Arbitrarily corrupted EOS or model
- * objects are outside this helper's contract.
+ * already be valid. This function assumes the EOS and model structures
+ * were initialized correctly.
  */
 void ghl_c2p_nn_guess_primitives(
       const ghl_parameters *restrict params,

@@ -19,8 +19,8 @@ static bool ghl_m1_face_velocity_is_valid(
   if(fabs(W_face - W_expected) <= 1e-8 * scale) {
     return true;
   }
-  /* The primitive conversion evaluates 1/W^2 before rounding V. Near
-   * the light cone compare that gap within the roundoff of V^i V_i. */
+  // The primitive conversion evaluates 1/W^2 before rounding V. Near
+  // the light cone compare that gap within the roundoff of V^i V_i.
   return fabs(SQR(1.0 / W_face) - SQR(1.0 / W_expected)) <= 2.0 * DBL_EPSILON;
 }
 
@@ -89,22 +89,24 @@ ghl_error_codes_t ghl_m1_compute_diffusion_flux(
     }
   }
 
-  /* Blend law: a = exp(-tau_face). The thick-limit asymptotic flux dominates
+  /*
+   * Blend law: a = exp(-tau_face). The thick-limit asymptotic flux dominates
    * once tau_face is of order unity (a ~ 4.5e-5 at tau=10, ~2e-9 at tau=20),
    * while a -> 1 exactly as tau_face -> 0 (thin regime, input flux kept).
    * In the diffusion limit (Radice et al. 2022, Sec. 4.2), implicit
    * scattering combined with the slower tanh(1/tau)
    * decay leaves numerical diffusion of order D_num = c/(2 chi_tr).
    * The exponential removes that floor and preserves both limits.
-   * An overflowing positive optical depth gives the thick limit a = 0. */
+   * An overflowing positive optical depth gives the thick limit a = 0.
+   */
   const double a = exp(-tau_face);
   const int d = (int)direction;
   const double Jthick_face = ghl_rusanov_average_finite(Jthick_L, Jthick_R);
 
   const double W2 = SQR(W_face);
   const double F_adv = (4.0 * W2 * V_face[d] / 3.0) * Jthick_face;
-  /* Accumulate (gamma^di + V^d V^i) grad_i J in one sum. The
-   * low part of V.grad J can determine the sign of the projection. */
+  // Accumulate (gamma^di + V^d V^i) grad_i J in one sum. The
+  // low part of V.grad J can determine the sign of the projection.
   ghl_m1_compensated_pair projection = { 0.0, 0.0 };
   for(int i = 0; i < 3; ++i) {
     ghl_m1_add_product(&projection, metric_face->gammaUU[d][i], gradJthick_face[i]);
@@ -113,8 +115,8 @@ ghl_error_codes_t ghl_m1_compute_diffusion_flux(
   const double gradient = projection.hi + projection.lo;
   const double F_diff = W_face * D_face * gradient;
   const double scalar_shift = fmax(E_star, m1_params->E_floor);
-  /* Subtract comparable advective and diffusive fluxes directly.
-   * When diffusion is small, cancel the shift before adding it. */
+  // Subtract comparable advective and diffusive fluxes directly.
+  // When diffusion is small, cancel the shift before adding it.
   const double alpha = metric_face->lapse;
   const double beta = metric_face->betaU[d];
   const double advection
@@ -124,10 +126,10 @@ ghl_error_codes_t ghl_m1_compute_diffusion_flux(
                                           alpha, F_adv - F_diff, beta, scalar_shift)
                                   : fma(-alpha, F_diff, advection);
   const double flux_asym = metric_face->sqrt_detgamma * asymptotic;
-  /* Retain the asymptotic contribution even when exp(-tau) rounds to one. */
+  // Retain the asymptotic contribution even when exp(-tau) rounds to one.
   const double asym_weight = a > 0.5 ? -expm1(-tau_face) : 1.0 - a;
-  /* The weight alone may underflow while its product with the flux
-   * remains normal. Apply half the optical depth twice in that range. */
+  // The weight alone may underflow while its product with the flux
+  // remains normal. Apply half the optical depth twice in that range.
   double hyperbolic = a * hll_flux_tildeE;
   if(a < DBL_MIN) {
     const double half_weight = exp(-0.5 * tau_face);
@@ -136,8 +138,8 @@ ghl_error_codes_t ghl_m1_compute_diffusion_flux(
   corrected_flux_candidate = hyperbolic + asym_weight * flux_asym;
   if(!isnormal(F_diff) && D_face != 0.0 && gradient != 0.0 && isfinite(gradient)
      && isfinite(advection)) {
-    /* Include lapse, volume and blend before rounding the diffusive term.
-     * This also works when long double has the same range as double. */
+    // Include lapse, volume and blend before rounding the diffusive term.
+    // This also works when long double has the same range as double.
     int ew, ed, eg, ea, ev, eb;
     const double product = frexp(W_face, &ew) * frexp(D_face, &ed) * frexp(gradient, &eg)
                            * frexp(alpha, &ea) * frexp(metric_face->sqrt_detgamma, &ev)
@@ -150,8 +152,8 @@ ghl_error_codes_t ghl_m1_compute_diffusion_flux(
   if(!isfinite(corrected_flux_candidate) || (fabs(F_adv) < DBL_MIN && V_face[d] != 0.0)
      || (fabs(asymptotic) < DBL_MIN && F_adv != F_diff
          && fabs(alpha * (F_adv - F_diff)) < DBL_MIN && isnormal(F_diff))) {
-    /* The lapse, volume and blend can restore a flux outside double range.
-     * Keep the compensated projection when it fits. */
+    // The lapse, volume and blend can restore a flux outside double range.
+    // Keep the compensated projection when it fits.
     long double grad = gradient;
     if(!isfinite(gradient)) {
       grad = 0.0L;

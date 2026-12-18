@@ -112,10 +112,12 @@ static void m1_thcm1_rusanov_generic_normalization(
   }
 }
 
-/* Evaluate both endpoint roles and run the mandatory baseline-envelope gate
- * plus the strict paired gate for the operation.  Only the two supported
+/*
+ * Compare both endpoints, then check the unperturbed result
+ * and the change between endpoints. Only the two supported
  * Rusanov policies reach this point, so the retained corpus always pays for
- * the strict endpoint/response comparisons after the envelope. */
+ * the strict endpoint/response comparisons after the envelope.
+ */
 static int m1_thcm1_rusanov_eval_and_compare(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_m1_neutrino_parameters *restrict nu_params,
@@ -410,8 +412,10 @@ int m1_thcm1_rusanov_check_generic_fixture(
   return failures == 0;
 }
 
-/* Corrupt only stack-owned copies; the retained package stays untouched.
- * Return success only when the intended negative assertion rejects its copy. */
+/*
+ * Modify local copies so that the reference data remain intact.
+ * Check that each test rejects the modified copy for the expected reason.
+ */
 int m1_thcm1_rusanov_check_fixture_regression(
       const char *restrict fixture_dir,
       const int mutation_mode,

@@ -20,14 +20,14 @@ ghl_error_codes_t ghl_neutrino_rate_provider_initialize_nrpyleakage(
 #ifdef GHL_DISABLE_HDF5
   return ghl_m1_neutrino_rate_backend_initialize();
 #else
-  /* The enabled backend initializer is a pure, unconditional success. */
+  // The enabled backend initializer is a pure, unconditional success.
   memset(provider, 0, sizeof(*provider));
   provider->channel_mask
         = ghl_neutrino_rate_channel_charged_current
           | ghl_neutrino_rate_channel_nucleon_scattering | ghl_neutrino_rate_channel_pair
           | ghl_neutrino_rate_channel_bremsstrahlung | ghl_neutrino_rate_channel_plasmon;
-  /* Both policies are contiguous from zero. Unsigned bounds reject negative
-   * casts as well as values above the supported policy range. */
+  // Both policies are contiguous from zero. Unsigned bounds reject negative
+  // casts as well as values above the supported policy range.
   provider->failure_policy = ghl_neutrino_rate_failure_return_error;
   provider->table_bounds_policy = ghl_neutrino_rate_table_bounds_return_error;
   provider->nu_x_multiplicity = 4.0;
@@ -43,14 +43,14 @@ ghl_error_codes_t ghl_neutrino_rate_provider_initialize_default(
   const ghl_error_codes_t error
         = ghl_neutrino_rate_provider_initialize_nrpyleakage(provider);
 #ifdef GHL_DISABLE_HDF5
-  /* The disabled backend initializer fails for every argument, so the
-   * inelastic channel and omission defaults cannot apply in this
-   * configuration. Argument and error behavior is unchanged. */
+  // The disabled backend initializer fails for every argument, so the
+  // inelastic channel and omission defaults cannot apply in this
+  // configuration. Argument and error behavior is unchanged.
   return error;
 #else
   if(error == ghl_success) {
-    /* Omit electron-flavor emission and inverse loss together to retain
-     * LTE balance while the off-equilibrium rates await validation. */
+    // Omit electron-flavor emission and inverse loss together to retain
+    // LTE balance while the off-equilibrium rates await validation.
     provider->channel_mask
           &= ~(ghl_neutrino_rate_channel_pair | ghl_neutrino_rate_channel_plasmon
                | ghl_neutrino_rate_channel_bremsstrahlung);
@@ -87,8 +87,8 @@ static ghl_error_codes_t validate_provider_context(
     return ghl_error_m1_microphysics_failure;
   }
 #ifdef GHL_DISABLE_HDF5
-  /* Context validation precedes the disabled-backend error; EOS and primitive
-   * validation, cache lookup, and recovery never run in this configuration. */
+  // Context validation precedes the disabled-backend error; EOS and primitive
+  // validation, cache lookup, and recovery never run in this configuration.
   (void)eos;
   return ghl_m1_neutrino_rate_backend_initialize();
 #else
@@ -124,7 +124,7 @@ static bool same_medium_selection(
 bool ghl_neutrino_rate_provider_same_configuration(
       const ghl_neutrino_rate_provider_context *restrict lhs,
       const ghl_neutrino_rate_provider_context *restrict rhs) {
-  /* Require the complete provider snapshot to match before cache reuse. */
+  // Require the complete provider snapshot to match before cache reuse.
   return lhs->channel_mask == rhs->channel_mask
          && lhs->disable_stimulated_absorption == rhs->disable_stimulated_absorption
          && lhs->failure_policy == rhs->failure_policy
@@ -165,7 +165,7 @@ static bool same_thermo_key(
       const double rho,
       const double T,
       const double Ye) {
-  /* A thermodynamic cache hit requires provenance, validity, and all keys. */
+  // A thermodynamic cache hit requires provenance, validity, and all keys.
   return same_provenance(cache, provider, eos) && cache->thermo_valid
          && cache->thermo_rho == rho && cache->thermo_T == T && cache->thermo_Ye == Ye;
 }
@@ -178,7 +178,7 @@ static bool same_rates_key(
       const double T,
       const double Ye,
       const ghl_nrpyleakage_medium *restrict medium) {
-  /* Final rates have their own validity flag and primitive keys. */
+  // Final rates have their own validity flag and primitive keys.
   return same_provenance(cache, provider, eos) && cache->rates_valid && cache->rho == rho
          && cache->T == T && cache->Ye == Ye
          && same_medium_packet(&cache->rate_medium_snapshot, medium);
@@ -201,7 +201,7 @@ static ghl_error_codes_t resolve_medium_packet(
   if(error != ghl_success) {
     return error;
   }
-  /* Only the provider context controls which reactions and corrections run. */
+  // Only the provider context controls which reactions and corrections run.
   if(!same_medium_selection(medium, &provider->medium)) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
@@ -315,8 +315,8 @@ static ghl_error_codes_t publish_recovered_rates(
   for(int species = 0; species < ghl_m1_neutrino_species_count; ++species) {
     const ghl_error_codes_t error
           = ghl_m1_validate_neutrino_rates(&candidate[species], NULL);
-    /* Equilibrium recovery scales the assembled targets by the configured
-     * recovery rate; finite factors can still overflow during that scaling. */
+    // Equilibrium recovery scales the assembled targets by the configured
+    // recovery rate; finite factors can still overflow during that scaling.
     if(error != ghl_success) {
       return error;
     }
@@ -360,8 +360,8 @@ static ghl_error_codes_t recover_failure(
   const ghl_error_codes_t target_error = ghl_m1_neutrino_rate_backend_assemble(
         0, provider->nu_x_multiplicity, rho, T, Ye, muhat, mu_e, mu_p, mu_n, X_n, X_p,
         candidate, mismatch, mismatch_valid);
-  /* A failed primary assembly does not guarantee representable mask-zero
-   * targets; underflow in the same thermodynamics can reject recovery too. */
+  // A failed primary assembly does not guarantee representable mask-zero
+  // targets; underflow in the same thermodynamics can reject recovery too.
   if(target_error != ghl_success) {
     return original_error;
   }
@@ -397,8 +397,8 @@ static ghl_error_codes_t recover_failure(
     }
   }
 
-  /* The configured equilibrium scaling above can produce invalid rates;
-   * validate the final recovery candidate before publishing any species. */
+  // The configured equilibrium scaling above can produce invalid rates;
+  // check the final result for every species before writing any output.
   if(publish_recovered_rates(candidate, rates) != ghl_success) {
     return original_error;
   }
@@ -422,9 +422,11 @@ static ghl_error_codes_t recover_failure(
 #endif
 
 #ifdef GHL_DISABLE_HDF5
-/* Preserve the public failure boundary without compiling unavailable table
+/*
+ * Preserve the public failure boundary without compiling unavailable table
  * operations. Required-pointer errors leave diagnostics unchanged; valid
- * pointers reset recovery before context/backend validation. */
+ * pointers reset recovery before context/backend validation.
+ */
 ghl_error_codes_t ghl_neutrino_rate_provider_compute_cell(
       const ghl_neutrino_rate_provider_context *restrict provider,
       ghl_neutrino_rate_provider_cache *restrict cache,
@@ -484,9 +486,9 @@ ghl_error_codes_t ghl_neutrino_rate_provider_compute_cell(
     return error;
   }
 
-  /* Resolve state-dependent medium data after the final evaluated coordinates
-   * and physical thermodynamics are known. Run the callback before the rate
-   * cache lookup so changed outputs cannot reuse stale rates. */
+  // Resolve state-dependent medium data after the final evaluated coordinates
+  // and physical thermodynamics are known. Run the callback before the rate
+  // cache lookup so changed outputs cannot reuse stale rates.
   ghl_nrpyleakage_medium resolved_medium;
   error = resolve_medium_packet(provider, eos, rho, T, Ye, &resolved_medium);
   if(error != ghl_success) {
@@ -560,7 +562,7 @@ ghl_error_codes_t ghl_neutrino_rate_provider_compute_cell(
        && !ghl_m1_neutrino_heavy_inelastic_material_supported(mu_e / T)) {
       active_mask &= ~ghl_neutrino_rate_channel_inelastic_scattering;
     }
-    /* A later cache hit may request the mismatch even if this call does not. */
+    // A later cache hit may request the mismatch even if this call does not.
     const bool need_mismatch = cache != NULL || diagnostics != NULL;
     error = ghl_m1_neutrino_rate_backend_assemble_with_medium(
           &local_medium, provider->disable_stimulated_absorption, active_mask,
@@ -576,14 +578,14 @@ ghl_error_codes_t ghl_neutrino_rate_provider_compute_cell(
           = provider->omit_heavy_inelastic_outside_material_domain
             && candidate_rates[ghl_m1_neutrino_nux].inelastic_scattering;
   }
-  /* A hit can validate the stored bundle directly. Publish only after all
-   * species pass the same checks as a fresh assembly. */
+  // Check cached rates directly on a hit. Write the result only after all
+  // species pass the same checks as a fresh assembly.
   const ghl_m1_neutrino_rates *result_rates = cache_hit ? cache->rates : candidate_rates;
   for(int species = 0; species < ghl_m1_neutrino_species_count; ++species) {
     error = ghl_m1_validate_neutrino_rates(&result_rates[species], NULL);
-    /* Fresh and cached bundles share this validation, including the required
-     * rounding mode, so a cache hit cannot publish what a fresh calculation
-     * would reject. */
+    // Apply the same checks to fresh and cached rates, including the required
+    // rounding mode, so a cache hit cannot return a value that a fresh calculation
+    // would reject.
     if(error != ghl_success) {
       return recover_failure(
             provider, diagnostics, rho, T, Ye, muhat, mu_e, mu_p, mu_n, X_n, X_p, error,
@@ -592,8 +594,8 @@ ghl_error_codes_t ghl_neutrino_rate_provider_compute_cell(
   }
 
   if(cache != NULL && !cache_hit) {
-    /* All error exits precede this point. Fill the caller's cache directly
-     * with the validated thermodynamics and material rates. */
+    // All error exits precede this point. Fill the caller's cache directly
+    // with the validated thermodynamics and material rates.
     cache->thermo_valid = true;
     cache->thermo_rho = rho;
     cache->thermo_T = T;
@@ -660,9 +662,9 @@ ghl_error_codes_t ghl_neutrino_rate_provider_compute_cell_with_inelastic_coeffic
   ghl_error_codes_t error = ghl_neutrino_rate_provider_compute_cell(
         provider, cache, diagnostics, eos, prims, material);
 #ifdef GHL_DISABLE_HDF5
-  /* The table-backed material provider fails for every argument in a no-HDF5
-   * build, so the inelastic coefficient evaluation below cannot succeed in
-   * this configuration. Argument and error behavior is unchanged. */
+  // The table-backed material provider fails for every argument in a no-HDF5
+  // build, so the inelastic coefficient evaluation below cannot succeed in
+  // this configuration. Argument and error behavior is unchanged.
   return error;
 #else
   if(error != ghl_success) {

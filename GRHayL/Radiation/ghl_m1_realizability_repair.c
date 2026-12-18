@@ -55,13 +55,13 @@ ghl_error_codes_t ghl_m1_realizability_repair(
     return error;
   }
   const double cone_factor = 1.0 - m1_params->epsilon_c;
-  /* The canonical repair uses the squared-ratio flux rescale. */
-  /* The factor below is a norm ratio.  The squared-ratio rescale places the
-   * repaired state at or below sqrt(cone_factor), not cone_factor itself. */
+  // The canonical repair uses the squared-ratio flux rescale.
+  // The factor below is a norm ratio.  The squared-ratio rescale places the
+  // repaired state at or below sqrt(cone_factor), not cone_factor itself.
   const double permitted_flux_factor = sqrt(cone_factor);
 
-  /* The ratio rejects a non-finite or non-SPD gammaUU through its own scaled
-   * Cholesky checks. */
+  // The ratio rejects a non-finite or non-SPD gammaUU through its own scaled
+  // Cholesky checks.
   double flux_factor;
   error = ghl_m1_scaled_covector_norm_ratio(
         metric->gammaUU, F_local, E_local, &flux_factor);
@@ -71,8 +71,8 @@ ghl_error_codes_t ghl_m1_realizability_repair(
   const bool flux_rescaled = flux_factor > permitted_flux_factor;
   if(flux_rescaled) {
     const double applied_scale = (cone_factor / flux_factor) / flux_factor;
-    /* The squared scale can underflow even when the repaired flux
-     * is normal. Divide each component by the flux factor twice. */
+    // The squared scale can underflow even when the repaired flux
+    // is normal. Divide each component by the flux factor twice.
     for(int i = 0; i < 3; ++i) {
       if(applied_scale < DBL_MIN) {
         F_local[i] = ((F_local[i] / flux_factor) * cone_factor) / flux_factor;
@@ -82,9 +82,9 @@ ghl_error_codes_t ghl_m1_realizability_repair(
       }
     }
 
-    /* Same metric and energy as above; the rescaled flux is finite because
-     * applied_scale is in [0,1]. Retain the norm recheck after rounding the
-     * scaled components; complete underflow gives a zero ratio. */
+    // Same metric and energy as above; the rescaled flux is finite because
+    // applied_scale is in [0,1]. Retain the norm recheck after rounding the
+    // scaled components; complete underflow gives a zero ratio.
     error = ghl_m1_scaled_covector_norm_ratio(
           metric->gammaUU, F_local, E_local, &flux_factor);
     if(error != ghl_success) {
@@ -94,8 +94,8 @@ ghl_error_codes_t ghl_m1_realizability_repair(
     if(flux_factor > permitted_flux_factor + 64.0 * DBL_EPSILON) {
       return ghl_error_m1_invalid_state;
     }
-    /* A rounded rescale can still lie just above the strict boundary
-     * used by the number current. Move inward and verify before publishing. */
+    // A rounded rescale can still lie just above the strict boundary
+    // used by the number current. Move inside the cone and check again.
     if(flux_factor > permitted_flux_factor) {
       const double inward = nextafter(permitted_flux_factor / flux_factor, 0.0);
       for(int i = 0; i < 3; ++i) {

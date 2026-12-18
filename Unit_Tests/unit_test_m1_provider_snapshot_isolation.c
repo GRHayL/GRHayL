@@ -4,8 +4,10 @@
 
 static int context_object_a;
 
-/* Distinct ISO C adapter stubs.  Never invoked; only their identity is
- * compared by ghl_neutrino_rate_provider_same_configuration. */
+/*
+ * Distinct ISO C adapter stubs.  Never invoked; only their identity is
+ * compared by ghl_neutrino_rate_provider_same_configuration.
+ */
 #ifndef GHL_DISABLE_HDF5
 static ghl_error_codes_t adapter_a(
       const ghl_eos_parameters *eos,
@@ -61,10 +63,10 @@ static ghl_neutrino_rate_provider_context make_base(void) {
 int main(void) {
 #ifndef GHL_DISABLE_HDF5
   const ghl_neutrino_rate_provider_context base = make_base();
-  /* Same snapshot: every comparison true. */
+  // Same snapshot: every comparison true.
   M1_TEST_CHECK(ghl_neutrino_rate_provider_same_configuration(&base, &base));
 
-  /* Outer scalar/toggle leaves. Each variant flips exactly one operand. */
+  // Outer scalar/toggle leaves. Each variant flips exactly one operand.
   {
     ghl_neutrino_rate_provider_context v = base;
     v.channel_mask ^= ghl_neutrino_rate_channel_nucleon_scattering;
@@ -96,7 +98,7 @@ int main(void) {
     M1_TEST_CHECK(!ghl_neutrino_rate_provider_same_configuration(&base, &v));
   }
 
-  /* Medium switch leaves. Each variant flips exactly one use_* switch. */
+  // Medium switch leaves. Each variant flips exactly one use_* switch.
   {
     ghl_neutrino_rate_provider_context v = base;
     v.medium.use_decay = false;
@@ -132,8 +134,8 @@ int main(void) {
     v.disable_stimulated_absorption = true;
     M1_TEST_CHECK(!ghl_neutrino_rate_provider_same_configuration(&base, &v));
   }
-  /* Remaining compared medium leaves: inverse-annihilation selection and
-   * pair blocking-policy switches. Each variant flips exactly one leaf. */
+  // Remaining compared medium leaves: inverse-annihilation selection and
+  // pair blocking-policy switches. Each variant flips exactly one leaf.
   {
     ghl_neutrino_rate_provider_context v = base;
     v.medium.pair_inverse ^= ghl_pair_inverse_disable_bremsstrahlung;
@@ -155,7 +157,7 @@ int main(void) {
     M1_TEST_CHECK(!ghl_neutrino_rate_provider_same_configuration(&base, &v));
   }
 
-  /* Adapter identity leaves. */
+  // Adapter identity leaves.
   {
     ghl_neutrino_rate_provider_context v = base;
     v.medium_eos_adapter = adapter_b;
@@ -168,10 +170,12 @@ int main(void) {
   }
 
 #endif
-  /* validate_provider_context adapter/context mismatch arm: adapter NULL but
-   * stored adapter context pointer non-NULL. Second operand is unused on the
-   * HDF5-disabled path; a NULL EOS also reaches this arm before the EOS
-   * validation clause. */
+  /*
+   * Check that validate_provider_context rejects a NULL adapter with a
+   * non-NULL context pointer. The second condition is unused when
+   * HDF5 is disabled. With a NULL EOS, this check also runs before
+   * EOS validation.
+   */
   {
     ghl_neutrino_rate_provider_context p = { 0 };
     p.channel_mask = ghl_neutrino_rate_channel_charged_current;
@@ -191,7 +195,7 @@ int main(void) {
     M1_TEST_CHECK(error == ghl_error_m1_microphysics_failure);
   }
 
-  /* Heavy-nucleus interpolation requires a payload and a cell on each axis. */
+  // Heavy-nucleus interpolation requires table data and a cell on each axis.
   {
     ghl_neutrino_rate_provider_context p = { 0 };
     p.channel_mask = ghl_neutrino_rate_channel_charged_current

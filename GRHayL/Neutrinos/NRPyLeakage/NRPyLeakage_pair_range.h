@@ -6,7 +6,7 @@
 
 /* Negative log of the vacancy for log odds x. */
 static inline double nrpyl_pair_softplus(double x) {
-  /* For x >= 34, log1p(exp(-x)) is below half the spacing of x. */
+  // For x >= 34, log1p(exp(-x)) is below half the spacing of x.
   return x >= 34. ? x : fmax(x, 0.) + log1p(exp(-fabs(x)));
 }
 

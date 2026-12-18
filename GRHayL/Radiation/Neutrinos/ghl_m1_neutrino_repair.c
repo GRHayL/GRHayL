@@ -33,9 +33,9 @@ static bool ghl_m1_accumulate_neutrino_repair_magnitudes(
       ghl_m1_neutrino_diagnostics *restrict diagnostics,
       const ghl_m1_neutrino_state *restrict state_before,
       const ghl_m1_neutrino_state *restrict state_after) {
-  /* These fields are magnitudes, not signed conservation deltas. Keep the
-   * accumulation in one helper so positive and negative repairs cannot
-   * cancel across calls. */
+  // These fields are magnitudes, not signed conservation deltas. Keep the
+  // accumulation in one helper so positive and negative repairs cannot
+  // cancel across calls.
   diagnostics->repair_dN += fabs(state_after->N - state_before->N);
   diagnostics->repair_dE += fabs(state_after->E - state_before->E);
   if(!isfinite(diagnostics->repair_dN) || !isfinite(diagnostics->repair_dE)) {
@@ -96,8 +96,8 @@ ghl_error_codes_t ghl_m1_neutrino_check_EN_bounds(
 }
 
 /*
- * Repair a neutrino state transactionally: apply the N floor, delegate E/F_i
- * repair to ghl_m1_realizability_repair, and publish diagnostics only after
+ * Repair a copy of the neutrino state. Apply the N floor, pass E/F_i
+ * to ghl_m1_realizability_repair, and update the diagnostics only after
  * the candidate state has been repaired successfully.
  */
 
@@ -112,12 +112,12 @@ ghl_error_codes_t ghl_m1_repair_neutrino_state(
     return ghl_error_m1_null_pointer;
   }
 
-  /* N_floor must be finite and nonnegative. */
+  // N_floor must be finite and nonnegative.
   if(!isfinite(nu_params->N_floor) || nu_params->N_floor < 0.0) {
     return ghl_error_m1_invalid_state;
   }
 
-  /* Reject nonfinite raw input before any repair is applied. */
+  // Reject nonfinite raw input before any repair is applied.
   if(!isfinite(state->N) || !isfinite(state->E)) {
     return ghl_error_m1_invalid_state;
   }
@@ -127,9 +127,9 @@ ghl_error_codes_t ghl_m1_repair_neutrino_state(
     }
   }
 
-  /* Repair is an explicit host-elected operation, but its publication is
-   * transactional: a delegated E/F repair failure leaves the caller state and
-   * every diagnostic counter exactly unchanged. */
+  // Apply the requested repair to a copy of the state.
+  // If the E/F repair fails, leave the input state and
+  // every diagnostic counter exactly unchanged.
   ghl_m1_neutrino_state candidate = *state;
   ghl_m1_neutrino_diagnostics candidate_diagnostics;
   ghl_m1_neutrino_diagnostics *candidate_diag = NULL;
@@ -138,11 +138,11 @@ ghl_error_codes_t ghl_m1_repair_neutrino_state(
     candidate_diag = &candidate_diagnostics;
   }
 
-  /* Snapshot the complete state so all repair budgets are accounted for once,
-   * after the transactional repair has succeeded. */
+  // Snapshot the complete state so all repair budgets are accounted for once,
+  // after all repairs succeed.
   const ghl_m1_neutrino_state state_pre_repair = candidate;
 
-  /* N floor */
+  // N floor
   bool N_floor_applied;
   double N_floored;
   (void)ghl_m1_apply_neutrino_number_floor(
@@ -152,7 +152,7 @@ ghl_error_codes_t ghl_m1_repair_neutrino_state(
     candidate_diag->N_floor_repairs++;
   }
 
-  /* E/F_i repair delegated to the shared M1 realizability repair. */
+  // E/F_i repair delegated to the shared M1 realizability repair.
   ghl_m1_rad_state rad_state = ghl_m1_neutrino_project_rad_state(&candidate);
 
   const ghl_error_codes_t error
@@ -161,8 +161,8 @@ ghl_error_codes_t ghl_m1_repair_neutrino_state(
     return error;
   }
 
-  /* Inputs are finite. Every changed binary64 value is a published repair,
-   * including a small floor/cone correction near zero. */
+  // Inputs are finite. Record every change in a binary64 value as a repair,
+  // including a small floor/cone correction near zero.
   candidate.E = rad_state.E;
   for(int i = 0; i < 3; i++) {
     candidate.F[i] = rad_state.F[i];

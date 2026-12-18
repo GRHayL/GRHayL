@@ -4,10 +4,12 @@
 #include <float.h>
 #include <math.h>
 
-/* Independent FD integrals: adaptive Simpson on x=t/(1-t), without
- * production opacity scaling or fitted FD functions. Test-only integration
- * verifies the E^2 model; no integration remains in the production API.
- * Cancel exp(eta) for dilute spectra; it cancels in every expected ratio. */
+/*
+ * Independent FD integrals: adaptive Simpson on x=t/(1-t), without
+ * GRHayL opacity scaling or fitted Fermi-Dirac functions. Numerical integration
+ * checks the E^2 model here. The library evaluates it without quadrature.
+ * Cancel exp(eta) for dilute spectra; it cancels in every expected ratio.
+ */
 static long double weight(long double t, int power, long double eta) {
   if(t <= 0.0L || t >= 1.0L) {
     return 0.0L;
@@ -45,8 +47,8 @@ static long double integrate(
 }
 
 static long double fd(int power, long double eta) {
-  /* Split at x=eta when present so the narrow occupied region of eta=500
-   * cannot be missed by an initially coarse transformed quadrature. */
+  // Split at x=eta when present so the narrow occupied region of eta=500
+  // cannot be missed by an initially coarse transformed quadrature.
   const long double edge = eta > 0.0L ? eta / (1.0L + eta) : 0.5L;
   const long double cuts[] = { 0.0L, edge, 1.0L };
   long double result = 0.0L;
@@ -55,16 +57,18 @@ static long double fd(int power, long double eta) {
     const long double fa = weight(a, power, eta), fm = weight(m, power, eta),
                       fb = weight(b, power, eta);
     const long double whole = (b - a) * (fa + 4.0L * fm + fb) / 6.0L;
-    /* 2e-12 is the pre-existing spectral-test accuracy target; resolve the
-     * independent integral more tightly before testing the production path. */
+    // 2e-12 is the pre-existing spectral-test accuracy target; resolve the
+    // independent integral more tightly before testing the library result.
     result += integrate(
           a, b, fa, fm, fb, whole, 2.e-14L * fmaxl(1.0L, fabsl(whole)), power, eta);
   }
   return result;
 }
 
-/* A failed spectral inversion must preserve both output slots, including
- * when a caller accidentally supplies the same slot for both results. */
+/*
+ * A failed spectral inversion must preserve both output slots, including
+ * when a caller accidentally supplies the same slot for both results.
+ */
 static int check_fd_invalid_inputs(void) {
   double first = 17.0, second = 19.0;
   const ghl_m1_neutrino_fermi_dirac_status_t invalid
@@ -92,9 +96,9 @@ static int check_fd_invalid_inputs(void) {
     }
   }
 
-  /* eta^3 still fits at 1e80, while eta^4 overflows. At DBL_MAX both
-   * moments overflow. A very dilute, energetic spectrum can also have
-   * a temperature ratio too large to represent. */
+  // eta^3 still fits at 1e80, while eta^4 overflows. At DBL_MAX both
+  // moments overflow. A very dilute, energetic spectrum can also have
+  // a temperature ratio too large to represent.
   if(ghl_m1_neutrino_fermi_dirac_integrals(1.e80, &first, &second) != invalid
      || ghl_m1_neutrino_fermi_dirac_integrals(DBL_MAX, &first, &second) != invalid
      || ghl_m1_neutrino_fermi_dirac_equilibrium(DBL_MAX, &first, &second) != invalid
@@ -111,8 +115,8 @@ static int check_fd_invalid_inputs(void) {
 
 static int check_fd_energy_range(void) {
 #if FLT_RADIX == 2 && DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024
-  /* Here F2 ~ eta^3/3 and F3 ~ eta^4/4. The two inputs
-   * straddle overflow in F3 while F2 is representable in both. */
+  // Here F2 ~ eta^3/3 and F3 ~ eta^4/4. The two inputs
+  // straddle overflow in F3 while F2 is representable in both.
   const double below = 1.4 * 0x1p256, above = 1.43 * 0x1p256;
   const double above_number = (above / 3.0) * above * above;
   double number = 0.0, energy = 0.0;
@@ -150,8 +154,8 @@ static int check_fd_energy_range(void) {
 }
 
 static int check_fd_brackets(void) {
-  /* Even 80 halvings of this loose bracket leave the upper endpoint
-   * far from the order-one solution. */
+  // Even 80 halvings of this loose bracket leave the upper endpoint
+  // far from the order-one solution.
   double eta = 7., energy = 11.;
   if(ghl_m1_neutrino_fermi_dirac_invert(false, 0., 0., -1., 1.e40, 1.e40, &eta, &energy)
            != ghl_m1_neutrino_fermi_dirac_invalid_moments
@@ -159,8 +163,8 @@ static int check_fd_brackets(void) {
     ghl_warn("Unconverged FD inversion published a result\n");
     return 1;
   }
-  /* F2(1) > 1, so the root for log(F2) = 0 lies below both adjacent
-   * bounds. Bisection rounds back to 1 and cannot reduce the residual. */
+  // F2(1) > 1, so the root for log(F2) = 0 lies below both adjacent
+  // bounds. Bisection rounds back to 1 and cannot reduce the residual.
   if(ghl_m1_neutrino_fermi_dirac_invert(
            false, 0., 0., nextafter(1., 0.), 1., 1., &eta, &energy)
            != ghl_m1_neutrino_fermi_dirac_invalid_moments
@@ -168,8 +172,8 @@ static int check_fd_brackets(void) {
     ghl_warn("Stalled FD inversion accepted an unresolved residual or changed output\n");
     return 1;
   }
-  /* Start at the classical lower bound for a highly degenerate gas.
-   * Periodic bisection should recover the Sommerfeld limit. */
+  // Start at the classical lower bound for a highly degenerate gas.
+  // Periodic bisection should recover the Sommerfeld limit.
   const double ln = log(1.e60);
   const double edge = cbrt(3.e60);
   if(ghl_m1_neutrino_fermi_dirac_invert(
@@ -200,9 +204,9 @@ static int check_fd_limits(void) {
     return 1;
   }
 
-  /* Include Newton steps that leave either end of the bracket and steps
-   * that round back to the current iterate. Check the recovered moments
-   * across both large and small physical scales. */
+  // Include Newton steps that leave either end of the bracket and steps
+  // that round back to the current iterate. Check the recovered moments
+  // across both large and small physical scales.
   const double moments[][2] = {
     { 1., 1.09299 },
     { 1., 0x1.c77ecc8555e1ep+0 },
@@ -215,8 +219,8 @@ static int check_fd_limits(void) {
   };
   for(size_t i = 0; i < sizeof moments / sizeof moments[0]; ++i) {
     const double number = moments[i][0], energy = moments[i][1];
-    /* Exponentiating the inverted logarithms converts absolute log
-     * roundoff into relative error in the moments. */
+    // Exponentiating the inverted logarithms converts absolute log
+    // roundoff into relative error in the moments.
     const double tolerance
           = DBL_EPSILON * fmax(128., 16. * fmax(fabs(log(number)), fabs(log(energy))));
     double F2, F3;
@@ -234,10 +238,12 @@ static int check_fd_limits(void) {
     }
   }
 
-  /* Deep in the Boltzmann tail the inverse-map seed lands outside the
+  /*
+   * Deep in the Boltzmann tail the inverse-map seed lands outside the
    * tabulated range and must fall back to the analytic bracket. There
    * n=2*exp(eta) and J=6*exp(eta), so eta=-80 reproduces n=2*exp(-80)
-   * with J/n=3. */
+   * with J/n=3.
+   */
   const double tail_number = 2.0 * exp(-80.0);
   if(ghl_m1_neutrino_fermi_dirac_equilibrium(tail_number, &eta, &J)
            != ghl_m1_neutrino_fermi_dirac_success
@@ -246,8 +252,8 @@ static int check_fd_limits(void) {
     ghl_warn("Boltzmann-tail equilibrium failed eta=-80 or J/n=3\n");
     return 1;
   }
-  /* Even the smallest positive number moment admits a finite-temperature
-   * Boltzmann spectrum. At J/n=3 its temperature ratio is one. */
+  // Even the smallest positive number moment admits a finite-temperature
+  // Boltzmann spectrum. At J/n=3 its temperature ratio is one.
   const double smallest_number = nextafter(0.0, 1.0);
   if(ghl_m1_neutrino_fermi_dirac_reconstruct(
            smallest_number, 3.0 * smallest_number, &theta, &eta)
@@ -257,7 +263,7 @@ static int check_fd_limits(void) {
     return 1;
   }
 
-  /* A zero-temperature massless gas has n=x_F^3/3 and J=x_F^4/4. */
+  // A zero-temperature massless gas has n=x_F^3/3 and J=x_F^4/4.
   const double fermi_edge = 2.0;
   const double n = fermi_edge * fermi_edge * fermi_edge / 3.0;
   const double minimum_J = fermi_edge * fermi_edge * fermi_edge * fermi_edge / 4.0;
@@ -287,9 +293,9 @@ int main(void) {
     ghl_warn("independent quadrature failed the exact eta=0 FD identities\n");
     return 1;
   }
-  /* Degeneracies and temperatures are the existing dilute/cold spectral-test
-   * witnesses. Heavy-only elastic scattering is exactly proportional to E^2
-   * in every microphysics configuration, making its normalized mean T^2 F5/F3. */
+  // For elastic scattering of heavy-lepton neutrinos, the opacity is
+  // proportional to E^2. Its normalized energy average is T^2 F5/F3.
+  // Check the dilute and degenerate limits at low temperatures.
   const double eta[] = { -2.0, -50.0, 500.0 };
   const double temperatures[] = { 0.1, 0.2 };
   int failures = check_fd_brackets() + check_fd_limits() + check_fd_invalid_inputs()

@@ -1,7 +1,8 @@
-/* Focused trial-state collision API regression, extracted from the validated
- * candidate source-update tests. Existing oracle tolerances are retained.
- * Pair E/F assembly checks share a GRHayL evaluator and are not an independent
- * physical-grid reference. */
+/*
+ * Check the collision terms at a trial state. The pair energy and flux
+ * checks use the same GRHayL evaluator as the source update, so they
+ * verify assembly of the terms only.
+ */
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_implicit.h"
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_inelastic.h"
 #include "../GRHayL/Radiation/ghl_m1_utils.h"
@@ -15,8 +16,8 @@ static void make_metric(
       m1_test_rng *restrict rng,
       const double lapse,
       ghl_metric_quantities *restrict metric) {
-  /* Powers of two keep the diagonal inverse and unit determinant exact while
-   * still varying the spatial geometry and all direction components. */
+  // Powers of two keep the diagonal inverse and unit determinant exact while
+  // still varying the spatial geometry and all direction components.
   const double diagonal_choices[3] = { 0.5, 1.0, 2.0 };
   const double g0 = diagonal_choices[m1_test_rng_next_u64(rng) % 3];
   const double g1 = diagonal_choices[m1_test_rng_next_u64(rng) % 3];
@@ -44,7 +45,7 @@ static void make_primitives(ghl_primitive_quantities *restrict prims) {
   prims->Y_e = 0.5;
   prims->temperature = 1.0;
   prims->entropy = 1.0;
-  /* vU is the coordinate three-velocity plus shift in the M1 convention. */
+  // vU is the coordinate three-velocity plus shift in the M1 convention.
   prims->vU[0] = 0.0;
   prims->vU[1] = 0.0;
   prims->vU[2] = 0.0;
@@ -319,10 +320,12 @@ static void test_trial_state_collision_rhs(const ghl_m1_parameters *restrict m1_
     }
   }
 
-  /* Verify a moving-fluid, pair-active isotropic comoving equilibrium. The
+  /*
+   * Verify a moving-fluid, pair-active isotropic comoving equilibrium. The
    * Eulerian moments below are a boost of J_eq and n_eq in a flat metric; test
    * the library current and closure reconstruction before using them as an
-   * equilibrium oracle. */
+   * equilibrium calculation.
+   */
   ghl_metric_quantities equilibrium_metric = { 0 };
   equilibrium_metric.lapse = 1.0;
   equilibrium_metric.lapseinv = 1.0;
@@ -461,9 +464,11 @@ static void test_trial_state_collision_rhs(const ghl_m1_parameters *restrict m1_
         "invalid pair rates changed one or more species output packets",
         case_index + 31);
 }
-/* Rest-frame pair laws give independent exact binary-power references. These
- * packets intentionally have number and energy spectra on different scales;
- * mean-energy bounds are disabled, as for the instantaneous public operator. */
+/*
+ * Rest-frame pair laws give independent exact binary-power references. These
+ * packets have number and energy spectra on different scales;
+ * mean-energy bounds are disabled, as for the instantaneous public operator.
+ */
 static void test_pair_range_and_rest_sources(const ghl_m1_parameters *params) {
   ghl_metric_quantities metric;
   ghl_initialize_metric(1, 0, 0, 0, 1, 0, 0, 1, 0, 1, &metric);
@@ -482,12 +487,12 @@ static void test_pair_range_and_rest_sources(const ghl_m1_parameters *params) {
     { { 0x1p700, 0x1p-700 }, { 0x1p-400, 0x1p400 }, { 0, 0.25, 0 }, 0, ghl_success },
     { { 1, 2 }, { 1, 1 }, { 0, 0.5, 0 }, -0.5, ghl_success },
     { { 1, 0.5 }, { 1, 1 }, { 0, 0.5, 0 }, 0.25, ghl_success },
-    /* The equilibrium product overflows, or the final occupancy product
-     * underflows, while the number source rounds to the emissivity. */
+    // The equilibrium product overflows, or the final occupancy product
+    // underflows, while the number source rounds to the emissivity.
     { { 1, 1 }, { 0x1p600, 0x1p600 }, { 0, 1, 0 }, 1, ghl_success },
     { { 0x1p-500, 1 }, { 0x1p300, 0x1p300 }, { 0, 1, 0 }, 1, ghl_success },
     { { 0x1p-500, 0x1p-500 }, { 1, 1 }, { 0, 0x1p-100, 0 }, 0x1p-100, ghl_success },
-    /* One ulp of excess occupancy leaves a subnormal net absorption. */
+    // One ulp of excess occupancy leaves a subnormal net absorption.
     { { 1, 0x1.0000000000001p0 }, { 1, 1 }, { 0, DBL_MIN, 0 }, -0x1p-1074, ghl_success },
     { { 1, 1 }, { 1, 1 }, { 0x1p-1074, 1, 0 }, 0x1p-1074, ghl_success },
     { { 4, 1 }, { 1, 1 }, { DBL_MIN, 0, 0 }, DBL_MIN, ghl_success },
@@ -537,7 +542,7 @@ static void test_pair_range_and_rest_sources(const ghl_m1_parameters *params) {
     }
   }
 
-  /* Isotropic annihilation gives Q_s = eta_s in the fluid rest frame. */
+  // Isotropic annihilation gives Q_s = eta_s in the fluid rest frame.
   for(int s = 0; s < 3; ++s) {
     state[s] = (ghl_m1_neutrino_state){ .N = s == 0 ? 0.25 : 0.5, .E = 2 };
     make_rates((ghl_m1_neutrino_species_t)s, 0, 0, 0, 1, 1, 0, 0, &rates[s]);
@@ -566,8 +571,8 @@ static void test_pair_range_and_rest_sources(const ghl_m1_parameters *params) {
         ghl_success, "one-sided pair energy spectrum", 0);
   M1_TEST_REQUIRE_CLOSE(rhs[1].E_rad_rhs, .75, 0, 0, "one-sided anue pair energy", 0);
 
-  /* At rest, Q = eta * (1 - J/J_eq) when the plasmon partner is at
-   * its equilibrium number density. Absorption alone is 2^1024. */
+  // At rest, Q = eta * (1 - J/J_eq) when the plasmon partner is at
+  // its equilibrium number density. Absorption alone is 2^1024.
   for(int s = 0; s < 2; ++s) {
     state[s] = (ghl_m1_neutrino_state){ .N = 1.0, .E = 2.0 };
     rates[s].eta_E_pair[0] = 0.0;
@@ -585,8 +590,8 @@ static void test_pair_range_and_rest_sources(const ghl_m1_parameters *params) {
     rates[s].eta_E_pair[ghl_m1_neutrino_pair_process_plasmon] = 0.0;
   }
 
-  /* In dilute radiation the forward vacancy factor rounds to (1+.5)^2.
-   * Plasmon and bremsstrahlung emission add .5 and .25. */
+  // In dilute radiation the forward vacancy factor rounds to (1+.5)^2.
+  // Plasmon and bremsstrahlung emission add .5 and .25.
   const double dilute[] = { 0x1p-100, 0x1p-600 };
   for(int i = 0; i < 2; ++i) {
     for(int s = 0; s < 2; ++s) {
@@ -693,8 +698,8 @@ static void test_collision_rejections(const ghl_m1_parameters *params) {
       nu[0].J_floor = state[0].E;
     }
     else if(mode == comoving_energy_overflow) {
-      /* The Eulerian state admits a pressure tensor, but its energy
-       * measured by counterstreaming matter exceeds DBL_MAX. */
+      // The Eulerian state admits a pressure tensor, but its energy
+      // measured by counterstreaming matter exceeds DBL_MAX.
       prims.vU[0] = 0.75;
       prims.u0 = 1.0 / sqrt(1.0 - 0.75 * 0.75);
       state[0].E = 0x1p1023;
@@ -738,8 +743,8 @@ static void test_collision_rejections(const ghl_m1_parameters *params) {
       }
     }
     else {
-      /* Each equilibrium Q=0 but absorption transfers -kappa*F momentum.
-       * Two finite -0.75*DBL_MAX contributions cannot be added in double. */
+      // Each equilibrium Q=0 but absorption transfers -kappa*F momentum.
+      // Two finite -0.75*DBL_MAX contributions cannot be added in double.
       for(int s = 0; s < 2; ++s) {
         state[s].F[0] = 0.75;
         make_rates((ghl_m1_neutrino_species_t)s, 0, DBL_MAX, 0, 1, 1, 0, 0, &rates[s]);
@@ -769,14 +774,16 @@ static void test_collision_rejections(const ghl_m1_parameters *params) {
   }
 }
 
-/* Focused pure-formula references for the exposed partner-dependent electron
+/*
+ * Focused pure-formula references for the exposed partner-dependent electron
  * inverse-pair energy extinction helper. These inputs are provider-free, so
- * powers of two give exact binary64 expected values. */
+ * powers of two give exact binary64 expected values.
+ */
 static void test_pair_energy_extinction_helper(void) {
   ghl_m1_neutrino_rates rates;
   double kappa = -1.0;
 
-  /* Zero partner occupancy contributes exactly zero absorption. */
+  // Zero partner occupancy contributes exactly zero absorption.
   memset(&rates, 0, sizeof(rates));
   rates.species = ghl_m1_neutrino_nue;
   rates.J_eq = 1.0;
@@ -786,7 +793,7 @@ static void test_pair_energy_extinction_helper(void) {
         "extinction zero partner", 3200);
   M1_TEST_REQUIRE_CLOSE(kappa, 0.0, 0.0, 0.0, "zero partner contributes zero", 3200);
 
-  /* Overdense partner sums each channel once in the direct order. */
+  // Overdense partner sums each channel once in the direct order.
   memset(&rates, 0, sizeof(rates));
   rates.species = ghl_m1_neutrino_nue;
   rates.J_eq = 1.0;
@@ -796,7 +803,7 @@ static void test_pair_energy_extinction_helper(void) {
         "extinction overdense partner", 3201);
   M1_TEST_REQUIRE_CLOSE(kappa, 1.0, 0.0, 0.0, "overdense partner extinction", 3201);
 
-  /* Overflowing per-process quotient recovers through the scaled fallback. */
+  // Overflowing per-process quotient recovers through the scaled fallback.
   memset(&rates, 0, sizeof(rates));
   rates.species = ghl_m1_neutrino_nue;
   rates.J_eq = 0.25;
@@ -806,8 +813,8 @@ static void test_pair_energy_extinction_helper(void) {
         "extinction scaled overflow recovery", 3202);
   M1_TEST_REQUIRE_CLOSE(kappa, DBL_MAX / 4.0, 0.0, 0.0, "scaled recovered value", 3202);
 
-  /* A temporary division by two discards the last bit of eta. The factor
-   * of two from the partner density makes the exact result normal again. */
+  // A temporary division by two discards the last bit of eta. The factor
+  // of two from the partner density makes the exact result normal again.
   const double eta = nextafter(DBL_MIN, 1.0);
   rates.eta_E_pair[ghl_m1_neutrino_pair_process_plasmon] = eta;
   rates.J_eq = 2.0;
@@ -822,7 +829,7 @@ static void test_pair_energy_extinction_helper(void) {
   M1_TEST_REQUIRE_CLOSE(
         kappa, eta, 0.0, 0.0, "restored partner product precision", 3202);
 
-  /* A genuinely nonrepresentable infinite quotient stays an error. */
+  // A genuinely nonrepresentable infinite quotient stays an error.
   memset(&rates, 0, sizeof(rates));
   rates.species = ghl_m1_neutrino_nue;
   rates.J_eq = 0x1p-1022;
@@ -831,8 +838,8 @@ static void test_pair_energy_extinction_helper(void) {
         ghl_m1_neutrino_pair_energy_extinction(&rates, 1.0, 1.0, &kappa),
         ghl_error_m1_invalid_state, "extinction unrepresentable quotient", 3203);
 
-  /* Summed extinction counts each pair process exactly once and composes with
-   * scalar kappa_tr into the host face transport opacity. */
+  // Summed extinction counts each pair process exactly once and composes with
+  // scalar kappa_tr into the host face transport opacity.
   memset(&rates, 0, sizeof(rates));
   rates.species = ghl_m1_neutrino_nue;
   rates.kappa_tr = 0.0625;
@@ -847,8 +854,8 @@ static void test_pair_energy_extinction_helper(void) {
   M1_TEST_REQUIRE_CLOSE(
         kappa_transport, 0x1.2p-2, 0.0, 0.0, "face transport opacity sum", 3210);
 
-  /* Active plasmon absorption needs finite positive equilibrium targets
-   * and finite nonnegative partner density. Each rejection must preserve kappa. */
+  // Active plasmon absorption needs finite positive equilibrium targets
+  // and finite nonnegative partner density. Each rejection must preserve kappa.
   memset(&rates, 0, sizeof rates);
   rates.species = ghl_m1_neutrino_nue;
   rates.eta_E_pair[ghl_m1_neutrino_pair_process_plasmon] = 0.5;
@@ -874,8 +881,8 @@ static void test_pair_energy_extinction_helper(void) {
         ghl_m1_neutrino_pair_energy_extinction(&rates, 1., 1., NULL),
         ghl_error_m1_invalid_state, "missing extinction output", 3212);
 
-  /* Inactive pair channels with a zero equilibrium target contribute zero
-   * without any division by n_eq. */
+  // Inactive pair channels with a zero equilibrium target contribute zero
+  // without any division by n_eq.
   memset(&rates, 0, sizeof(rates));
   rates.species = ghl_m1_neutrino_nue;
   M1_TEST_REQUIRE_ERROR(
@@ -884,8 +891,8 @@ static void test_pair_energy_extinction_helper(void) {
   M1_TEST_REQUIRE_CLOSE(
         kappa, 0.0, 0.0, 0.0, "inactive zero n_eq contributes zero", 3213);
 
-  /* nu_x has no electron-flavor pair fields, so its extinction is exactly zero
-   * and the four-flavor aggregation stays off this electron helper. */
+  // nu_x has no electron-flavor pair fields, so its extinction is exactly zero
+  // and the four-flavor aggregation stays off this electron helper.
   memset(&rates, 0, sizeof(rates));
   rates.species = ghl_m1_neutrino_nux;
   rates.J_eq = 2.0;
@@ -921,7 +928,7 @@ static void test_collision_radiation_jacobian(const ghl_m1_parameters *params) {
   rates[1].annihilation_vacuum = rates[0].annihilation_vacuum;
   for(int mode = 0; mode < 7; ++mode) {
     if(mode >= 5) {
-      /* Compare trial and frozen log-domain vacancies with the same bound. */
+      // Compare trial and frozen log-domain vacancies with the same bound.
       nu[1].pair_max_occupation = 0.;
       for(int s = 0; s < 2; ++s) {
         rates[s].log_annihilation
@@ -940,7 +947,7 @@ static void test_collision_radiation_jacobian(const ghl_m1_parameters *params) {
       nu[0].pair_max_occupation = .01; /* One vacancy is held at its bound. */
     }
     if(mode == 3) {
-      /* Unequal peaks give distinct derivatives on the two density legs. */
+      // Unequal peaks give distinct derivatives on the two density legs.
       nu[1].pair_max_occupation = .25;
     }
     ghl_m1_neutrino_collision_rhs base[3];
@@ -950,7 +957,7 @@ static void test_collision_radiation_jacobian(const ghl_m1_parameters *params) {
                 params, nu, &metric, &prims, state, rates, base, &prepared),
           ghl_success, "prepare exact collision trial", case_index);
     if(mode == 1) {
-      /* Compare a velocity tangent with a full perturbed closure. */
+      // Compare a velocity tangent with a full perturbed closure.
       ghl_primitive_quantities perturbed;
       ghl_m1_neutrino_collision_rhs probe[3], exact[3];
       for(int axis = 0; axis <= 3; ++axis) {
@@ -982,7 +989,7 @@ static void test_collision_radiation_jacobian(const ghl_m1_parameters *params) {
       }
       perturbed = prims;
       perturbed.vU[2] += 0x1p-27;
-      /* Only a valid, regular preparation may be reused. */
+      // Only a valid, regular preparation may be reused.
       ghl_m1_neutrino_collision_rhs saved_probe[3];
       memcpy(saved_probe, probe, sizeof probe);
       for(int i = 0; i < 8; ++i) {
@@ -1043,7 +1050,7 @@ static void test_collision_radiation_jacobian(const ghl_m1_parameters *params) {
         }
         ghl_m1_neutrino_state trial_state[3];
         memcpy(trial_state, state, sizeof trial_state);
-        /* A stale base with a large positive F.dv predicts negative J. */
+        // An inconsistent base state with a large positive F.dv predicts negative J.
         if(i == 16) {
           trial_state[0].F[2] = 0x1p32;
         }
@@ -1053,9 +1060,9 @@ static void test_collision_radiation_jacobian(const ghl_m1_parameters *params) {
                     probe),
               "unusable matter probe preparation", i);
       }
-      /* Finite but inconsistent cached moments can overflow the normal
-       * projection even with a finite positive tangent energy. With
-       * Vx=1/2 and delta Pxx=3, dJ/dw=1 and dHn/dw=W. */
+      // Finite but inconsistent cached moments can overflow the normal
+      // projection even with a finite positive tangent energy. With
+      // Vx=1/2 and delta Pxx=3, dJ/dw=1 and dHn/dw=W.
       ghl_m1_neutrino_collision_prepared extreme = prepared;
       const double W = 2. / sqrt(3.);
       extreme.geometry = (ghl_m1_collision_geometry){ .valid = true,
@@ -1144,8 +1151,8 @@ static void test_collision_radiation_jacobian(const ghl_m1_parameters *params) {
                                        plus[s].F_rad_rhs[1] - minus[s].F_rad_rhs[1],
                                        plus[s].F_rad_rhs[2] - minus[s].F_rad_rhs[2] };
         for(size_t j = 0; j < sizeof differences / sizeof differences[0]; ++j) {
-          /* Use the full transverse column's finite-difference error budget
-           * from unit_test_m1_fd_jacobian.c for both preparation paths. */
+          // Use the full transverse column's finite-difference error budget
+          // from unit_test_m1_fd_jacobian.c for both preparation paths.
           const double expected = differences[j] / spacing;
           M1_TEST_REQUIRE_CLOSE(
                 fresh_values[j], expected, 5.e-5, 3.e-6,
@@ -1182,7 +1189,7 @@ static void test_prepared_source_floors(const ghl_m1_parameters *params) {
     unsigned char before_rhs[sizeof rhs], before_prepared[sizeof prepared];
     memcpy(before_rhs, rhs, sizeof rhs);
     memcpy(before_prepared, &prepared, sizeof prepared);
-    /* Reject the second species after the first one has been prepared. */
+    // Reject the second species after the first one has been prepared.
     double *fields[]
           = { &state[1].N, &nu[1].N_floor, &nu[1].J_floor, &nu[1].Gamma_N_floor };
     const double invalid[] = { NAN, -1. };
@@ -1267,9 +1274,9 @@ static void test_collision_jacobian_guards(const ghl_m1_parameters *params) {
         "invalid Jacobian calls changed outputs", case_id);
   rates[0].kappa_a_N = saved_kappa;
 
-  /* The Jacobian can decline analytic columns for invalid fluid velocity,
-   * an invalid number current, or radiation-dependent scattering. A
-   * material-only scattering coefficient still permits the grey columns. */
+  // The Jacobian can decline analytic columns for invalid fluid velocity,
+  // an invalid number current, or radiation-dependent scattering. A
+  // material-only scattering coefficient still permits the grey columns.
   for(int mode = 0; mode < 4; ++mode) {
     ghl_primitive_quantities fluid = prims;
     ghl_m1_neutrino_parameters local_nu[3];
@@ -1327,9 +1334,9 @@ static void test_collision_jacobian_guards(const ghl_m1_parameters *params) {
   memcpy(derivatives, before_derivatives, sizeof derivatives);
   memcpy(column_valid, before_valid, sizeof column_valid);
 
-  /* The plasmon coefficients can exceed double range with finite rates
-   * and currents. Energy extinction affects every column, while a number
-   * coefficient only affects the corresponding species. */
+  // The plasmon coefficients can exceed double range with finite rates
+  // and currents. Energy extinction affects every column, while a number
+  // coefficient only affects the corresponding species.
   for(int energy_overflow = 0; energy_overflow < 2; ++energy_overflow) {
     ghl_m1_neutrino_state trial[3];
     ghl_m1_neutrino_rates packet[3];
@@ -1360,8 +1367,8 @@ static void test_collision_jacobian_guards(const ghl_m1_parameters *params) {
     }
   }
 
-  /* With zero Eulerian flux in moving matter the fallback closure has
-   * no regular radiation-pressure derivative. Number-only columns survive. */
+  // With zero Eulerian flux in moving matter the fallback closure has
+  // no regular radiation-pressure derivative. Number-only columns survive.
   const ghl_primitive_quantities moving
         = { .u0 = 1.0 / sqrt(0.96), .vU = { 0.2, 0., 0. } };
   ghl_m1_neutrino_state isotropic[3];
@@ -1379,8 +1386,8 @@ static void test_collision_jacobian_guards(const ghl_m1_parameters *params) {
           case_id + col);
   }
 
-  /* n/n_eq = 1/2, b = 1 and p = 1/4 give identical vacancy estimates.
-   * Only the electron-neutrino number column crosses the kink at rest. */
+  // n/n_eq = 1/2, b = 1 and p = 1/4 give identical vacancy estimates.
+  // Only the electron-neutrino number column crosses the kink at rest.
   rates[0].annihilation_vacuum.unblocking[0] = 1.0;
   rates[1].annihilation_vacuum = rates[0].annihilation_vacuum;
   nu[0].pair_max_occupation = .25;
@@ -1394,9 +1401,9 @@ static void test_collision_jacobian_guards(const ghl_m1_parameters *params) {
           case_id + col);
   }
   nu[0].pair_max_occupation = 0.0;
-  /* At the LTE number density the dilute fraction clips to zero. Its kink
-   * affects the number column if either the vacancy gain or the energy
-   * split depends on that fraction. Above LTE both slopes vanish. */
+  // At the LTE number density the dilute fraction clips to zero. Its kink
+  // affects the number column if either the vacancy gain or the energy
+  // split depends on that fraction. Above LTE both slopes vanish.
   for(int mode = 0; mode < 4; ++mode) {
     ghl_m1_neutrino_state trial[3];
     memcpy(trial, state, sizeof trial);
@@ -1448,8 +1455,8 @@ static void test_collision_jacobian_guards(const ghl_m1_parameters *params) {
       rates[2].omit_inelastic_outside_radiation_domain = true;
     }
     if(numerical_cases[i].singular_gamma) {
-      /* At rest Gamma_N = 1. The zero number state admits the RHS even
-       * when the current normalization is exactly at its floor. */
+      // At rest Gamma_N = 1. The zero number state admits the RHS even
+      // when the current normalization is exactly at its floor.
       trial_nu[2].Gamma_N_floor = 1.0;
     }
     ghl_m1_neutrino_collision_rhs rhs[3];
@@ -1472,8 +1479,10 @@ static void test_collision_jacobian_guards(const ghl_m1_parameters *params) {
   }
 }
 
-/* At fixed matter rates an admissible RHS can have an unrepresentable
- * derivative. The mask identifies columns for the caller's fallback. */
+/*
+ * At fixed matter rates an admissible RHS can have an unrepresentable
+ * derivative. The mask identifies columns for the caller's fallback.
+ */
 static void test_unrepresentable_pair_slopes(const ghl_m1_parameters *params) {
   ghl_metric_quantities metric;
   ghl_initialize_metric(1, 0, 0, 0, 1, 0, 0, 1, 0, 1, &metric);
@@ -1505,7 +1514,7 @@ static void test_unrepresentable_pair_slopes(const ghl_m1_parameters *params) {
         }
       }
       make_rates(s, 0.0, 0.0, 0.0, n_eq, 1.0, 0., 0., &rates[s]);
-      /* Isolate overflow of the derivative with respect to partner number. */
+      // Isolate overflow of the derivative with respect to partner number.
       rates[s].eta_N_pair[ghl_m1_neutrino_pair_process_plasmon] = number;
       rates[s].eta_E_pair[ghl_m1_neutrino_pair_process_plasmon] = energy;
       rates[s].eta_N_pair[ghl_m1_neutrino_pair_process_bremsstrahlung] = number + number;
@@ -1548,8 +1557,8 @@ static void test_log_pair_fallback(const ghl_m1_parameters *params) {
     state[s] = (ghl_m1_neutrino_state){ .N = 2., .E = 1. };
     make_rates(s, 0, 0, 0, 1, 1, 0, 0, &rates[s]);
   }
-  /* A logarithmic source can be finite even when the blocked emissivity
-   * underflows or the occupation ratio exceeds the binary64 range. */
+  // A logarithmic source can be finite even when the blocked emissivity
+  // underflows or the occupation ratio exceeds the binary64 range.
   for(int i = 0; i < 5; ++i) {
     for(int s = 0; s < 2; ++s) {
       rates[s].log_annihilation = (ghl_m1_neutrino_log_annihilation){
@@ -1570,7 +1579,7 @@ static void test_log_pair_fallback(const ghl_m1_parameters *params) {
           ghl_m1_compute_neutrino_collision_rhs(
                 params, nu, &metric, &rest, state, rates, rhs),
           ghl_success, "finite logarithmic pair source", i);
-    /* Both densities are above equilibrium, so there is no dilution gain. */
+    // Both densities are above equilibrium, so there is no dilution gain.
     for(int s = 0; s < 2; ++s) {
       M1_TEST_REQUIRE(
             rhs[s].N_rad_rhs == rates[s].eta_N_pair[ann]
@@ -1683,7 +1692,7 @@ static void test_unseeded_spectral_sources(const ghl_m1_parameters *m1_params) {
         sources.S_E == 0.0 && number_source == 0.0, "zero grey rates produced a source",
         3390);
 
-  /* Both spectral models require a number current when J is positive. */
+  // Both spectral models require a number current when J is positive.
   const ghl_m1_sources sentinel = { .S_E = 8.0, .S = { 1.0, 2.0, 3.0 } };
   for(int transported = 0; transported < 2; ++transported) {
     nu_params.transported_spectrum = transported != 0;
@@ -1753,8 +1762,8 @@ static void test_inelastic_source_range(const ghl_m1_parameters *params) {
   M1_TEST_REQUIRE(
         sources.S_E == 0.0 && number == 0.0,
         "heavy-flavor scattering changed equilibrium", 0);
-  /* At this temperature the finite inelastic drag exceeds one ulp of
-   * DBL_MAX. Adding elastic scattering overflows the total opacity. */
+  // At this temperature the finite inelastic drag exceeds one ulp of
+  // DBL_MAX. Adding elastic scattering overflows the total opacity.
   rates.kappa_tr = rates.kappa_s = DBL_MAX;
   const ghl_m1_sources saved = { .S_E = 2.0, .S = { 3.0, 4.0, 5.0 } };
   sources = saved;
@@ -1767,8 +1776,8 @@ static void test_inelastic_source_range(const ghl_m1_parameters *params) {
         memcmp(&sources, &saved, sizeof saved) == 0 && number == 6.0,
         "opacity overflow published partial interaction sources", 0);
 
-  /* With no seed particles, heavy scattering may be omitted. Absorption
-   * still gives Q = DBL_MAX * (1 - 4), outside the finite energy range. */
+  // With no seed particles, heavy scattering may be omitted. Absorption
+  // still gives Q = DBL_MAX * (1 - 4), outside the finite energy range.
   make_rates(ghl_m1_neutrino_nux, 0.0, DBL_MAX, 0.0, 1.0, 1.0, 0.0, 0.0, &rates);
   rates.inelastic_scattering = rates.omit_inelastic_outside_radiation_domain = true;
   rates.spectral.available = true;
@@ -1783,9 +1792,11 @@ static void test_inelastic_source_range(const ghl_m1_parameters *params) {
         "energy overflow published partial interaction sources", 1);
 }
 
-/* Number-source regression for the shared pair forward-factor validation and
- * the effective-rates extinction guard, driven through the transactional
- * public collision RHS so outputs stay unchanged on every rejection. */
+/*
+ * Check the pair forward factor in the number source and
+ * the extinction in the effective rates. Use the
+ * public collision RHS so outputs stay unchanged on every rejection.
+ */
 static void test_pair_forward_factor_guards(const ghl_m1_parameters *params) {
   const int case_index = 4730;
   ghl_metric_quantities metric;
@@ -1806,7 +1817,7 @@ static void test_pair_forward_factor_guards(const ghl_m1_parameters *params) {
   const ghl_m1_neutrino_collision_rhs saved[3]
         = { { .N_rad_rhs = 1.0 }, { .N_rad_rhs = 2.0 }, { .N_rad_rhs = 3.0 } };
 
-  /* Invalid pair occupancy bounds are rejected before any source exchange. */
+  // Invalid pair occupancy bounds are rejected before any source exchange.
   nu[0].pair_max_occupation = -0.1;
   memcpy(rhs, saved, sizeof rhs);
   M1_TEST_REQUIRE_ERROR(
@@ -1827,9 +1838,9 @@ static void test_pair_forward_factor_guards(const ghl_m1_parameters *params) {
         "out-of-range pair occupation published partial sources", case_index + 1);
   nu[0].pair_max_occupation = 0.0;
 
-  /* A zero pair equilibrium energy on the species carrying no pair rates is
-   * admitted by the rate validator; the partner's active pair channel still
-   * forces the forward solve, which rejects the zero equilibrium energy. */
+  // A zero pair equilibrium energy on the species carrying no pair rates is
+  // admitted by the rate validator; the partner's active pair channel still
+  // forces the forward solve, which rejects the zero equilibrium energy.
   {
     ghl_m1_neutrino_rates zero_J_eq[3];
     for(int s = 0; s < 3; ++s) {
@@ -1847,7 +1858,7 @@ static void test_pair_forward_factor_guards(const ghl_m1_parameters *params) {
           "zero pair equilibrium energy published partial sources", case_index + 2);
   }
 
-  /* Energy-asymmetric vacuum with no unblocking still admits forward work. */
+  // Energy-asymmetric vacuum with no unblocking still admits forward work.
   for(int s = 0; s < 3; ++s) {
     rates[s].annihilation_vacuum
           = (ghl_nrpyleakage_pair_vacuum){ .unblocking = { 0.0, 0.0 },
@@ -1868,8 +1879,8 @@ static void test_pair_forward_factor_guards(const ghl_m1_parameters *params) {
     rates[s].annihilation_vacuum = (ghl_nrpyleakage_pair_vacuum){ 0 };
   }
 
-  /* The energy emissivity is representable, but dividing it by the
-   * equilibrium energy overflows the reciprocal plasmon opacity. */
+  // The energy emissivity is representable, but dividing it by the
+  // equilibrium energy overflows the reciprocal plasmon opacity.
   for(int s = 0; s < 3; ++s) {
     make_rates(s, 0.0, 0.0, 0.0, 1.0, s == 0 ? DBL_MIN : 2.0, 0.0, 0.0, &rates[s]);
   }
@@ -1886,8 +1897,10 @@ static void test_pair_forward_factor_guards(const ghl_m1_parameters *params) {
         case_index + 4);
 }
 
-/* An unrepresentable number-current Lorentz factor invalidates every
- * derivative column on the prepared Jacobian path. */
+/*
+ * An unrepresentable number-current Lorentz factor invalidates every
+ * derivative column on the prepared Jacobian path.
+ */
 static void test_nonfinite_prepared_lorentz_factor(const ghl_m1_parameters *params) {
   ghl_metric_quantities metric;
   ghl_initialize_metric(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, &metric);
@@ -1933,8 +1946,8 @@ static void test_pair_blocking_and_dilute_range(const ghl_m1_parameters *params)
     state[s] = (ghl_m1_neutrino_state){ .E = 2., .N = .5 };
     make_rates(s, 0., 0., 0., 1.125, 1., 0., 0., &rates[s]);
   }
-  /* At rest, d = (n_eq - N)/n_eq. The free gain 1 + 4/1.125
-   * exceeds the lower bound 4, so its slope is -odds/n_eq. */
+  // At rest, d = (n_eq - N)/n_eq. The free gain 1 + 4/1.125
+  // exceeds the lower bound 4, so its slope is -odds/n_eq.
   state[0].N = nextafter(1.125, 0.);
   nu[0].pair_max_occupation = 1. - DBL_EPSILON;
   for(int s = 0; s < 2; ++s) {
@@ -1951,7 +1964,7 @@ static void test_pair_blocking_and_dilute_range(const ghl_m1_parameters *params)
         derivatives[0][1].N_rad_rhs, -0x1p54 / 1.125, 0., 0.,
         "free vacancy number derivative", 4813);
 
-  /* A positive extinction below binary64 range must leave outputs intact. */
+  // A positive extinction below binary64 range must leave outputs intact.
   for(int s = 0; s < 2; ++s) {
     rates[s].eta_N_pair[0] = 0.;
     rates[s].annihilation_vacuum.unblocking[0] = 0.;

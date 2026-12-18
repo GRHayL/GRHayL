@@ -32,9 +32,8 @@
 #include <unistd.h>
 
 /*
- * Error-path coverage for shared M1 validation and fatal diagnostics. The
- * test checks error-code mappings, fixture-parser rejection, and transactional
- * output preservation across shared and neutrino operations.
+ * Check M1 error codes, diagnostics and rejection of invalid reference
+ * files. Verify that failed operations leave the outputs unchanged.
  */
 
 typedef struct {
@@ -266,8 +265,8 @@ static void check_fatal_error_case(const fatal_error_case *restrict error_case) 
 
 static void check_nonfatal_codes_return(void) {
   ghl_abort_if_error(ghl_success);
-  /* Unknown codes retain the original switch's no-op behavior. Exercise both
-   * sides of the diagnostic table's index range without indexing outside it. */
+  // Unknown codes retain the original switch's no-op behavior. Exercise both
+  // sides of the diagnostic table's index range without indexing outside it.
   ghl_abort_if_error((ghl_error_codes_t)-1);
   ghl_abort_if_error((ghl_error_codes_t)INT_MAX);
 }
@@ -480,18 +479,18 @@ static void check_fixture_reader_and_comparator(void) {
     fail_test("exact synthetic pair was rejected");
   }
 
-  /* The offline replay compares one current baseline result with the
-   * trusted/perturbed THC envelope; it must not require a current perturbed
-   * endpoint. */
+  // Compare the unperturbed result with the
+  // trusted/perturbed THC envelope; it must not require a current perturbed
+  // endpoint.
   double current_baseline = 3.0 + 1.0e-13;
   if(!m1_thcm1_fixture_compare_envelope(
            record, "pointwise_a1_a2_v1", normalization, &current_baseline, &report,
            error, sizeof(error))) {
     fail_test("valid one-endpoint envelope was rejected");
   }
-  /* This discrepancy is inside the stored THC response magnitude (1.0), but
-   * outside the base A1/A2 tolerance.  The retained response must participate
-   * in acceptance. */
+  // This discrepancy is inside the stored THC response magnitude (1.0), but
+  // outside the base A1/A2 tolerance.  The retained response must participate
+  // in acceptance.
   current_baseline = 3.5;
   if(!m1_thcm1_fixture_compare_envelope(
            record, "pointwise_a1_a2_v1", normalization, &current_baseline, &report,
@@ -686,7 +685,7 @@ static void check_fixture_reader_and_comparator(void) {
   }
   record->perturbed_output[0] = saved_perturbed_output;
 
-  /* These offsets exceed the reviewed A1/A2 bounds for this unit-scale pair. */
+  // These offsets exceed the reviewed A1/A2 bounds for this unit-scale pair.
   const double state_bound = 2.0e-12 + 2.0e-10 * 4.0;
   baseline[0] = 3.0 + 2.0 * state_bound;
   if(m1_thcm1_fixture_compare_paired(
@@ -705,8 +704,8 @@ static void check_fixture_reader_and_comparator(void) {
     fail_test("common offset hidden from the response was accepted");
   }
 
-  /* Each state error is within its bound; their difference exceeds the
-   * response bound (2e-12 + 2e-10 for a unit response). */
+  // Each state error is within its bound; their difference exceeds the
+  // response bound (2e-12 + 2e-10 for a unit response).
   baseline[0] = 3.0 - state_bound / 2.0;
   perturbed[0] = 4.0 + state_bound / 2.0;
   if(m1_thcm1_fixture_compare_paired(
@@ -738,8 +737,8 @@ static void check_fixture_reader_and_comparator(void) {
            record, normalization, baseline, perturbed, &report, error, sizeof(error))) {
     fail_test("transport perturbed-endpoint discrepancy was accepted");
   }
-  /* The retained denominator floor is 1e-300: this difference is half its
-   * 2e-12 bound, even though the expected states are exactly zero. */
+  // The retained denominator floor is 1e-300: this difference is half its
+  // 2e-12 bound, even though the expected states are exactly zero.
   record->baseline_output[0] = record->perturbed_output[0] = 0.0;
   baseline[0] = perturbed[0] = 1.0e-300 * 2.0e-12 / 2.0;
   if(!m1_thcm1_transport_compare_paired(
@@ -764,7 +763,7 @@ static void check_fixture_reader_and_comparator(void) {
   }
   m1_thcm1_fixture_free(&collection);
 
-  /* Sorting for uniqueness must not reorder the caller-visible records. */
+  // Sorting for uniqueness must not reorder the caller-visible records.
   const char *const case_ids[] = { "z-case", "a-case", "m-case" };
   const char *const pair_ids[] = { "a-pair", "z-pair", "m-pair" };
   fixture_reader_case multiple = valid;
@@ -1140,7 +1139,7 @@ static void check_shared_null_and_state_contracts(void) {
      || source_tilde_S[2] != 18.0) {
     fail_test("invalid metric changed matter-coupling outputs");
   }
-  /* Each remaining lapse/volume reject arm is a separate condition. */
+  // Each remaining invalid lapse or volume is checked separately.
   const double invalid_matter_metric_values[] = { 0.0, -1.0, INFINITY };
   for(size_t variant = 0; variant < sizeof(invalid_matter_metric_values)
                                           / sizeof(invalid_matter_metric_values[0]);
@@ -1210,9 +1209,9 @@ static void check_shared_null_and_state_contracts(void) {
   require_error_code(
         ghl_m1_compute_stress_energy(&params, &metric, &rad, &closure, NULL),
         ghl_error_m1_null_pointer, "stress NULL output was accepted");
-  /* The stress-energy helper validates the lapse products itself; each
-   * invalid-lapse arm is a separate condition. Use an independently
-   * constructed admissible state/closure so only the lapse arm fires. */
+  // The stress-energy helper validates the lapse products itself; each
+  // invalid lapse is tested separately. Use a valid state and
+  // closure so that only the lapse check can fail.
   {
     const ghl_m1_rad_state admissible_rad = { .E = 1.0, .F = { 0.0, 0.0, 0.0 } };
     ghl_m1_closure isotropic_closure = { 0 };
@@ -1280,9 +1279,9 @@ static void check_shared_null_and_state_contracts(void) {
         ghl_m1_compute_harmonic_diffusion_coefficient(1.0, 0.0, &delta_l),
         ghl_error_m1_invalid_state, "harmonic nonpositive right opacity was accepted");
 
-  /* The neutrino wrappers validate the state before dereferencing any local
-   * projection or forwarding the call.  One state-NULL call covers every
-   * wrapper instance without inventing a private test seam. */
+  // The neutrino wrappers validate the state before dereferencing any local
+  // projection or forwarding the call.  One state-NULL call covers every
+  // wrapper without calling private functions.
   require_error_code(
         ghl_m1_compute_neutrino_Jthick(
               &params, &metric, &prims, NULL, &E_out, &floor_applied),
@@ -1315,9 +1314,9 @@ static void check_shared_numeric_contracts(void) {
     fail_test("numeric-contract parameter initialization failed");
   }
 
-  /* The legacy initializer clamps a product that underflows to zero to the
-   * documented DBL_MIN absolute tolerance.  All supplied inputs remain
-   * finite and strictly positive, so this exercises the public boundary. */
+  // The legacy initializer clamps a product that underflows to zero to the
+  // documented DBL_MIN absolute tolerance.  All supplied inputs remain
+  // finite and strictly positive, so this exercises the public boundary.
   const double true_min = nextafter(0.0, 1.0);
   ghl_m1_parameters tiny_params;
   if(ghl_m1_initialize(
@@ -1378,7 +1377,7 @@ static void check_shared_numeric_contracts(void) {
               &params, &metric, &bad_prims, &rad, &closure),
         ghl_error_u0_singular, "closure accepted a superluminal velocity");
 
-  /* Supplied-closure validation is shared by stress and diagnostics. */
+  // Supplied-closure validation is shared by stress and diagnostics.
   ghl_stress_energy stress = { 0 };
   ghl_m1_diagnostics diagnostics = { 0 };
   ghl_m1_closure bad_closure = closure;
@@ -1407,7 +1406,7 @@ static void check_shared_numeric_contracts(void) {
         ghl_m1_compute_diagnostics(&params, &metric, &rad, &bad_closure, &diagnostics),
         ghl_error_m1_invalid_state, "diagnostics accepted an invalid solve status");
 
-  /* Finite source inputs may still overflow the densitized publication. */
+  // Densitizing a finite source can still overflow.
   ghl_metric_quantities large_volume = metric;
   for(int i = 0; i < 3; ++i) {
     large_volume.gammaDD[i][i] = 4.0;
@@ -1492,9 +1491,9 @@ static void check_shared_numeric_contracts(void) {
         ghl_m1_compute_stress_energy(&params, &tiny_lapse, &rad, &closure, &stress),
         ghl_error_m1_invalid_metric, "stress accepted an overflowing lapse inverse");
 
-  /* A finite state may have a flux norm above one before canonical repair.
-   * The narrow but coherent metric makes original_flux_factor * E overflow,
-   * exercising the diagnostic saturation without changing the state contract. */
+  // A finite state may have a flux norm above one before repair.
+  // The narrow but coherent metric makes original_flux_factor * E overflow,
+  // exercising the diagnostic saturation while preserving the state.
   ghl_metric_quantities narrow_metric = metric;
   for(int i = 0; i < 3; ++i) {
     narrow_metric.gammaDD[i][i] = 0.25;
@@ -1510,8 +1509,8 @@ static void check_shared_numeric_contracts(void) {
     fail_test("extreme repair did not publish a finite repaired state");
   }
 
-  /* An overflowing individual reciprocal can still give a finite harmonic
-   * face coefficient when the other opacity is ordinary. */
+  // An overflowing individual reciprocal can still give a finite harmonic
+  // face coefficient when the other opacity is ordinary.
   double diffusion = 23.0;
   require_error_code(
         ghl_m1_compute_harmonic_diffusion_coefficient(true_min, 1.0, &diffusion),
@@ -1606,8 +1605,8 @@ static void check_caller_state_matrix(void) {
 
 static void check_remaining_range_and_axis_failures(void) {
   const double tiny = nextafter(0.0, 1.0);
-  /* These finite endpoints formerly failed because an intermediate
-   * reciprocal, opacity sum, or product exceeded range. */
+  // These finite endpoints formerly failed because an intermediate
+  // reciprocal, opacity sum, or product exceeded range.
   const double opacity_pairs[][2] = { { 1.0, tiny },
                                       { 0.5 / DBL_MAX, 0.5 / DBL_MAX },
                                       { DBL_MAX, DBL_MAX },
@@ -1642,8 +1641,8 @@ static void check_remaining_range_and_axis_failures(void) {
   require_error_code(
         ghl_m1_compute_face_normal_delta_l(&metric, ghl_m1_dirn0, 0.0, &value),
         ghl_error_m1_invalid_state, "zero coordinate extent");
-  /* Unit determinant, mutually inverse diagonal tensors. Coordinate extent
-   * overflow/underflow is independent of metric admissibility. */
+  // Unit determinant, mutually inverse diagonal tensors. Coordinate extent
+  // overflow/underflow is independent of metric admissibility.
   for(int case_index = 0; case_index < 2; ++case_index) {
     const double factor = case_index == 0 ? 1.0e200 : 1.0e-200;
     metric.gammaDD[0][0] = factor;
@@ -1661,7 +1660,7 @@ static void check_remaining_range_and_axis_failures(void) {
   require_error_code(
         ghl_m1_initialize(0.5, 1.0e-12, 1.0, 1.0e-6, 1.0e-10, 100, 1.0e-10, &params),
         ghl_success, "axis checks initialize");
-  /* Isolate each momentum component in the downstream-repair predicate. */
+  // Check each momentum component separately when deciding whether to repair the state.
   for(int axis = 0; axis < 3; ++axis) {
     ghl_m1_rad_state repaired = { .E = 1.0 };
     repaired.F[axis] = 2.0;
@@ -1727,9 +1726,9 @@ static void check_remaining_shared_rejections(void) {
         ghl_m1_compute_closure_with_primitives(&params, &metric, &prims, &rad, &closure),
         ghl_success, "shared rejection reference closure failed");
 
-  /* Change just the scalar metadata: the pressure remains admissible, so
-   * these calls reach the documented diagnostics metadata checks. Each
-   * rejected call must leave the caller's diagnostic packet untouched. */
+  // Change just the scalar metadata: the pressure remains admissible, so
+  // these calls reach the documented diagnostics metadata checks. Each
+  // rejected call must leave the caller's diagnostic packet untouched.
   const ghl_m1_diagnostics sentinel = { .closure_xi = -17.0, .r = -19.0 };
   ghl_m1_diagnostics diagnostics;
 #define REJECT_CLOSURE_METADATA(field, value)                                     \
@@ -1776,9 +1775,9 @@ static void check_remaining_shared_rejections(void) {
     }
   }
 
-  /* Finite curvature with alpha=2 produces an unrepresentable energy source:
-   * P:K=E*DBL_MAX by the pressure trace identity, before lapse multiplication.
-   * This checks energy rejection separately from existing momentum cases. */
+  // Finite curvature with alpha=2 produces an unrepresentable energy source:
+  // P:K=E*DBL_MAX by the pressure trace identity, before lapse multiplication.
+  // This checks energy rejection separately from existing momentum cases.
   metric.lapse = 2.0;
   metric.lapseinv = 0.5;
   metric.lapseinv2 = 0.25;
@@ -1814,11 +1813,13 @@ static void check_comoving_arithmetic_rejections(void) {
     .J = -17.0, .HU = { -1.0, -2.0, -3.0 }, .HD = { -4.0, -5.0, -6.0 }, .Hn = -19.0
   };
 
-  /* At v=4/5, W=5/3. For isotropic P and F=0, J=91E/27
+  /*
+   * At v=4/5, W=5/3. For isotropic P and F=0, J=91E/27
    * and H^x=-400E/81. E=DBL_MAX/2 overflows J; E=DBL_MAX/4
    * keeps J finite but overflows H^x. The third case has finite negative
    * J: transverse pressure and F^x=0.9 give J=(25/9)(1-1.44).
-   * All input tensors pass the public pressure/realizability validation. */
+   * All input tensors pass the public pressure/realizability validation.
+   */
   const double energies[] = { DBL_MAX / 2.0, DBL_MAX / 4.0, 1.0 };
   for(size_t k = 0; k < sizeof(energies) / sizeof(energies[0]); ++k) {
     ghl_m1_rad_state rad = { .E = energies[k] };
@@ -1882,10 +1883,12 @@ static void check_comoving_lowering_overflow(void) {
     .J = -17.0, .HU = { -1.0, -2.0, -3.0 }, .HD = { -4.0, -5.0, -6.0 }, .Hn = -19.0
   };
   for(int scenario = 0; scenario < 2; ++scenario) {
-    /* The anisotropic case keeps J and H^i finite, but lowering H^x
+    /*
+     * The anisotropic case keeps J and H^i finite, but lowering H^x
      * multiplies it by 1e8 and overflows. In the flat case, v=0.8 along
      * (1,1,1)/sqrt(3) keeps each component finite while their contraction
-     * overflows: J=91E/27 and |H_n|=320E/81 > DBL_MAX. */
+     * overflows: J=91E/27 and |H_n|=320E/81 > DBL_MAX.
+     */
     const double gxx = scenario == 0 ? 1.0e8 : 1.0;
     ghl_metric_quantities metric;
     ghl_initialize_metric(1.0, 0.0, 0.0, 0.0, gxx, 0.0, 0.0, 1.0, 0.0, 1.0, &metric);
@@ -1949,9 +1952,9 @@ static void check_scalar_boundary_rejections(void) {
   ghl_metric_quantities metric;
   ghl_initialize_metric(
         nextafter(0.0, 1.0), 0.0, 0.0, 0.0, 4.0, 0.0, 0.0, 1.0, 0.0, 1.0, &metric);
-  /* The raw-speed API validates lapse and spatial geometry; its expression
-   * reads no cached inverse lapse. Half the smallest positive double rounds
-   * to zero, although the input lapse and spatial metric are admissible. */
+  // The raw-speed API validates lapse and spatial geometry; its expression
+  // reads no cached inverse lapse. Half the smallest positive double rounds
+  // to zero, although the input lapse and spatial metric are admissible.
   double delta;
   require_error_code(
         ghl_m1_compute_face_normal_delta_l(&metric, ghl_m1_dirn0, 1.0, &delta),
@@ -1983,7 +1986,7 @@ static void check_closure_shift_overflow(void) {
   ghl_metric_quantities metric;
   m1_setup_flat_metric(&metric);
   metric.betaU[0] = 4.0;
-  /* Coordinate velocity -beta leaves Eulerian velocity exactly zero. */
+  // Coordinate velocity -beta leaves Eulerian velocity exactly zero.
   ghl_primitive_quantities prims = { .u0 = 1.0, .vU = { -4.0, 0.0, 0.0 } };
   ghl_m1_rad_state rad = { .E = 1.0, .F = { 0.5, 0.0, 0.0 } };
   ghl_m1_closure closure = { 0 };
@@ -1993,8 +1996,8 @@ static void check_closure_shift_overflow(void) {
   const ghl_m1_closure sentinel = closure;
   rad.E = DBL_MAX;
   rad.F[0] = DBL_MAX / 2.0;
-  /* F_mu n^mu=0 requires F_0=beta^i F_i=2*DBL_MAX. The
-   * admissible spatial state therefore fails in workspace construction. */
+  // F_mu n^mu=0 requires F_0=beta^i F_i=2*DBL_MAX. The
+  // admissible spatial state therefore fails in workspace construction.
   require_error_code(
         ghl_m1_compute_closure_with_primitives(&params, &metric, &prims, &rad, &closure),
         ghl_error_m1_invalid_state, "overflowing temporal flux accepted");
@@ -2005,9 +2008,9 @@ static void check_closure_shift_overflow(void) {
 
 static void check_comoving_energy_failure(void) {
   ghl_m1_parameters params;
-  /* DBL_MIN is accepted by the public epsilon_c contract, but
-   * 1 - epsilon_c rounds to one.  Thus the unit-flux state remains accepted
-   * by the realizability check and can reach the comoving-energy guard. */
+  // DBL_MIN is a valid epsilon_c, but
+  // 1 - epsilon_c rounds to one.  Thus the unit-flux state remains accepted
+  // by the realizability check and can reach the comoving-energy guard.
   require_error_code(
         ghl_m1_initialize(
               DBL_MIN, DBL_MIN, 1.0e-8, 1.0e-6, 1.0e-12, 20, 1.0e-10, &params),
@@ -2079,7 +2082,7 @@ static void check_neutrino_rate_boundaries(void) {
       }
     }
   }
-  /* Valid bundles may still need the paired-species solver. */
+  // Valid rates may still require the paired-species solver.
   ghl_m1_neutrino_rates paired[] = { valid, valid, valid };
   paired[0].eta_N_cc = 0.0;
   paired[0].kappa_a_N_cc = 0.0;
@@ -2198,13 +2201,15 @@ static void check_neutrino_repair_boundaries(void) {
         ghl_error_m1_invalid_state, "nonfinite number current accepted");
 }
 
-/* The canonical repair evaluates its scaled flux norm via the interposable
+/*
+ * The repair computes its scaled flux norm via the interposable
  * ghl_m1_finish_scaled_norm_ratio. To exercise its guarded post-repair
  * rejections without changing accepted-input behavior, this interposer
  * scripts selected ratio evaluations. Everything else delegates to
  * the library under RTLD_NEXT. Linux-only per the ELF interposition
  * requirement; macOS builds omit these cases and still run the ordinary
- * repair boundary tests. */
+ * repair boundary tests.
+ */
 #if defined(__linux__)
 #include <dlfcn.h>
 
@@ -2240,7 +2245,7 @@ ghl_error_codes_t ghl_m1_finish_scaled_norm_ratio(
     }
   }
   const int call = m1_finish_script.calls++;
-  /* Simulate a rescale landing one ulp outside the strict cone. */
+  // Simulate a rescale landing one ulp outside the strict cone.
   if(call == 1 && m1_finish_script.fail_on_call == 2) {
     *ratio = m1_finish_script.return_value;
     return ghl_success;
@@ -2255,9 +2260,11 @@ ghl_error_codes_t ghl_m1_finish_scaled_norm_ratio(
 #endif /* __linux__ */
 
 #if defined(__linux__)
-/* A nonfinite scalar retry must not replace the finite original flux
+/*
+ * A nonfinite scalar retry must not replace the finite original flux
  * or apply the retry's reduced volume to it. Interpose only on the
- * requested scaled number jump and delegate every other component. */
+ * requested scaled number jump and delegate every other component.
+ */
 static double failing_retry_speed;
 static bool retry_failed;
 
@@ -2292,7 +2299,7 @@ static void check_failed_number_flux_retry(void) {
   const ghl_m1_closure closure = { .chi = 1, .P = { { 0.0625 } } };
   const double zero[3] = { 0 };
   double N, E, F[3];
-  /* Speed 1/2 gives -DBL_MIN/4 before multiplication by volume four. */
+  // Speed 1/2 gives -DBL_MIN/4 before multiplication by volume four.
   failing_retry_speed = 2;
   const ghl_error_codes_t error = ghl_m1_compute_neutrino_rusanov_flux(
         &params, &nu, &metric, ghl_m1_dirn0, &left, &right, &closure, &closure, zero,
@@ -2313,10 +2320,12 @@ static void check_repair_post_ratio_contract(void) {
   const double permitted_flux_factor = sqrt(1.0 - params.epsilon_c);
   const double focus = nextafter(permitted_flux_factor, DBL_MAX);
 
-  /* The first norm evaluation places the flux factor strictly above the
+  /*
+   * The first norm evaluation places the flux factor strictly above the
    * permitted boundary, so the repair rescales and evaluates the norm
    * again. Scripting the second evaluation to reject exercises the
-   * guarded error return the library publishes in that case. */
+   * error the library returns in that case.
+   */
   m1_finish_script
         = (scripted_finish_context){ .calls = 0,
                                      .fail_on_call = 1,
@@ -2334,8 +2343,8 @@ static void check_repair_post_ratio_contract(void) {
     fail_test("repair skipped a scaled-norm evaluation");
   }
 
-  /* A finite post-repair ratio strictly above the rounding allowance
-   * publishes an invalid state and leaves the caller state untouched. */
+  // A finite post-repair ratio strictly above the rounding allowance
+  // signals an invalid state and leaves the input unchanged.
   m1_finish_script
         = (scripted_finish_context){ .calls = 0,
                                      .fail_on_call = 1,
@@ -2366,8 +2375,8 @@ static void check_repair_post_ratio_contract(void) {
       fail_test("failed inward adjustment changed state or skipped verification");
     }
   }
-  /* At the rounded cone boundary the direct hypot comparison passes.
-   * Failure of the strict ratio check must still reject the anchor. */
+  // At the rounded cone boundary the direct hypot comparison passes.
+  // Failure of the strict ratio check must still reject the anchor.
   const double flux[3] = { permitted_flux_factor };
   m1_finish_script
         = (scripted_finish_context){ .fail_on_call = 0,
@@ -2379,7 +2388,7 @@ static void check_repair_post_ratio_contract(void) {
   if(theta != -1 || m1_finish_script.calls != 1) {
     fail_test("invalid cone evaluation");
   }
-  /* A zero norm cannot define a pencil direction. */
+  // A zero norm cannot define a pencil direction.
   m1_finish_script = (scripted_finish_context){ .fail_on_call = 0 };
   double speed;
   ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
@@ -2392,10 +2401,12 @@ static void check_repair_post_ratio_contract(void) {
 #endif /* __linux__ */
 
 static void check_psd_congruence_overflow(void) {
-  /* The private PSD boundary uses gammaDD and P. Its Cholesky pivots are
+  /*
+   * The private PSD boundary uses gammaDD and P. Its Cholesky pivots are
    * positive and every lowered entry is finite, but rounded subnormal
    * multiplication magnifies A00 before the inverse congruence. The first
-   * B01 term then exceeds DBL_MAX before cancellation with later terms. */
+   * B01 term then exceeds DBL_MAX before cancellation with later terms.
+   */
   ghl_metric_quantities metric;
   m1_setup_flat_metric(&metric);
   metric.gammaDD[0][0] = ldexp(1.0, -1074);
@@ -2450,8 +2461,8 @@ static void check_private_norm_boundaries(void) {
           ghl_m1_scaled_norm_ratio(A, x, denominators[i], &out),
           ghl_error_m1_invalid_state, "invalid norm denominator accepted");
   }
-  /* Keep the pointer selection at runtime so the checked helper is tested,
-   * including its output contract, rather than a constant-folded NULL call. */
+  // Select the pointer at runtime to check the output on failure
+  // without the compiler folding the NULL argument into the call.
   double *volatile outputs[] = { NULL, &out };
   for(size_t i = 0; i < sizeof(outputs) / sizeof(outputs[0]); ++i) {
     require_error_code(
@@ -2481,8 +2492,8 @@ static void check_private_norm_boundaries(void) {
   require_error_code(
         ghl_m1_scaled_norm_ratio(A, x, 1, &out), ghl_error_m1_invalid_metric,
         "indefinite norm matrix accepted");
-  /* Finite entries can still produce a nonfinite Cholesky pivot: the
-   * off-diagonal factor 1/sqrt(DBL_TRUE_MIN) overflows when squared. */
+  // Finite entries can still produce a nonfinite Cholesky pivot: the
+  // off-diagonal factor 1/sqrt(DBL_TRUE_MIN) overflows when squared.
   A[0][0] = nextafter(0.0, 1.0);
   A[0][1] = A[1][0] = 1.0;
   require_error_code(
@@ -2500,15 +2511,15 @@ static void check_private_norm_boundaries(void) {
   require_error_code(
         ghl_m1_validate_closure_tensor_psd(&metric, &pressure),
         ghl_error_m1_invalid_state, "overflowing PSD factorization accepted");
-  /* An all-zero pressure tensor lowers to an all-zero matrix, so the scale
-   * gate must reject it before the eigen walk. */
+  // An all-zero pressure tensor lowers to an all-zero matrix, so the scale
+  // check must reject it before computing eigenvalues.
   m1_setup_flat_metric(&metric);
   const ghl_m1_closure zero_pressure = { 0 };
   require_error_code(
         ghl_m1_validate_closure_tensor_psd(&metric, &zero_pressure),
         ghl_error_m1_invalid_state, "zero PSD tensor accepted");
-  /* A metric at the top of double range keeps every lowered entry finite but
-   * overflows the Cholesky-transformed eigen matrix. */
+  // A metric at the top of double range keeps every lowered entry finite but
+  // overflows the Cholesky-transformed eigen matrix.
   metric.gammaDD[0][0] = metric.gammaDD[1][1] = metric.gammaDD[2][2] = 1.0e300;
   const ghl_m1_closure unit_pressure
         = { .P = { { 1.0, 0.0, 0.0 }, { 0.0, 1.0, 0.0 }, { 0.0, 0.0, 1.0 } } };
@@ -2525,8 +2536,8 @@ static void check_private_norm_boundaries(void) {
   require_error_code(
         ghl_m1_compute_eulerian_velocity(&metric, &prims, V, NULL, &W),
         ghl_error_u0_singular, "invalid velocity metric accepted");
-  /* The Eulerian-velocity guard rejects a nonpositive or nonfinite lapse
-   * before touching the metric walk. */
+  // The Eulerian-velocity guard rejects a nonpositive or nonfinite lapse
+  // before touching the metric walk.
   {
     ghl_metric_quantities lapse_metric;
     const double invalid_lapses[] = { 0.0, -1.0, NAN, INFINITY };
@@ -2538,7 +2549,7 @@ static void check_private_norm_boundaries(void) {
             ghl_error_m1_invalid_metric, "invalid velocity lapse accepted");
     }
   }
-  /* Each nonfinite operand independently bypasses compensated finite arithmetic. */
+  // Each nonfinite operand independently bypasses compensated finite arithmetic.
   for(int position = 0; position < 4; ++position) {
     double v[4] = { 1, 1, 1, 1 };
     v[position] = INFINITY;
@@ -2546,8 +2557,8 @@ static void check_private_norm_boundaries(void) {
       fail_test("infinite product difference lost infinity");
     }
   }
-  /* Public production-kernel regression: both rounded products overflow, but
-   * the physical flux difference is finite and representable. */
+  // Both rounded products overflow, but
+  // the physical flux difference is finite and representable.
   {
     const double big = ldexp(1.0, 512);
     const double below_big = nextafter(big, 0.0);
@@ -2613,7 +2624,7 @@ static void check_private_norm_boundaries(void) {
 }
 
 static void check_private_scalar_helpers_and_diagnostic_clamp(void) {
-  /* Keep all cases at one runtime call site to check every retry decision. */
+  // Keep all cases at one runtime call site to check every retry decision.
   volatile ghl_error_codes_t retry_errors[]
         = { ghl_error_m1_implicit_admissibility, ghl_error_m1_invalid_implicit_jacobian,
             ghl_error_m1_implicit_solve_failure, ghl_error_m1_invalid_state };
@@ -2670,9 +2681,9 @@ static void check_private_scalar_helpers_and_diagnostic_clamp(void) {
 }
 
 static void check_closure_covariance_boundaries(void) {
-  /* Public entry points reject these malformed inputs before covariance
-   * validation. Exercise the private validator directly, including finite
-   * inputs whose normalized moments exceed the binary64 range. */
+  // Public entry points reject these malformed inputs before covariance
+  // validation. Exercise the private validator directly, including finite
+  // inputs whose normalized moments exceed the binary64 range.
   for(int test_case = 0; test_case < 9; ++test_case) {
     ghl_metric_quantities metric;
     m1_setup_flat_metric(&metric);
@@ -2724,9 +2735,11 @@ static void check_closure_covariance_boundaries(void) {
   }
 }
 
-/* Exercise the private implicit-solve diagnostics initializer: its NULL
+/*
+ * Exercise the private implicit-solve diagnostics initializer: its NULL
  * early return must leave nothing to write, and a non-NULL call must reset a
- * dirty payload to its published defaults. */
+ * nonzero record to its default values.
+ */
 static void check_initialize_implicit_solve_diagnostics(void) {
   ghl_m1_implicit_solve_diagnostics diagnostics = { .newton_iterations = -17,
                                                     .line_search_backtracks = 19,
@@ -2749,8 +2762,10 @@ static void check_initialize_implicit_solve_diagnostics(void) {
   }
 }
 
-/* Exercise diagnostics that accept an iteration-exhausted closure and the
- * neutrino repair that publishes no diagnostics payload. */
+/*
+ * Exercise diagnostics that accept an iteration-exhausted closure and the
+ * neutrino repair with no diagnostics.
+ */
 static void check_diagnostics_exhausted_and_repair_noop_diagnostics(void) {
   ghl_m1_parameters params;
   require_error_code(
@@ -2796,8 +2811,8 @@ static void check_diagnostics_exhausted_and_repair_noop_diagnostics(void) {
     fail_test("neutrino repair modified N on the no-diagnostics path");
   }
 
-  /* Mirror the energy-floor + flux-rescale path of ghl_m1_realizability_repair
-   * on the same rad state and require the two paths to agree exactly. */
+  // Mirror the energy-floor + flux-rescale path of ghl_m1_realizability_repair
+  // on the same rad state and require the two paths to agree exactly.
   ghl_m1_rad_state rad_expected
         = { .E = input_state.E,
             .F = { input_state.F[0], input_state.F[1], input_state.F[2] } };
@@ -2819,7 +2834,7 @@ static void check_source_dispatch_failures(void) {
   require_error_code(
         ghl_m1_initialize(1e-12, 1e-12, 1e-8, 1e-6, 1e-12, 20, 1e-10, &params),
         ghl_success, "dispatcher parameters rejected");
-  /* Run failures through both explicit-thin and stiff-predictor dispatch. */
+  // Run failures through both explicit-thin and stiff-predictor dispatch.
   for(int stiff = 0; stiff < 2; ++stiff) {
     for(int scenario = 0; scenario < 7; ++scenario) {
       ghl_metric_quantities metric;
@@ -2902,8 +2917,8 @@ static bool scripted_jacobi_sweep(void *workspace) {
 }
 
 static void check_jacobi_iteration_contract(void) {
-  /* The production policy is 32 sweeps. A nonconverging sweep must exhaust
-   * that bound; convergence must stop before another sweep is requested. */
+  // The solver allows 32 sweeps. A nonconverging sweep must exhaust
+  // that bound; convergence must stop before another sweep is requested.
   jacobi_iteration_context exhausted = { 0, 0 };
   ghl_m1_jacobi_iteration_driver(&exhausted, scripted_jacobi_sweep);
   if(exhausted.calls != 32) {
@@ -2947,8 +2962,8 @@ static void check_upward_rounding_overflows(void) {
     conserved[axis + 1] = DBL_MAX;
     double before[4];
     memcpy(before, conserved, sizeof(before));
-    /* E and F remain finite and inside the cone after division. With upward
-     * rounding the reciprocal/multiply round trip overflows on publication. */
+    // E and F remain finite and inside the cone after division. With upward
+    // rounding, multiplying by the rounded reciprocal overflows the result.
     require_error_code(
           ghl_m1_newton_project_admissible(&params, &metric, conserved),
           ghl_error_m1_implicit_admissibility,
@@ -2962,8 +2977,8 @@ static void check_upward_rounding_overflows(void) {
   ghl_initialize_metric(1.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, &metric);
   const double zero[3] = { 0.0, 0.0, 0.0 };
   double corrected = -7.0, blend = -1.0;
-  /* Both finite endpoints equal DBL_MAX. Upward-rounded weighted products
-   * and their sum exceed DBL_MAX although the exact convex blend would not. */
+  // Both finite endpoints equal DBL_MAX. Upward-rounded weighted products
+  // and their sum exceed DBL_MAX although the exact convex blend would not.
   const ghl_error_codes_t error = ghl_m1_compute_diffusion_flux(
         &params, &metric, ghl_m1_dirn0, DBL_MAX, DBL_MAX, 1.0, true, 1.0, true, zero,
         1.0, zero, 2.0, 1.0, 1.0, &corrected, &blend);
@@ -3026,8 +3041,8 @@ static void check_closure_decomposition_basis(void) {
     fail_test("decomposition lost the native covariant basis at extreme metric scale");
   }
 
-  /* Both covariant bases fit at E=2^1022, but their xx difference does
-   * not. Use pressure homogeneity to check the range at unit energy. */
+  // Both covariant bases fit at E=2^1022, but their xx difference does
+  // not. Use pressure homogeneity to check the range at unit energy.
   ghl_initialize_metric(1, 0, 0, 0, 4, 0, 0, 1, 0, 1, &metric);
   const ghl_primitive_quantities boosted
         = { .vU = { 0.475 }, .u0 = 1.0 / sqrt(1.0 - 0.95 * 0.95) };
@@ -3054,8 +3069,8 @@ static void check_closure_decomposition_basis(void) {
     fail_test("unrepresentable pressure difference changed the diagnostic");
   }
 
-  /* The Eulerian fallback can publish finite contravariant pressure while
-   * its covariant isotropic basis E*gamma_xx/3 exceeds double range. */
+  // The Eulerian fallback can return finite contravariant pressure while
+  // its covariant isotropic basis E*gamma_xx/3 exceeds double range.
   const ghl_primitive_quantities slow
         = { .vU = { 0., .05 }, .u0 = 1. / sqrt(1. - .05 * .05) };
   const double energy = .8 * DBL_MAX;
@@ -3113,8 +3128,8 @@ static void check_positive_newton_admission(void) {
   metric.sqrt_detgamma = 4;
   const ghl_m1_newton_callbacks callbacks
         = { .residual = identity_residual, .jacobian = identity_jacobian };
-  /* Each initial guess is an exact root. Undensitizing by four hides
-   * the smallest nonzero input, so admission must inspect U itself. */
+  // Each initial guess is an exact root. Undensitizing by four hides
+  // the smallest nonzero input, so admission must inspect U itself.
   const double tiny = nextafter(0.0, 1.0);
   const double roots[][4] = { { 0 },       { 1 },          { -1 },           { tiny },
                               { 0, tiny }, { 0, 0, tiny }, { 0, 0, 0, tiny } };
@@ -3164,7 +3179,7 @@ static void check_beam_source_limits(void) {
     }
   }
   m1_setup_flat_metric(&metric);
-  /* Within closure roundoff, retain supplied transverse pressure. */
+  // Within closure roundoff, retain supplied transverse pressure.
   closure.P[1][1] = DBL_EPSILON;
   curv.K[1][1] = 1;
   ghl_abort_if_error(ghl_m1_compute_geometry_sources(
@@ -3180,7 +3195,7 @@ static void check_beam_source_limits(void) {
         ghl_m1_compute_stress_energy(&params, &metric, &rad, &closure, &stress),
         ghl_error_m1_invalid_state, "accepted overflowing shifted beam");
 
-  /* The norm is 2 F_x < E, but raising the index gives 4 F_x. */
+  // The norm is 2 F_x < E, but raising the index gives 4 F_x.
   ghl_initialize_metric(1, 0, 0, 0, 0.25, 0, 0, 1, 0, 1, &metric);
   rad.E = 0.75 * DBL_MAX;
   rad.F[0] = 0.3125 * DBL_MAX;

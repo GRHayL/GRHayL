@@ -35,8 +35,10 @@ extern __attribute__((target("avx2"))) __m256d _ZGVdN4v_exp(__m256d);
 #endif
 #endif
 
-/* Dimensionless E_l*p_l/scale^2 from L-m_e, also used to inspect
- * spectral coefficients. Factoring the excess resolves the endpoint root. */
+/*
+ * Dimensionless E_l*p_l/scale^2 from L-m_e, also used to inspect
+ * spectral coefficients. Factoring the excess resolves the endpoint root.
+ */
 static inline double
 nrpyl_cc_decay_phase_scaled(const double excess, const double scale) {
   if(excess <= 0.) {
@@ -79,7 +81,7 @@ static inline ghl_error_codes_t nrpyl_cc_decay_window(
   if(*hi <= 0.0) {
     return ghl_success;
   }
-  /* The positive bounds also reject an infinite window or panel count. */
+  // The positive bounds also reject an infinite window or panel count.
   const double count = ceil(*hi / step);
   if(*hi > 1.e6 || !(count >= 1. && count <= INT_MAX)) {
     return ghl_error_nrpyleakage_medium_invalid;
@@ -94,8 +96,10 @@ typedef enum {
   nrpyl_cc_decay_inverse_absorption = 2
 } nrpyl_cc_decay_mode;
 
-/* All quadrature weights and occupations are nonnegative. Check both
- * moments before publishing either one, including on the vector path. */
+/*
+ * All quadrature weights and occupations are nonnegative. Check both
+ * moments before writing either result, including in the vector calculation.
+ */
 static inline ghl_error_codes_t nrpyl_decay_publish(
       double en,
       double ee,
@@ -157,16 +161,20 @@ static inline bool nrpyl_decay_positive(double value) {
   return value > 0. && robust_isfinite(value);
 }
 
-/* Orders two and three are fixed valid keys. The fits can overflow at
- * large degeneracy, so validate their values before division. */
+/*
+ * Orders two and three are fixed valid keys. The fits can overflow at
+ * large degeneracy, so validate their values before division.
+ */
 static inline bool nrpyl_decay_normalization(double eta, double *F2, double *F3) {
   NRPyLeakage_Fermi_Dirac_integrals(2, eta, F2);
   NRPyLeakage_Fermi_Dirac_integrals(3, eta, F3);
   return nrpyl_decay_positive(*F2) && nrpyl_decay_positive(*F3);
 }
 
-/* The dilute traversal factors out the fugacity and integrates exp(-x),
- * whose number and energy integrals are 2 and 6. */
+/*
+ * The dilute traversal factors out the fugacity and integrates exp(-x),
+ * whose number and energy integrals are 2 and 6.
+ */
 static inline ghl_error_codes_t nrpyl_decay_finish_joint(
       double eta,
       double en,
@@ -186,7 +194,8 @@ static inline ghl_error_codes_t nrpyl_decay_finish_joint(
         en, ee, in / F2, ie / F3, mn, me, emission, inverse, material);
 }
 
-/* Elastic decay and inverse decay, complementary to ordinary capture.
+/*
+ * Elastic decay and inverse decay, complementary to ordinary capture.
  * sign=+1: p -> n e+ nu; sign=-1: n -> p e- antinu.
  * L=-E-sign*q > m_e. The selected mode gives a dimensionless moment.
  * Nucleon response factors and weak normalization belong to the caller.
@@ -224,8 +233,8 @@ static inline ghl_error_codes_t nrpyl_cc_decay_moments_with_logs(
   double N = 0., E = 0., log_N = -INFINITY, log_E = -INFINITY;
   for(int panel = 0; panel < panels; ++panel) {
     for(int i = 0; i < 16; ++i) {
-      /* Square the distance from each panel's upper edge. At the physical
-       * endpoint this resolves sqrt(L-m_e) without threshold cancellation. */
+      // Square the distance from each panel's upper edge. At the physical
+      // endpoint this resolves sqrt(L-m_e) without threshold cancellation.
       const double u = nrpyl_decay_nodes[i], x = hi - panel * width - width * u * u;
       const double excess = T * (panel * width + width * u * u);
       const double phase = nrpyl_cc_decay_phase_scaled(excess, T);
@@ -294,8 +303,10 @@ static inline ghl_error_codes_t nrpyl_cc_decay_moments(
   return nrpyl_cc_decay_moments_with_logs(
         T, mu_e, eta_nu, sign, q, mode, number, energy, NULL);
 }
-/* f(z) and f(-z) share exp(-|z|). Form the small occupation directly
- * rather than subtracting a rounded large occupation from one. */
+/*
+ * f(z) and f(-z) share exp(-|z|). Form the small occupation directly
+ * rather than subtracting a rounded large occupation from one.
+ */
 static inline void
 nrpyl_cc_decay_occupations(const double z, double *occupation, double *complement) {
   const double e = exp(-fabs(z)), denominator = 1.0 + e;
@@ -314,8 +325,10 @@ static inline bool nrpyl_decay_vector_window(double z0, double hi, bool avx2) {
   return fabs(z0) <= 256.0 && fabs(z0 + hi) <= 256.0 && avx2;
 }
 
-/* Eight Gauss-Legendre nodes on [0,1], with the scalar endpoint transform.
- * Dispatch calls this only for ordinary scalar leakage moments. */
+/*
+ * Eight Gauss-Legendre nodes on [0,1], with the scalar endpoint transform.
+ * Dispatch calls this only for ordinary scalar leakage moments.
+ */
 static inline __attribute__((target("avx2"), always_inline)) ghl_error_codes_t
 nrpyl_cc_decay_avx2_integrate(
       const double T,
@@ -347,15 +360,15 @@ nrpyl_cc_decay_avx2_integrate(
       const __m256d offset = _mm256_set1_pd(width) * u * u;
       const __m256d x = _mm256_set1_pd(hi - start) - offset;
       const __m256d excess = _mm256_set1_pd(start) + offset;
-      /* Phase space and both FD arguments are dimensionless here. */
+      // Phase space and both FD arguments are dimensionless here.
       const __m256d z = _mm256_set1_pd(lepton_edge_over_T) + excess, y = x - eta;
       const __m256d phase
             = (mass + excess) * _mm256_sqrt_pd(excess * (twice_mass + excess));
       const __m256d pref = _mm256_loadu_pd(weights + i) * _mm256_set1_pd(2.0)
                            * _mm256_set1_pd(width) * u * x * x * phase;
 
-      /* Set the sign bit to evaluate both exponentials at -abs(argument).
-       * Build the occupation and vacancy without subtracting from one. */
+      // Set the sign bit to evaluate both exponentials at -abs(argument).
+      // Build the occupation and vacancy without subtracting from one.
       const __m256d exp_y = _ZGVdN4v_exp(_mm256_or_pd(y, negative));
       const __m256d pos_y = _mm256_cmp_pd(y, zero, _CMP_GT_OQ);
       const __m256d norm_y = one / (one + exp_y);
@@ -408,10 +421,12 @@ nrpyl_cc_decay_avx2_integrate(
       ie += energy[lane];
     }
   }
-  /* On every node, vacancy_lepton * vacancy_nu equals
+  /*
+   * On every node, vacancy_lepton * vacancy_nu equals
    * occupation_lepton * occupation_nu * exp(z + y). Here z + y is
    * independent of the integration variable. Scale the raw inverse moments
-   * before dividing by the Fermi integrals so blocked emission stays finite. */
+   * before dividing by the Fermi integrals so blocked emission stays finite.
+   */
   if(saturated_lepton && emission != NULL) {
     const double ratio = exp(lepton_edge_over_T + hi - eta_nu);
     en = in * ratio;
@@ -429,14 +444,14 @@ static __attribute__((target("avx2"), noinline)) ghl_error_codes_t nrpyl_cc_deca
       int panels,
       double emission[2],
       double inverse[2]) {
-  /* The eight-node rule loses accuracy near a full panel at high T.
-   * Bound its dimensionless width without coarsening a finer user grid. */
+  // The eight-node rule loses accuracy near a full panel at high T.
+  // Bound its dimensionless width without coarsening a finer user grid.
   const int min_panels = (int)ceil(hi / 1.875);
   if(panels < min_panels) {
     panels = min_panels;
   }
-  /* f(z) differs from one by at most exp(-32) over the full window.
-   * The dispatcher already bounds both FD arguments and the window size. */
+  // f(z) differs from one by at most exp(-32) over the full window.
+  // The dispatcher already bounds both FD arguments and the window size.
   if(z0 + hi <= -32.0) {
     return nrpyl_cc_decay_avx2_integrate(
           T, z0, eta, hi, panels, true, emission, inverse);
@@ -446,9 +461,11 @@ static __attribute__((target("avx2"), noinline)) ghl_error_codes_t nrpyl_cc_deca
 
 #endif
 
-/* Shared traversal of inverse decay and optional blocked or material emission.
+/*
+ * Shared traversal of inverse decay and optional blocked or material emission.
  * Retain the dilute inverse normalization and use the single-mode log-domain
- * evaluator when a product enters its extreme-tail regime. */
+ * evaluator when a product enters its extreme-tail regime.
+ */
 static inline ghl_error_codes_t nrpyl_cc_decay_joint_scalar(
       const double T,
       const double mu_e,
@@ -481,11 +498,11 @@ static inline ghl_error_codes_t nrpyl_cc_decay_joint_scalar(
         nrpyl_cc_decay_occupations(x - eta_nu, &fnu, &vnu);
       }
       const double emit = vacancy * vnu, absorb = fnu * lepton;
-      /* Keep the inverse calculation on the same arithmetic path even
-       * when the caller does not request emission. */
+      // Keep the inverse calculation on the same arithmetic path even
+      // when the caller does not request emission.
       if(pref > 0.0 && (emit < 1.e-250 || absorb < 1.e-250)) {
-        /* Recompute only the requested moments, preserving the same
-         * all-or-nothing publication as the ordinary traversal. */
+        // Recompute only the requested moments, preserving the same
+        // rule as the scalar calculation. Write both results together on success.
         double *numbers[] = { &mn, &en, &in };
         double *energies[] = { &me, &ee, &ie };
         for(int mode = nrpyl_cc_decay_material_emission;
@@ -522,8 +539,10 @@ static inline ghl_error_codes_t nrpyl_cc_decay_joint_scalar(
         eta_nu, en, ee, in, ie, mn, me, emission, inverse, material);
 }
 
-/* Keep the vector dispatcher and its scalar fallback out of the leakage
- * caller. The decay-off path does not enter this function. */
+/*
+ * Keep the vector dispatcher and its scalar fallback out of the leakage
+ * caller. The decay-off path does not enter this function.
+ */
 #ifdef NRPYL_HAVE_DECAY_AVX2
 static __attribute__((noinline, unused))
 #else
@@ -556,9 +575,9 @@ ghl_error_codes_t nrpyl_cc_decay_joint_moments(
     return ghl_success;
   }
 #ifdef NRPYL_HAVE_DECAY_AVX2
-  /* Stay within the sampled window and temperature range. Both FD
-   * arguments are bounded at the endpoints, so their product never enters
-   * the scalar logarithmic path. Preserve the dilute inverse convention. */
+  // Stay within the sampled window and temperature range. Both FD
+  // arguments are bounded at the endpoints, so their product never enters
+  // the scalar logarithmic path. Preserve the dilute inverse convention.
   if(material == NULL && T >= 0.1 && T <= 50.0 && hi <= 80.0
      && NRPyLeakage_cc_quadrature_step <= 2.0 && eta_nu >= -40.0 && eta_nu <= 256.0) {
     const double edge = NRPyLeakage_m_e_c2 + sign * mu_e;

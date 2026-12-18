@@ -14,7 +14,7 @@ void ghl_pert_test_fail_conservatives(
       const ghl_conservative_quantities *restrict cons_pert) {
 
   /* Metric contractions can cancel in a small momentum component. Bound only
-   * fixture-scale roundoff by the trusted vector norm; do not raise the shared
+   * roundoff in these test data using the reference vector norm. Keep the shared
    * relative floor. This is not a forward-error bound for arbitrary metrics. */
   const double momentum_abs_tol = fmax(
         1.0e-30,

@@ -11,7 +11,7 @@
  * funcd must return the same step, residual, derivative, and error status when
  * called again at the same x. The tabulated residual meets this to within the
  * table's temperature root-finding precision, because it warm-starts from
- * harm_aux->temp_guess. Under that contract and a validate_x that depends only on
+ * harm_aux->temp_guess. With these assumptions and a validate_x that depends only on
  * its arguments, an unconverged iteration whose validated x equals x_old in every
  * component would repeat forever, so it returns ghl_error_c2p_max_iter without
  * spending the rest of the budget.

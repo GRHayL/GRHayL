@@ -4,9 +4,11 @@
 #include "ghl_m1_neutrino_implicit.h"
 #include <float.h>
 
-/* Compute the complete positive BE ratio without materializing any
+/*
+ * Compute the complete positive BE ratio without materializing any
  * range-limited product or sum. The ordinary input path keeps the established
- * direct expression in ghl_m1_update_neutrino_number_backward_euler. */
+ * direct expression in ghl_m1_update_neutrino_number_backward_euler.
+ */
 static bool scaled_backward_euler_number_endpoint(
       const double dt_alpha,
       const double kappa_a_N,
@@ -23,7 +25,7 @@ static bool scaled_backward_euler_number_endpoint(
   ghl_scaled_positive emission;
   ghl_scaled_positive absorption_product;
   double candidate = 0.0;
-  /* The public entry validates finite nonnegative inputs and positive Gamma_N. */
+  // The public entry validates finite nonnegative inputs and positive Gamma_N.
   const ghl_scaled_positive initial_number = ghl_scaled_positive_from_double(N_in);
   ghl_m1_scaled_positive_product(emission_factors, 2, &emission);
   const ghl_scaled_positive numerator
@@ -69,7 +71,7 @@ ghl_error_codes_t ghl_m1_neutrino_project_EF_sources(
       const double Q,
       ghl_m1_sources *restrict EF_sources) {
 
-  /* Callers obtain W from the validated comoving-moment calculation. */
+  // Callers obtain W from the validated comoving-moment calculation.
 
   ghl_m1_sources candidate = { 0 };
   candidate.S_E = Q * W + rates->kappa_tr * comoving->Hn;
@@ -98,7 +100,7 @@ static ghl_error_codes_t compute_EF_sources_from_closure(
       ghl_m1_sources *restrict EF_sources,
       const ghl_m1_pair_emission *pair_emission) {
 
-  /* E/F-only calls cannot reconstruct a fixed-number spectrum. */
+  // E/F-only calls cannot reconstruct a fixed-number spectrum.
   if(rates->inelastic_scattering) {
     return ghl_error_m1_microphysics_failure;
   }
@@ -128,10 +130,12 @@ ghl_error_codes_t ghl_m1_neutrino_project_interaction_sources_validated(
       double *N_source,
       const ghl_m1_neutrino_inelastic_coefficients *prepared,
       ghl_m1_neutrino_inelastic_workspace *workspace) {
-  /* The provider bundle remains matter-only. Re-evaluate the E^2 opacity
+  /*
+   * The provider supplies matter rates only. Recompute the E^2 opacity
    * weights from this exact trial's J and number current, including in FD
    * Jacobian perturbations. Do not impose off-LTE Kirchhoff identities on
-   * these private effective coefficients: material emission stays fixed. */
+   * these private effective coefficients: material emission stays fixed.
+   */
   ghl_m1_neutrino_rates effective = *rates;
   if(ghl_m1_uses_transported_opacity(nu_params, rates)) {
     ghl_m1_neutrino_opacities opacity;
@@ -175,7 +179,7 @@ ghl_error_codes_t ghl_m1_neutrino_project_interaction_sources_validated(
     return ghl_error_m1_invalid_state;
   }
   const double candidate_N = rates->eta_N - absorption_number;
-  /* Both operands are finite and nonnegative; their difference is finite. */
+  // Both operands are finite and nonnegative; their difference is finite.
 
   *EF_sources = candidate_EF;
   *N_source = candidate_N;
@@ -439,7 +443,7 @@ static ghl_error_codes_t update_number(
   if(dt_alpha < 0.0) {
     return ghl_error_m1_invalid_state;
   }
-  /* Gamma_N is a current normalization, not a fluid Lorentz factor. */
+  // Gamma_N is a current normalization, not a fluid Lorentz factor.
   const double gamma_floor = nu_params->Gamma_N_floor == 0.0 ? 64.0 * DBL_EPSILON
                                                              : nu_params->Gamma_N_floor;
   if(!isfinite(gamma_floor) || gamma_floor <= 0.0 || !isfinite(Gamma_N)
@@ -457,8 +461,8 @@ static ghl_error_codes_t update_number(
     }
   }
 
-  /* Endpoint-Gamma_N backward-Euler discretization of
-   * dN/dt = eta_N - kappa_a_N*N/Gamma_N. */
+  // Endpoint-Gamma_N backward-Euler discretization of
+  // dN/dt = eta_N - kappa_a_N*N/Gamma_N.
   const double absorption_product = dt_alpha * rates->kappa_a_N;
   const double absorption_term = absorption_product / Gamma_N;
   const double denom = 1.0 + absorption_term;
@@ -470,9 +474,9 @@ static ghl_error_codes_t update_number(
   const bool emission_underflow
         = dt_alpha > 0.0 && rates->eta_N > 0.0 && emission == 0.0;
   double candidate_N_out = 0.0;
-  /* Rate validation requires round-to-nearest: adding one to a finite
-   * nonnegative absorption term gives a finite denominator >= 1 (including
-   * DBL_MAX + 1). Division cannot overflow a finite numerator. */
+  // Rate validation requires round-to-nearest: adding one to a finite
+  // nonnegative absorption term gives a finite denominator >= 1 (including
+  // DBL_MAX + 1). Division cannot overflow a finite numerator.
   if(isfinite(absorption_product) && isfinite(absorption_term) && isfinite(emission)
      && isfinite(numer) && !absorption_underflow && !emission_underflow) {
     candidate_N_out = direct_candidate;
@@ -518,8 +522,7 @@ ghl_error_codes_t ghl_m1_neutrino_update_endpoint_number_with_policy(
     return ghl_error_m1_invalid_state;
   }
 
-  /* Keep the policy comparison and endpoint formula in one production helper
-   * so shortcut and implicit callers cannot silently diverge. */
+  // Use the same threshold and endpoint formula for both source solvers.
   const double number_factors[2] = { dt_alpha, rates->kappa_a_N };
   const double threshold_factor[1] = { thermalized_number_threshold };
   if(thermalized_number_threshold >= 0.0
@@ -527,11 +530,13 @@ ghl_error_codes_t ghl_m1_neutrino_update_endpoint_number_with_policy(
            number_factors, 2, threshold_factor, 1, true)) {
     double candidate = 0.0;
     if(rates->mean_energy > 0.0) {
-      /* Retain the established evaluation order while every intermediate is
+      /*
+       * Retain the established evaluation order while every intermediate is
        * representable, so normal-range endpoints keep their exact bits.  The
        * scaled fallback also checks finite zero results: with nonnegative
        * inputs, zero is either exact or an underflowed positive quotient.  A
-       * genuinely nonrepresentable endpoint still fails below. */
+       * genuinely nonrepresentable endpoint still fails below.
+       */
       const double direct
             = endpoint_current->Gamma_N * endpoint_current->J / rates->mean_energy;
       if(isfinite(direct) && direct != 0.0) {
@@ -540,17 +545,17 @@ ghl_error_codes_t ghl_m1_neutrino_update_endpoint_number_with_policy(
       else {
         const double numerator[2] = { endpoint_current->Gamma_N, endpoint_current->J };
         const double denominator[1] = { rates->mean_energy };
-        /* The FD-Jacobian range regressions exercise this call site's
-         * successful overflow/underflow recovery as well as rejection of
-         * a quotient outside binary64 range. */
+        // The FD-Jacobian range regressions exercise this call site's
+        // successful overflow/underflow recovery as well as rejection of
+        // a quotient outside binary64 range.
         if(!ghl_m1_neutrino_scaled_ratio_of_products(
                  numerator, 2, denominator, 1, &candidate)) {
           return ghl_error_m1_invalid_state;
         }
       }
     }
-    /* candidate is zero, a checked finite direct result, or the finite
-     * result guaranteed by scaled_ratio_of_products. */
+    // candidate is zero, a checked finite direct result, or the finite
+    // result guaranteed by scaled_ratio_of_products.
     if(number_projected != NULL) {
       *number_projected = true;
     }
@@ -595,8 +600,8 @@ ghl_error_codes_t ghl_m1_neutrino_prepare_species_current(
   }
 
   if(same_moments) {
-    /* The tensor and its comoving projection depend only on E, F and
-     * the common frame. Recompute both number fields below. */
+    // The tensor and its comoving projection depend only on E, F and
+    // the common frame. Recompute both number fields below.
     *species = *same_moments;
   }
   else {

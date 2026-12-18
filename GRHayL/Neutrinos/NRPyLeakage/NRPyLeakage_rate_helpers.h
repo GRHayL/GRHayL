@@ -91,7 +91,8 @@ nrpyl_bremsstrahlung_energy_rate(const double T, const double number_rate) {
   return NRPyLeakage_Brems_C2 * T * number_rate / NRPyLeakage_Brems_C1;
 }
 
-/* Common factors of the generated electron-positron annihilation rates.
+/*
+ * Common factors of the generated electron-positron annihilation rates.
  * The callers apply weak strengths and neutrino blocking for each flavor.
  */
 typedef struct {
@@ -219,7 +220,7 @@ static inline double nrpyl_finite_rate_or_zero(const double value) {
   return robust_isfinite(value) ? value : 0.0;
 }
 
-/** Apply the finite-output contract to every public opacity component. */
+/** Floor nonfinite opacity moments and report whether any were replaced. */
 static inline bool nrpyl_sanitize_opacities(ghl_neutrino_opacities *restrict kappa) {
   bool replaced = false;
   for(int i = 0; i < 2; i++) {
@@ -233,7 +234,7 @@ static inline bool nrpyl_sanitize_opacities(ghl_neutrino_opacities *restrict kap
   return replaced;
 }
 
-/** Apply the finite-output contract to every public luminosity component. */
+/** Set nonfinite luminosities to zero and report whether any were replaced. */
 static inline bool nrpyl_sanitize_luminosities(ghl_neutrino_luminosities *restrict lum) {
   const bool replaced = !robust_isfinite(lum->nue) || !robust_isfinite(lum->anue)
                         || !robust_isfinite(lum->nux);
@@ -243,7 +244,7 @@ static inline bool nrpyl_sanitize_luminosities(ghl_neutrino_luminosities *restri
   return replaced;
 }
 
-/** Apply the finite-output contract to both public GRMHD source terms. */
+/** Set nonfinite GRMHD source terms to zero and report whether either was replaced. */
 static inline bool
 nrpyl_sanitize_sources(double *restrict R_source, double *restrict Q_source) {
   const bool replaced = !robust_isfinite(*R_source) || !robust_isfinite(*Q_source);
@@ -283,8 +284,8 @@ static inline double nrpyl_cc_strength(void) {
  */
 static inline double
 nrpyl_cc_opacity(const double scale, const double target, const double beta_moment) {
-  /* Zero moments include inactive channels and separately recovered tails.
-   * Preserve their exact zero even when the common scale overflows. */
+  // Zero moments include inactive channels and separately recovered tails.
+  // Preserve their exact zero even when the common scale overflows.
   return beta_moment == 0.0 ? 0.0 : scale * target * nrpyl_cc_strength() * beta_moment;
 }
 

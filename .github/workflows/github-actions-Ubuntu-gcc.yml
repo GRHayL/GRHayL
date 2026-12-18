@@ -412,8 +412,12 @@ jobs:
           LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH:-}" bash .github/run_nrpyleakage_tests.sh enabled enabled
       - name: Copy test data to working directory
         run: |
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/Neutrinos/${{ matrix.test-function }}_unperturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/Neutrinos/${{ matrix.test-function }}_perturbed.bin
+          ref=main
+          if [[ "${{ matrix.test-function }}" == nrpyleakage_luminosities ]]; then
+            ref=$(cat .github/nrpyleakage-luminosities-testdata-ref)
+          fi
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${ref}/Neutrinos/${{ matrix.test-function }}_unperturbed.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${ref}/Neutrinos/${{ matrix.test-function }}_perturbed.bin
           curl -f --retry 5 -O https://stellarcollapse.org/EOS/SLy4_3335_rho391_temp163_ye66.h5.bz2 && bunzip2 SLy4_3335_rho391_temp163_ye66.h5.bz2
       - name: Run neutrinos unit test for ${{ matrix.test-function }} function
         run: |
@@ -631,7 +635,7 @@ jobs:
 
   codecov-finalize:
     name: Codecov final status
-    # The reusable workflows are intentionally skipped for GRHayLib-only changes.
+    # GRHayLib-only changes skip the reusable workflows. Still report coverage.
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     needs:
       - changed-paths

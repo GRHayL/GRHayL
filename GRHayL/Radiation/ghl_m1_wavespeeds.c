@@ -24,9 +24,9 @@ ghl_error_codes_t ghl_m1_compute_raw_lightcone_speeds(
   }
   double minus = fma(-lapse, root, -shift);
   double plus = fma(lapse, root, -shift);
-  /* Near a stationary characteristic the sign determines which HLL
-   * speed is clipped. Recover the square-root residual before cancellation.
-   * Binary scaling keeps the residual normal even for tiny gamma. */
+  // Near a stationary characteristic the sign determines which HLL
+  // speed is clipped. Recover the square-root residual before cancellation.
+  // Binary scaling keeps the residual normal even for tiny gamma.
   if(fabs(scale - fabs(shift)) < 0.5 * scale) {
     int exponent;
     const double r = frexp(root, &exponent);
@@ -66,14 +66,14 @@ ghl_error_codes_t ghl_m1_compute_thin_limit_characteristic_speed(
     return error;
   }
   const double clight = fmax(fabs(s_minus_raw), fabs(s_plus_raw));
-  /* Default to the conservative light-cone estimate. */
+  // Default to the conservative light-cone estimate.
   *signal_speed = clight;
   const double E = rad_state->E;
   if(!isfinite(E) || E <= 0.0) {
     return ghl_success;
   }
-  /* The projection depends only on direction. Normalize before raising
-   * the index so neither very bright nor very faint beams lose it. */
+  // The projection depends only on direction. Normalize before raising
+  // the index so neither very bright nor very faint beams lose it.
   double scale = 0.0;
   for(int i = 0; i < 3; ++i) {
     if(!isfinite(rad_state->F[i])) {
@@ -84,7 +84,7 @@ ghl_error_codes_t ghl_m1_compute_thin_limit_characteristic_speed(
   if(scale == 0.0) {
     return ghl_success;
   }
-  /* A binary scale preserves the input ratios through cancellation. */
+  // A binary scale preserves the input ratios through cancellation.
   scale = scalbn(1.0, ilogb(scale));
   double direction_cov[3];
   for(int i = 0; i < 3; ++i) {
@@ -96,9 +96,9 @@ ghl_error_codes_t ghl_m1_compute_thin_limit_characteristic_speed(
      || !(norm > 0.0)) {
     return ghl_success;
   }
-  /* A malformed metric or state can now yield a finite direction even
-   * when the flux lies far outside the realizability cone. Retain the
-   * conservative fallback, allowing roundoff at the beam boundary. */
+  // A malformed metric or state can now yield a finite direction even
+  // when the flux lies far outside the realizability cone. Retain the
+  // conservative fallback, allowing roundoff at the beam boundary.
   if(norm > (1.0 + 64.0 * DBL_EPSILON) * (E / scale)) {
     return ghl_success;
   }
@@ -116,8 +116,8 @@ ghl_error_codes_t ghl_m1_compute_thin_limit_characteristic_speed(
   }
   double projected_speed = metric_face->lapse * n_d;
   if(lost_direction || (projection != 0.0 && fabs(n_d) < DBL_MIN)) {
-    /* Apply the lapse before rounding a nearly transverse component.
-     * Combine exponents so the intermediate direction need not fit. */
+    // Apply the lapse before rounding a nearly transverse component.
+    // Combine exponents so the intermediate direction need not fit.
     const double flux_norm = scale * norm;
     if(!isfinite(flux_norm) || flux_norm <= 0.0) {
       return ghl_success;

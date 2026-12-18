@@ -84,7 +84,7 @@ def cold_degenerate_factors(T, eta, sign, target, energy_nodes, angle_nodes):
 
 
 def literal(value):
-    # Retain the accepted prototype's nine-digit log-node quantization before
+    # Keep the original nine-digit rounding of the logarithmic nodes before
     # conversion to positive factors. This is offline provenance, not a
     # runtime logarithmic interpolation or an extra physical approximation.
     value = np.exp(float(format(float(np.log(value)), '.9g')))

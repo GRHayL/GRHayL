@@ -19,7 +19,7 @@ static double heavy_nucleus(replay *r) {
   double opacity = NAN;
   require_success(
         r, nrpyl_coherent_scattering_coefficient(&medium, rho, 0., 0., &opacity));
-  /* Compare two evaluations of the same point-target formula. */
+  // Compare two evaluations of the same point-target formula.
   const double u = DBL_EPSILON / 2;
   return compare(r, opacity * energy * energy, reference, 32 * u / (1 - 32 * u));
 }
@@ -209,7 +209,7 @@ static double thermal_pair_matched(replay *r) {
           "Invalid thermal-pair comparison in %s at row %llu\n", r->path,
           (unsigned long long)r->row);
   }
-  /* The panel holds rho, Ye, and the neutrino LTE degeneracies fixed. */
+  // The panel holds rho, Ye, and the neutrino LTE degeneracies fixed.
   const double rho = 1.e12 / NRPyLeakage_units_geom_to_cgs_D;
   const double ye = .1;
   pair_mue = pair_muhat = T * degeneracy;
@@ -275,8 +275,8 @@ static const ghl_eos_parameters reference_eos = { .eos_type = ghl_eos_tabulated,
 static double capture_ratio_max;
 
 static double shifted_capture(replay *r) {
-  /* Independent NuRates shifted/unshifted ratios for the pinned LS220
-   * endpoints, ordered by species (nue, anue) and moment (number, energy). */
+  // Independent NuRates shifted/unshifted ratios for the LS220
+  // endpoints, ordered by species (nue, anue) and moment (number, energy).
   static const struct {
     uint64_t ye_index, T_index, rho_index;
     double ratio[2][2];
@@ -375,7 +375,7 @@ static double grey_pair(replay *r) {
   for(int s = 0; s < 2; ++s) {
     peak[s] = read_double(r);
   }
-  /* Each pair varies occupation, the inverse selector, T or mu_e. */
+  // Each pair varies occupation, the inverse selector, T or mu_e.
   switch(r->row) {
     case 2:
       r->varied_input = peak[0];
@@ -437,7 +437,7 @@ static double grey_pair(replay *r) {
   for(int i = 0; i < 13; ++i) {
     const double expected = read_double(r);
     const double tol = i >= 11 ? 1.4e-3 : process ? 4096. * DBL_EPSILON : 4.2e-4;
-    /* Separately rounded subnormal totals may differ by one quantum. */
+    // Separately rounded subnormal totals may differ by one quantum.
     if(expected != 0. && fabs(expected) < DBL_MIN
        && (fabs(expected) > 2. * nextafter(0., 1.) || i == 3 || i == 10)
        && fabs(values[i] - expected) <= nextafter(0., 1.)) {
@@ -472,7 +472,7 @@ static double pairs(replay *r) {
     compare(r, source.extinction[s], 0., 0.);
     compare(r, source.energy_source[s], coeff.eta_E[s][0], 0.);
   }
-  /* The two archived grey loss prescriptions quantify the model discrepancy. */
+  // The two archived grey loss prescriptions quantify the model discrepancy.
   const double archived_loss = coeff.eta_N[0] * (radiation.J[0] / coeff.J_eq[0])
                                * (radiation.J[1] / coeff.J_eq[1]);
   compare(r, row.expected[1][0], archived_loss, 1.e-11);

@@ -33,8 +33,8 @@ ghl_error_codes_t ghl_m1_closure_private_evaluate_invariant(
   }
 
   const double candidate_residual = J * J * xi * xi - clipped_H2;
-  /* In production, scale=max(J^2,abs(H2)) and xi is in [0,1], so both
-   * residual terms are bounded by scale and this quotient cannot overflow. */
+  // Here scale=max(J^2,abs(H2)) and xi is in [0,1], so both
+  // residual terms are bounded by scale and this quotient cannot overflow.
   const double candidate_normalized_residual = fabs(candidate_residual) / scale;
   const double candidate_physical_xi = sqrt(clipped_H2) / J;
   if(!isfinite(candidate_physical_xi)) {
@@ -47,9 +47,11 @@ ghl_error_codes_t ghl_m1_closure_private_evaluate_invariant(
   return ghl_success;
 }
 
-/* Orthogonality gives H_n = -V_i H^i. For a large boost the
+/*
+ * Orthogonality gives H_n = -V_i H^i. For a large boost the
  * longitudinal part of H_i H^i survives with weight 1/W^2. Evaluate
- * it separately to avoid subtracting two nearly equal squares. */
+ * it separately to avoid subtracting two nearly equal squares.
+ */
 static double boosted_flux_norm_squared(
       const ghl_metric_quantities *metric,
       const double VU[3],
@@ -68,7 +70,7 @@ static double boosted_flux_norm_squared(
 
 static double
 minerbo_flux_norm_squared(const minerbo_workspace *ws, const double HU[3]) {
-  /* Keep the primary root's residual gate at the binary64 light cone. */
+  // Use direct contraction for W <= 2 or when 1/W^2 is at most machine epsilon.
   if(ws->W > 2.0 && 1.0 / SQR(ws->W) > DBL_EPSILON) {
     return boosted_flux_norm_squared(ws->metric, ws->VU, ws->VD, ws->W, HU);
   }
@@ -86,9 +88,9 @@ static ghl_error_codes_t evaluate_minerbo(
       minerbo_workspace *restrict ws,
       const double xi,
       ghl_m1_closure_evaluation *restrict evaluation) {
-  /* Every caller supplies an endpoint or an iterate inside [0,1]. */
+  // Every caller supplies an endpoint or an iterate inside [0,1].
   const double chi = minerbo_chi(xi);
-  /* minerbo_chi maps that closed interval into [1/3,1]. */
+  // minerbo_chi maps that closed interval into [1/3,1].
   const double dthin = 0.5 * (3.0 * chi - 1.0);
   const double dthick = 1.5 * (1.0 - chi);
 
@@ -115,9 +117,9 @@ static ghl_error_codes_t evaluate_minerbo(
   double F_con[3];
   memcpy(F_con, ws->FU, sizeof F_con);
   if(ws->FD[1] == 0.0 && ws->FD[2] == 0.0 && ws->FD[3] == 0.0 && ws->W * ws->W > 1.5) {
-    /* At zero flux H is parallel to V. With q=1/W^2 the thick
-     * longitudinal pressure is E(3q-2)/(2+q) and the thin dyad vanishes.
-     * Form H^2 = v^2 (J + P_parallel)^2 without subtracting O(W^2 J^2). */
+    // At zero flux H is parallel to V. With q=1/W^2 the thick
+    // longitudinal pressure is E(3q-2)/(2+q) and the thin dyad vanishes.
+    // Form H^2 = v^2 (J + P_parallel)^2 without subtracting O(W^2 J^2).
     const double q = 1.0 / (ws->W * ws->W);
     const double E = scaled_energy ? 1.0 : energy_scale;
     J = E * (dthin / q + dthick * 3.0 * (2.0 - q) / (2.0 + q));
@@ -125,10 +127,12 @@ static ghl_error_codes_t evaluate_minerbo(
     scale = fmax(J * J, H2);
   }
   else if(ws->aligned_boost) {
-    /* Boost each basis before interpolation. Contracting a rounded
+    /*
+     * Boost each basis before interpolation. Contracting a rounded
      * pressure loses the small E - 2 F.V + P(V,V) in a fast flow.
      * In units of E let A = 1 - F.V/E and D = 1 - F^2/E^2.
-     * Then q J_thin = A^2 + D (1-A)^2/(1-D), q = 1/W^2. */
+     * Then q J_thin = A^2 + D (1-A)^2/(1-D), q = 1/W^2.
+     */
     const double A = ws->energy_gap, D = ws->flux_deficit;
     const double q = 1.0 / SQR(ws->W);
     const double thin_J = (SQR(A) + D * SQR(1.0 - A) / (1.0 - D)) / q;
@@ -141,16 +145,18 @@ static ghl_error_codes_t evaluate_minerbo(
       const double thick_H = fma(-ws->W * ws->VU[i], A + thick_Jo3, F / ws->W);
       HU[i] = dthin * thin_H + dthick * thick_H;
     }
-    /* At the thick endpoint, cancellation in H can otherwise send
-     * an isotropic state to the streaming root at large W. */
+    // At the thick endpoint, cancellation in H can otherwise send
+    // an isotropic state to the streaming root at large W.
     H2 = xi == 0.0 && ws->isotropic_flux ? 0.0 : minerbo_flux_norm_squared(ws, HU);
     scale = fmax(J * J, fabs(H2));
   }
   else if(xi == 0.0) {
-    /* Recover the thick moments directly from E/F, not by boosting the
+    /*
+     * Recover the thick moments directly from E/F, not by boosting the
      * rounded pressure back: that contraction amplifies pressure roundoff
      * by W^2 and can miss an otherwise acceptable zero endpoint. Work in
-     * units of E so both energy-square limits use the same endpoint rule. */
+     * units of E so both energy-square limits use the same endpoint rule.
+     */
     double FdotV_over_E = 0.0;
     for(int i = 0; i < 3; ++i) {
       FdotV_over_E += (ws->FD[i + 1] / energy_scale) * ws->VU[i];
@@ -168,8 +174,8 @@ static ghl_error_codes_t evaluate_minerbo(
     }
     H2 = minerbo_flux_norm_squared(ws, HU_over_E);
     if(!scaled_energy) {
-      /* Brent compares signed residuals from different trial points. Keep
-       * the same physical units as the non-endpoint evaluations. */
+      // Brent compares signed residuals from different trial points. Keep
+      // the same physical units as the non-endpoint evaluations.
       J *= energy_scale;
       H2 = (H2 * energy_scale) * energy_scale;
     }
@@ -200,14 +206,14 @@ static ghl_error_codes_t evaluate_minerbo(
       HU[i] = ws->W * (F_con[i] - PijVj_acc - J * ws->VU[i]);
     }
     H2 = minerbo_flux_norm_squared(ws, HU);
-    /* The residual J^2 xi^2 - H^2 is bounded by J^2 (H <= J), and J can be
-     * far below E for flux along a fast flow, so J^2 is the natural scale. */
+    // The residual J^2 xi^2 - H^2 is bounded by J^2 (H <= J), and J can be
+    // far below E for flux along a fast flow, so J^2 is the natural scale.
     scale = fmax(J * J, fabs(H2));
   }
   else {
-    /* The comoving consistency equation is homogeneous in radiation energy.
-     * Evaluate it after dividing the stress tensor by E so its residual scale
-     * remains representable when E^2 underflows or overflows. */
+    // The comoving consistency equation is homogeneous in radiation energy.
+    // Evaluate it after dividing the stress tensor by E so its residual scale
+    // remains representable when E^2 underflows or overflows.
     for(int i = 0; i < 3; ++i) {
       F_con[i] /= energy_scale;
     }
@@ -236,8 +242,8 @@ static ghl_error_codes_t evaluate_minerbo(
     H2 = minerbo_flux_norm_squared(ws, HU_over_E);
     scale = fmax(J * J, fabs(H2));
   }
-  /* A boost can make J^2 subnormal even when E^2 is normal. Restart
-   * in units of E before a rounded-zero H^2 selects the thick endpoint. */
+  // A boost can make J^2 subnormal even when E^2 is normal. Restart
+  // in units of E before a rounded-zero H^2 selects the thick endpoint.
   if(!scaled_energy
      && (!isfinite(J) || !isfinite(H2) || !isfinite(scale) || scale < DBL_MIN)) {
     ws->scaled_residual = true;
@@ -252,10 +258,12 @@ ghl_error_codes_t ghl_m1_closure_private_eulerian_pressure(
       const double flux_factor,
       double P[3][3],
       double *restrict chi_out) {
-  /* This is an admissibility fallback only. The primary closure remains the
+  /*
+   * This is an admissibility fallback only. The primary closure remains the
    * covariant four-dimensional Minerbo construction above. The public closure
    * entry validated this metric and realizability state and supplied that
-   * validation's flux factor, already bounded by the tolerated cone. */
+   * validation's flux factor, already bounded by the tolerated cone.
+   */
 
   double direction[3] = { 0.0, 0.0, 0.0 };
   double F_scale = 0.0;
@@ -272,7 +280,7 @@ ghl_error_codes_t ghl_m1_closure_private_eulerian_pressure(
     for(int i = 0; i < 3; ++i) {
       scaled_norm_sq += F_scaled[i] * F_scaled_con[i];
     }
-    /* The validated finite SPD metric makes this normalized norm positive. */
+    // The validated finite SPD metric makes this normalized norm positive.
     const double scaled_norm = sqrt(scaled_norm_sq);
     for(int i = 0; i < 3; ++i) {
       direction[i] = F_scaled_con[i] / scaled_norm;
@@ -295,10 +303,12 @@ ghl_error_codes_t ghl_m1_closure_private_construct_eulerian_pressure(
   const double dthick = 1.5 * (1.0 - chi);
   for(int i = 0; i < 3; ++i) {
     for(int j = 0; j < 3; ++j) {
-      /* Parenthesize the dyad. Multiplication associates left to right, so
+      /*
+       * Parenthesize the dyad. Multiplication associates left to right, so
        * dthin*d[i]*d[j] evaluates as (dthin*d[i])*d[j], which does not equal
        * (dthin*d[j])*d[i]. Grouping the commutative factor first keeps this
-       * term bit-identical under an index swap. */
+       * term bit-identical under an index swap.
+       */
       P[i][j] = energy
                 * (dthin * (direction[i] * direction[j]) + dthick * gammaUU[i][j] / 3.0);
       if(!isfinite(P[i][j])) {
@@ -306,11 +316,13 @@ ghl_error_codes_t ghl_m1_closure_private_construct_eulerian_pressure(
       }
     }
   }
-  /* Symmetrize exactly, as the primary construction in evaluate_minerbo does.
+  /*
+   * Symmetrize exactly, as the primary construction in evaluate_minerbo does.
    * The grouping above removes the association-order asymmetry, but the metric
    * validator accepts a gammaUU that is symmetric only to its 64*DBL_EPSILON
    * bound, so a caller metric can still leak asymmetry into the thick term.
-   * The published tensor must satisfy the symmetry invariant exactly. */
+   * The returned tensor must be exactly symmetric.
+   */
   for(int i = 0; i < 3; ++i) {
     for(int j = i + 1; j < 3; ++j) {
       const double symmetric = 0.5 * (P[i][j] + P[j][i]);
@@ -340,15 +352,15 @@ ghl_error_codes_t ghl_m1_closure_private_finalize_fallback(
     const double H2 = H2_acc;
     const double scale = fmax(comoving->J * comoving->J, fabs(H2));
     const double tolerance = 1024.0 * DBL_EPSILON * scale;
-    /* The bounded J range and finite H2 imply a finite, positive scale. */
+    // The bounded J range and finite H2 imply a finite, positive scale.
     if(!isfinite(H2) || H2 < -tolerance) {
       return ghl_error_m1_invalid_state;
     }
     xi = sqrt(fmax(H2, 0.0)) / comoving->J;
   }
   else {
-    /* The fallback uses the same homogeneous normalization as the primary
-     * residual, avoiding J^2 underflow or overflow in its admissibility check. */
+    // The fallback uses the same homogeneous normalization as the primary
+    // residual, avoiding J^2 underflow or overflow in its admissibility check.
     const double Hn_over_J = comoving->Hn / comoving->J;
     double H2_scaled_acc = -Hn_over_J * Hn_over_J;
     for(int i = 0; i < 3; ++i) {
@@ -359,19 +371,19 @@ ghl_error_codes_t ghl_m1_closure_private_finalize_fallback(
     const double H2_scaled = H2_scaled_acc;
     const double scale = fmax(1.0, fabs(H2_scaled));
     const double tolerance = 1024.0 * DBL_EPSILON * scale;
-    /* Once H2_scaled is finite, max(1,abs(H2_scaled)) is finite and positive. */
+    // Once H2_scaled is finite, max(1,abs(H2_scaled)) is finite and positive.
     if(!isfinite(Hn_over_J) || !isfinite(H2_scaled) || H2_scaled < -tolerance) {
       return ghl_error_m1_invalid_state;
     }
     xi = sqrt(fmax(H2_scaled, 0.0));
   }
-  /* The two guarded square-root paths produce a finite xi: ordinary J is at
-   * least sqrt(DBL_MIN), while scaled xi is the square root of finite H2. */
+  // The two guarded square-root paths produce a finite xi: ordinary J is at
+  // least sqrt(DBL_MIN), while scaled xi is the square root of finite H2.
   if(xi > 1.0 + 1024.0 * DBL_EPSILON) {
     return ghl_error_m1_invalid_state;
   }
 
-  /* Keep failed fallback construction transactional for the public caller. */
+  // Work on a copy so a failed fallback leaves the caller's closure unchanged.
   ghl_m1_closure result = *candidate;
   result.xi = fmin(xi, 1.0);
   *closure = result;
@@ -407,8 +419,8 @@ ghl_error_codes_t ghl_m1_closure_private_publish_fallback(
     return error;
   }
 
-  /* The fallback has no scalar four-dimensional root. The endpoint status and
-   * compatibility bit make that fact observable to source/update callers. */
+  // The fallback has no scalar four-dimensional root. The endpoint status and
+  // compatibility bit make that fact observable to source/update callers.
   candidate->root_residual = 0.0;
   candidate->root_iterations = 0;
   candidate->solve_status = ghl_m1_closure_solve_endpoint_fallback;
@@ -418,8 +430,8 @@ ghl_error_codes_t ghl_m1_closure_private_publish_fallback(
   double V_con[3], V_cov[3], W;
   error = ghl_m1_compute_comoving_moments_validated(
         m1_params, metric, prims, rad_state, candidate, &comoving, V_con, V_cov, &W);
-  /* At high W the separate terms H_i H^i and Hn^2 are much larger
-   * than their difference. Normalize first so J^2 need not fit. */
+  // At high W the separate terms H_i H^i and Hn^2 are much larger
+  // than their difference. Normalize first so J^2 need not fit.
   if(error == ghl_success && comoving.J > 0.0 && W > 2.0) {
     double reduced[3];
     for(int i = 0; i < 3; ++i) {
@@ -433,7 +445,7 @@ ghl_error_codes_t ghl_m1_closure_private_publish_fallback(
     *closure = *candidate;
     return ghl_success;
   }
-  /* The comoving-moment call already validated this unchanged tensor. */
+  // The comoving-moment call already validated this unchanged tensor.
   return ghl_m1_closure_private_finalize_fallback(error, &comoving, candidate, closure);
 }
 
@@ -471,9 +483,9 @@ static ghl_error_codes_t publish_minerbo(
   if(error != ghl_success) {
     return error;
   }
-  /* For v^2 > 1/3 the zero-flux thick longitudinal pressure is
-   * negative. No blend with the zero thin dyad can be admissible,
-   * even if the high-W trace correction masks the missing trace. */
+  // For v^2 > 1/3 the zero-flux thick longitudinal pressure is
+  // negative. No blend with the zero thin dyad can be admissible,
+  // even if the high-W trace correction masks the missing trace.
   if(ws->W * ws->W > 1.5 && ws->FD[1] == 0.0 && ws->FD[2] == 0.0 && ws->FD[3] == 0.0) {
     return publish_eulerian_minerbo_fallback(m1_params, ws, flux_factor, closure);
   }
@@ -487,11 +499,13 @@ static ghl_error_codes_t publish_minerbo(
   }
   error = ghl_m1_validate_closure_tensor(ws->metric, ws->rad_state, &candidate);
   if(error != ghl_success) {
-    /* With an exactly zero Eulerian flux, the covariant thin dyad is exactly
+    /*
+     * With an exactly zero Eulerian flux, the covariant thin dyad is exactly
      * zero.  A moving fluid can then make the primary candidate fail the
      * pressure-trace invariant even though the Eulerian Minerbo tensor is
      * admissible.  Reuse that established admissibility fallback for this
-     * exceptional state; no finite-flux cutoff belongs here. */
+     * exceptional state; no finite-flux cutoff belongs here.
+     */
     if(ws->rad_state->F[0] == 0.0 && ws->rad_state->F[1] == 0.0
        && ws->rad_state->F[2] == 0.0) {
       error = publish_eulerian_minerbo_fallback(m1_params, ws, flux_factor, closure);
@@ -501,7 +515,7 @@ static ghl_error_codes_t publish_minerbo(
     }
     return error;
   }
-  /* Use the same roundoff allowance as the fallback closure. */
+  // Use the same roundoff allowance as the fallback closure.
   if(evaluation->physical_xi > 1.0 + 1024.0 * DBL_EPSILON) {
     return ghl_error_m1_invalid_state;
   }
@@ -510,10 +524,12 @@ static ghl_error_codes_t publish_minerbo(
   return ghl_success;
 }
 
-/* Project the two pressure bases once. For B_i = (F_i - P_ij V^j)/E,
+/*
+ * Project the two pressure bases once. For B_i = (F_i - P_ij V^j)/E,
  * J/E = W^2 (1 - F.V/E - B.V), H_i/E = W (B_i - J V_i/E).
  * Both projections are affine in the thin weight. Contract H with
- * gamma^ij - V^i V^j to retain accuracy near the diffusion limit. */
+ * gamma^ij - V^i V^j to retain accuracy near the diffusion limit.
+ */
 static ghl_m1_minerbo_polynomial minerbo_polynomial(const minerbo_workspace *ws) {
   const double E = ws->rad_state->E;
   double B[3], dB[3], a = 1.0, b = 0.0;
@@ -570,8 +586,8 @@ static bool minerbo_regular_root(
   else if(xi < 1.e-5 && (ws->FD[1] != 0 || ws->FD[2] != 0 || ws->FD[3] != 0)) {
     return false;
   }
-  /* Check the original tensor equation independently before publication.
-   * A failed trial must not change the scale used at the Brent endpoints. */
+  // Check the original tensor equation independently before returning the result.
+  // A failed trial must not change the scale used at the Brent endpoints.
   const ghl_error_codes_t error = evaluate_minerbo(ws, xi, &root->evaluation);
   ws->scaled_residual = false;
   if(error != ghl_success
@@ -601,7 +617,7 @@ ghl_error_codes_t ghl_m1_closure_private_solve_root(
   }
 
   ghl_m1_closure_root_result candidate = { 0 };
-  /* Endpoint roots are judged on the residual normalized by max(J^2, |H2|). */
+  // Endpoint roots are judged on the residual normalized by max(J^2, |H2|).
   const double endpoint_roundoff = 1024.0 * DBL_EPSILON;
   if(evaluation0.normalized_residual <= endpoint_roundoff
      || evaluation1.normalized_residual <= endpoint_roundoff) {
@@ -618,8 +634,7 @@ ghl_error_codes_t ghl_m1_closure_private_solve_root(
     candidate.evaluation = use_first ? evaluation0 : evaluation1;
   }
   else {
-    /* Use the canonical bracketed root contract for the full
-     * four-dimensional closure. */
+    // Solve the four-dimensional closure with the bracketed root finder.
     double a = 0.0, b = 1.0, c = 1.0;
     double fa = evaluation0.residual;
     double fb = evaluation1.residual;
@@ -640,7 +655,7 @@ ghl_error_codes_t ghl_m1_closure_private_solve_root(
         e = d;
       }
       if(fabs(fc) < fabs(fb)) {
-        /* Sequential updates preserve Brent's a=b; b=c; c=a invariant. */
+        // Sequential updates preserve Brent's a=b; b=c; c=a invariant.
         a = b;
         fa = fb;
         evaluation_a = evaluation_b;
@@ -654,8 +669,8 @@ ghl_error_codes_t ghl_m1_closure_private_solve_root(
       const double tol
             = 2.0 * DBL_EPSILON * fabs(b) + 0.5 * params->closure_root_tolerance;
       const double midpoint = 0.5 * (c - b);
-      /* A requested interval tolerance below the double spacing near b
-       * cannot be met; accept the bracket once it reaches that spacing. */
+      // A requested interval tolerance below the double spacing near b
+      // cannot be met; accept the bracket once it reaches that spacing.
       if(fabs(midpoint) <= params->closure_root_tolerance
          || fabs(midpoint) <= 2.0 * DBL_EPSILON * fabs(b) || fb == 0.0) {
         candidate.xi = b;
@@ -685,7 +700,7 @@ ghl_error_codes_t ghl_m1_closure_private_solve_root(
         }
         const double accept_bound = 3.0 * midpoint * q - fabs(tol * q);
         const double interpolation_bound = fmin(accept_bound, fabs(e * q));
-        /* q == 0 makes the bound zero; nonnegative 2*p already rejects it. */
+        // q == 0 makes the bound zero; nonnegative 2*p already rejects it.
         if(2.0 * p < interpolation_bound) {
           e = d;
           d = p / q;
@@ -702,9 +717,9 @@ ghl_error_codes_t ghl_m1_closure_private_solve_root(
       a = b;
       fa = fb;
       evaluation_a = evaluation_b;
-      /* Splitting the ternary keeps the branch record honest: both arms add
-       * to b in the same order, and the optimized merged ternary edges are
-       * not separately executable. */
+      // Use the proposed step if it exceeds the tolerance. Otherwise
+      // move one tolerance toward the other end of the bracket so
+      // the search continues to make progress.
       if(fabs(d) > tol) {
         b += d;
       }
@@ -756,8 +771,8 @@ static ghl_error_codes_t ghl_m1_compute_closure_minerbo_internal(
   }
 
   minerbo_workspace ws;
-  /* The exact beam endpoint uses only spatial pressures. Its time
-   * components can overflow even when the spatial dyad is finite. */
+  // The exact beam endpoint uses only spatial pressures. Its time
+  // components can overflow even when the spatial dyad is finite.
   const bool null_beam = fabs(flux_factor - 1.0) <= 8.0 * DBL_EPSILON
                          && ghl_m1_is_null_beam(metric, rad_state);
   error = build_minerbo_workspace(metric, prims, rad_state, &ws, geometry, null_beam);
@@ -766,20 +781,22 @@ static ghl_error_codes_t ghl_m1_compute_closure_minerbo_internal(
   }
 
   if(rad_state->E == 0.0) {
-    /* Realizability established zero flux. The stress tensor is exactly
-     * zero, and a normalized Minerbo root is undefined at J=0. */
+    // Realizability established zero flux. The stress tensor is exactly
+    // zero, and a normalized Minerbo root is undefined at J=0.
     *closure = (ghl_m1_closure){ .chi = minerbo_chi(0.0),
                                  .solve_status = ghl_m1_closure_solve_converged,
                                  .four_point_compatibility = true };
   }
   else if(null_beam && 1.0 / (ws.W * ws.W) > DBL_EPSILON) {
-    /* The thin dyad is the exact endpoint. Boosting it back to form
+    /*
+     * The thin dyad is the exact endpoint. Boosting it back to form
      * E - 2 F.V + P(V,V) loses (1 - |V|)^2 for a fast aligned flow.
      * Retain the full comoving admissibility check when 1 - V^2 is
-     * within machine epsilon of the light cone. */
+     * within machine epsilon of the light cone.
+     */
     ghl_m1_closure_evaluation beam = { .chi = 1.0, .physical_xi = 1.0 };
-    /* For a null beam P^ij = F^i F^j/E. Normalizing the spatial dyad
-     * by F_0 introduces shift-dependent rounding amplified by W^2. */
+    // For a null beam P^ij = F^i F^j/E. Normalizing the spatial dyad
+    // by F_0 introduces shift-dependent rounding amplified by W^2.
     double F_con[3];
     for(int i = 0; i < 3; ++i) {
       F_con[i] = ghl_m1_compensated_dot3(metric->gammaUU[i], rad_state->F);
@@ -798,7 +815,7 @@ static ghl_error_codes_t ghl_m1_compute_closure_minerbo_internal(
     }
   }
   else {
-    /* Select one residual representation for the entire bracket. */
+    // Select one residual representation for the entire bracket.
     const double q = 1.0 / SQR(ws.W);
     ws.aligned_boost = false;
     if(q > DBL_EPSILON && q < 0.25 && flux_factor > 0.5) {
@@ -810,21 +827,21 @@ static ghl_error_codes_t ghl_m1_compute_closure_minerbo_internal(
     }
     const bool initially_scaled = ws.aligned_boost || rad_state->E < sqrt(DBL_MIN)
                                   || rad_state->E > sqrt(DBL_MAX);
-    /* The raised Eulerian flux is independent of the trial pressure. */
+    // The raised Eulerian flux is independent of the trial pressure.
     for(int i = 0; i < 3; ++i) {
       ws.FU[i] = ghl_m1_compensated_dot3(metric->gammaUU[i], rad_state->F);
     }
     ws.scaled_residual = initially_scaled;
     ghl_m1_closure_root_result root;
-    /* Preserve Brent rounding in the public stress-energy and transport
-     * tensors. The prepared collision operator checks its own residual. */
+    // Preserve Brent rounding in the public stress-energy and transport
+    // tensors. The prepared collision operator checks its own residual.
     if(!geometry || !species
        || !minerbo_regular_root(m1_params, &ws, flux_factor, &root)) {
       error = ghl_m1_closure_private_solve_root(
             m1_params, evaluate_workspace_minerbo, &ws, &root);
     }
     if(error != ghl_success && !initially_scaled && ws.scaled_residual) {
-      /* Restart at both endpoints so Brent compares residuals in one scale. */
+      // Restart at both endpoints so Brent compares residuals in one scale.
       error = ghl_m1_closure_private_solve_root(
             m1_params, evaluate_workspace_minerbo, &ws, &root);
     }
@@ -892,10 +909,12 @@ ghl_error_codes_t ghl_m1_closure_private_prepare(
         params, metric, prims, state, &species->closure, geometry, species);
 }
 
-/* For A = E - V.F and B_i = F_i - P_ij V^j, the comoving moments
+/*
+ * For A = E - V.F and B_i = F_i - P_ij V^j, the comoving moments
  * obey J = W^2 (A - V.B) and H^2 = J^2 + W^2 (B^2 - A^2).
  * Differentiate the latter identity to avoid subtracting terms of
- * order W^2 J dJ in the boosted flux contraction. */
+ * order W^2 J dJ in the boosted flux contraction.
+ */
 typedef struct {
   double A, B[3], J;
 } minerbo_projection;
@@ -916,8 +935,8 @@ static minerbo_projection minerbo_project(
     result.B[i] = flux.hi + flux.lo;
   }
   result.A = gap.hi + gap.lo;
-  /* In a nearly parallel beam the low bits of the longitudinal
-   * pressure follow from the trace, including for dP/dw. */
+  // In a nearly parallel beam the low bits of the longitudinal
+  // pressure follow from the trace, including for dP/dw.
   if(ws->aligned_boost) {
     const double remainder = ghl_m1_pressure_trace_gap(E, ws->metric->gammaUU, P);
     for(int i = 0; i < 3; ++i) {
@@ -949,12 +968,14 @@ static double minerbo_root_differential(
             + SQR(ws->W) * (contraction.hi + contraction.lo));
 }
 
-/* Analytic derivative of the regular covariant Minerbo closure with respect
+/*
+ * Analytic derivative of the regular covariant Minerbo closure with respect
  * to (E,F_i), at fixed geometry and fluid velocity. Differentiate in z=xi^2:
  * w(z)=(3z-z*sqrt(z)+3z^2)/5, R=J(w)^2*z-H(w)^2=0.
  * This avoids the removable 0/0 of dxi at an isotropic root. Branch-selected
  * Eulerian fallbacks and unfinished roots do not have this derivative.
- * Unsupported/nonrepresentable derivatives leave the output unchanged. */
+ * Unsupported/nonrepresentable derivatives leave the output unchanged.
+ */
 static bool radiation_derivatives(
       const ghl_metric_quantities *metric,
       const ghl_primitive_quantities *prims,
@@ -1086,7 +1107,7 @@ static bool radiation_derivatives(
         trace += metric->gammaDD[i][j] * candidate[q][i][j];
       }
     }
-    /* The published pressure enforces its exact energy trace and symmetry. */
+    // The returned pressure tensor has the required trace and is exactly symmetric.
     for(int i = 0; i < 3; ++i) {
       for(int j = 0; j < 3; ++j) {
         candidate[q][i][j] += (de - trace) * metric->gammaUU[i][j] / 3;

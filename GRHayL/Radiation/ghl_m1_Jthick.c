@@ -26,7 +26,7 @@ ghl_error_codes_t ghl_m1_compute_Jthick(
     return error;
   }
 
-  /* Normalize large and tiny energies by a common binary scale. */
+  // Normalize large and tiny energies by a common binary scale.
   const int exponent = ghl_m1_energy_exponent(rad_state->E);
   const double E = scalbn(rad_state->E, -exponent);
   double F[3];

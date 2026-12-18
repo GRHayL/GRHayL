@@ -55,8 +55,8 @@ ghl_error_codes_t ghl_m1_compute_stress_energy(
   }
 
   ghl_stress_energy Rmunu_local = { 0 };
-  /* Squaring the inverse lapse can lose significance or round to zero
-   * before multiplication by a large radiation energy. */
+  // Squaring the inverse lapse can lose significance or round to zero
+  // before multiplication by a large radiation energy.
   Rmunu_local.T4[0][0] = inv_alpha_sq < DBL_MIN ? (E / metric->lapse) / metric->lapse
                                                 : E * inv_alpha_sq;
 
@@ -76,8 +76,8 @@ ghl_error_codes_t ghl_m1_compute_stress_energy(
   for(int i = 0; i < 3; i++) {
     for(int j = i; j < 3; j++) {
       const double bi = beta_over_alpha[i], bj = beta_over_alpha[j];
-      /* For a beam cancel the lapse factors analytically before
-       * R^00 or R^0i can round to a subnormal value. */
+      // For a beam cancel the lapse factors analytically before
+      // R^00 or R^0i can round to a subnormal value.
       const double shift = ghl_m1_tensor_term(bi, bj, E);
       double Rij = closure->P[i][j] - bi * F_con[j] - bj * F_con[i] + shift;
       const double scale = fmax(fabs(closure->P[i][j]), fabs(shift));
@@ -86,9 +86,9 @@ ghl_error_codes_t ghl_m1_compute_stress_energy(
               coordinate_flux[i], coordinate_flux[j], 1.0, E, false);
       }
       else if(fabs(Rij) < sqrt(DBL_EPSILON) * scale) {
-        /* Cancel shift terms before dividing by alpha^2. Rounding
-         * beta/alpha first can spoil an exact zero of alpha F - beta E.
-         * Scale all three metric factors by the same power of two. */
+        // Cancel shift terms before dividing by alpha^2. Rounding
+        // beta/alpha first can spoil an exact zero of alpha F - beta E.
+        // Scale all three metric factors by the same power of two.
         int exponent;
         const double a = frexp(metric->lapse, &exponent);
         const double x = scalbn(metric->betaU[i], -exponent);
@@ -165,11 +165,11 @@ ghl_error_codes_t ghl_m1_compute_stress_energy_covariant(
 
   double F_con[3], R00;
   if(ghl_m1_get_beam_flux(metric, rad_state, closure, F_con)) {
-    /* The beam tensor is rank one. Use the same covariant projection
-     * for R_00 and R_0i so rounding P_ij cannot spoil cancellation. */
+    // The beam tensor is rank one. Use the same covariant projection
+    // for R_00 and R_0i so rounding P_ij cannot spoil cancellation.
     ghl_m1_compensated_pair sum = { 0 };
-    /* Scale the moments together when alpha E and beta.F can overflow
-     * individually. Their difference vanishes for a stationary beam. */
+    // Scale the moments together when alpha E and beta.F can overflow
+    // individually. Their difference vanishes for a stationary beam.
     const int exponent = ghl_m1_energy_exponent(E);
     ghl_m1_add_product(&sum, alpha, scalbn(E, -exponent));
     for(int i = 0; i < 3; ++i) {

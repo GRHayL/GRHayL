@@ -118,7 +118,7 @@ ghl_error_codes_t ghl_m1_initialize_with_newton_tolerances(
   m1_params->fd_epsilon_rel = fd_epsilon_rel;
   m1_params->fd_epsilon_abs = fd_epsilon_abs;
   m1_params->newton_max_iterations = newton_max_iterations;
-  /* Canonical four-point transport controls. */
+  // Four-point transport parameters.
   m1_params->minmod_theta = 1.0;
   m1_params->mindiss = 0.0;
   m1_params->state_admission = ghl_m1_state_admission_configured_floor;

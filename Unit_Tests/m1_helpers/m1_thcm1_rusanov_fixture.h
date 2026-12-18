@@ -4,11 +4,11 @@
 /*
  * Test-local evaluators for the retained paired Rusanov observations.
  *
- * The fixture inputs are the complete operands consumed by the corresponding
- * public GRHayL operation.  The neutrino fixture stores caller-prepared metric,
+ * The files contain all the inputs to the corresponding
+ * public GRHayL function. The neutrino file stores the metric,
  * state, closure, number-current, velocity, and speed operands.  Its closure
  * and physical-flux preparation are therefore part of the serialized common
- * input, not an independent THC physical-flux validation.  The generic fixture
+ * input. This comparison does not independently verify THC physical fluxes. The generic file
  * stores the public E/F state and physical-flux operands directly.
  */
 
@@ -70,13 +70,15 @@ static inline int m1_thcm1_rusanov_compare_baseline_response(
         error_size);
 }
 
-/* Strict paired replay rule for the retained Rusanov corpora.  Both endpoint
+/*
+ * Compare both endpoints of each Rusanov test case.  Both endpoint
  * roles and the paired response are compared against the retained values
  * with the declared strict_relative policy, reusing the shared comparator so
  * the endpoint scales propagate identically to the transport and
- * stress-energy owners.  The operation predicate mirrors the baseline
+ * stress-energy tests. The check for supported operations matches the unperturbed
  * envelope entry. This propagated response rule does not independently test
- * derivative accuracy. */
+ * derivative accuracy.
+ */
 static inline int m1_thcm1_rusanov_compare_paired_strict_relative(
       const m1_thcm1_fixture_record *restrict record,
       const char *restrict policy,
@@ -148,10 +150,12 @@ int m1_thcm1_rusanov_check_neutrino_fixture(
       char *restrict error,
       const size_t error_size);
 
-/* The current shard deliberately has a separate operation identity.  It
+/*
+ * A separate operation identifies the number-current cases. It
  * retains the same 1024 face pairs but requires every number-current operand
  * to be nonzero and proves that radiation_N perturbations reach the number
- * output.  The public evaluator is still the only test-side computation. */
+ * output.  The public evaluator is still the only test-side computation.
+ */
 int m1_thcm1_rusanov_check_current_fixture(
       const char *restrict fixture_dir,
       const ghl_m1_parameters *restrict m1_params,
@@ -164,9 +168,11 @@ int m1_thcm1_rusanov_check_generic_fixture(
       char *restrict error,
       const size_t error_size);
 
-/* Negative assertions use a stack-owned record copy: a generic perturbed
+/*
+ * Test invalid inputs on a local copy of each record. A generic perturbed
  * reference defect, reversed generic reference endpoints, or a corrupted
- * perturbed number-current operand. No payload bytes are rewritten. */
+ * perturbed number-current operand. The file stays unchanged.
+ */
 #define M1_THCM1_RUSANOV_REGRESSION_PERTURBED_OUTPUT  1
 #define M1_THCM1_RUSANOV_REGRESSION_SWAPPED_ENDPOINTS 2
 #define M1_THCM1_RUSANOV_REGRESSION_CORRUPTED_CURRENT 3

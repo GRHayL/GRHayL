@@ -1,6 +1,7 @@
-/* Coefficient-convention regression. Spectral quadrature is an independent
- * external check; here the established FD helper fixes its own approximation,
- * while the material-emission normalization is derived independently. */
+/*
+ * Check the normalization of charged-current emission using GRHayL's
+ * Fermi-Dirac approximation. Independent spectral quadrature is separate.
+ */
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h"
 #include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_rate_backend.h"
 #include "ghl_m1.h"
@@ -14,8 +15,8 @@
 #ifndef GHL_DISABLE_HDF5
 static void
 check_scaled(const double actual, const double expected, const double scale) {
-  /* These checks compare rearrangements with at most 32 rounded arithmetic
-   * operations (including unit conversion), not physical-model accuracy. */
+  // These checks compare rearrangements with at most 32 rounded arithmetic
+  // operations (including unit conversion), not physical-model accuracy.
   const double u = DBL_EPSILON / 2.0;
   const double gamma32 = 32.0 * u / (1.0 - 32.0 * u);
   if(!isfinite(actual) || !isfinite(expected)
@@ -51,8 +52,8 @@ int main(void) {
   const double prefactor = 8.0 * NRPyLeakage_N_A * NRPyLeakage_beta * pow(T, 5) * rho_cgs
                            * M_PI / NRPyLeakage_hc3
                            * (3.0 * NRPyLeakage_alpha * NRPyLeakage_alpha + 1.0) / 8.0;
-  /* q=0, equal kinetic populations; both signs of physical equilibrium
-   * degeneracy are tested with the SAME electron chemical potential. */
+  // q=0, equal kinetic populations; both signs of physical equilibrium
+  // degeneracy are tested with the SAME electron chemical potential.
   const double electron_degeneracies[] = { -5.0, 0.0, 5.0 };
   for(size_t k = 0; k < sizeof(electron_degeneracies) / sizeof(*electron_degeneracies);
       ++k) {
@@ -83,7 +84,7 @@ int main(void) {
       check(rates[s].eta_N_cc, emission_N);
       check(rates[s].kappa_a_N_cc, rates[s].kappa_a_N);
       M1_TEST_CHECK(ghl_m1_validate_neutrino_rates(&rates[s], NULL) == ghl_success);
-      /* The intercept above and independent amplitude-perturbation slopes. */
+      // The intercept above and independent amplitude-perturbation slopes.
       ghl_m1_parameters m1;
       M1_TEST_CHECK(
             ghl_m1_initialize(1e-10, 1e-30, 1e-8, 1e-6, 1e-12, 20, 1e-10, &m1)
@@ -98,8 +99,8 @@ int main(void) {
         metric.gammaDD[d][d] = metric.gammaUU[d][d] = 1.0;
       }
       ghl_primitive_quantities prims = { .rho = rho, .temperature = T, .Y_e = 0.5 };
-      /* These near-LTE amplitudes remain Pauli-realizable even for eta=5:
-       * amplitude <= 1+exp(-5). They are exact binary test inputs. */
+      // These near-LTE amplitudes remain Pauli-realizable even for eta=5:
+      // amplitude <= 1+exp(-5). They are exact binary test inputs.
       const double amplitudes[] = { 0x1p-20, 0.5, 1.0 - 0x1p-10, 1.0, 1.0 + 0x1p-10 };
       for(size_t a = 0; a < sizeof(amplitudes) / sizeof(*amplitudes); ++a) {
         const double amplitude = amplitudes[a];
@@ -112,8 +113,8 @@ int main(void) {
                     &m1, &nu, &metric, &prims, &state, &rates[s], &source,
                     &number_source)
               == ghl_success);
-        /* At LTE cancellation is exact in this identity; outside LTE the
-         * independent intercept fixes both sign and amplitude of the slope. */
+        // At LTE cancellation is exact in this identity; outside LTE the
+        // independent intercept fixes both sign and amplitude of the slope.
         check_scaled(
               source.S_E, emission_E - rates[s].kappa_a_E * state.E,
               fabs(emission_E) + fabs(rates[s].kappa_a_E * state.E));
@@ -121,8 +122,8 @@ int main(void) {
               number_source, emission_N - rates[s].kappa_a_N * state.N,
               fabs(emission_N) + fabs(rates[s].kappa_a_N * state.N));
       }
-      /* The existing number update has a closed-form positive stiff endpoint.
-       * Choose an exact power-of-two dimensionless stiffness, not a solver cap. */
+      // The existing number update has a closed-form positive stiff endpoint.
+      // Choose an exact power-of-two dimensionless stiffness, not a solver cap.
       const double dt = 0x1p20 / rates[s].kappa_a_N;
       const double initial_N = 0.5 * rates[s].n_eq;
       double endpoint_N;

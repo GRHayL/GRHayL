@@ -4,12 +4,12 @@
 /*
  * Local data construction for unit_test_m1_neutrino_seeded_invariants.c.
  *
- * The generator is deliberately versioned and deterministic.  It only emits
+ * This deterministic generator records its version and emits only
  * states that are admissible by construction: spatial metrics are generated
  * as L L^T, fluid velocities are scaled with the generated metric, and
  * radiation fluxes are scaled to a selected M1 cone fraction.  This helper is
  * a local unit-test data source; it is not a THC_M1 reference or equivalence
- * fixture.
+ * data set.
  */
 
 #include <stdint.h>
@@ -67,9 +67,9 @@ static inline void m1_neutrino_seeded_make_metric(
     return;
   }
 
-  /* A lower-triangular Cholesky factor gives an SPD metric without needing
-   * rejection sampling. The inverse is formed analytically from the same
-   * symmetric tensor so gammaDD/gammaUU remain a coherent pair. */
+  // A lower-triangular Cholesky factor gives an SPD metric without needing
+  // rejection sampling. The inverse is formed analytically from the same
+  // symmetric tensor so gammaDD/gammaUU remain a coherent pair.
   const double L00 = m1_test_rng_between(rng, 0.88, 1.12);
   const double L10 = m1_test_rng_between(rng, -0.18, 0.18);
   const double L11 = m1_test_rng_between(rng, 0.88, 1.12);
@@ -188,8 +188,8 @@ static inline void m1_neutrino_seeded_make_perturbed_state(
       const ghl_m1_neutrino_state *restrict state,
       ghl_m1_neutrino_state *restrict perturbed_state) {
 
-  /* Scale E and F together so the perturbation remains in the same M1 cone;
-   * perturb N independently to exercise the number-current path. */
+  // Scale E and F together so the perturbation remains in the same M1 cone;
+  // perturb N independently to exercise the number-current path.
   *perturbed_state = *state;
   const double ef_scale = m1_test_rng_between(rng, 0.85, 1.15);
   const double n_scale = m1_test_rng_between(rng, 0.8, 1.2);

@@ -1,6 +1,6 @@
 /*
- * Complete a number-density-only face opacity from each species' own rate
- * bundle and its partner's comoving and equilibrium number densities.
+ * Compute the number opacity at the face using the species' rates
+ * and its partner's comoving and equilibrium number densities.
  * Only inverse plasmon decay and bremsstrahlung add electron-flavor pair
  * extinction. nux already includes its aggregate pair contribution in kappa_tr.
  */
@@ -25,7 +25,7 @@ ghl_error_codes_t ghl_m1_compute_neutrino_transport_opacities(
     if(rates[species].species != (ghl_m1_neutrino_species_t)species) {
       return ghl_error_m1_microphysics_failure;
     }
-    /* This legacy interface has no energy moments for NEPS reconstruction. */
+    // This legacy interface has no energy moments for NEPS reconstruction.
     if(rates[species].inelastic_scattering) {
       return ghl_error_m1_microphysics_failure;
     }

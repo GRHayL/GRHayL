@@ -99,7 +99,7 @@ static bool same_nrpyleakage_raw_rates(
 }
 
 static double nrpyleakage_fraction_roundoff_envelope(void) {
-  /* Use the fraction-sum tolerance in ghl_nrpyleakage_normalize_nucleon_fractions(). */
+  // Use the fraction-sum tolerance in ghl_nrpyleakage_normalize_nucleon_fractions().
   const double gamma_64 = 64.0 * DBL_EPSILON / (1.0 - 64.0 * DBL_EPSILON);
   return 27.0 * gamma_64;
 }
@@ -394,11 +394,9 @@ static void test_nrpyleakage_raw_kernel(void) {
         doubled_raw.species[0].eta_E_brems_mev_cgs / raw.species[0].eta_E_brems_mev_cgs,
         4.0, "bremsstrahlung energy rate is not quadratic in density", 3073);
 
-  /*
-   * Exact one-species endpoints must take the helper's analytic zero-product
-   * limit.  DBL_MAX chemical shifts make any accidental reaction-shift
-   * evaluation observable as a failure without changing the endpoint oracle.
-   */
+  // Exact one-species endpoints must take the helper's analytic zero-product
+  // limit.  DBL_MAX chemical shifts make any accidental reaction-shift
+  // evaluation observable as a failure without changing the expected endpoint value.
   const struct {
     const char *label;
     double X_n;
@@ -865,7 +863,7 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
 
   /*
    * The public state remains finite, but the cgs density conversion can
-   * overflow before the canonical blocking helper is entered.
+   * overflow before calling the blocking function.
    */
   ghl_nrpyleakage_legacy_thermo_state blocking_failure_thermo;
   require_error(
@@ -890,7 +888,7 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
   /*
    * A positive FD moment can be representable while its product with T
    * underflows. The strict raw mean energy must stay positive, so reject this
-   * finite-input endpoint without publishing the partially computed rates.
+   * finite-input endpoint without writing any of the rates.
    */
   ghl_nrpyleakage_legacy_thermo_state cold_thermo;
   require_error(
@@ -950,7 +948,7 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
   /*
    * The inputs are finite thermodynamic states. The first case makes the
    * generated FD polynomial overflow; the strict wrapper must report that
-   * loss of a positive FD moment without publishing a partial record.
+   * loss of a positive Fermi-Dirac moment without writing a partial result.
    */
   ghl_nrpyleakage_legacy_thermo_state thermo;
   require_error(
@@ -973,7 +971,7 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
   /*
    * The low-z approximation is a finite caller path too.  At z=-1000 its
    * positive FD approximation underflows to zero, so the strict evaluator
-   * takes its nonpositive-integral guard before any raw field is published.
+   * rejects the nonpositive integral before writing any raw moments.
    */
   thermo.mu_e = -1000.0;
   staged = untouched;
@@ -1024,9 +1022,9 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
 
   /*
    * Exercise the representable positive-x branch of the Fermi blocking
-   * factor.  The extreme case above deliberately stops before assigning the
+   * factor. The extreme case above stops before assigning the
    * factor; this moderate degeneracy must reach the finite assignment and
-   * publish a positive pair rate.
+   * return a positive pair rate.
    */
   const double positive_factor_eta[ghl_nrpyleakage_legacy_species_count]
         = { 10.0, 0.0, 0.0 };
@@ -1045,7 +1043,7 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
   /*
    * The equilibrium moments are products of positive FD moments and powers
    * of T.  At this finite positive temperature, the generated pair-energy
-   * ratio is 0/0 before the raw moments can be published; preserve the caller
+   * ratio is 0/0 before the raw moments are available. Preserve the caller
    * record while that strict representability failure is reported.
    */
   require_error(
@@ -1062,7 +1060,7 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
         "nonrepresentable pair ratio changed raw output", 3123);
 
   /*
-   * A finite EOS state can still make the canonical reaction-energy shift
+   * A finite EOS state can still make the reaction-energy shift
    * nonfinite: use the smallest representable neutron fraction to produce a
    * large negative kinetic degeneracy difference, then add it to DBL_MAX.
    * Check that the raw rate call reports the error and preserves its output.

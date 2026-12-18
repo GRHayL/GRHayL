@@ -136,7 +136,7 @@ if __name__ == "__main__":
     eta_e_max = 64.0 if flavor == "nux" else 30.0
     for lo, hi, tag in [(-10.0, eta_e_max, 'e'), (-12.0, 12.0, 'n'), (theta_min, 4.0, 't')]:
         mid = {'e': 5.0, 'n': 0.0, 't': 1.3}
-        # Preserve the original heavy-flavor roundoff probes. The electron panels
+        # Keep the original heavy-flavor roundoff checks. The electron cases
         # were generated with a one-ULP lower-boundary displacement.
         lower_roundoff = lo - 1e-14 if flavor == "nux" else np.nextafter(lo, -np.inf)
         for val, fail in [(lo - 1e-9, 1), (lower_roundoff, 0), (lo, 0), (hi, 0),

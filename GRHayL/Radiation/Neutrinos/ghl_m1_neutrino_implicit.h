@@ -25,8 +25,10 @@
 #include "ghl_pair_number_source.h"
 #include "ghl_scaled_positive.h"
 
-/* The helpers below use isfinite directly, so this header states that
- * dependency rather than relying on a transitive include. */
+/*
+ * The helpers below use isfinite directly, so this header states that
+ * dependency rather than relying on a transitive include.
+ */
 #include <math.h>
 
 /* An invalid species cannot match any supplied lepton weight. */
@@ -43,8 +45,10 @@ static inline double ghl_m1_species_lepton_weight(ghl_m1_neutrino_species_t spec
   }
 }
 
-/* The caller has validated the frozen material rates. Trial J and n_com
- * still require the same range checks as the public opacity entry. */
+/*
+ * The caller has validated the frozen material rates. Trial J and n_com
+ * still require the same range checks as the public opacity entry.
+ */
 ghl_error_codes_t ghl_m1_neutrino_spectral_opacities_validated(
       const ghl_m1_neutrino_parameters *restrict nu_params,
       const ghl_m1_neutrino_rates *restrict rates,
@@ -72,7 +76,7 @@ ghl_error_codes_t ghl_m1_neutrino_sources_from_closure_validated(
       double *restrict N_source,
       ghl_m1_neutrino_inelastic_workspace *workspace);
 
-/* Identical public source operator with solve-owned exact NEPS reuse. */
+/* Reuse the exact NEPS result within one solve of the same source equations. */
 ghl_error_codes_t ghl_m1_neutrino_sources_with_workspace(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_m1_neutrino_parameters *restrict nu_params,
@@ -85,8 +89,10 @@ ghl_error_codes_t ghl_m1_neutrino_sources_with_workspace(
       double *restrict N_source,
       ghl_m1_neutrino_inelastic_workspace *workspace);
 
-/* Preserve the direct source subtraction in range. Fuse the product and
- * subtraction when the separate absorption would overflow. */
+/*
+ * Preserve the direct source subtraction in range. Fuse the product and
+ * subtraction when the separate absorption would overflow.
+ */
 static inline double ghl_m1_neutrino_energy_source(
       const double emission,
       const double opacity,
@@ -95,8 +101,10 @@ static inline double ghl_m1_neutrino_energy_source(
   return isfinite(absorption) ? emission - absorption : fma(-opacity, J, emission);
 }
 
-/* Keep separate gains through the residual evaluation. The predictor only
- * needs the total, which can exceed binary64 even when Q is representable. */
+/*
+ * Keep separate gains through the residual evaluation. The predictor only
+ * needs the total, which can exceed binary64 even when Q is representable.
+ */
 typedef struct {
   const ghl_m1_neutrino_rates *rates;
   double partner, partner_eq, forward;
@@ -122,9 +130,11 @@ static inline double ghl_m1_pair_energy_source(
   return ghl_scaled_positive_difference(*emission, absorption);
 }
 
-/* Project already-evaluated moments into physical E/F interaction sources.
+/*
+ * Project already-evaluated moments into physical E/F interaction sources.
  * Caller supplies Q=eta_E-kappa_a_E*J, preserving its ordinary or compensated
- * evaluation policy. Inputs have crossed their owning validation boundary. */
+ * evaluation method. The caller has already checked the inputs.
+ */
 ghl_error_codes_t ghl_m1_neutrino_project_EF_sources(
       const ghl_m1_comoving *restrict comoving,
       const double V_cov[3],
@@ -133,8 +143,10 @@ ghl_error_codes_t ghl_m1_neutrino_project_EF_sources(
       double Q,
       ghl_m1_sources *restrict EF_sources);
 
-/* Public single-species source boundaries additionally require that electron
- * rates contain no reaction requiring the missing partner state. */
+/*
+ * Public single-species source boundaries additionally require that electron
+ * rates contain no reaction requiring the missing partner state.
+ */
 ghl_error_codes_t ghl_m1_neutrino_validate_single_species_rates(
       const ghl_m1_neutrino_rates *restrict rates,
       ghl_m1_neutrino_diagnostics *restrict diagnostics);
@@ -149,8 +161,10 @@ typedef struct {
   double number_transport_velocity[3];
 } ghl_m1_neutrino_current;
 
-/* Both callers already have all three currents. Reuse material units and
- * the electron degeneracy bracket only for a matching electron pair. */
+/*
+ * Both callers already have all three currents. Reuse material units and
+ * the electron degeneracy bracket only for a matching electron pair.
+ */
 static inline ghl_error_codes_t ghl_m1_neutrino_electron_inelastic(
       const ghl_m1_neutrino_rates rates[3],
       const ghl_m1_neutrino_current current[3],
@@ -163,8 +177,10 @@ static inline ghl_error_codes_t ghl_m1_neutrino_electron_inelastic(
         pair);
 }
 
-/* Assemble the same source from moments and a current already evaluated for
- * this trial. The caller owns validation of the immutable rate packet. */
+/*
+ * Assemble the same source from moments and a current already evaluated for
+ * this trial. The caller must first check the fixed rates.
+ */
 ghl_error_codes_t ghl_m1_neutrino_project_interaction_sources_validated(
       const ghl_m1_neutrino_parameters *nu_params,
       const ghl_m1_neutrino_state *state,
@@ -206,8 +222,10 @@ static inline bool ghl_m1_pair_inverse_agrees(const ghl_m1_neutrino_rates rates[
   return rates[0].pair_inverse == rates[1].pair_inverse;
 }
 
-/* Ordinary electron-flavor number rates must be entirely charged current.
- * Coupled pair terms are stored separately. */
+/*
+ * Ordinary electron-flavor number rates must be entirely charged current.
+ * Coupled pair terms are stored separately.
+ */
 static inline bool
 ghl_m1_ordinary_number_rates_valid(const ghl_m1_neutrino_rates *rates) {
   return rates->species == ghl_m1_neutrino_nux
@@ -249,13 +267,17 @@ static inline bool ghl_m1_pair_number_rates_agree(const ghl_m1_neutrino_rates ra
   return true;
 }
 
-/* Validate the species-indexed rate array used by the collision RHS and
- * its radiation Jacobian. Both must reject the same frozen coefficients. */
+/*
+ * Validate the species-indexed rate array used by the collision RHS and
+ * its radiation Jacobian. Both must reject the same frozen coefficients.
+ */
 ghl_error_codes_t ghl_m1_neutrino_validate_collision_rates(
       const ghl_m1_neutrino_rates rates[ghl_m1_neutrino_species_count]);
 
-/* Validated pairs share one number emissivity and carry two independent
- * forward energy emissivities. */
+/*
+ * Validated pairs share one number emissivity and carry two independent
+ * forward energy emissivities.
+ */
 static inline bool
 ghl_m1_pair_annihilation_active(const ghl_m1_neutrino_rates rates[2]) {
   const int ann = ghl_m1_neutrino_pair_process_pair;
@@ -269,9 +291,11 @@ ghl_error_codes_t ghl_m1_pair_forward_factors(
       const ghl_m1_neutrino_rates rates[2],
       double forward[3]);
 
-/* Immutable inputs shared by all Newton residual and Jacobian evaluations in
+/*
+ * Immutable inputs shared by all Newton residual and Jacobian evaluations in
  * one neutrino solve. The solve entry point validates this context before it
- * is handed to the private callbacks. */
+ * is handed to the private callbacks.
+ */
 typedef struct {
   const ghl_m1_parameters *restrict m1_params;
   const ghl_metric_quantities *restrict metric;
@@ -281,8 +305,10 @@ typedef struct {
   const ghl_m1_pair_emission *pair_emission;
 } ghl_m1_neutrino_implicit_context;
 
-/* Diagnostic helpers that expose internal stages of the neutrino implicit
- * solve to its focused tests without installing them as public API. */
+/*
+ * Diagnostic helpers that expose internal stages of the neutrino implicit
+ * solve to its focused tests without installing them as public API.
+ */
 ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_m1_neutrino_parameters *restrict nu_params,
@@ -328,7 +354,7 @@ ghl_error_codes_t ghl_m1_neutrino_build_current_with_pressure(
       const double W,
       ghl_m1_neutrino_current *restrict current);
 
-/* Radiation-private transactional exchange assembly. */
+/* Compute the radiation exchange. Leave the output unchanged on failure. */
 ghl_error_codes_t ghl_m1_neutrino_assemble_exchange(
       const ghl_m1_neutrino_state *restrict state_in,
       const ghl_m1_neutrino_state *restrict state_out,
@@ -346,12 +372,14 @@ ghl_error_codes_t ghl_m1_neutrino_derive_current(
       const ghl_m1_neutrino_state *restrict state,
       ghl_m1_neutrino_current *restrict current);
 
-/* Apply the shared endpoint-number policy used by source shortcuts and the
+/*
+ * Apply the shared endpoint-number policy used by source shortcuts and the
  * implicit fallback. A negative threshold preserves endpoint-Gamma
  * backward-Euler behavior; a nonnegative threshold selects the equilibrium
- * mean-energy projection when dt_alpha*kappa_a_N reaches it. The rate bundle
- * and endpoint current are expected to have crossed their owning validation
- * boundaries. */
+ * mean-energy projection when dt_alpha*kappa_a_N reaches it. Check both
+ * the rates and the current at the end of the step before
+ * calling this function.
+ */
 ghl_error_codes_t ghl_m1_neutrino_update_endpoint_number_with_policy(
       const ghl_m1_neutrino_parameters *restrict nu_params,
       const ghl_m1_neutrino_rates *restrict rates,
@@ -368,10 +396,12 @@ bool ghl_m1_scaled_positive_from_double(
       const double value,
       ghl_scaled_positive *restrict scaled);
 
-/* Ordinary backward-Euler charged-current exchange is the signed number
+/*
+ * Ordinary backward-Euler charged-current exchange is the signed number
  * change. Its validated caller has finite nonnegative endpoint numbers and a
  * lepton weight in {-1, 0, +1}, so this operation cannot overflow. The checked
- * helper and the validated thin-solve path share this exact arithmetic. */
+ * helper and the validated thin-solve path share this exact arithmetic.
+ */
 static inline double ghl_m1_neutrino_backward_euler_lepton_delta_validated(
       const double lepton_weight,
       const double number_initial,
@@ -400,7 +430,7 @@ static inline bool ghl_m1_scaled_positive_divide(
   *quotient = scalbn(
         numerator->mantissa / denominator->mantissa,
         numerator->exponent - denominator->exponent);
-  /* Normalized scaled-positive operands cannot produce a negative quotient. */
+  // Normalized scaled-positive operands cannot produce a negative quotient.
   return isfinite(*quotient);
 }
 
@@ -461,13 +491,15 @@ static inline bool ghl_m1_scaled_positive_sqrt(
   return true;
 }
 
-/* Evaluate (product of numerator_values) / (product of denominator_values)
+/*
+ * Evaluate (product of numerator_values) / (product of denominator_values)
  * without materializing an intermediate that overflows or underflows.  Returns
  * false when the true quotient is itself not representable as a finite
  * nonnegative binary64, so a genuinely nonrepresentable result stays an error.
  * Callers retain their direct expression for the normal range and fall back
  * here only when it is not representable, so ordinary results keep their
- * established evaluation order exactly. */
+ * established evaluation order exactly.
+ */
 static inline bool ghl_m1_neutrino_scaled_ratio_of_products(
       const double *restrict numerator_values,
       const int numerator_count,
@@ -486,8 +518,8 @@ static inline bool ghl_m1_neutrino_scaled_ratio_of_products(
   if(!ghl_m1_scaled_positive_divide(&numerator, &denominator, &candidate)) {
     return false;
   }
-  /* A nonzero positive quotient that rounds to zero is below binary64's
-   * representable range, not a valid zero result. */
+  // A nonzero positive quotient that rounds to zero is below binary64's
+  // representable range, not a valid zero result.
   if(candidate == 0.0 && numerator.mantissa != 0.0) {
     return false;
   }
@@ -495,10 +527,12 @@ static inline bool ghl_m1_neutrino_scaled_ratio_of_products(
   return true;
 }
 
-/* Evaluate kappa*N/Gamma_N. Preserve the legacy left-to-right expression whenever its
+/*
+ * Evaluate kappa*N/Gamma_N. Preserve the legacy left-to-right expression whenever its
  * intermediates are representable. For product overflow, try dividing first;
  * the scaled product-ratio path handles remaining range failures. The factors
- * are nonnegative and Gamma_N is positive at the caller's validation boundary. */
+ * are nonnegative and Gamma_N is positive at the caller's validation boundary.
+ */
 static inline bool ghl_m1_neutrino_absorption_number(
       const double kappa,
       const double number,
@@ -518,12 +552,12 @@ static inline bool ghl_m1_neutrino_absorption_number(
     *absorption = direct;
     return true;
   }
-  /* When kappa*number overflows, divide first if the reordered result is
-   * representable. In particular, number == Gamma_N then gives kappa exactly. */
+  // When kappa*number overflows, divide first if the reordered result is
+  // representable. In particular, number == Gamma_N then gives kappa exactly.
   if(!isfinite(product)) {
     const double number_over_gamma = number / Gamma_N;
-    /* Product overflow implies kappa*number > DBL_MAX. With finite
-     * positive kappa and Gamma_N, neither reordered value can underflow. */
+    // Product overflow implies kappa*number > DBL_MAX. With finite
+    // positive kappa and Gamma_N, neither reordered value can underflow.
     if(isfinite(number_over_gamma)) {
       const double reordered = kappa * number_over_gamma;
       if(isfinite(reordered)) {
@@ -542,8 +576,7 @@ static inline bool ghl_m1_neutrino_absorption_number(
   if(!ghl_m1_scaled_positive_divide(&numerator, &denominator, &candidate)) {
     return false;
   }
-  /* Preserve the legacy IEEE result when a positive absorption rounds to
-   * zero. The source equations historically accepted that underflow result. */
+  // Allow a positive absorption rate to underflow to zero.
   *absorption = candidate;
   return true;
 }
@@ -555,9 +588,11 @@ void ghl_m1_neutrino_compute_be_damping(
       double opacity,
       double *restrict damped);
 
-/* Compare two nonnegative finite products without forming a range-limited
+/*
+ * Compare two nonnegative finite products without forming a range-limited
  * intermediate. This is shared by source-policy selection and endpoint-number
- * policy selection; inclusive controls whether equality selects the policy. */
+ * policy selection; inclusive controls whether equality selects the policy.
+ */
 bool ghl_m1_neutrino_scaled_product_meets_threshold(
       const double *restrict left_values,
       int left_count,
@@ -565,12 +600,14 @@ bool ghl_m1_neutrino_scaled_product_meets_threshold(
       int right_count,
       bool inclusive);
 
-/* Signed charged-current radiation lepton-number increment for validated
+/*
+ * Signed charged-current radiation lepton-number increment for validated
  * single-species rates. Ordinary backward Euler uses the un-repaired number
  * change; the optional thermalized projection uses dt_alpha times the
  * charged-current source at its physical endpoint. number_projected is the
  * decision returned by update_endpoint_number_with_policy. Endpoint Gamma_N
- * must be the normalization that selected physical_number_endpoint. */
+ * must be the normalization that selected physical_number_endpoint.
+ */
 ghl_error_codes_t ghl_m1_neutrino_charged_current_lepton_delta(
       const ghl_m1_neutrino_rates *restrict rates,
       const double dt_alpha,
@@ -586,10 +623,12 @@ ghl_error_codes_t ghl_m1_neutrino_check_EN_bounds(
       const ghl_m1_neutrino_parameters *restrict nu_params,
       const ghl_m1_neutrino_current *restrict current);
 
-/* Closure-supplied localization layer. Production callers use
- * ghl_m1_neutrino_derive_current, which first evaluates the configured
- * primitive-aware closure. Direct verifiers may use this boundary to compare
- * the downstream current algebra from one independently generated tensor. */
+/*
+ * Compute the neutrino current from a supplied closure tensor.
+ * ghl_m1_neutrino_derive_current computes the closure from the primitive
+ * variables first. Supplying the tensor separately allows an independent
+ * check of the current.
+ */
 ghl_error_codes_t ghl_m1_neutrino_derive_current_from_closure(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_m1_neutrino_parameters *restrict nu_params,
@@ -599,8 +638,10 @@ ghl_error_codes_t ghl_m1_neutrino_derive_current_from_closure(
       const ghl_m1_closure *restrict closure,
       ghl_m1_neutrino_current *restrict current);
 
-/* The velocity outputs belong to the same comoving transformation as the
- * current. The caller supplies their storage and uses them only on success. */
+/*
+ * The velocity outputs belong to the same comoving transformation as the
+ * current. The caller supplies their storage and uses them only on success.
+ */
 ghl_error_codes_t ghl_m1_neutrino_derive_current_with_velocity(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_m1_neutrino_parameters *restrict nu_params,
@@ -621,9 +662,11 @@ ghl_error_codes_t ghl_m1_neutrino_physical_number_flux_from_current(
       const ghl_m1_direction_t direction,
       double *restrict physical_number_flux);
 
-/* Internal solve path. The metric and immutable M1 configuration are checked
+/*
+ * Internal solve path. The metric and immutable M1 configuration are checked
  * once by the solve entry point; this variant retains trial-state and closure
- * output checks without repeating that boundary validation. */
+ * output checks without repeating that boundary validation.
+ */
 ghl_error_codes_t ghl_m1_neutrino_compute_EF_interaction_sources_with_closure_validated(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_metric_quantities *restrict metric,
@@ -700,8 +743,10 @@ ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual_with_base_diagnostic
       bool *restrict closure_fallback_observed,
       double residual[4]);
 
-/* Private callback core. The context's metric/configuration/rates have
- * already crossed their public validation boundary. */
+/*
+ * Private callback core. The context's metric/configuration/rates have
+ * already crossed their public validation boundary.
+ */
 ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual_validated(
       const ghl_m1_neutrino_implicit_context *restrict context,
       const double dt,
@@ -710,10 +755,12 @@ ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual_validated(
       bool *restrict closure_fallback_observed,
       double residual[4]);
 
-/* Same computation, additionally publishing the trial closure that the source
+/*
+ * Also return the closure that the source
  * evaluation already solved, so a Jacobian for this exact trial state can
  * reuse it instead of solving the identical closure again. closure_out is
- * written only on success and remains untouched otherwise. */
+ * written only on success and remains untouched otherwise.
+ */
 ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual_validated_with_closure(
       const ghl_m1_neutrino_implicit_context *restrict context,
       const double dt,
@@ -760,11 +807,13 @@ bool ghl_m1_neutrino_compute_implicit_jacobian_analytic(
       const double U[4],
       double jacobian[4][4]);
 
-/* Variant reusing the closure already solved for this exact trial state
- * (for example the one published by the residual evaluation immediately
+/*
+ * Variant reusing the closure already solved for this exact trial state
+ * (for example the one returned by the residual evaluation immediately
  * above in the Newton driver): pass the solved struct as closure_in, or NULL
  * to solve it internally. The bit-identical closure is reused, not rechecked;
- * callers must not pass a closure from any other state or branch. */
+ * callers must not pass a closure from any other state or branch.
+ */
 bool ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure(
       const ghl_m1_neutrino_implicit_context *restrict context,
       const double dt,
@@ -772,9 +821,11 @@ bool ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure(
       const ghl_m1_closure *restrict closure_in,
       double jacobian[4][4]);
 
-/* Construct the optional isotropic initial guess for one validated E/F
+/*
+ * Construct the optional isotropic initial guess for one validated E/F
  * substep. Predictor failures fall back to U_in and do not replace Newton's
- * own acceptance or failure decision. */
+ * own acceptance or failure decision.
+ */
 ghl_error_codes_t ghl_m1_neutrino_build_EF_initial_guess(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_metric_quantities *restrict metric,
@@ -785,10 +836,12 @@ ghl_error_codes_t ghl_m1_neutrino_build_EF_initial_guess(
       double U_initial[4],
       bool *restrict closure_fallback_observed);
 
-/* Run one validated E/F Newton substep. Pair-source code supplies an
- * internally constructed effective rate bundle after validating the original
- * provider rates; this bridge deliberately does not repeat public rate
- * validation. */
+/*
+ * Run one validated E/F Newton substep. Pair-source code supplies an
+ * effective set of rates after checking the original provider rates.
+ * The Newton step assumes these rates are valid and skips the duplicate
+ * validation.
+ */
 ghl_error_codes_t ghl_m1_neutrino_attempt_EF_newton_step(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_metric_quantities *restrict metric,
@@ -813,7 +866,7 @@ ghl_error_codes_t ghl_m1_neutrino_attempt_EF_newton_step_with_predictor(
       ghl_m1_newton_diagnostics *restrict diagnostics,
       bool *restrict closure_fallback_observed);
 
-/* Populate endpoint mean-energy observability fields after a paired solve. */
+/* Record the final mean energies after solving for both species. */
 void ghl_m1_neutrino_populate_mean_energy_diagnostics(
       const ghl_m1_neutrino_state *restrict state_out,
       const ghl_m1_neutrino_current *restrict current,
@@ -821,13 +874,15 @@ void ghl_m1_neutrino_populate_mean_energy_diagnostics(
       const ghl_m1_neutrino_rates *restrict rates,
       ghl_m1_neutrino_diagnostics *restrict neutrino_diagnostics);
 
-/* Retry the full interval with successively doubled substep counts.
- * A host that owns retries gets only the initial attempt. */
+/*
+ * Retry the full interval with successively doubled substep counts.
+ * If the host retries failed steps, attempt the step only once here.
+ */
 static inline int ghl_m1_neutrino_max_substeps(bool host_retries) {
   return host_retries ? 1 : 16;
 }
 
-/* Private injectable boundary around the production retry schedule. */
+/* Advance one substep of the implicit neutrino solve. */
 typedef ghl_error_codes_t (*ghl_m1_neutrino_step_callback)(
       const void *context,
       double dt_sub,
@@ -868,8 +923,10 @@ ghl_error_codes_t ghl_m1_neutrino_prepare_species_current(
       ghl_m1_collision_species_prepared *species,
       ghl_m1_neutrino_current *current);
 
-/* J Gamma_N divided by N gives the mean energy. Dividing by the
- * equilibrium mean energy instead gives the thermalized number. */
+/*
+ * J Gamma_N divided by N gives the mean energy. Dividing by the
+ * equilibrium mean energy instead gives the thermalized number.
+ */
 static inline double ghl_m1_neutrino_mean_ratio(
       const ghl_m1_neutrino_current *current,
       const double denominator) {

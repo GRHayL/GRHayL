@@ -33,7 +33,7 @@ ghl_error_codes_t ghl_m1_compute_closure_decomposition_diagnostic(
     memcpy(candidate.Pthick_DD, prepared.thickDD, sizeof candidate.Pthick_DD);
   }
   else {
-    /* The Eulerian fallback uses isotropic thick pressure. */
+    // The Eulerian fallback uses isotropic thick pressure.
     for(int i = 0; i < 3; ++i) {
       for(int j = 0; j < 3; ++j) {
         candidate.Pthick_DD[i][j]

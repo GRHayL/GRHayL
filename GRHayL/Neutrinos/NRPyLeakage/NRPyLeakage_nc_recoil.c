@@ -40,8 +40,10 @@ static inline int nc_temperature_weights(const double T, double w[4]) {
   return index;
 }
 
-/* The narrower warm domains reuse the leading columns of the material and
- * extended grids, with their original one-sided boundary stencils. */
+/*
+ * The narrower warm domains reuse the leading columns of the material and
+ * extended grids, with their original one-sided boundary stencils.
+ */
 #define NRPYL_NC_RECOIL_TAIL_T_MAX           0.33336917350776035
 #define NRPYL_NC_RECOIL_TAIL_ETA_MAX         (229.0 / 3.0)
 #define NRPYL_NC_RECOIL_TAIL_ETA_COUNT       112
@@ -111,7 +113,7 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
       rows[u] = row[u];
     }
     if(abs_eta <= 40.0) {
-      /* Retain the original one-sided stencils near both old endpoints. */
+      // Use one-sided stencils at eta = +/-40.
       nc_weights(
             (eta[s] + 40.0) * NRPYL_NC_RECOIL_INV_ETA_STEP, NRPYL_NC_RECOIL_ETA_COUNT,
             &j, eta_weights);
@@ -154,7 +156,7 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
       }
     }
     else if(abs_eta <= 42.0) {
-      /* Retain the previously qualified material stencil through |eta|=42. */
+      // Use the material interpolation stencil through |eta| = 42.
       const int previous_pad = (int)((42.0 - 40.0) * NRPYL_NC_RECOIL_INV_ETA_STEP);
       nc_weights(
             (eta[s] + 42.0) * NRPYL_NC_RECOIL_INV_ETA_STEP,
@@ -175,8 +177,8 @@ static inline ghl_error_codes_t nrpyl_nc_grey_batch(
       }
     }
     else {
-      /* The negative-degeneracy endpoint is already the binary32
-       * Maxwell-Boltzmann limit. Reuse that represented limiting value. */
+      // The negative-degeneracy endpoint is already the binary32
+      // Maxwell-Boltzmann limit. Reuse that represented limiting value.
       j = 0;
       eta_weights[0] = 1.0;
       eta_weights[1] = eta_weights[2] = eta_weights[3] = 0.0;
@@ -220,7 +222,7 @@ static inline ghl_error_codes_t nc_recoil_factors(
       const double minimum_T,
       const bool prepared,
       double factors[3][2][2]) {
-  /* The table requires the standard GRHayL baseline constants. */
+  // The table assumes the default GRHayL constants.
   if(factors == NULL || NRPyLeakage_WM_ga != 1.25 || NRPyLeakage_WM_sinthw2 != 0.23
      || NRPyLeakage_WM_mass_MeV != 939.0) {
     return ghl_error_nrpyleakage_blocking;

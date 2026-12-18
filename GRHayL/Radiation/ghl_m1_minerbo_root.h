@@ -3,8 +3,10 @@
 
 #include <math.h>
 
-/* J/E = j + w*dj, H^2/E^2 = h + w*(dh + w*hh).
- * The thin pressure weight w is a function of z = xi^2. */
+/*
+ * J/E = j + w*dj, H^2/E^2 = h + w*(dh + w*hh).
+ * The thin pressure weight w is a function of z = xi^2.
+ */
 typedef struct {
   double j, dj, h, dh, hh;
 } ghl_m1_minerbo_polynomial;
@@ -17,7 +19,7 @@ __host__ __device__
   double lo = 0.0, hi = 1.0;
   double z = p.h / (p.j * p.j);
   const double j1 = p.j + p.dj;
-  /* Leave endpoints, near-isotropy and uncertain brackets to Brent. */
+  // Leave endpoints, near-isotropy and uncertain brackets to Brent.
   if(!(z > 1.e-10 && z < 1.0 && j1 > 0.0
        && j1 * j1 - (p.h + p.dh + p.hh) > 1.e-10 * j1 * j1)) {
     return 0;

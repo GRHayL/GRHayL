@@ -52,8 +52,8 @@ static void check_prepared_recoil(void) {
                                { .13, 130. },
                                { .4, 50. } };
   double factors[3][2][2];
-  /* At the shared 0.1 MeV knot, in-range degeneracies use the same
-   * interpolation stencil as the public warm table. */
+  // At the shared 0.1 MeV knot, in-range degeneracies use the same
+  // interpolation stencil as the public warm table.
   double warm[3][2][2];
   ghl_abort_if_error(NRPyLeakage_compute_nc_recoil_factors(.1, 5., -5., warm));
   ghl_abort_if_error(nrpyl_nc_recoil_prepared(.1, 5., factors));
@@ -269,7 +269,7 @@ int main(int argc, char **argv) {
      || memcmp(f[2], f_repeat[2], sizeof f[2])) {
     ghl_error("Extended recoil stencil changed the interior partner at T=0.1 MeV\n");
   }
-  /* Interior valid state: finite, positive, sign-ordered factors. */
+  // Interior valid state: finite, positive, sign-ordered factors.
   expect_recoil_status(10., 0., 0., f, ghl_success);
   for(int m = 0; m < 2; m++) {
     for(int t = 0; t < 2; t++) {
@@ -285,7 +285,7 @@ int main(int argc, char **argv) {
               "%.17g\n",
               m, t, f[0][m][t], f[1][m][t]);
       }
-      /* Heavy eta=0 group is the arithmetic neutrino/antineutrino mean. */
+      // Heavy eta=0 group is the arithmetic neutrino/antineutrino mean.
       const double expected = 0.5 * (f[0][m][t] + f[1][m][t]);
       const double tolerance = 1e-14;
       if(!(fabs(f[2][m][t] - expected) < tolerance)) {
@@ -309,7 +309,7 @@ int main(int argc, char **argv) {
           f[0][0][0], f[0][0][1], f[0][1][0], f[0][1][1]);
   }
 
-  /* Accepted endpoints and opposite corners. */
+  // Accepted endpoints and opposite corners.
   expect_recoil_status(.1, -40., 40., f, ghl_success);
   expect_recoil_status(50., 40., -40., f, ghl_success);
   expect_recoil_status(50., -40., 40., f, ghl_success);
@@ -321,8 +321,8 @@ int main(int argc, char **argv) {
       check_reference(argv[2], true);
     }
   }
-  /* Bounded direct interpolation: repeated identical calls are required to
-     be bit-identical (no adaptive quadrature state at runtime). */
+  // Bounded direct interpolation: repeated identical calls are required to
+  //      be bit-identical (no adaptive quadrature state at runtime).
   expect_recoil_status(
         36.04236612423494, 36.851742264769186, 36.851742264769186, f_repeat,
         ghl_success);
@@ -335,8 +335,8 @@ int main(int argc, char **argv) {
   }
 
   memcpy(f, before, sizeof f);
-  /* Out-of-domain just outside bounds and at +-10^3, NaN/Inf, all
-     transactional with unchanged output. */
+  // Out-of-domain just outside bounds and at +-10^3, NaN/Inf, all
+  //      must leave the output unchanged.
   const double bad[11][3]
         = { { .099, 0, 0 }, { 50.01, 0, 0 },    { 1, -40.01, 0 },  { 1, 0, 40.01 },
             { 1e3, 0, 0 },  { -1e3, 0, 0 },     { 1, -1e3, 1e3 },  { 1, 1e3, -1e3 },
@@ -345,7 +345,7 @@ int main(int argc, char **argv) {
     expect_blocking(bad[k][0], bad[k][1], bad[k][2], f, before);
   }
 #else
-  /* Disabled build: always blocking, output untouched. */
+  // Disabled build: always blocking, output untouched.
   expect_blocking(10., 0., 0., f, before);
   expect_blocking(50., 40., -40., f, before);
   expect_blocking(1e3, 1e3, 1e3, f, before);
