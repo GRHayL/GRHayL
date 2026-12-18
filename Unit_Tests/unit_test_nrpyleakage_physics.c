@@ -16,7 +16,7 @@
  *
  * These checks use high-precision blocking references, exact equilibrium
  * identities, stable order-zero Fermi values, and a hand-calculated
- * asymmetric optical-depth stencil. They complement EOS-table golden replays,
+ * asymmetric optical-depth stencil. The EOS tests use stored results,
  * which only detect changes relative to one earlier implementation.
  */
 
@@ -82,7 +82,7 @@ static void check_robust_classifiers(void) {
 }
 
 /**
- * Check analytic identities behind corrected production emission rates.
+ * Check analytic identities for the corrected emission rates.
  *
  * These manufactured values independently expose the diffusion coefficient,
  * bremsstrahlung density power, and four-species heavy-lepton convention.
@@ -194,7 +194,7 @@ static void check_fdm1h_references(void) {
   /*
    * References are 80-digit evaluations of
    *   2 integral_0^infinity du / (1 + exp(u^2 - phi)).
-   * Interior points exercise every rational fit. Values adjacent to each seam
+   * Test each rational fit at interior points. Values on both sides of each join
    * verify that both neighboring fits retain the same independently evaluated
    * limit. Fukushima reports errors below 13 double-precision ulps; 64 epsilon
    * also covers correctly rounded decimal conversion and libm variation.
@@ -1244,7 +1244,7 @@ static void check_spectral_detailed_balance(void) {
 }
 
 /**
- * Check the production beta-moment helpers against high-precision arithmetic
+ * Compare the beta moments with high-precision
  * references.
  *
  * The references are 100-digit evaluations of the published Takahashi
@@ -1348,7 +1348,7 @@ static void check_strongly_blocked_channel_limit(void) {
     ghl_error("Strongly blocked channel has the wrong limiting behavior\n");
   }
 
-  /* Exact Boltzmann-limit oracle after numerator and denominator underflow. */
+  /* Use the exact Boltzmann limit when both moments underflow. */
   nrpyl_beta_moments boltzmann_limit;
   ghl_abort_if_error(nrpyl_compute_beta_absorption_moments(
         1.0, 0.0, -750.0, 1, 2.0, &boltzmann_limit));
@@ -1475,15 +1475,13 @@ static void check_point_alpha_scattering(const char *path) {
           rho, (double)(density * charge * charge * NRPyLeakage_sigma_0 / 24.0L));
     return;
   }
-  FILE *file = fopen_with_check(path, "rb");
-  const unsigned int endpoints = neutrino_fixture_endpoints(file, "GHLALP01", 1);
-  if(!endpoints) {
-    ghl_error("Invalid point-alpha reference %s\n", path);
-  }
+  FILE *files[2];
+  open_neutrino_pair(path, 1, files);
   double baseline_rho = 0.;
-  for(unsigned int i = 0; i < endpoints; ++i) {
+  for(unsigned int i = 0; i < 2; ++i) {
+    FILE *file = files[i];
     double reference = NAN;
-    if((endpoints == 2 && !neutrino_fixture_read_double(file, &rho)) || !isfinite(rho)
+    if(!neutrino_fixture_read_double(file, &rho) || !isfinite(rho)
        || rho <= 0. || rho == baseline_rho
        || !neutrino_fixture_read_double(file, &reference) || !isfinite(reference)
        || reference <= 0.) {
@@ -1492,10 +1490,8 @@ static void check_point_alpha_scattering(const char *path) {
     check_point_alpha_state(rho, reference);
     baseline_rho = rho;
   }
-  if(fgetc(file) != EOF || ferror(file)) {
-    ghl_error("Trailing data in %s\n", path);
-  }
-  fclose(file);
+  close_neutrino_fixture(files[0], path);
+  close_neutrino_fixture(files[1], path);
 }
 
 static void check_coherent_domain(void) {
@@ -1603,7 +1599,7 @@ static void check_coherent_domain(void) {
  */
 int main(int argc, char **argv) {
   if(argc > 2) {
-    fprintf(stderr, "Usage: %s [ALPHA_REFERENCE.bin]\n", argv[0]);
+    fprintf(stderr, "Usage: %s [ALPHA_REFERENCE_unperturbed.bin]\n", argv[0]);
     return 2;
   }
   check_point_alpha_scattering(argc == 2 ? argv[1] : NULL);

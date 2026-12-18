@@ -5,7 +5,7 @@
 
 ## Summary
 
-During configuration, `configure` generates `ghl_build_config.h`. The `make install` target copies it and the public headers listed under `install_headers` in `GRHayL/include/make.code.defn`. Linkability requires a built definition or storage, and function-pointer callability requires compatible runtime initialization. The unit-test helpers and EOS storage declarations remain outside the installation.
+The `make install` target copies the public headers listed under `install_headers` in `GRHayL/include/make.code.defn`. Linkability requires a built definition or storage, and function-pointer callability requires compatible runtime initialization. The unit-test helpers and EOS storage declarations remain outside the installation.
 
 ## Detail
 
@@ -13,7 +13,6 @@ During configuration, `configure` generates `ghl_build_config.h`. The `make inst
 
 | Header | Module & install status | Implementations, docs & tests | Downstream impact |
 | --- | --- | --- | --- |
-| [ghl_build_config.h](../../GRHayL/include/ghl_build_config.h) | Direct builds use source-tree defaults. (Ev: `ghl_build_config.h::GHL_BUILD_CONFIG_CONFIGURED`) | `configure` generates the header with the selected feature settings. (Ev: `configure::GHL_BUILD_CONFIG`) | `make install` copies the generated header to `<prefix>/include/ghl/ghl_build_config.h`. |
 | [ghl.h](../../GRHayL/include/ghl.h) | Core shared header (installed); includes `ghl_io.h`, `ghl_metric_helpers.h`, EOS function pointers, and `ghl_debug.h`. (Ev: `ghl.h`) | `GRHayL/GRHayL_Core/`, `docs/raw/GRHayL_Core.dox`, `unit_test_grhayl_core_test_suite.c`, `unit_test_compute_conservs_and_Tmunu.c`. | Highest risk: `GRHayLib` `initialize_and_shutdown.c`, `param.ccl`, and module headers depend on its structs/enums. |
 | [ghl_io.h](../../GRHayL/include/ghl_io.h) | Core logging/error API (installed). (Ev: `ghl_io.h`) | `info_warn_error.c`, `abort_if_error.c`, `docs/raw/GRHayL_Core.dox`, `unit_test_code_error.c`. | Macro or exit-code changes affect every module and downstream Cactus error handling. |
 | [ghl_metric_helpers.h](../../GRHayL/include/ghl_metric_helpers.h) | Core header-only metric vector helpers (installed). (Ev: `ghl_metric_helpers.h`) | Header-only; paired with `compute_ADM_auxiliaries.c`, `unit_test_grhayl_core_test_suite.c`. | Indexing layout feeds stress-energy, Con2Prim, Flux_Source, and Induction. |
@@ -53,7 +52,6 @@ Evidence (descriptive behavior): `GRHayLib.h::ghl_params`; corroboration: `ghl_r
 
 ## Sources
 
-- [ghl_build_config.h](../../GRHayL/include/ghl_build_config.h) - Feature defaults for direct builds
 - [ghl_nrpyleakage_medium.h](../../GRHayL/include/ghl_nrpyleakage_medium.h) - Interaction medium and pair selections
 - [ghl_nrpyleakage_material.h](../../GRHayL/include/ghl_nrpyleakage_material.h) - Local material rates and LTE composition
 - [ghl_nrpyleakage_legacy_rates.h](../../GRHayL/include/ghl_nrpyleakage_legacy_rates.h) - Raw rates for supplied degeneracies

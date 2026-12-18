@@ -5,7 +5,7 @@
 
 ## Summary
 
-`Unit_Tests/unit_test_code_error.c` covers keys `0`–`94`. For keys 0–90 the main loop requires a pass marker matching the key and the reported error code as exit status. Successful skips and other `pass_test` cases exit 1. A separate script checks exact exits and diagnostics for keys 91–94.
+`Unit_Tests/unit_test_code_error.c` verifies GRHayL error-code paths over integer keys `0`–`94` using an inverted process-status protocol: matched errors exit nonzero through `ghl_abort_if_error`, whereas unexpected internal setup failures exit `0` so `.github/run_tests.sh` reports `Failed to fail!`. Under `GHL_DISABLE_HDF5`, HDF5-dependent keys exit as expected skips rather than running tabulated code.
 
 ## Detail
 
@@ -13,19 +13,13 @@
 
 Claim status: contested; contradiction: CONTR-0010. See [CONTR-0010](../contradictions.md#contr-0010).
 
-The Ubuntu `code-failure` jobs and the broad runner use [the same script](../../.github/run_code_error_tests.sh) for `unit_test_code_error`. It runs keys `0..90` in a private directory with a link to the unmodified SLy4 table and removes that directory on exit. On macOS the script sets `DYLD_LIBRARY_PATH` before changing directories so the test can load `libghl`.
-
-Inside `unit_test_code_error.c`:
+`.github/run_tests.sh` runs `unit_test_code_error` over keys `0..94` inside a private `code_error_workdir` removed on `EXIT`. Inside `unit_test_code_error.c`:
 - `expect_error_code(...)` compares the produced `ghl_error_codes_t` against the expected code, then invokes `ghl_abort_if_error(error)` for nonzero termination (the test does not assert emitted message strings).
-- `pass_test(...)` exits 1 for intended expected-error or skip outcomes; `fail_test(...)` exits `0` on unexpected internal setup failures (such as common hybrid setup failure, key `33` returning non-`NULL`, or key `80` prerequisite failure) so the outer runner fails the key.
-- Keys `86`–`88` pass enum values directly (`ghl_abort_if_error` coverage for NRPyLeakage blocking/nonfinite errors and `ghl_error_invalid_hlle_wavespeeds`) rather than invoking the producing physics routines.
+- `pass_test(...)` exits nonzero for intended expected-error or skip outcomes; `fail_test(...)` exits `0` on unexpected internal setup failures (such as common hybrid setup failure, key `33` returning non-`NULL`, or key `80` prerequisite failure) so the outer runner fails the key.
+- Keys `86`–`88` and `91`–`94` pass enum values to `expect_error_code` to exercise `ghl_abort_if_error` directly.
 - Under `GHL_DISABLE_HDF5`, keys `6..32`, `34..60`, `63`, `66`, `69..85`, and `89..90` take expected-skip exits.
 
-Evidence (descriptive behavior): `unit_test_code_error.c::expect_error_code`; corroboration: `unit_test_code_error.c::fail_test` and `run_tests.sh::run_code_error_tests.sh`.
-
-The runner then invokes [the NRPyLeakage error script](../../.github/run_nrpyleakage_error_tests.sh). Keys 91–94 call `ghl_abort_if_error` directly before the HDF5 skip logic. The script checks exit codes 53–56 respectively and a diagnostic substring for each key. The focused no-HDF5 runner also executes these checks.
-
-Evidence (CI behavior): `run_nrpyleakage_error_tests.sh::check_diagnostic`; corroboration: `unit_test_code_error.c::main`, `run_nrpyleakage_tests.sh::run_nrpyleakage_error_tests.sh`.
+Evidence (descriptive behavior): `unit_test_code_error.c::expect_error_code`; corroboration: `unit_test_code_error.c::fail_test` and `run_tests.sh::Failed to fail!`.
 
 ### Error-Key Ranges By Subsystem
 
@@ -46,11 +40,8 @@ Evidence (CI behavior): `run_nrpyleakage_error_tests.sh::check_diagnostic`; corr
 
 ## Sources
 
-- [run_tests.sh](../../.github/run_tests.sh) - Runs the error-code tests
-- [NRPyLeakage error checks](../../.github/run_nrpyleakage_error_tests.sh)
-- [Focused runner](../../.github/run_nrpyleakage_tests.sh)
 - [Unit_Tests/unit_test_code_error.c](../../Unit_Tests/unit_test_code_error.c) - keys `0`–`94`, `expect_error_code`, `pass_test`, `fail_test`, `GHL_DISABLE_HDF5` skips
-- [.github/run_code_error_tests.sh](../../.github/run_code_error_tests.sh) - `code_error_workdir` loop and `BASH_REMATCH` check
+- [.github/run_tests.sh](../../.github/run_tests.sh) - `code_error_workdir` loop and `Failed to fail!` check
 
 ## See Also
 

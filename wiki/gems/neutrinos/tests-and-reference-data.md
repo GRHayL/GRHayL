@@ -43,11 +43,11 @@ LD_LIBRARY_PATH="$PWD/build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" bash .gith
 
 Evidence (CI behavior): `run_nrpyleakage_tests.sh::unit_test_nrpyleakage_interactions`; corroboration: `configure::enable-nc-grey-recoil-form-factors`.
 
-For individual runs, export the same library path and use the executables in `./test/`. No external EOS table is needed. The [supplemental comparisons](../../../Unit_Tests/nrpyleakage_reference/README.md#supplemental-comparisons) and [additional channel tests](../../../Unit_Tests/nrpyleakage_reference/README.md#additional-channel-tests) require more reference files than the focused runner downloads.
+For individual runs, export the same library path and use the executables in `./test/`. No external EOS table is needed. The [supplemental comparisons](../../../Unit_Tests/nrpyleakage_reference/README.md#supplemental-comparisons) and [additional channel tests](../../../Unit_Tests/nrpyleakage_reference/README.md#additional-channel-tests) are included by the focused runner when their build options are enabled.
 
-- `unit_test_nrpyleakage_interactions` runs without arguments in every build. Only HDF5 builds accept reference files. Pass `DEFAULT_REFERENCE.bin` optionally followed by `COLD_PAIR_REFERENCE.bin`, or use `--cold-pair-reference REFERENCE.bin` for the cold comparison alone. Omitting the filename after this option gives usage status 2.
+- `unit_test_nrpyleakage_interactions` runs without arguments in every build. Only HDF5 builds accept reference files. Pass `DEFAULT_REFERENCE_unperturbed.bin` optionally followed by `COLD_PAIR_REFERENCE_unperturbed.bin`, or use `--cold-pair-reference REFERENCE_unperturbed.bin` for the cold comparison alone. Omitting the filename after this option gives usage status 2.
 - `unit_test_nrpyleakage_archived_kernels REFERENCE_DIR` accepts at most one option. Use `--nucleon-decay` in any build. The `--comparisons` and `--channels` modes require HDF5. Omitting the directory gives usage status 2.
-- `unit_test_nrpyleakage_nc_recoil` accepts `[REFERENCE.bin [COLD.bin [WARM.bin]]]` with recoil enabled. With recoil disabled, run it without arguments to test the unsupported query.
+- `unit_test_nrpyleakage_nc_recoil` accepts `[REFERENCE_unperturbed.bin [COLD_unperturbed.bin [WARM_unperturbed.bin]]]` with recoil enabled. With recoil disabled, run it without arguments to test the unsupported query.
 
 Evidence (descriptive behavior): `unit_test_nrpyleakage_interactions.c::main`; corroboration: `unit_test_nrpyleakage_archived_kernels.c::main`, `unit_test_nrpyleakage_nc_recoil.c::main`.
 
@@ -61,7 +61,7 @@ Evidence (descriptive behavior): `unit_test_nrpyleakage_archived_kernels.c::main
 | --- | --- | --- |
 | Coherent heavy-nucleus scattering | Independent angular integral and exact Fermi–Dirac number and energy means. The sampled grey replay uses a relative tolerance of $2.05\times10^{-6}$. (Ev: `unit_test_nrpyleakage_archived_kernels.c::heavy_nucleus_grey`) | The matched WeakRates column converts its neutron-only charge and total cross section to GRHayL's weak charge and transport conventions. The roundoff check compares this column with the historical GRHayL result using the same archived spectral fit. The replay reports the current and exact Fermi–Dirac results against matched WeakRates separately so the spectral-fit difference is visible. (Ev: `unit_test_nrpyleakage_archived_kernels.c::heavy_nucleus_grey`) |
 | Coherent alpha scattering | Independent point-alpha normalization and linear density response. (Ev: `unit_test_nrpyleakage_physics.c::check_point_alpha_state`) | The canonical replay compares the current point-alpha opacity to NuLib with matched constants. The native NuLib result uses its own constants. (Ev: `unit_test_nrpyleakage_archived_kernels.c::alpha_scattering`) |
-| Free-nucleon recoil and weak magnetism | Independent invariant cross section with Sachs form factors and angular and energy quadrature. The warm, cold and extended recoil comparisons use $3.836\times10^{-5}$ relative for interpolation. (Ev: `unit_test_nrpyleakage_nc_recoil.c::check_reference`) | The replay uses the independent stationary-target calculation described in the reference data index. (Ev: `nrpyleakage_reference/README.md::nc_recoil_independent`) |
+| Free-nucleon recoil and weak magnetism | Independent invariant cross section with Sachs form factors and angular and energy quadrature. The warm, cold and extended recoil comparisons use $3.836\times10^{-5}$ relative for interpolation. (Ev: `unit_test_nrpyleakage_nc_recoil.c::check_reference`) | The replay uses the independent stationary-target calculation described in the reference data index. (Ev: `nrpyleakage_reference/README.md::nc_recoil`) |
 | Free-nucleon scattering and static blocking | Reference free-gas populations and the identity $Y_{np}-Y_{pn}=X_n-X_p$. (Ev: `unit_test_nrpyleakage_physics.c::check_blocking_state`) | The free-gas calculation supplies active target populations to the elastic opacity. Comparing absolute opacities also requires matching elastic coefficients. (Ev: `NRPyLeakage_nucleon_blocking.h::nrpyl_prepare_nucleon_targets`) |
 | Shifted charged-current capture and absorption | Reference shifted number and energy moments for both flavors and spectral detailed balance. (Ev: `unit_test_nrpyleakage_physics.c::check_beta_moment_references`, `unit_test_nrpyleakage_physics.c::check_spectral_detailed_balance`) | Comparing with an energy-resolved rate requires matching target populations, the signed threshold and final-state blocking. The source evaluator uses a representative-energy vacancy. (Ev: `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_beta_absorption_moments_with_fermi`) |
 | Nucleon beta decay and inverse decay | Independent number and energy quadrature and paired public leakage checks of opacity, signed matter exchange, luminosity, threshold, and diffusion at subnormal rates. (Ev: `unit_test_nrpyleakage_archived_kernels.c::run_decay_leakage`) | The archived NuRates moments use the same reaction gap, charged-lepton blocking and grey normalization. (Ev: `unit_test_nrpyleakage_archived_kernels.c::nucleon_decay_moments`) |
@@ -70,15 +70,15 @@ Evidence (descriptive behavior): `unit_test_nrpyleakage_archived_kernels.c::main
 
 The separate NuLib comparison supplies nuX NuRates form factors to the NuLib differential expression at matched momentum transfer. The nuX NuRates source used in that comparison is unavailable from its public repository. [NuLib recoil expression](https://github.com/evanoconnor/NuLib/blob/master/src/weak_magnetism_correction.F90) · [Recoil test](../../../Unit_Tests/unit_test_nrpyleakage_nc_recoil.c)
 
-Evidence (descriptive behavior): `unit_test_nrpyleakage_nc_recoil.c::check_reference`; corroboration: `nrpyleakage_reference/README.md::nc_recoil_independent`.
+Evidence (descriptive behavior): `unit_test_nrpyleakage_nc_recoil.c::check_reference`; corroboration: `nrpyleakage_reference/README.md::nc_recoil`.
 
 The supplemental LS220 and grey pair comparisons use separate reference data files. Agreement with the matching grey equations supports the numerical implementation over the sampled domain. Native provider differences and comparisons with energy-resolved rates describe the approximation's limits. [Reference data and provider provenance](../../../Unit_Tests/nrpyleakage_reference/README.md) · [Coherent model](optional-interaction-physics.md#coherent-nuclear-and-alpha-scattering) · [Recoil model](optional-interaction-physics.md#free-nucleon-recoil-and-weak-magnetism) · [Pair model](../../../docs/raw/NRPyLeakage_pair_rates.md)
 
 ### TestData Reference Files And Replay
 
-TestData stores the canonical binary reference data under `Neutrinos/`. The files cover independent quadrature, provider comparisons, grey pair approximations and historical leakage results. V1 normally stores one endpoint per case, except that the LS220 capture file (`GHLCCT01`) stores two. V2 pairs baseline and perturbed endpoints. V3 NuLib and WeakRates panels retain one copy of each distinct complete pair. [Reference files, formats, and build commands](../../../Unit_Tests/nrpyleakage_reference/README.md)
+TestData stores the canonical binary reference data under `Neutrinos/`. The files cover independent quadrature, provider comparisons, grey pair approximations and historical leakage results. Interaction files contain a native int count and binary64 rows. Paired files store the two endpoints separately. [Reference files, formats, and build commands](../../../Unit_Tests/nrpyleakage_reference/README.md)
 
-Evidence (descriptive behavior): `neutrino_fixture_io.h::neutrino_fixture_layout`; corroboration: `nrpyleakage_reference_replay.h::run`, `nrpyleakage_reference/README.md`.
+Evidence (descriptive behavior): `neutrino_fixture_io.h::open_neutrino_fixture`; corroboration: `nrpyleakage_reference_replay.h::run`, `nrpyleakage_reference/README.md`.
 
 For quantities read through `channel_value`, the channel tests compare the computed grey value with the archived grey result at relative tolerance `1.e-10`. They report the relative difference from the independent calculation or rate identity separately.
 
@@ -88,23 +88,24 @@ The interaction test requires exact equality among the current legacy, explicit 
 
 Evidence (descriptive behavior): `unit_test_nrpyleakage_interactions.c::check_defaults`; corroboration: `unit_test_nrpyleakage_interactions.c::close_value`.
 
-With recoil enabled, the focused runner passes `nc_recoil_independent.bin` and `nc_recoil_cold_reference.bin` to the recoil test. The [additional channel tests](../../../Unit_Tests/nrpyleakage_reference/README.md#additional-channel-tests) also pass `nc_recoil_warm_independent.bin` as the third file. The recoil test compares the extended grids with direct angular and energy quadrature across interpolation boundaries.
+With recoil enabled, the focused runner passes all three unperturbed paths. The reader opens each perturbed sibling. The recoil test compares the extended grids with direct angular and energy quadrature across interpolation boundaries.
 
-Evidence (descriptive behavior): `run_nrpyleakage_tests.sh::nc_recoil_cold_reference.bin`; corroboration: `unit_test_nrpyleakage_nc_recoil.c::main`, `nrpyleakage_reference/README.md::nc_recoil_warm_independent.bin`.
+Evidence (descriptive behavior): `run_nrpyleakage_tests.sh::nc_recoil_cold_unperturbed.bin`; corroboration: `unit_test_nrpyleakage_nc_recoil.c::main`, `nrpyleakage_reference/README.md::nc_recoil_warm_unperturbed.bin`.
 
-The focused runner verifies downloaded files against the manifest from the [pinned TestData revision](../../../.github/neutrino-replay-testdata-ref). Set `NEUTRINO_FIXTURE_DIR` to use local binaries. The runner verifies local checksums when the directory includes `SHA256SUMS`. The SLy4 replays use separate legacy reference data files.
+The focused runner and the SLy4 regressions use the same [TestData revision](../../../.github/neutrino-replay-testdata-ref). Set `NEUTRINO_FIXTURE_DIR` to use local focused binaries.
 
 Evidence (scientific/interface requirement): `.github/run_nrpyleakage_tests.sh::NEUTRINO_FIXTURE_DIR`.
 
 ### CI Workflow Selection
 
-The aggregate runner and the Ubuntu GCC optically thin gas job run the focused suite. Ubuntu 24.04 Clang combines coverage from the luminosity job (both features enabled), optically thin gas (recoil disabled), `c2p_nn_guess` (both disabled) and `code-failure` (error cases).
+- The aggregate runner and Ubuntu GCC optically thin gas jobs run the focused suite with HDF5 and recoil enabled.
+- Ubuntu Clang optically thin gas jobs run the focused suite and SLy4 replay with recoil disabled. Ubuntu 24.04 Clang runs the full suite in the luminosity job and the table-free subset with recoil data in `c2p_nn_guess` without HDF5.
+- Ubuntu Intel and both macOS workflows run `physics`, `classifier_fallback` and `interactions` without reference arguments in the optically thin gas jobs. This limits repeated downloads and quadrature runs to GCC and Clang on Linux. Intel and macOS omit `material_rates`, `legacy_rates`, `archived_kernels`, `nc_recoil` and the optional reference comparisons.
+- All workflows run the SLy4 regressions and the shared error-key loop.
 
-Evidence (CI behavior): `github-actions-Ubuntu-clang.yml::nrpyleakage-configuration`; corroboration: `github-actions-Ubuntu-gcc.yml::run_nrpyleakage_tests.sh`.
+Evidence (CI behavior): `github-actions-Ubuntu-clang.yml::coverage-objects`; corroboration: `github-actions-Ubuntu-gcc.yml::run_nrpyleakage_tests.sh`, `github-actions-Ubuntu-intel.yml::unit_test_nrpyleakage_interactions`, `github-actions-MacOS-gcc.yml::unit_test_nrpyleakage_interactions` and `github-actions-MacOS-clang.yml::unit_test_nrpyleakage_interactions`.
 
-For pull requests, the Clang check requires 100% coverage of changed executable lines and branch outcomes in the NRPyLeakage source directory, public `ghl_nrpyleakage*` headers and `abort_if_error.c`. [Codecov](../../../codecov.yml) separately targets 100% patch coverage and excludes `Unit_Tests/`. See [CI workflows](../../architecture/ci-workflows.md) for report generation.
-
-Evidence (CI behavior): `check_nrpyleakage_branches.py::in_scope`; corroboration: `github-actions-Ubuntu-clang.yml::nrpyleakage-patch-coverage`, `codecov.yml::patch`.
+[Codecov](../../../codecov.yml) targets 100% patch coverage and excludes `Unit_Tests/`. See [CI workflows](../../architecture/ci-workflows.md) for report generation.
 
 ## Sources
 
@@ -137,7 +138,6 @@ Evidence (CI behavior): `check_nrpyleakage_branches.py::in_scope`; corroboration
 - [Focused runner](../../../.github/run_nrpyleakage_tests.sh)
 - [Coverage action](../../../.github/actions/code-coverage/action.yml)
 - [Codecov policy](../../../codecov.yml)
-- [Patch coverage check](../../../.github/actions/code-coverage/check_nrpyleakage_branches.py)
 
 ## See Also
 

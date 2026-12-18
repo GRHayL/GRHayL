@@ -5,7 +5,7 @@
 #include "ghl_nrpyleakage_material.h"
 #include "ghl_radiation.h"
 
-/* Preserve the generated expression name while sharing its tested policy. */
+/* Keep the generated name for the function that replaces nonfinite cgs values with the floor. */
 #define EnsureFinite(x) nrpyl_finite_cgs_or_floor(x)
 
 /*
@@ -950,7 +950,7 @@ NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coeffici
   return ghl_success;
 }
 
-/* Use the historical leakage selection without medium corrections. */
+/* Use the default leakage channels without medium corrections. */
 ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms(
       const ghl_eos_parameters *restrict eos,
       const double rho,

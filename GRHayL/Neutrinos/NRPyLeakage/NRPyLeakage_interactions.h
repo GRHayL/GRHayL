@@ -91,7 +91,7 @@ static inline const ghl_nrpyleakage_medium *nrpyl_select_medium(
   return selected;
 }
 
-/** Legacy leakage uses unity recoil factors on active free targets. */
+/** Use unit recoil factors for free nucleons in the default leakage rates. */
 static inline ghl_error_codes_t nrpyl_select_nc_recoil(
       const ghl_nrpyleakage_config *config,
       const ghl_nrpyleakage_medium *medium,

@@ -26,62 +26,31 @@ static void require_error(
 }
 
 static bool provider_values_close(const double lhs, const double rhs) {
-  return fabs(lhs - rhs) <= 4096.0 * DBL_EPSILON * fmax(fabs(lhs), fabs(rhs));
+  return isfinite(lhs) && isfinite(rhs)
+         && fabs(lhs - rhs) <= 4096.0 * DBL_EPSILON * fmax(fabs(lhs), fabs(rhs));
 }
 
 static bool same_nrpyleakage_raw_species(
       const ghl_nrpyleakage_legacy_species_raw_rates *restrict lhs,
       const ghl_nrpyleakage_legacy_species_raw_rates *restrict rhs) {
-  const double lhs_values[] = { lhs->neutrino_degeneracy,
-                                lhs->F2,
-                                lhs->F3,
-                                lhs->F4,
-                                lhs->F5,
-                                lhs->n_eq_cgs,
-                                lhs->J_eq_mev_cgs,
-                                lhs->mean_energy_mev,
-                                lhs->eta_N_beta_cgs,
-                                lhs->eta_N_pair_cgs,
-                                lhs->eta_N_plasmon_cgs,
-                                lhs->eta_N_brems_cgs,
-                                lhs->eta_E_beta_mev_cgs,
-                                lhs->eta_E_pair_mev_cgs,
-                                lhs->eta_E_plasmon_mev_cgs,
-                                lhs->eta_E_brems_mev_cgs,
-                                lhs->kappa_a_N_cc_cgs,
-                                lhs->kappa_a_E_cc_cgs,
-                                lhs->kappa_s_N_neutron_cgs,
-                                lhs->kappa_s_N_proton_cgs,
-                                lhs->kappa_s_E_neutron_cgs,
-                                lhs->kappa_s_E_proton_cgs };
-  const double rhs_values[] = { rhs->neutrino_degeneracy,
-                                rhs->F2,
-                                rhs->F3,
-                                rhs->F4,
-                                rhs->F5,
-                                rhs->n_eq_cgs,
-                                rhs->J_eq_mev_cgs,
-                                rhs->mean_energy_mev,
-                                rhs->eta_N_beta_cgs,
-                                rhs->eta_N_pair_cgs,
-                                rhs->eta_N_plasmon_cgs,
-                                rhs->eta_N_brems_cgs,
-                                rhs->eta_E_beta_mev_cgs,
-                                rhs->eta_E_pair_mev_cgs,
-                                rhs->eta_E_plasmon_mev_cgs,
-                                rhs->eta_E_brems_mev_cgs,
-                                rhs->kappa_a_N_cc_cgs,
-                                rhs->kappa_a_E_cc_cgs,
-                                rhs->kappa_s_N_neutron_cgs,
-                                rhs->kappa_s_N_proton_cgs,
-                                rhs->kappa_s_E_neutron_cgs,
-                                rhs->kappa_s_E_proton_cgs };
-  for(size_t i = 0; i < sizeof(lhs_values) / sizeof(lhs_values[0]); ++i) {
-    if(lhs_values[i] != rhs_values[i]) {
-      return false;
-    }
-  }
-  return true;
+  return lhs->neutrino_degeneracy == rhs->neutrino_degeneracy && lhs->F2 == rhs->F2
+         && lhs->F3 == rhs->F3 && lhs->F4 == rhs->F4 && lhs->F5 == rhs->F5
+         && lhs->n_eq_cgs == rhs->n_eq_cgs && lhs->J_eq_mev_cgs == rhs->J_eq_mev_cgs
+         && lhs->mean_energy_mev == rhs->mean_energy_mev
+         && lhs->eta_N_beta_cgs == rhs->eta_N_beta_cgs
+         && lhs->eta_N_pair_cgs == rhs->eta_N_pair_cgs
+         && lhs->eta_N_plasmon_cgs == rhs->eta_N_plasmon_cgs
+         && lhs->eta_N_brems_cgs == rhs->eta_N_brems_cgs
+         && lhs->eta_E_beta_mev_cgs == rhs->eta_E_beta_mev_cgs
+         && lhs->eta_E_pair_mev_cgs == rhs->eta_E_pair_mev_cgs
+         && lhs->eta_E_plasmon_mev_cgs == rhs->eta_E_plasmon_mev_cgs
+         && lhs->eta_E_brems_mev_cgs == rhs->eta_E_brems_mev_cgs
+         && lhs->kappa_a_N_cc_cgs == rhs->kappa_a_N_cc_cgs
+         && lhs->kappa_a_E_cc_cgs == rhs->kappa_a_E_cc_cgs
+         && lhs->kappa_s_N_neutron_cgs == rhs->kappa_s_N_neutron_cgs
+         && lhs->kappa_s_N_proton_cgs == rhs->kappa_s_N_proton_cgs
+         && lhs->kappa_s_E_neutron_cgs == rhs->kappa_s_E_neutron_cgs
+         && lhs->kappa_s_E_proton_cgs == rhs->kappa_s_E_proton_cgs;
 }
 
 static bool same_nrpyleakage_raw_rates(
@@ -233,106 +202,33 @@ static void test_nrpyleakage_raw_kernel(void) {
           * ((1.0 / 6.0) * (NRPyLeakage_C_V - 1.0) * (NRPyLeakage_C_V - 1.0)
              + (5.0 / 24.0) * NRPyLeakage_alpha * NRPyLeakage_alpha);
 
-  double nue_F2, nue_F3, nue_F4, nue_F5;
-  double anue_F2, anue_F3, anue_F4, anue_F5;
-  double nux_F2, nux_F3, nux_F4, nux_F5;
-  require_error(
-        NRPyLeakage_Fermi_Dirac_integrals(2, eta[0], &nue_F2), ghl_success,
-        "canonical nue F2 oracle", 3072);
-  require_error(
-        NRPyLeakage_Fermi_Dirac_integrals(3, eta[0], &nue_F3), ghl_success,
-        "canonical nue F3 oracle", 3072);
-  require_error(
-        NRPyLeakage_Fermi_Dirac_integrals(4, eta[0], &nue_F4), ghl_success,
-        "canonical nue F4 oracle", 3072);
-  require_error(
-        NRPyLeakage_Fermi_Dirac_integrals(5, eta[0], &nue_F5), ghl_success,
-        "canonical nue F5 oracle", 3072);
-  require_error(
-        NRPyLeakage_Fermi_Dirac_integrals(2, eta[1], &anue_F2), ghl_success,
-        "canonical anue F2 oracle", 3072);
-  require_error(
-        NRPyLeakage_Fermi_Dirac_integrals(3, eta[1], &anue_F3), ghl_success,
-        "canonical anue F3 oracle", 3072);
-  require_error(
-        NRPyLeakage_Fermi_Dirac_integrals(4, eta[1], &anue_F4), ghl_success,
-        "canonical anue F4 oracle", 3072);
-  require_error(
-        NRPyLeakage_Fermi_Dirac_integrals(5, eta[1], &anue_F5), ghl_success,
-        "canonical anue F5 oracle", 3072);
-  require_error(
-        NRPyLeakage_Fermi_Dirac_integrals(2, 0.0, &nux_F2), ghl_success,
-        "canonical nux F2 oracle", 3072);
-  require_error(
-        NRPyLeakage_Fermi_Dirac_integrals(3, 0.0, &nux_F3), ghl_success,
-        "canonical nux F3 oracle", 3072);
-  require_error(
-        NRPyLeakage_Fermi_Dirac_integrals(4, 0.0, &nux_F4), ghl_success,
-        "canonical nux F4 oracle", 3072);
-  require_error(
-        NRPyLeakage_Fermi_Dirac_integrals(5, 0.0, &nux_F5), ghl_success,
-        "canonical nux F5 oracle", 3072);
-
-  const double expected_nue_scattering_n
-        = opacity_prefactor * neutron_scattering_factor * nue_F4 / nue_F2;
-  const double expected_nue_scattering_p
-        = opacity_prefactor * proton_scattering_factor * nue_F4 / nue_F2;
-  const double expected_anue_scattering_n
-        = opacity_prefactor * neutron_scattering_factor * anue_F4 / anue_F2;
-  const double expected_anue_scattering_p
-        = opacity_prefactor * proton_scattering_factor * anue_F4 / anue_F2;
-  const double expected_nux_scattering_n
-        = opacity_prefactor * neutron_scattering_factor * nux_F4 / nux_F2;
-  const double expected_nux_scattering_p
-        = opacity_prefactor * proton_scattering_factor * nux_F4 / nux_F2;
-  const double expected_nue_energy_n
-        = opacity_prefactor * neutron_scattering_factor * nue_F5 / nue_F3;
-  const double expected_nue_energy_p
-        = opacity_prefactor * proton_scattering_factor * nue_F5 / nue_F3;
-  const double expected_anue_energy_n
-        = opacity_prefactor * neutron_scattering_factor * anue_F5 / anue_F3;
-  const double expected_anue_energy_p
-        = opacity_prefactor * proton_scattering_factor * anue_F5 / anue_F3;
-  const double expected_nux_energy_n
-        = opacity_prefactor * neutron_scattering_factor * nux_F5 / nux_F3;
-  const double expected_nux_energy_p
-        = opacity_prefactor * proton_scattering_factor * nux_F5 / nux_F3;
-  require_value_close(
-        raw.species[0].kappa_s_N_neutron_cgs, expected_nue_scattering_n,
-        "canonical neutron blocking was not used for nue scattering", 3072);
-  require_value_close(
-        raw.species[0].kappa_s_N_proton_cgs, expected_nue_scattering_p,
-        "canonical proton blocking was not used for nue scattering", 3072);
-  require_value_close(
-        raw.species[1].kappa_s_N_neutron_cgs, expected_anue_scattering_n,
-        "canonical neutron blocking was not used for anue scattering", 3072);
-  require_value_close(
-        raw.species[1].kappa_s_N_proton_cgs, expected_anue_scattering_p,
-        "canonical proton blocking was not used for anue scattering", 3072);
-  require_value_close(
-        raw.species[2].kappa_s_N_neutron_cgs, expected_nux_scattering_n,
-        "canonical neutron blocking was not used for nux scattering", 3072);
-  require_value_close(
-        raw.species[2].kappa_s_N_proton_cgs, expected_nux_scattering_p,
-        "canonical proton blocking was not used for nux scattering", 3072);
-  require_value_close(
-        raw.species[0].kappa_s_E_neutron_cgs, expected_nue_energy_n,
-        "canonical neutron blocking was not used for nue energy scattering", 3072);
-  require_value_close(
-        raw.species[0].kappa_s_E_proton_cgs, expected_nue_energy_p,
-        "canonical proton blocking was not used for nue energy scattering", 3072);
-  require_value_close(
-        raw.species[1].kappa_s_E_neutron_cgs, expected_anue_energy_n,
-        "canonical neutron blocking was not used for anue energy scattering", 3072);
-  require_value_close(
-        raw.species[1].kappa_s_E_proton_cgs, expected_anue_energy_p,
-        "canonical proton blocking was not used for anue energy scattering", 3072);
-  require_value_close(
-        raw.species[2].kappa_s_E_neutron_cgs, expected_nux_energy_n,
-        "canonical neutron blocking was not used for nux energy scattering", 3072);
-  require_value_close(
-        raw.species[2].kappa_s_E_proton_cgs, expected_nux_energy_p,
-        "canonical proton blocking was not used for nux energy scattering", 3072);
+  const double scattering[] = { neutron_scattering_factor, proton_scattering_factor };
+  for(int species = 0; species < ghl_nrpyleakage_legacy_species_count; ++species) {
+    const double degeneracy = species == ghl_nrpyleakage_legacy_nux ? 0. : eta[species];
+    double F[4];
+    for(int order = 2; order <= 5; ++order) {
+      require_error(
+            NRPyLeakage_Fermi_Dirac_integrals(order, degeneracy, &F[order - 2]),
+            ghl_success, "canonical scattering integral", 3072);
+    }
+    const ghl_nrpyleakage_legacy_species_raw_rates *rate = &raw.species[species];
+    const double actual[2][2]
+          = { { rate->kappa_s_N_neutron_cgs, rate->kappa_s_N_proton_cgs },
+              { rate->kappa_s_E_neutron_cgs, rate->kappa_s_E_proton_cgs } };
+    // Number and energy use F4/F2 and F5/F3, respectively.
+    for(int m = 0; m < 2; ++m) {
+      for(int t = 0; t < 2; ++t) {
+        const double expected = opacity_prefactor * scattering[t] * F[m + 2] / F[m];
+        if(!provider_values_close(actual[m][t], expected)) {
+          ghl_error(
+                "Legacy scattering case 3072, species %d, %s %s: got %.17g, expected "
+                "%.17g\n",
+                species, t ? "proton" : "neutron", m ? "energy" : "number", actual[m][t],
+                expected);
+        }
+      }
+    }
+  }
 
   require_value_close(
         raw.species[0].eta_N_beta_cgs, Y_pn * beta_prefactor * beta_nue_emission.number,
@@ -922,9 +818,9 @@ static void test_nrpyleakage_kernel_representability_edges(void) {
         NRPyLeakage_build_legacy_thermo_state_from_eos_quantities(
               1.0e-4, 0.50, 1.0, 0.0, 0.0, 0.0, 0.0, 0.50, 0.50, &thermo),
         ghl_success, "finite thermo with overflowing FD moment", 3120);
-  /* At a single-nucleon endpoint absorption vanishes. F5 overflows
-   * while the equilibrium moments remain finite, so only scattering
-   * requires rejection. */
+  // At a single-nucleon endpoint absorption vanishes. F5 overflows
+  // while the equilibrium moments remain finite, so only scattering
+  // requires rejection.
   ghl_nrpyleakage_legacy_thermo_state endpoint = thermo;
   endpoint.X_n = 1.;
   endpoint.X_p = 0.;

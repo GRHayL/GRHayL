@@ -47,9 +47,9 @@ static void decay_scalar(
   // Keep the low bits of the lepton edge near the upper endpoint.
   const double correction = a > hi * .5 ? (hi - a) + fmin(z0, 0.) : 0.;
   const double separation = (a - b) + correction;
-  /* On short windows use one exponential per node. Normalize each
-   * vacancy by its maximum and recover the paired normalization below.
-   * No edge splits are needed when the entire window fits in exp(x). */
+  // On short windows use one exponential per node. Normalize each
+  // vacancy by its maximum and recover the paired normalization below.
+  // No edge splits are needed when the entire window fits in exp(x).
   const bool short_window = hi <= 32.;
   const double edge[]
         = { 0., short_window ? 0. : fmin(a, b), short_window ? hi : fmax(a, b), hi };
@@ -72,10 +72,12 @@ static void decay_scalar(
     if(upper <= lo) {
       continue;
     }
-    /* Resolve both edges and the physical endpoints. Beyond 48 thermal
+    /*
+     * Resolve both edges and the physical endpoints. Beyond 48 thermal
      * widths the remaining FD correction is below binary64 precision.
      * Limit the ratio of endpoint distances on long smooth intervals
-     * to resolve the square root even for a very wide window. */
+     * to resolve the square root even for a very wide window.
+     */
     const double pad = 48.;
     const double cut[] = { lo, lo + pad, upper - pad, upper };
     const bool short_interval = upper - lo <= 2. * pad;
@@ -136,9 +138,9 @@ static void decay_scalar(
       }
     }
   }
-  /* Phase space contributes (gap/T)^(3/2) sqrt(hi), and x^2 dx
-   * contributes hi^3. For eta < -40 cancel the inverse fugacity
-   * analytically against the dilute F2 and F3 denominators. */
+  // Phase space contributes (gap/T)^(3/2) sqrt(hi), and x^2 dx
+  // contributes hi^3. For eta < -40 cancel the inverse fugacity
+  // analytically against the dilute F2 and F3 denominators.
   const double log_hi = log(hi);
   const double scale = 3.5 * log_hi + 1.5 * (log(gap) - log(T));
   const double forward = fmin(c, 0.) + fmin(hi - eta, 0.) - fmax(-separation, 0.);

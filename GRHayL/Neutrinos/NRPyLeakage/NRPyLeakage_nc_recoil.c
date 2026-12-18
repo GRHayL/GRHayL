@@ -1,4 +1,4 @@
-#include "ghl_nrpyleakage_nc_recoil.h"
+#include "NRPyLeakage_nc_recoil_private.h"
 #include "ghl_radiation.h"
 #include <stddef.h>
 
@@ -6,7 +6,6 @@
 #include "NRPyLeakage_nc_recoil_cold_degenerate.h"
 #include "NRPyLeakage_nc_recoil_cold_table.h"
 #include "NRPyLeakage_nc_recoil_form_factors_table.h"
-#include "NRPyLeakage_nc_recoil_private.h"
 #include "NRPyLeakage_nc_recoil_warm_material.h"
 #include "NRPyLeakage_rate_helpers.h"
 
@@ -196,7 +195,7 @@ static inline ghl_error_codes_t nc_recoil_factors(
       const double minimum_T,
       const bool lte,
       double factors[3][2][2]) {
-  // The table requires the standard GRHayL baseline constants.
+  // The table assumes the default GRHayL constants.
   if(factors == NULL || NRPyLeakage_WM_ga != 1.25 || NRPyLeakage_WM_sinthw2 != 0.23
      || NRPyLeakage_WM_mass_MeV != 939.0) {
     return ghl_error_nrpyleakage_blocking;

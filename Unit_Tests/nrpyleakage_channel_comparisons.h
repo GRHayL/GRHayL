@@ -60,7 +60,7 @@ static double capture_ratios(replay *r, double ratios[2]) {
   return species ? -eta : eta;
 }
 
-/** Apply the production FD fit correction to the independent NuRates ratios. */
+/** Correct the independent NuRates ratios for the GRHayL Fermi-Dirac fit. */
 static double matched_capture(replay *r) {
   double ratios[2], exact[2][4], fit[2][4];
   const double eta = capture_ratios(r, ratios);

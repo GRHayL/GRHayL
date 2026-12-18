@@ -3,7 +3,7 @@
 
 #include "NRPyLeakage_interactions.h"
 
-/* Preserve the generated expression name while sharing its tested policy. */
+/* Keep the generated name for the function that replaces nonfinite cgs values with the floor. */
 #define EnsureFinite(x) nrpyl_finite_cgs_or_floor(x)
 
 /*
@@ -25,6 +25,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
   return ghl_error_used_disabled_hdf5;
 #endif
 
+  // Step 1: Select the active reactions and scattering targets.
   const ghl_nrpyleakage_config defaults = NRPyLeakage_default_config();
   if(config == NULL) {
     config = &defaults;
@@ -36,6 +37,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
   const bool enable_nue_cc = config->beta_nue || decay;
   const bool enable_anue_cc = config->beta_anue || decay;
 
+  // Step 2: Get the EOS composition, chemical potentials and nucleon populations.
   nrpyl_material_state material;
   ghl_error_codes_t error
         = nrpyl_prepare_material(medium, eos, rho, Y_e, T, false, false, &material);
@@ -49,9 +51,8 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
   const double B_n = material.B_n, B_p = material.B_p;
   const double Y_np = material.Y_np, Y_pn = material.Y_pn;
 
-  // Coherent heavy-nucleus and alpha transport coefficient in cm^-1 MeV^-2.
-  // Validate the nuclear fractions together with the EOS free fractions.
-  // The coefficient is zero when both coherent channels are disabled.
+  // Step 3: Compute the coherent transport coefficient in cm^-1 MeV^-2.
+  // It vanishes when both nuclear scattering channels are disabled.
   double coherent_prefactor_cgs;
   error = nrpyl_coherent_scattering_coefficient(
         medium, rho_cgs, X_n, X_p, &coherent_prefactor_cgs);
@@ -59,7 +60,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
     return error;
   }
 
-  // Evaluate the adapted NRPy+ expressions.
+  // Step 4: Evaluate the adapted NRPy+ expressions for the selected channels.
   const double tmp_0 = exp(-tau->nue[0]);
   const double tmp_1 = (1.0 / (T));
   const double tmp_2 = mu_e * tmp_1;
@@ -207,7 +208,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
                                          : ghl_success;
 }
 
-/* Use the historical leakage selection without medium corrections. */
+/* Use the default leakage channels without medium corrections. */
 ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities(
       const ghl_eos_parameters *restrict eos,
       const double rho,

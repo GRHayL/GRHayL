@@ -5,7 +5,7 @@
 #include <math.h>
 
 #include "ghl_nrpyleakage.h"
-#include "ghl_nrpyleakage_nc_recoil.h"
+#include "NRPyLeakage_nc_recoil_private.h"
 
 /**
  * Bound the roundoff in a trilinearly interpolated EOS mass fraction.
@@ -201,9 +201,9 @@ static inline nrpyl_annihilation_factors nrpyl_compute_annihilation_factors(
   const double pi2 = M_PI * M_PI;
   const double hc3_squared = NRPyLeakage_hc3 * NRPyLeakage_hc3;
   const double inv_hc3_squared = 1.0 / hc3_squared;
-  /* The weak prefactor times the dilute F3 can underflow well before
-   * the dimensional rate does. Factor out the Boltzmann fugacity before
-   * taking either reciprocal. Leave prefactor zero for log extraction. */
+  // The weak prefactor times the dilute F3 can underflow well before
+  // the dimensional rate does. Factor out the Boltzmann fugacity before
+  // taking either reciprocal. Leave prefactor zero for log extraction.
   if(fabs(eta_e) > log(6. * NRPyLeakage_beta / DBL_MIN)) {
     const double dense3 = eta_e > 0. ? electron_F3 : positron_F3;
     const double dense4 = eta_e > 0. ? electron_F4 : positron_F4;

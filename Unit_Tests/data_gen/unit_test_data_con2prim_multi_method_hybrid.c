@@ -558,7 +558,7 @@ int main(int argc, char **argv) {
       fclose(outfile);
     }
 
-    // Match the primitive-limits consumer, independently of the last C2P method.
+    // Apply the primitive limits independently of the last recovery method.
     params.evolve_entropy = evolve_entropy;
     for(int i=0; i<arraylength; i++) {
       // Cycle data

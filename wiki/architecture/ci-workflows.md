@@ -5,7 +5,7 @@
 
 ## Summary
 
-GRHayL defines compiler and OS matrices under `.github/workflows/`, shared steps under `.github/actions/`, coverage status in `codecov.yml`, and the replay driver in `.github/run_tests.sh`. Ubuntu GCC coordinates the workflows that publish coverage. macOS Clang runs independently.
+GRHayL defines compiler/OS GitHub Actions workflows under `.github/workflows/`, composite actions under `.github/actions/`, root `codecov.yml`, and the scripted local replay driver `.github/run_tests.sh`. Workflow YAML establishes job selection only; several coverage bodies are commented out, and Ubuntu-GCC `codecov-finalize` polls without checking peer presence or success.
 
 ## Detail
 
@@ -14,20 +14,16 @@ GRHayL defines compiler and OS matrices under `.github/workflows/`, shared steps
 | Workflow | Compiler | OS matrix | Coverage invocation |
 | --- | --- | --- | --- |
 | `github-actions-Ubuntu-gcc.yml` | `gcc` | `ubuntu-22.04`, `ubuntu-24.04` | Existing job groups invoke `code-coverage`; `compose-regularized-eos` checks Python coverage inside the job and uploads nothing to Codecov. (Ev: `github-actions-Ubuntu-gcc.yml::compose-regularized-eos`) |
-| `github-actions-Ubuntu-clang.yml` | `clang` | `ubuntu-22.04`, `ubuntu-24.04` | Test jobs invoke `code-coverage`. The Ubuntu 24.04 `c2p_nn_guess` job disables HDF5 and neutral-current recoil and inspects tabulated HLLE symbols. (Ev: `github-actions-Ubuntu-clang.yml::c2p-failure`) |
+| `github-actions-Ubuntu-clang.yml` | `clang` | `ubuntu-22.04`, `ubuntu-24.04` | Test jobs invoke `code-coverage`. The Ubuntu 24.04 `c2p_nn_guess` job disables HDF5, keeps neutral-current recoil enabled and inspects tabulated HLLE symbols. (Ev: `github-actions-Ubuntu-clang.yml::c2p-failure`) |
 | `github-actions-Ubuntu-intel.yml` | `intel` / `icx` | `ubuntu-22.04`, `ubuntu-24.04` | Selected jobs invoke `code-coverage`; Intel collection body is commented out. (Ev: `github-actions-Ubuntu-intel.yml`) |
 | `github-actions-MacOS-gcc.yml` | Homebrew GCC | `macos-15`, `macos-26` | Jobs invoke `code-coverage`; local collection body is commented out. (Ev: `github-actions-MacOS-gcc.yml`) |
 | `github-actions-MacOS-clang.yml` | Homebrew LLVM clang | `macos-15`, `macos-26` | No job invokes `code-coverage`. (Ev: `github-actions-MacOS-clang.yml`) |
 
 Claim status: contested; contradiction: CONTR-0005. See [CONTR-0005](../contradictions.md#contr-0005).
 
-Ubuntu GCC and macOS Clang trigger on pushes to `main`, pull requests, and cron `33 15 1,15 * *`. On push and pull request events, both skip changes limited to ignored files such as documentation. Ubuntu GCC's `changed-paths` job selects the reusable macOS GCC, Ubuntu Clang, and Ubuntu Intel workflows for scheduled runs and changes outside the ignored paths. An eligible change confined to `implementations/**` runs the Ubuntu GCC jobs. Those jobs exercise standalone GRHayL.
+Every compiler workflow restricts `push` to `main`, has no `pull_request` branch filter, runs on cron `33 15 1,15 * *`, and skips push/PR runs only when **all** changed paths match `paths-ignore` (`docs/**`, `wiki/**`, Markdown/reStructuredText patterns, and absent `Makefile_old`). Ubuntu-GCC no longer ignores `implementations/**`, so eligible non-Markdown changes there (such as `implementations/GRHayLib/README` or `doc/documentation.tex`) select normal core library jobs without inspecting GRHayLib symlinks or building Cactus; peer workflows still ignore `implementations/**`. Mixed changes containing any non-ignored path and scheduled runs bypass `paths-ignore`.
 
-Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::changed-paths`; corroboration: `github-actions-MacOS-clang.yml::implementations/**`.
-
-Each macOS compiler and OS combination installs dependencies and builds GRHayL once, then runs the test groups through `.github/run_tests.sh --macos-ci`.
-
-Evidence (CI behavior): `github-actions-MacOS-gcc.yml::macos-tests`; corroboration: `github-actions-MacOS-clang.yml::macos-tests`.
+Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::paths-ignore`; corroboration: `github-actions-Ubuntu-clang.yml::implementations/**`.
 
 ### Job Routing Across Test Groups
 
@@ -36,7 +32,7 @@ Evidence (CI behavior): `github-actions-MacOS-gcc.yml::macos-tests`; corroborati
 | `ET-Legacy` | `conservs`, `primitives`, `induction_gauge_rhs`, `HLL_flux`, `reconstruction`, `flux_source` (Ev: `github-actions-Ubuntu-gcc.yml::ET-Legacy`) |
 | `c2p-routines` / `c2p-failure` | Conservative limits, hybrid multi-method, primitive limits/`u0`, conservs/`Tmunu`; `hybrid_failure`, `c2p_nn_guess` |
 | `tabulated-eos` / `piecewise-polytrope-eos` / `con-to-prim-tabulated` | Tabulated EOS read/interpolation, piecewise-polytrope EOS, tabulated Con2Prim |
-| `grhayl-core` / `code-failure` | Core EOS/default, atmosphere, metric, routine-name suite; [expected error codes and diagnostics](../tests/expected-failure-and-error-keys.md) |
+| `grhayl-core` / `code-failure` | Core EOS/default, atmosphere, metric, routine-name suite; expected error-code keys |
 | `flux` / `reconstruction` | `hybrid_flux`, `tabulated_flux` (pinned via `.github/et-legacy-testdata-ref`; only `tabulated_flux` fetches LS220); `PLM_reconstruction`, `WENOZ_reconstruction` |
 | `neutrinos` | Optically thin gas, constant-density sphere, and [luminosity replays](../tests/runner-and-build-outputs.md). See [focused tests by build configuration](../gems/neutrinos/tests-and-reference-data.md#ci-workflow-selection). |
 | `induction-interpolators` / `induction-flux` | Cell/vertex interpolation variants and vector-potential HLL flux variants |
@@ -46,7 +42,7 @@ Evidence (CI behavior): `github-actions-MacOS-gcc.yml::macos-tests`; corroborati
 
 - `.github/actions/OS_setup/action.yml` on Linux runners deletes each regular file under `/etc/apt/sources.list.d` that contains `packages.microsoft.com` or `dl.google.com`, then installs compiler and HDF5 dependencies.
 - `.github/actions/compile_GRHayL/action.yml` runs `configure`, `make tests datagen`, and `make install` (data generators are compiled only, not executed).
-- On Linux the coverage action writes `coverage.xml` with gcovr for GCC and `coverage.lcov` with LLVM tools for Clang. It uploads native compiler coverage to Codecov and retains reports for focused NRPyLeakage jobs. When a named Clang configuration includes test binaries, Codecov also receives the library-only LCOV report. Only pull requests publish the additional reports used by the NRPyLeakage patch checker. The Intel and macOS collection bodies in the composite action are commented out.
+- Linux GCC uses gcovr. Linux Clang merges the job's LLVM profiles and exports one `coverage.lcov` file. The Ubuntu 24.04 luminosity job includes four focused test executables to measure code in headers. Intel and macOS coverage collection commands are commented out. The action uses `codecov/codecov-action@v5` for uploads.
 - `codecov.yml` defines per-gem components, ignores test paths, targets 100% global patch coverage, defers notifications until explicit finalization, and documents validation via `curl -X POST --data-binary @codecov.yml https://codecov.io/validate`. Codecov receives only the C coverage collected by `code-coverage`; the Ubuntu-GCC `compose-regularized-eos` job enforces 100% Python line and branch coverage with `coverage report --fail-under=100` and uploads no report.
 
 Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::compose-regularized-eos`.
@@ -57,11 +53,9 @@ Evidence (CI behavior): `.github/actions/code-coverage/action.yml::codecov/codec
 
 Claim status: contested; contradiction: CONTR-0006. See [CONTR-0006](../contradictions.md#contr-0006).
 
-The macOS compile action selects the versioned GCC executable under the Homebrew GCC prefix or the Clang executable under the LLVM prefix. The Clang invocation passes the LLVM include path and coverage flags together in one `--cflags` argument.
+Claim status: contested; contradiction: CONTR-0008. See [CONTR-0008](../contradictions.md#contr-0008).
 
-Evidence (CI behavior): `.github/actions/compile_GRHayL/action.yml::--cflags`.
-
-Ubuntu GCC's `codecov-finalize` job uses `needs` to wait for the Ubuntu GCC matrix, the CompOSE job, and the reusable coverage workflows. It sends the Codecov notification after the selected dependencies finish without failure or cancellation. The path filter can skip the reusable workflows for implementation-only changes.
+In Ubuntu-GCC, `codecov-finalize` uses `always()` and polls recent returned peer runs (macOS GCC, Ubuntu Clang, Ubuntu Intel) for `completed` without requiring every named workflow to appear, succeed, or upload coverage; macOS Clang is excluded.
 
 Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::codecov-finalize`; corroboration: `codecov.yml::manual_trigger`.
 
@@ -75,8 +69,7 @@ Inspect workflow YAML without executing shell commands using PyYAML's `BaseLoade
 python3 -c 'import pathlib, yaml
 for p in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
     d = yaml.load(p.read_text(), Loader=yaml.BaseLoader)
-    events = d["on"]
-    print(p, [events] if isinstance(events, str) else sorted(events), sorted(d["jobs"]))'
+    print(p, sorted(d["on"]), sorted(d["jobs"]))'
 ```
 
 ## Sources

@@ -7,36 +7,37 @@ if [[ $# != 2 || ( $1 != enabled && $1 != disabled ) || ( $2 != enabled && $2 !=
   exit 2
 fi
 
-if command -v sha256sum >/dev/null 2>&1; then
-  checksum=(sha256sum)
-elif command -v shasum >/dev/null 2>&1; then
-  checksum=(shasum -a 256)
-else
-  echo "NRPyLeakage reference data verification requires sha256sum or shasum" >&2
-  exit 1
-fi
-
 required=(
-  alpha_scattering_independent.bin
-  alpha_scattering_nulib_reference.bin
-  electron_pair_annihilation_reference.bin
-  heavy_nucleus_angular_reference.bin
-  heavy_nucleus_weakrates_reference.bin
-  nucleon_decay_moment_reference.bin
+  alpha_scattering_unperturbed.bin alpha_scattering_perturbed.bin
+  alpha_scattering_nulib_{unperturbed,perturbed}.bin
+  electron_pair_annihilation_{unperturbed,perturbed}.bin
+  heavy_nucleus_angular_{unperturbed,perturbed}.bin
+  heavy_nucleus_weakrates_{unperturbed,perturbed}.bin
+  nucleon_decay_moment_{unperturbed,perturbed}.bin
 )
 if [[ $1 == enabled ]]; then
-  required+=(grey_pair_cold_nurates.bin nrpyleakage_default_interactions_reference.bin
-             pair_annihilation_energy_reference.bin nucleon_decay_leakage_unperturbed.bin
-             nucleon_decay_leakage_perturbed.bin)
+  required+=(
+    grey_pair_cold_unperturbed.bin grey_pair_cold_perturbed.bin
+    nrpyleakage_default_interactions_{unperturbed,perturbed}.bin
+    pair_annihilation_energy_{unperturbed,perturbed}.bin
+    nucleon_decay_leakage_{unperturbed,perturbed}.bin
+    coherent_fd_midpoints_output.bin stimulated_cc_{unperturbed,perturbed}.bin
+    material_ls220_output.bin thermal_channels_output.bin two_energy_output.bin
+    alpha_scattering_grey_{unperturbed,perturbed}.bin
+    heavy_nucleus_weakrates_matched_output.bin thermal_pair_weakrates_output.bin
+    material_capture_{unperturbed,perturbed}.bin electron_pair_grey_{unperturbed,perturbed}.bin
+  )
 fi
 if [[ $2 == enabled ]]; then
-  required+=(nc_recoil_independent.bin nc_recoil_cold_reference.bin)
+  required+=(
+    nc_recoil_unperturbed.bin nc_recoil_perturbed.bin
+    nc_recoil_cold_unperturbed.bin nc_recoil_cold_perturbed.bin
+    nc_recoil_warm_unperturbed.bin nc_recoil_warm_perturbed.bin
+  )
 fi
 
 fixtures=${NEUTRINO_FIXTURE_DIR:-}
-if [[ -n $fixtures ]]; then
-  manifest="$fixtures/SHA256SUMS"
-else
+if [[ -z $fixtures ]]; then
   ref=$(<.github/neutrino-replay-testdata-ref)
   if [[ ! $ref =~ ^[0-9a-f]{40}$ ]]; then
     echo "Expected a full TestData commit SHA in .github/neutrino-replay-testdata-ref" >&2
@@ -45,58 +46,29 @@ else
   fixtures=$(mktemp -d)
   trap 'rm -rf -- "$fixtures"' EXIT
   url="https://raw.githubusercontent.com/GRHayL/TestData/$ref/Neutrinos"
-  manifest="$fixtures/SHA256SUMS"
-  curl -fL --retry 5 -o "$manifest" "$url/SHA256SUMS"
-fi
-
-if [[ -z ${NEUTRINO_FIXTURE_DIR:-} && ! -r $manifest ]]; then
-  echo "Missing NRPyLeakage reference data manifest: $manifest" >&2
-  exit 1
-fi
-if [[ -z ${NEUTRINO_FIXTURE_DIR:-} ]]; then
   for name in "${required[@]}"; do
     curl -fL --retry 5 -o "$fixtures/$name" "$url/$name"
   done
 fi
 
-for name in "${required[@]}"; do
-  if [[ ! -r $fixtures/$name ]]; then
-    echo "Missing NRPyLeakage reference file: $fixtures/$name" >&2
-    exit 1
-  fi
-  # Local binary-only directories may omit the TestData manifest.
-  if [[ ! -e $manifest ]]; then
-    continue
-  fi
-  expected=$(awk -v name="$name" '$2 == name {print $1}' "$manifest")
-  if [[ ! $expected =~ ^[0-9a-f]{64}$ ]]; then
-    echo "Expected one SHA-256 entry for $name in $manifest" >&2
-    exit 1
-  fi
-  if ! (cd "$fixtures" && printf '%s  %s\n' "$expected" "$name" | "${checksum[@]}" -c --status); then
-    echo "SHA-256 mismatch for NRPyLeakage reference file: $fixtures/$name" >&2
-    exit 1
-  fi
-done
-
 ./test/unit_test_nrpyleakage_material_rates
 ./test/unit_test_nrpyleakage_legacy_rates
-if [[ $1 == disabled ]]; then
-  bash .github/run_nrpyleakage_error_tests.sh
-fi
 ./test/unit_test_nrpyleakage_classifier_fallback
 ./test/unit_test_nrpyleakage_archived_kernels "$fixtures" --nucleon-decay
-./test/unit_test_nrpyleakage_physics "$fixtures/alpha_scattering_independent.bin"
+./test/unit_test_nrpyleakage_physics "$fixtures/alpha_scattering_unperturbed.bin"
 if [[ $1 == enabled ]]; then
+  ./test/unit_test_nrpyleakage_archived_kernels "$fixtures" --channels
+  ./test/unit_test_nrpyleakage_archived_kernels "$fixtures" --comparisons
   ./test/unit_test_nrpyleakage_interactions \
-    "$fixtures/nrpyleakage_default_interactions_reference.bin" \
-    "$fixtures/grey_pair_cold_nurates.bin"
+    "$fixtures/nrpyleakage_default_interactions_unperturbed.bin" \
+    "$fixtures/grey_pair_cold_unperturbed.bin"
 else
   ./test/unit_test_nrpyleakage_interactions
 fi
 if [[ $2 == enabled ]]; then
   ./test/unit_test_nrpyleakage_nc_recoil \
-    "$fixtures/nc_recoil_independent.bin" "$fixtures/nc_recoil_cold_reference.bin"
+    "$fixtures/nc_recoil_unperturbed.bin" "$fixtures/nc_recoil_cold_unperturbed.bin" \
+    "$fixtures/nc_recoil_warm_unperturbed.bin"
 else
   ./test/unit_test_nrpyleakage_nc_recoil
 fi

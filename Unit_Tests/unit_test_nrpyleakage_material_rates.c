@@ -1,3 +1,4 @@
+#include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_private.h"
 #include "ghl_nrpyeos_tabulated.h"
 #include "ghl_nrpyleakage_material.h"
 #include <fenv.h>
@@ -108,9 +109,9 @@ static void check_prepared_rates(void) {
   REQUIRE(close_relative(
         exp(logs.plasmon.number), pair.eta_N[ghl_nrpyleakage_pair_plasmon], 1.e-12));
 
-  /* At mu_e = muhat both neutrino degeneracies vanish. These logarithms
-   * follow from the plasmon spectrum on either side of g = 16384, where
-   * the linear rates have already rounded to zero. */
+  // At mu_e = muhat both neutrino degeneracies vanish. These logarithms
+  // follow from the plasmon spectrum on either side of g = 16384, where
+  // the linear rates have already rounded to zero.
   const ghl_nrpyleakage_composition cold = { 300., 300., .6, .3 };
   const double reference[][3] = { { .00102, -16286.071690420478, -16283.949667229620 },
                                   { .001, -16613.444435416040, -16611.322413423220 } };
@@ -228,7 +229,7 @@ static void check_prepared_relaxation(void) {
 }
 
 /*
- * Probe range guards independently of the EOS. Rejected shortcuts must
+ * Check the numerical limits without an EOS lookup. If the shortcut fails, it must
  * leave the destination untouched for the logarithmic evaluator.
  */
 static void check_capture_slope_guards(void) {
@@ -290,9 +291,9 @@ static void check_dilute_absorption(void) {
   for(size_t i = 0; i < sizeof potentials / sizeof *potentials; ++i) {
     const ghl_nrpyleakage_composition state
           = { potentials[i][0], potentials[i][1], .7, .1 };
-    /* Independent inversion of the half-order Fermi integrals gives
-     * eta_n - eta_p. Integrate the shifted Boltzmann spectrum and apply
-     * the electron vacancy at its mean outgoing lepton energy. */
+    // Independent inversion of the half-order Fermi integrals gives
+    // eta_n - eta_p. Integrate the shifted Boltzmann spectrum and apply
+    // the electron vacancy at its mean outgoing lepton energy.
     const double shift = state.muhat / T - 754.9202312144553;
     const double a = fmax(-shift, 0.), b = fmax(shift, 0.);
     const double number = 12. + 6. * (a + b) + a * a + b * b;
@@ -432,9 +433,9 @@ static void check_decay_quadrature(void) {
             exp(logs[k][nrpyl_cc_decay_inverse_absorption]), inverse[k], 5.e-12));
     }
   }
-  /* Independent 120-point Gauss-Legendre integration in sqrt(hi-x),
-   * split about both Fermi edges. A blocked rate can vanish in linear
-   * units while its logarithm still contributes to detailed balance. */
+  // Independent 120-point Gauss-Legendre integration in sqrt(hi-x),
+  // split about both Fermi edges. A blocked rate can vanish in linear
+  // units while its logarithm still contributes to detailed balance.
   const double cold[][8]
         = { { 150., 0., -4980.886785199491, -4980.990463381053, 18.420028473146896,
               -4979.788372973448, -4979.842815694364, 18.419818320238633 },
@@ -1723,23 +1724,22 @@ int main(void) {
   ghl_nrpyleakage_material_rates_v1 rates = { .capture_relaxation_eligible = true };
   ghl_nrpyleakage_pair_coefficients packet = { .eta_N = { 99. } };
   const double rho = 1.e-5;
-  REQUIRE(
-        NRPyLeakage_compute_material_rates_v1(
-              NULL, NULL, &eos, NAN, .2, 3., &rates, &packet)
-        == ghl_error_nrpyleakage_medium_invalid);
-  REQUIRE(
-        NRPyLeakage_compute_material_rates_v1(
-              NULL, NULL, &eos, rho, NAN, 3., &rates, &packet)
-        == ghl_error_nrpyleakage_medium_invalid);
-  REQUIRE(
-        NRPyLeakage_compute_material_rates_v1(
-              NULL, NULL, &eos, rho, -.1, 3., &rates, &packet)
-        == ghl_error_nrpyleakage_medium_invalid);
-  REQUIRE(
-        NRPyLeakage_compute_material_rates_v1(
-              NULL, NULL, &eos, rho, .2, 0., &rates, &packet)
-        == ghl_error_nrpyleakage_medium_invalid);
-  REQUIRE(rates.capture_relaxation_eligible && packet.eta_N[0] == 99.);
+  const struct {
+    double rho, ye, T;
+    ghl_nrpyleakage_pair_coefficients *pair;
+  } invalid[] = { { NAN, .2, 3., &packet },  { rho, NAN, 3., &packet },
+                  { rho, -.1, 3., &packet }, { rho, .2, 0., &packet },
+                  { 0., .2, 3., NULL },      { rho, 2., 3., NULL },
+                  { rho, .2, NAN, NULL } };
+  for(size_t i = 0; i < sizeof invalid / sizeof invalid[0]; ++i) {
+    const ghl_error_codes_t status = NRPyLeakage_compute_material_rates_v1(
+          NULL, NULL, &eos, invalid[i].rho, invalid[i].ye, invalid[i].T, &rates,
+          invalid[i].pair);
+    if(status != ghl_error_nrpyleakage_medium_invalid) {
+      ghl_error("Invalid material input case %zu returned status %d\n", i, (int)status);
+    }
+    REQUIRE(rates.capture_relaxation_eligible && packet.eta_N[0] == 99.);
+  }
 #ifdef GHL_DISABLE_HDF5
   REQUIRE(
         NRPyLeakage_compute_material_rates_v1(
@@ -1887,17 +1887,6 @@ int main(void) {
         == ghl_error_nrpyleakage_medium_invalid);
   REQUIRE(
         NRPyLeakage_compute_material_rates_v1(NULL, NULL, &eos, rho, .2, 3., NULL, NULL)
-        == ghl_error_nrpyleakage_medium_invalid);
-  REQUIRE(
-        NRPyLeakage_compute_material_rates_v1(NULL, NULL, &eos, 0., .2, 3., &rates, NULL)
-        == ghl_error_nrpyleakage_medium_invalid);
-  REQUIRE(
-        NRPyLeakage_compute_material_rates_v1(
-              NULL, NULL, &eos, rho, 2., 3., &rates, NULL)
-        == ghl_error_nrpyleakage_medium_invalid);
-  REQUIRE(
-        NRPyLeakage_compute_material_rates_v1(
-              NULL, NULL, &eos, rho, .2, NAN, &rates, NULL)
         == ghl_error_nrpyleakage_medium_invalid);
   check_reverse_overlap_underflow(&eos);
   check_subnormal_thermal_factors(&eos);

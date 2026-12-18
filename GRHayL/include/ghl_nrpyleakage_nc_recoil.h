@@ -2,7 +2,6 @@
 #define GHL_NRPYLEAKAGE_NC_RECOIL_H_
 
 #include "ghl.h"
-#include "ghl_build_config.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -13,7 +12,7 @@ extern "C" {
  * @brief Interpolate recoil and weak-magnetism factors for neutral-current opacity.
  *
  * The tabulated transport factors use Horowitz Appendix B form factors and
- * the GRHayL baseline constants. The heavy-lepton factor averages neutrino
+ * the default GRHayL constants. The heavy-lepton factor averages neutrino
  * and antineutrino spectra at zero degeneracy.
  *
  * @param[in] T Temperature in MeV, from 0.1 to 50.

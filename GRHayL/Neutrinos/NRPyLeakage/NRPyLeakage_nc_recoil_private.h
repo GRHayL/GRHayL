@@ -4,6 +4,10 @@
 #include "ghl_nrpyleakage.h"
 #include "ghl_nrpyleakage_nc_recoil.h"
 
+#ifndef NRPyLeakage_enable_nc_recoil_form_factors
+#define NRPyLeakage_enable_nc_recoil_form_factors 1
+#endif
+
 #if NRPyLeakage_enable_nc_recoil_form_factors
 #ifdef __cplusplus
 extern "C" {

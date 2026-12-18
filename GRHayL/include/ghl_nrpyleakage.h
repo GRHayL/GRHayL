@@ -1,7 +1,6 @@
 #ifndef NRPYLEAKAGE_H_
 #define NRPYLEAKAGE_H_
 
-#include "ghl_build_config.h"
 #include "ghl_nrpyleakage_medium.h"
 #include "ghl_radiation.h"
 #include <float.h>
@@ -547,7 +546,7 @@ void NRPyLeakage_optical_depths_PathOfLeastResistance(
       const ghl_neutrino_opacities *restrict kappa_i_j_k,
       ghl_neutrino_optical_depths *restrict tau_i_j_k);
 
-/* Test-only selector for direct coverage of the portable fallback. */
+/* Select the portable floating-point classifier for testing. */
 #if !defined(GHL_NRPYLEAKAGE_FORCE_PORTABLE_CLASSIFIERS) && defined(UINT64_MAX) \
       && defined(UINT64_C)
 #if UINT64_MAX == UINT64_C(0xffffffffffffffff)

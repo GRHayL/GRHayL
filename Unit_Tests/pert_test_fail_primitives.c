@@ -106,7 +106,7 @@ void ghl_pert_test_fail_primitives_with_cutoffs(
   /* Small components can lose relative accuracy when the metric mixes vector
    * components. Use a machine-epsilon-scale absolute allowance based only on
    * the trusted vector. The usual relative floor still controls large components.
-   * This is a fixture roundoff allowance, not a bound for arbitrary metrics. */
+   * This allowance applies only to the test data and may fail for other metrics. */
   const double velocity_abs_tol = fmax(
         1.0e-30,
         8.0 * DBL_EPSILON

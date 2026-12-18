@@ -54,7 +54,7 @@ ghl_error_codes_t NRPyLeakage_Fermi_Dirac_integrals(
   const bool high = z > 1e-3;
   switch(k) {
     case 0:
-      // Stable form of log(1 + exp(z)).
+      // Numerically stable form of log(exp(z) + 1).
       *Fermi_Dirac_integral = z > 0.0 ? z + log1p(exp(-z)) : log1p(exp(z));
       return ghl_success;
     case 1:

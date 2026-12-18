@@ -56,10 +56,9 @@ Evidence (descriptive behavior): `ghl_nrpyleakage.h::NRPyLeakage_default_config`
 | Nucleon decay and inverse decay | Disabled in the default medium. Set `medium.use_decay`. The default config permits the medium opt-in. A zero-initialized config also needs `config.nucleon_decay`. The EOS gap sets the decay window independently of the capture switches and `medium.disable_reaction_shift`. [Decay and quadrature](optional-interaction-physics.md#nucleon-decay-and-inverse-decay) |
 
 Recoil tables are compiled in by default. Omit them with `--disable-nc-grey-recoil-form-factors`.
-Configured applications obtain the setting from `ghl_build_config.h`.
-For a direct build without recoil tables, set `NRPyLeakage_enable_nc_recoil_form_factors=0` consistently across library and caller translation units.
+For a direct build without recoil tables, set `NRPyLeakage_enable_nc_recoil_form_factors=0` consistently when compiling the library and its tests.
 
-Evidence (scientific/interface requirement): `configure::disable-nc-grey-recoil-form-factors`; corroboration: `ghl_build_config.h::NRPyLeakage_enable_nc_recoil_form_factors`.
+Evidence (scientific/interface requirement): `configure::disable-nc-grey-recoil-form-factors`; corroboration: `NRPyLeakage_nc_recoil_private.h::NRPyLeakage_enable_nc_recoil_form_factors`.
 
 With `ghl_radiation.h` included, the following example selects both coherent targets.
 It uses composition from the same EOS state as `rho`, `Ye`, and `T`. [EOS composition inputs](eos-inputs-and-chemical-potentials.md)
@@ -173,7 +172,7 @@ Evidence (descriptive behavior): `NRPyLeakage_rate_helpers.h::nrpyl_sanitize_opa
 - [Charged-current rates](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_material_rates_private.h)
 - [NRPyLeakage_nucleon_blocking.h](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h)
 - [NRPyEOS_initialize_tabulated_functions.c](../../../GRHayL/EOS/Tabulated/NRPyEOS_initialize_tabulated_functions.c)
-- [Build configuration defaults](../../../GRHayL/include/ghl_build_config.h)
+- [Recoil build defaults](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_private.h)
 - [configure](../../../configure)
 - [nrpyleakage_main.h](../../../Unit_Tests/nrpyleakage_main.h)
 - [unit_test_code_error.c](../../../Unit_Tests/unit_test_code_error.c)

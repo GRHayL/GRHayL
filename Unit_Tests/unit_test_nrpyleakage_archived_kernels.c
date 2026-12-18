@@ -5,18 +5,19 @@
 #include "nrpyleakage_channel_comparisons.h"
 #endif
 
+static ghl_nrpyleakage_medium read_heavy_nucleus_medium(replay *r) {
+  ghl_nrpyleakage_medium medium = {
+    .use_coherent_scattering = true, .has_X_h = true, .has_Abar = true, .has_Zbar = true
+  };
+  medium.X_h = read_double(r);
+  medium.Abar = read_double(r);
+  medium.Zbar = read_double(r);
+  return medium;
+}
+
 static double heavy_nucleus(replay *r) {
   const double rho = read_varied_input(r);
-  const double Xh = read_double(r);
-  const double Abar = read_double(r);
-  const double Zbar = read_double(r);
-  const ghl_nrpyleakage_medium medium = { .use_coherent_scattering = true,
-                                          .has_X_h = true,
-                                          .has_Abar = true,
-                                          .has_Zbar = true,
-                                          .X_h = Xh,
-                                          .Abar = Abar,
-                                          .Zbar = Zbar };
+  const ghl_nrpyleakage_medium medium = read_heavy_nucleus_medium(r);
   const double energy = read_double(r);
   const double reference = read_double(r);
   double opacity = NAN;
@@ -34,21 +35,12 @@ static double heavy_nucleus_grey(replay *r) {
   const bool energy = read_integer(r) != 0;
   const double rho = read_varied_input(r);
   const double T = read_double(r);
-  const double Xh = read_double(r);
-  const double Abar = read_double(r);
-  const double Zbar = read_double(r);
+  const ghl_nrpyleakage_medium medium = read_heavy_nucleus_medium(r);
   const double eta = read_double(r);
   const double analytical = read_double(r);
   const double native = read_double(r);
   const double matched = read_double(r);
   const double legacy = read_double(r);
-  const ghl_nrpyleakage_medium medium = { .use_coherent_scattering = true,
-                                          .has_X_h = true,
-                                          .has_Abar = true,
-                                          .has_Zbar = true,
-                                          .X_h = Xh,
-                                          .Abar = Abar,
-                                          .Zbar = Zbar };
   double coefficient = NAN;
   require_success(
         r, nrpyl_coherent_scattering_coefficient(&medium, rho, 0., 0., &coefficient));
@@ -128,7 +120,8 @@ static double degenerate_pair_annihilation(replay *r) {
       }
     }
     if(source.extinction[0] != 0. || source.extinction[1] != 0.
-       || source.energy_source[0] < 0. || source.energy_source[1] < 0.) {
+       || !isfinite(source.energy_source[0]) || source.energy_source[0] < 0.
+       || !isfinite(source.energy_source[1]) || source.energy_source[1] < 0.) {
       ghl_error(
             "Invalid forward-only pair source in %s at row %llu\n", r->path,
             (unsigned long long)r->row);
@@ -148,16 +141,7 @@ static double heavy_nucleus_matched(replay *r) {
   }
   const double rho = read_double(r);
   const double T = read_double(r);
-  const double Xh = read_double(r);
-  const double Abar = read_double(r);
-  const double Zbar = read_double(r);
-  const ghl_nrpyleakage_medium medium = { .use_coherent_scattering = true,
-                                          .has_X_h = true,
-                                          .has_Abar = true,
-                                          .has_Zbar = true,
-                                          .X_h = Xh,
-                                          .Abar = Abar,
-                                          .Zbar = Zbar };
+  const ghl_nrpyleakage_medium medium = read_heavy_nucleus_medium(r);
   const double eta = read_double(r);
   const double saved_grhayl = read_double(r);
   const double weakrates = read_double(r);
@@ -475,14 +459,14 @@ static double pairs(replay *r) {
   // The two archived grey loss prescriptions quantify the model discrepancy.
   const double archived_loss = coeff.eta_N[0] * (radiation.J[0] / coeff.J_eq[0])
                                * (radiation.J[1] / coeff.J_eq[1]);
-  compare(r, row.expected[1][0], archived_loss, 1.e-11);
-  if(row.microscopic[0] > 0.) {
+  compare(r, row.grey_number[1], archived_loss, 1.e-11);
+  if(row.microscopic_number > 0.) {
     retired_number_error = fmax(
           retired_number_error,
-          reference_relative_error(row.expected[1][0], row.microscopic[0]));
+          reference_relative_error(row.grey_number[1], row.microscopic_number));
   }
   if(row.sign_witness) {
-    if(!(coeff.eta_N[0] - row.expected[0][0] > 0. && source.number_source > 0.
+    if(!(coeff.eta_N[0] - row.grey_number[0] > 0. && source.number_source > 0.
          && row.microscopic_net < 0.)) {
       ghl_error("Invalid hot dilute pair emission or microscopic net loss\n");
     }
@@ -490,46 +474,85 @@ static double pairs(replay *r) {
   return maximum;
 }
 
-static double decay_scalar_error;
-
-static double nucleon_decay_moments(replay *r) {
-  const double T = read_double(r);
-  const double q = read_varied_input(r);
-  const double mu_e = T * read_double(r);
-  const double eta = read_double(r);
-  const uint64_t mode = read_integer(r);
-  if(mode > nrpyl_cc_decay_inverse_absorption || q == 0.0 || r->endpoints != 2) {
-    ghl_error("Invalid nucleon decay moment reference data in %s\n", r->path);
-  }
-  const int sign = q < 0.0 ? 1 : -1;
-  const double analytic_n = read_double(r);
-  const double nurates_n = read_double(r);
-  const double analytic_e = read_double(r);
-  const double nurates_e = read_double(r);
-  const double analytic[2] = { analytic_n, analytic_e };
-  const double nurates[2] = { nurates_n, nurates_e };
-  double scalar[2], emission[2], inverse[2], logs[2][3];
-  require_success(r, nrpyl_cc_decay_integrate(T, mu_e, eta, sign, q, NULL, NULL, logs));
-  for(int k = 0; k < 2; ++k) {
-    scalar[k] = exp(logs[k][mode]);
-  }
-  if(mode != nrpyl_cc_decay_material_emission) {
-    require_success(
-          r, nrpyl_cc_decay_integrate(T, mu_e, eta, sign, q, emission, inverse, logs));
-  }
-  const double *computed = mode == nrpyl_cc_decay_material_emission  ? scalar
-                           : mode == nrpyl_cc_decay_blocked_emission ? emission
-                                                                     : inverse;
+static double compare_decay_moments(
+      const replay *r,
+      const double logs[2][3],
+      int mode,
+      const double *linear,
+      double *scalar_max) {
   double maximum = 0.;
   for(int k = 0; k < 2; ++k) {
-    decay_scalar_error
-          = fmax(decay_scalar_error, compare(r, scalar[k], analytic[k], 5.e-12));
-    decay_scalar_error
-          = fmax(decay_scalar_error, compare(r, scalar[k], nurates[k], 5.e-12));
-    maximum = fmax(maximum, compare(r, computed[k], analytic[k], 5.e-12));
-    maximum = fmax(maximum, compare(r, computed[k], nurates[k], 5.e-12));
+    const double scalar = exp(logs[k][mode]);
+    for(int ref = 0; ref < 2; ++ref) {
+      const double expected = read_double(r); // Analytic, then NuRates.
+      double error = compare(r, scalar, expected, 5.e-12);
+      *scalar_max = fmax(*scalar_max, error);
+      if(linear != NULL) {
+        error = compare(r, linear[k], expected, 5.e-12);
+      }
+      maximum = fmax(maximum, error);
+    }
   }
   return maximum;
+}
+
+static void nucleon_decay_moments(const char *directory) {
+  const int cases = 900;
+  const char *name = "nucleon_decay_moment_unperturbed.bin";
+  replay refs[2] = {
+    open_replay(directory, name, cases),
+    open_replay(directory, "nucleon_decay_moment_perturbed.bin", cases),
+  };
+  double maximum = 0., scalar_max = 0.;
+  // Each group stores the same baseline and perturbed states for all three modes.
+  for(int group = 0; group < cases / 3; ++group) {
+    double inputs[2][4], logs[2][2][3], emission[2][2], inverse[2][2];
+    for(int mode = 0; mode < 3; ++mode) {
+      for(int j = 0; j < 2; ++j) {
+        replay *r = &refs[j];
+        r->row = 3 * group + mode + 1;
+        double state[4];
+        for(int i = 0; i < 4; ++i) {
+          state[i] = read_double(r);
+        }
+        const double T = state[0], q = state[1];
+        if(read_integer(r) != (uint64_t)mode || q == 0.
+           || (j == 1 && q == inputs[0][1])) {
+          ghl_error(
+                "Invalid decay mode or gap in %s at row %llu\n", r->path,
+                (unsigned long long)r->row);
+        }
+        if(mode == nrpyl_cc_decay_material_emission) {
+          memcpy(inputs[j], state, sizeof state);
+          const double mu_e = T * state[2], eta = state[3];
+          const int sign = q < 0. ? 1 : -1;
+          double scratch[2][3];
+          require_success(
+                r,
+                nrpyl_cc_decay_integrate(T, mu_e, eta, sign, q, NULL, NULL, logs[j]));
+          require_success(
+                r, nrpyl_cc_decay_integrate(
+                          T, mu_e, eta, sign, q, emission[j], inverse[j], scratch));
+        }
+        else if(memcmp(inputs[j], state, sizeof state) != 0) {
+          ghl_error(
+                "Mismatched decay inputs in %s at row %llu\n", r->path,
+                (unsigned long long)r->row);
+        }
+        const double *linear = mode == nrpyl_cc_decay_material_emission  ? NULL
+                               : mode == nrpyl_cc_decay_blocked_emission ? emission[j]
+                                                                         : inverse[j];
+        maximum = fmax(
+              maximum, compare_decay_moments(r, logs[j], mode, linear, &scalar_max));
+      }
+    }
+  }
+  close_replay(&refs[0]);
+  close_replay(&refs[1]);
+  printf(
+        "%s: %d cases, 2 endpoint(s) per case, maximum relative error %.9g\n", name,
+        cases, maximum);
+  printf("Nucleon decay scalar moments: maximum relative error %.9g\n", scalar_max);
 }
 
 #ifndef GHL_DISABLE_HDF5
@@ -614,20 +637,15 @@ static void decay_leakage_endpoint(
 static const double decay_leakage_tolerance = 1024.0 * DBL_EPSILON;
 
 static void run_decay_leakage(const char *directory) {
+  const int count = 18;
   replay refs[2] = {
-    open_replay(directory, "nucleon_decay_leakage_unperturbed.bin"),
-    open_replay(directory, "nucleon_decay_leakage_perturbed.bin"),
+    open_replay(directory, "nucleon_decay_leakage_unperturbed.bin", count),
+    open_replay(directory, "nucleon_decay_leakage_perturbed.bin", count),
   };
-  const uint64_t count = 18;
-  for(int j = 0; j < 2; ++j) {
-    if(neutrino_fixture_endpoints(refs[j].file, "GHLNDL01", count) != 1) {
-      ghl_error("Invalid nucleon decay leakage header in %s\n", refs[j].path);
-    }
-  }
   ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = decay_chemistry;
   const double binary64_step = nextafter(0., 1.);
   double max_normal = 0., max_subnormal_steps = 0.;
-  for(uint64_t row = 1; row <= count; ++row) {
+  for(int row = 1; row <= count; ++row) {
     double states[2][6], expected[2][5], actual[2][5];
     for(int j = 0; j < 2; ++j) {
       refs[j].row = row;
@@ -696,32 +714,32 @@ int main(int argc, char **argv) {
   const bool decay = option && strcmp(option, "--nucleon-decay") == 0;
 #ifndef GHL_DISABLE_HDF5
   if(option && strcmp(option, "--channels") == 0) {
-    run(argv[1], "coherent_fd_midpoints_reference.bin", "GHLCFM01", 2048, 0,
-        coherent_midpoint);
-    run(argv[1], "stimulated_cc_reference.bin", "GHLSCC01", 6, 0, matched_capture);
-    run(argv[1], "material_ls220_comparison.bin", "GHLMLS01", 168, 0, ls220_opacities);
-    run(argv[1], "thermal_channels_comparison.bin", "GHLTHC01", 144, 0,
-        thermal_channels);
-    run(argv[1], "two_energy_comparison.bin", "GHLTEC01", 15, 0, two_energy);
+    run(argv[1], "coherent_fd_midpoints_output.bin", NULL, 2048, coherent_midpoint);
+    run(argv[1], "stimulated_cc_unperturbed.bin", "stimulated_cc_perturbed.bin", 6,
+        matched_capture);
+    run(argv[1], "material_ls220_output.bin", NULL, 168, ls220_opacities);
+    run(argv[1], "thermal_channels_output.bin", NULL, 144, thermal_channels);
+    run(argv[1], "two_energy_output.bin", NULL, 15, two_energy);
     return 0;
   }
   if(option && strcmp(option, "--comparisons") == 0) {
-    run(argv[1], "alpha_scattering_grey_reference.bin", "GHLAGY01", 3, 0,
-        alpha_scattering_grey);
-    run(argv[1], "heavy_nucleus_weakrates_clean_comparison.bin", "GHLHWC01", 2400, 0,
+    run(argv[1], "alpha_scattering_grey_unperturbed.bin",
+        "alpha_scattering_grey_perturbed.bin", 3, alpha_scattering_grey);
+    run(argv[1], "heavy_nucleus_weakrates_matched_output.bin", NULL, 2400,
         heavy_nucleus_matched);
     ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = pair_chemistry;
-    run(argv[1], "thermal_pair_weakrates_comparison.bin", "GHLTPW01", 120, 0,
-        thermal_pair_matched);
+    run(argv[1], "thermal_pair_weakrates_output.bin", NULL, 120, thermal_pair_matched);
     printf(
           "WeakRates maximum relative errors for plasmon %.9g and bremsstrahlung %.9g\n",
           thermal_max[0], thermal_max[1]);
     ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = reference_chemistry;
-    run(argv[1], "material_capture_reference.bin", "GHLCCT01", 2, 0, shifted_capture);
+    run(argv[1], "material_capture_unperturbed.bin", "material_capture_perturbed.bin", 2,
+        shifted_capture);
     printf(
           "NuRates capture shift ratios maximum relative error %.9g\n",
           capture_ratio_max);
-    run(argv[1], "electron_pair_grey_reference.bin", "GHLPGM01", 12, 0, grey_pair);
+    run(argv[1], "electron_pair_grey_unperturbed.bin",
+        "electron_pair_grey_perturbed.bin", 12, grey_pair);
     printf(
           "Grey pair maximum relative errors for forward %.9g reciprocal %.9g "
           "extinction %.9g\n",
@@ -739,9 +757,10 @@ int main(int argc, char **argv) {
 #endif
     return 2;
   }
-  run(argv[1], "heavy_nucleus_angular_reference.bin", "GHLHNA01", 315, 0, heavy_nucleus);
-  run(argv[1], "heavy_nucleus_weakrates_reference.bin", "GHLHNW01", 1512, 1200,
-      heavy_nucleus_grey);
+  run(argv[1], "heavy_nucleus_angular_unperturbed.bin",
+      "heavy_nucleus_angular_perturbed.bin", 315, heavy_nucleus);
+  run(argv[1], "heavy_nucleus_weakrates_unperturbed.bin",
+      "heavy_nucleus_weakrates_perturbed.bin", 1200, heavy_nucleus_grey);
   printf(
         "Heavy-nucleus grey opacity, current maximum relative differences: "
         "%.9g vs exact FD, %.9g vs native WeakRates, %.9g vs matched WeakRates\n",
@@ -750,27 +769,24 @@ int main(int argc, char **argv) {
         "Heavy-nucleus grey opacity, exact FD vs matched WeakRates maximum "
         "relative difference: %.9g\n",
         nuclear_exact_fd_vs_matched_error);
-  run(argv[1], "alpha_scattering_nulib_reference.bin", "GHLANL01", 90, 45,
-      alpha_scattering);
+  run(argv[1], "alpha_scattering_nulib_unperturbed.bin",
+      "alpha_scattering_nulib_perturbed.bin", 45, alpha_scattering);
   printf(
         "Alpha scattering vs native NuLib, maximum relative error %.9g\n",
         alpha_native_error);
-  run(argv[1], "electron_pair_annihilation_reference.bin", "GHLEPA01", 22, 0, pairs);
+  run(argv[1], "electron_pair_annihilation_unperturbed.bin",
+      "electron_pair_annihilation_perturbed.bin", 22, pairs);
   printf(
         "Archived inverse number approximation vs NuRates, maximum relative error "
         "%.9g\n",
         retired_number_error);
 #ifndef GHL_DISABLE_HDF5
   ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = pair_chemistry;
-  run(argv[1], "pair_annihilation_energy_reference.bin", "GHLPEA01", 2, 0,
-      degenerate_pair_annihilation);
+  run(argv[1], "pair_annihilation_energy_unperturbed.bin",
+      "pair_annihilation_energy_perturbed.bin", 2, degenerate_pair_annihilation);
 #endif
   if(decay) {
-    run(argv[1], "nucleon_decay_moment_reference.bin", "GHLNDM01", 900, 0,
-        nucleon_decay_moments);
-    printf(
-          "Nucleon decay scalar moments: maximum relative error %.9g\n",
-          decay_scalar_error);
+    nucleon_decay_moments(argv[1]);
 #ifndef GHL_DISABLE_HDF5
     run_decay_leakage(argv[1]);
 #endif

@@ -5,6 +5,13 @@
 #include "ghl_nrpyleakage.h"
 #include "ghl_scaled_positive.h"
 
+/* Only plasmon decay and bremsstrahlung have inverse reactions here. */
+static inline bool nrpyl_pair_inverse_enabled(unsigned int selection, int process) {
+  return (process == ghl_nrpyleakage_pair_plasmon
+          || process == ghl_nrpyleakage_pair_bremsstrahlung)
+         && (selection & (1u << process)) == 0;
+}
+
 /*
  * A reciprocal loss can cancel either forward channel. Subtract it from
  * the larger gain first, so a smaller independent gain survives cancellation.
@@ -128,7 +135,7 @@ static inline double ghl_pair_number_source_scaled_times(
   for(int c = ghl_nrpyleakage_pair_plasmon; c <= ghl_nrpyleakage_pair_bremsstrahlung;
       ++c) {
     const ghl_scaled_positive term = ghl_scaled_positive_from_double(eta[c]);
-    if((selection & (1u << c)) == 0) {
+    if(nrpyl_pair_inverse_enabled(selection, c)) {
       shared = ghl_scaled_positive_add(shared, term);
     }
     else {

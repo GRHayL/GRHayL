@@ -13,19 +13,8 @@ typedef struct {
   FILE *file;
   char *path;
   uint64_t row;
-  unsigned int endpoints;
   double varied_input;
 } replay;
-
-static uint64_t read_integer(const replay *r) {
-  uint64_t value = 0;
-  if(!neutrino_fixture_read_u64(r->file, &value)) {
-    ghl_error(
-          "Incomplete reference file %s at row %llu\n", r->path,
-          (unsigned long long)r->row);
-  }
-  return value;
-}
 
 static double read_double(const replay *r) {
   double value;
@@ -35,6 +24,14 @@ static double read_double(const replay *r) {
           (unsigned long long)r->row);
   }
   return value;
+}
+
+static uint64_t read_integer(const replay *r) {
+  const double value = read_double(r);
+  if(value < 0. || value >= 0x1p64 || value != trunc(value)) {
+    ghl_error("Invalid integer in %s at row %llu\n", r->path, (unsigned long long)r->row);
+  }
+  return (uint64_t)value;
 }
 
 static double read_varied_input(replay *r) {
@@ -69,106 +66,97 @@ static void require_success(const replay *r, ghl_error_codes_t status) {
   }
 }
 
-static replay open_replay(const char *directory, const char *name) {
+static replay open_replay(const char *directory, const char *name, int count) {
   const size_t length = strlen(directory) + strlen(name) + 2;
   char *path = malloc(length);
   if(path == NULL) {
     ghl_error("Could not allocate the archived reference file path\n");
   }
   snprintf(path, length, "%s/%s", directory, name);
-  return (replay){ .file = fopen_with_check(path, "rb"), .path = path };
+  return (replay){ .file = open_neutrino_fixture(path, count), .path = path };
 }
 
 static void close_replay(replay *r) {
-  if(fgetc(r->file) != EOF || ferror(r->file)) {
-    ghl_error("Unexpected data after the archived reference records in %s\n", r->path);
-  }
-  fclose(r->file);
+  close_neutrino_fixture(r->file, r->path);
   free(r->path);
 }
 
-static void
-run(const char *directory,
-    const char *name,
-    const char *magic,
-    uint64_t count,
-    uint64_t count_v3,
-    double (*test)(replay *)) {
-  replay r = open_replay(directory, name);
-  r.endpoints = neutrino_fixture_layout(r.file, magic, count, count_v3, &count);
-  // The original LS220 capture format counts pairs even in version 1.
-  if(r.endpoints == 1 && strcmp(magic, "GHLCCT01") == 0) {
-    r.endpoints = 2;
-  }
-  if(r.endpoints == 0) {
-    ghl_error("Could not read the archived reference header in %s\n", r.path);
+static void run(const char *directory,
+                const char *name,
+                const char *perturbed,
+                int count,
+                double (*test)(replay *)) {
+  replay baseline = open_replay(directory, name, count);
+  replay changed = { 0 };
+  if(perturbed) {
+    changed = open_replay(directory, perturbed, count);
   }
   double maximum = 0.;
-  for(r.row = 1; r.row <= count; ++r.row) {
-    maximum = fmax(maximum, test(&r));
-    const double baseline_input = r.varied_input;
-    if(r.endpoints == 2) {
-      maximum = fmax(maximum, test(&r));
-      if(r.varied_input == baseline_input) {
-        ghl_error(
-              "Repeated input in %s at pair %llu\n", r.path, (unsigned long long)r.row);
+  for(int row = 1; row <= count; ++row) {
+    baseline.row = row;
+    maximum = fmax(maximum, test(&baseline));
+    if(perturbed) {
+      changed.row = row;
+      maximum = fmax(maximum, test(&changed));
+      if(changed.varied_input == baseline.varied_input) {
+        ghl_error("Repeated input in %s at pair %d\n", name, row);
       }
     }
   }
-  close_replay(&r);
-  printf(
-        "%s: %llu cases, %u endpoint(s) per case, maximum relative error %.9g\n", name,
-        (unsigned long long)count, r.endpoints, maximum);
+  close_replay(&baseline);
+  if(perturbed) {
+    close_replay(&changed);
+  }
+  printf("%s: %d cases, %d endpoint(s) per case, maximum relative error %.9g\n",
+         name, count, perturbed ? 2 : 1, maximum);
 }
 
 typedef struct {
   ghl_nrpyleakage_pair_radiation radiation;
   ghl_nrpyleakage_pair_coefficients coefficients;
-  double expected[2][3], microscopic[3], microscopic_net, temperature;
+  double grey_number[2], microscopic_number, microscopic_net;
   bool sign_witness;
 } pair_record;
 
+static double read_number_loss(const replay *r) {
+  const double number = read_double(r);
+  (void)read_double(r);
+  (void)read_double(r);
+  return number;
+}
+
 static pair_record read_pair_record(replay *r) {
   pair_record row = { 0 };
-  ghl_nrpyleakage_pair_radiation radiation = { 0 };
-  ghl_nrpyleakage_pair_coefficients coeff = { 0 };
   for(int s = 0; s < 2; ++s) {
-    radiation.n[s] = read_double(r);
+    row.radiation.n[s] = read_double(r);
   }
   for(int s = 0; s < 2; ++s) {
-    radiation.J[s] = read_double(r);
+    row.radiation.J[s] = read_double(r);
   }
   for(int s = 0; s < 2; ++s) {
-    coeff.n_eq[s] = read_double(r);
+    row.coefficients.n_eq[s] = read_double(r);
   }
   for(int s = 0; s < 2; ++s) {
-    coeff.J_eq[s] = read_double(r);
+    row.coefficients.J_eq[s] = read_double(r);
   }
-  coeff.eta_N[0] = read_varied_input(r);
+  row.coefficients.eta_N[0] = read_varied_input(r);
   for(int s = 0; s < 2; ++s) {
-    coeff.eta_E[s][0] = read_double(r);
+    row.coefficients.eta_E[s][0] = read_double(r);
   }
+  // Each archived loss has a number and two energies. Validate all three.
   for(int mode = 0; mode < 2; ++mode) {
-    for(int j = 0; j < 3; ++j) {
-      row.expected[mode][j] = read_double(r);
-    }
+    row.grey_number[mode] = read_number_loss(r);
   }
-  for(int j = 0; j < 3; ++j) {
-    row.microscopic[j] = read_double(r);
-  }
-  const double microscopic_net = read_double(r);
+  row.microscopic_number = read_number_loss(r);
+  row.microscopic_net = read_double(r);
   const uint64_t sign_witness = read_integer(r);
-  const double witness_T = r->endpoints == 2 ? read_double(r) : (sign_witness ? 2. : 0.);
+  const double witness_T = read_double(r);
   if(sign_witness > 1 || (sign_witness ? witness_T <= 0. : witness_T != 0.)) {
     ghl_error(
           "Invalid pair reference in %s at row %llu, sign flag %llu, T = %.17g MeV\n",
           r->path, (unsigned long long)r->row, (unsigned long long)sign_witness,
           witness_T);
   }
-  row.radiation = radiation;
-  row.coefficients = coeff;
-  row.microscopic_net = microscopic_net;
-  row.temperature = witness_T;
   row.sign_witness = sign_witness;
   return row;
 }
@@ -205,8 +193,6 @@ static void read_number_and_energy(const replay *r, double moments[2]) {
 }
 
 typedef struct {
-  ghl_eos_parameters eos;
-  ghl_primitive_quantities prims;
   ghl_nrpyleakage_pair_coefficients coefficients;
   ghl_neutrino_opacities opacities;
   ghl_nrpyleakage_pair_radiation radiation;
@@ -256,14 +242,10 @@ static degenerate_pair_record read_degenerate_pair(replay *r) {
         NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms_with_pair_coefficients(
               &config, NULL, &eos, rho, ye, T, &tau, &opacities, &R, &Q, &coefficients));
   ghl_nrpyleakage_pair_radiation radiation = { .n = { n, n }, .J = { J, J } };
-  return (degenerate_pair_record){
-    .eos = eos,
-    .prims = { .rho = rho, .u0 = 1., .Y_e = ye, .temperature = T },
-    .coefficients = coefficients,
-    .opacities = opacities,
-    .radiation = radiation,
-    .peak = peak
-  };
+  return (degenerate_pair_record){ .coefficients = coefficients,
+                                   .opacities = opacities,
+                                   .radiation = radiation,
+                                   .peak = peak };
 }
 
 #endif

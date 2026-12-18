@@ -19,8 +19,6 @@
 #!                   ghl_nrpyleakage_nc_recoil.h
 #!                   ghl_reconstruction.h
 
-# Keep source-tree-only headers in the generated dependency list.
-# configure installs the generated build config in place of the source fallback.
-#! INCS = ghl_build_config.h \
-          ghl_eos_functions_declaration.h \
-          ghl_unit_tests.h
+# Keep source-tree-only headers in the generated dependency list without
+# installing them as public headers.
+#! INCS = ghl_eos_functions_declaration.h ghl_unit_tests.h

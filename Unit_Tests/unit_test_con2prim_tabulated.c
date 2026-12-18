@@ -632,7 +632,7 @@ static void check_Newman_failures(
   }
 
   // Nonfinite momentum makes the cubic root invalid even if EOS bounding
-  // supplies finite thermodynamics. Neither variant may publish success.
+  // supplies finite thermodynamics. Both calls must report failure.
   cons.tau = 1.0;
   cons.SD[0] = NAN;
   for(int use_entropy = 0; use_entropy <= 1; ++use_entropy) {

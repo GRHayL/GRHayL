@@ -37,16 +37,6 @@ int main(int argc, char **argv) {
     return EXIT_FAILURE;
   }
   const int test_key = atoi(argv[1]);
-  if(test_key >= 91 && test_key <= 94) {
-    const ghl_error_codes_t errors[] = {
-      ghl_error_nrpyleakage_medium_unavailable,
-      ghl_error_nrpyleakage_medium_invalid,
-      ghl_error_nrpyleakage_pair_invalid,
-      ghl_error_nrpyleakage_pair_number_range,
-    };
-    ghl_abort_if_error(errors[test_key - 91]);
-    fail_test(test_key, "ghl_abort_if_error returned");
-  }
 #ifdef GHL_DISABLE_HDF5
   if(hdf5_only_test(test_key)) {
     pass_test(test_key, "requires HDF5; skipped in no-HDF5 build");
@@ -72,6 +62,22 @@ int main(int argc, char **argv) {
     expect_error_code(
           ghl_error_invalid_hlle_wavespeeds, test_key,
           "invalid HLLE wave speeds");
+  }
+  if(test_key == 91) {
+    expect_error_code(
+          ghl_error_nrpyleakage_medium_unavailable, test_key, "NRPyLeakage medium unavailable");
+  }
+  if(test_key == 92) {
+    expect_error_code(
+          ghl_error_nrpyleakage_medium_invalid, test_key, "NRPyLeakage medium invalid");
+  }
+  if(test_key == 93) {
+    expect_error_code(
+          ghl_error_nrpyleakage_pair_invalid, test_key, "NRPyLeakage pair invalid");
+  }
+  if(test_key == 94) {
+    expect_error_code(
+          ghl_error_nrpyleakage_pair_number_range, test_key, "NRPyLeakage pair number range");
   }
 
   ghl_error_codes_t error = ghl_success;
@@ -814,6 +820,10 @@ static ghl_error_codes_t expected_error_code(const int test_key) {
       return ghl_error_invalid_hlle_wavespeeds;
     case 89:
     case 90: return ghl_error_table_bisection;
+    case 91: return ghl_error_nrpyleakage_medium_unavailable;
+    case 92: return ghl_error_nrpyleakage_medium_invalid;
+    case 93: return ghl_error_nrpyleakage_pair_invalid;
+    case 94: return ghl_error_nrpyleakage_pair_number_range;
     case 78:
     case 79:
     case 80:

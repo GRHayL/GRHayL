@@ -2,21 +2,23 @@
 
 set -Eeuxo pipefail
 
-if [[ ${1:-} != --macos-ci ]]; then
-  ./configure -r
-  make tests datagen
-fi
+./configure -r
+make tests datagen
 
+LD_LIBRARY_PATH="$(pwd)/build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH
 repo_root=$(pwd)
-export LD_LIBRARY_PATH="$repo_root/build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-export DYLD_LIBRARY_PATH="$repo_root/build/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
 
-echo "$LD_LIBRARY_PATH"
+echo $LD_LIBRARY_PATH
 
 created_paths=()
+created_directories=()
 cleanup_created_paths() {
   if [[ ${created_paths[*]-} ]]; then
     rm -f -- "${created_paths[@]}"
+  fi
+  if [[ ${created_directories[*]-} ]]; then
+    rm -rf -- "${created_directories[@]}"
   fi
 }
 trap cleanup_created_paths EXIT
@@ -53,11 +55,6 @@ decompress_bz2() {
 }
 
 et_legacy_testdata_ref=$(cat .github/et-legacy-testdata-ref)
-general_testdata_ref=$et_legacy_testdata_ref
-if [[ ${1:-} == --macos-ci ]]; then
-  # Use the main branch for unpinned TestData files on macOS.
-  general_testdata_ref=main
-fi
 test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${et_legacy_testdata_ref}"
 download_test_data() {
   filepath="$1"
@@ -96,7 +93,7 @@ download_test_data ET_Legacy/ET_Legacy_flux_source_output_pert.bin
 ./test/unit_test_ET_Legacy_reconstruction
 ./test/unit_test_ET_Legacy_flux_source
 
-# Use the same Con2Prim reference files as the data generator and CI tests.
+# Use the same files for local and CI comparisons with the generated data.
 con2prim_testdata_ref=$(cat .github/con2prim-testdata-ref)
 test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}"
 download_test_data con2prim/metric_Bfield_initial_data.bin
@@ -116,7 +113,7 @@ download_test_data con2prim/enforce_primitive_limits_and_compute_u0_output_pert.
 download_test_data con2prim/compute_conservs_and_Tmunu_input.bin
 download_test_data con2prim/compute_conservs_and_Tmunu_output.bin
 download_test_data con2prim/compute_conservs_and_Tmunu_output_pert.bin
-test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${general_testdata_ref}"
+test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${et_legacy_testdata_ref}"
 ./test/unit_test_apply_conservative_limits
 ./test/unit_test_con2prim_multi_method_hybrid
 ./test/unit_test_enforce_primitive_limits_and_compute_u0
@@ -136,7 +133,6 @@ download_test_data grhayl_core/grhayl_core_test_suite_input.bin
 download_file https://stellarcollapse.org/EOS/LS220_234r_136t_50y_analmu_20091212_SVNr26.h5.bz2
 decompress_bz2 LS220_234r_136t_50y_analmu_20091212_SVNr26.h5.bz2
 
-test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${et_legacy_testdata_ref}"
 download_test_data flux_source/hybrid_flux_input.bin
 download_test_data flux_source/hybrid_flux_output.bin
 download_test_data flux_source/hybrid_flux_output_pert.bin
@@ -148,39 +144,27 @@ download_test_data flux_source/tabulated_flux_output_pert.bin
 ./test/unit_test_hybrid_flux
 ./test/unit_test_tabulated_flux
 
-test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${general_testdata_ref}"
 download_test_data reconstruction/PLM_reconstruction_input.bin
 download_test_data reconstruction/PLM_reconstruction_output.bin
 download_test_data reconstruction/PLM_reconstruction_output_pert.bin
 
 ./test/unit_test_PLM_reconstruction
 
-if [[ ${1:-} == --macos-ci ]]; then
-  download_test_data reconstruction/WENOZ_reconstruction_input.bin
-  download_test_data reconstruction/WENOZ_reconstruction_output.bin
-  download_test_data reconstruction/WENOZ_reconstruction_output_pert.bin
-  ./test/unit_test_WENOZ_reconstruction
-fi
-
 download_file https://stellarcollapse.org/EOS/SLy4_3335_rho391_temp163_ye66.h5.bz2
 decompress_bz2 SLy4_3335_rho391_temp163_ye66.h5.bz2
 
-for test_name in nrpyleakage_optically_thin_gas nrpyleakage_constant_density_sphere nrpyleakage_luminosities; do
-  for file in "${test_name}_"{unperturbed,perturbed}.bin; do
-    if [[ ! -f $file ]]; then
-      created_paths+=("$file")
-    fi
-  done
-  bash .github/download_nrpyleakage_data.sh "$test_name" "$general_testdata_ref"
-done
+neutrino_testdata_ref=$(cat .github/neutrino-replay-testdata-ref)
+test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${neutrino_testdata_ref}"
+download_test_data Neutrinos/nrpyleakage_optically_thin_gas_unperturbed.bin
+download_test_data Neutrinos/nrpyleakage_optically_thin_gas_perturbed.bin
 
-if [[ ${1:-} == --macos-ci ]]; then
-  ./test/unit_test_nrpyleakage_physics
-  ./test/unit_test_nrpyleakage_classifier_fallback
-  ./test/unit_test_nrpyleakage_interactions
-else
-  bash .github/run_nrpyleakage_tests.sh enabled enabled
-fi
+download_test_data Neutrinos/nrpyleakage_constant_density_sphere_unperturbed.bin
+download_test_data Neutrinos/nrpyleakage_constant_density_sphere_perturbed.bin
+
+download_test_data Neutrinos/nrpyleakage_luminosities_unperturbed.bin
+download_test_data Neutrinos/nrpyleakage_luminosities_perturbed.bin
+
+bash .github/run_nrpyleakage_tests.sh enabled enabled
 ./test/unit_test_nrpyleakage_optically_thin_gas SLy4_3335_rho391_temp163_ye66.h5 1
 ./test/unit_test_nrpyleakage_constant_density_sphere SLy4_3335_rho391_temp163_ye66.h5 1
 ./test/unit_test_nrpyleakage_luminosities SLy4_3335_rho391_temp163_ye66.h5 1
@@ -211,12 +195,23 @@ download_test_data con2prim/con2prim_tabulated_Noble2D_Pmag_vs_Wm1_unperturbed.b
 download_test_data con2prim/con2prim_tabulated_Noble2D_rho_vs_T_perturbed.bin
 download_test_data con2prim/con2prim_tabulated_Noble2D_Pmag_vs_Wm1_perturbed.bin
 
-bash .github/run_code_error_tests.sh
+code_error_workdir=$(mktemp -d)
+created_directories+=("$code_error_workdir")
+ln -s "$repo_root/SLy4_3335_rho391_temp163_ye66.h5" \
+  "$code_error_workdir/SLy4_3335_rho391_temp163_ye66.h5"
+for i in {0..94}; do
+  if (cd "$code_error_workdir" && "$repo_root/test/unit_test_code_error" "$i"); then
+    echo "Failed to fail!"
+    exit 1
+  else
+    echo "Failed successfully!"
+  fi
+done
 
 pyghl append SLy4_3335_rho391_temp163_ye66.h5
 ./test/unit_test_con2prim_tabulated SLy4_3335_rho391_temp163_ye66.h5 1
 
-test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${general_testdata_ref}"
+test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${et_legacy_testdata_ref}"
 download_test_data induction/induction_interpolation_input.bin
 
 download_test_data induction/induction_interpolation_ADM_input.bin

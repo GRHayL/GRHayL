@@ -65,7 +65,8 @@ typedef struct {
 typedef struct {
   /** Species order is nue, anue, and one representative heavy-lepton species. */
   ghl_nrpyleakage_species_rates_v1 species[3];
-  /** Selected charged-current rates for the two electron flavors.
+  /**
+   * Selected charged-current rates for the two electron flavors.
    * Includes nucleon decay and its inverse when enabled by config and medium.
    */
   ghl_nrpyleakage_cc_rates_v1 capture[2];

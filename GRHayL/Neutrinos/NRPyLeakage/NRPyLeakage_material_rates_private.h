@@ -257,9 +257,9 @@ static inline bool nrpyl_material_capture_slopes(
   const double emit = sign > 0 ? state->Y_pn : state->Y_np;
   const double absorb = sign > 0 ? state->Y_np : state->Y_pn;
   const ghl_nrpyleakage_moment_pair_v1 *lte = &out->species[species].equilibrium;
-  /* Keep the shifted arguments and vacancy exponents away from the
-   * exponential tails. Reserve half the exponent range for the moments
-   * and blocking factors in the full calculation. */
+  // Keep the shifted arguments and vacancy exponents away from the
+  // exponential tails. Reserve half the exponent range for the moments
+  // and blocking factors in the full calculation.
   const double scales[]
         = { emission_scale * emit, T * emission_scale * emit, opacity_scale * absorb };
   if(!(fabs(eta) <= 100.0 && fabs(state->mu_e) <= 100.0 * T

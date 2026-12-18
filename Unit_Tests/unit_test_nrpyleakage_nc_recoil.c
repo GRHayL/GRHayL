@@ -1,5 +1,4 @@
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_private.h"
-#include "ghl_build_config.h"
 #include "ghl_unit_tests.h"
 #include "neutrino_fixture_io.h"
 
@@ -148,9 +147,11 @@ static void check_prepared_recoil(void) {
   if(memcmp(warm, factors, sizeof warm) != 0) {
     ghl_error("Prepared recoil differs at the shared warm-table knot\n");
   }
-  double invalid[3][2][2] = { 0 };
+  double invalid[3][2][2];
+  memcpy(invalid, warm, sizeof invalid);
+  invalid[0][0][0] = 0.;
   if(nrpyl_nc_publish_factors(invalid, factors) != ghl_error_nrpyleakage_blocking) {
-    ghl_error("Accepted zero recoil factors\n");
+    ghl_error("Accepted zero recoil factor\n");
   }
   invalid[0][0][0] = INFINITY;
   if(nrpyl_nc_publish_factors(invalid, factors) != ghl_error_nrpyleakage_blocking) {
@@ -158,21 +159,27 @@ static void check_prepared_recoil(void) {
   }
   for(size_t i = 0; i < sizeof points / sizeof *points; ++i) {
     const double T = points[i][0];
+    // Heavy-lepton degeneracy is zero for both directions.
+    double expected[3][2][2];
+    for(int t = 0; t < 2; ++t) {
+      recoil_reference(T, 0., 0, t, expected[2][t]);
+    }
     for(int direction = -1; direction <= 1; direction += 2) {
       const double eta = direction * points[i][1];
       ghl_abort_if_error(nrpyl_nc_recoil_prepared(T, eta, factors));
       for(int s = 0; s < 3; ++s) {
         const int sign = s == 0 ? 1 : s == 1 ? -1 : 0;
         for(int t = 0; t < 2; ++t) {
-          double expected[2];
-          recoil_reference(T, sign * eta, sign, t, expected);
+          if(sign != 0) {
+            recoil_reference(T, sign * eta, sign, t, expected[s][t]);
+          }
           for(int m = 0; m < 2; ++m) {
             const double actual = factors[s][m][t];
-            if(!(fabs(actual / expected[m] - 1.) <= 3.836e-5)) {
+            if(!(fabs(actual / expected[s][t][m] - 1.) <= 3.836e-5)) {
               ghl_error(
                     "Prepared recoil at T=%g eta=%g, factor [%d][%d][%d] "
                     "expected %.17g, got %.17g\n",
-                    T, eta, s, m, t, expected[m], actual);
+                    T, eta, s, m, t, expected[s][t][m], actual);
             }
           }
         }
@@ -240,26 +247,23 @@ static void check_stencil_bounds(
  */
 static void check_reference(
       const char *path,
-      const char *magic,
       const unsigned int cases,
       const bool cold) {
   const double tolerance = 3.836e-5;
-  FILE *fixture = fopen_with_check(path, "rb");
-  const unsigned int endpoints = neutrino_fixture_endpoints(fixture, magic, cases);
-  if(!endpoints) {
-    ghl_error("Invalid NC recoil reference header in %s\n", path);
-  }
+  FILE *files[2];
+  open_neutrino_pair(path, cases, files);
 
   double max_relerr = 0.0;
   double baseline_T = 0., baseline_nue = 0., baseline_anue = 0.;
-  for(unsigned int row = 1; row <= cases * endpoints; ++row) {
+  for(unsigned int row = 1; row <= cases * 2; ++row) {
+    FILE *fixture = files[(row - 1) % 2];
     double T = NAN, nue = NAN, anue = NAN;
     if(!neutrino_fixture_read_double(fixture, &T)
        || !neutrino_fixture_read_double(fixture, &nue)
        || !neutrino_fixture_read_double(fixture, &anue)) {
       ghl_error("Incomplete NC recoil reference %s row %u\n", path, row);
     }
-    if((row - 1) % endpoints == 0) {
+    if((row - 1) % 2 == 0) {
       baseline_T = T;
       baseline_nue = nue;
       baseline_anue = anue;
@@ -304,10 +308,8 @@ static void check_reference(
       }
     }
   }
-  if(fgetc(fixture) != EOF || ferror(fixture)) {
-    ghl_error("Unexpected data after the NC recoil cases in %s\n", path);
-  }
-  fclose(fixture);
+  close_neutrino_fixture(files[0], path);
+  close_neutrino_fixture(files[1], path);
   ghl_info(
         "NC recoil maximum relative error against the reference: %.6g%% (%s)\n",
         100 * max_relerr, path);
@@ -318,7 +320,7 @@ int main(int argc, char **argv) {
 #if NRPyLeakage_enable_nc_recoil_form_factors
   check_prepared_recoil();
   if(argc > 4) {
-    fprintf(stderr, "Usage: %s [REFERENCE.bin [COLD.bin [WARM.bin]]]\n", argv[0]);
+    fprintf(stderr, "Usage: %s [REFERENCE_unperturbed.bin [COLD_unperturbed.bin [WARM_unperturbed.bin]]]\n", argv[0]);
     return 2;
   }
 #else
@@ -413,12 +415,12 @@ int main(int argc, char **argv) {
   expect_recoil_status(.1, 40., -40., f, ghl_success);
 
   if(argc >= 2) {
-    check_reference(argv[1], "GHLNCR01", 5, false);
+    check_reference(argv[1], 5, false);
     if(argc >= 3) {
-      check_reference(argv[2], "GHLNCC01", 6, true);
+      check_reference(argv[2], 6, true);
     }
     if(argc == 4) {
-      check_reference(argv[3], "GHLNCW01", 1429, false);
+      check_reference(argv[3], 1429, false);
     }
   }
   // Repeated interpolation at the same state must give identical bits.

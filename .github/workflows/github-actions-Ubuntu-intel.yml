@@ -1,6 +1,14 @@
 name: Ubuntu-intel
 
-on: workflow_call
+on:
+  push:
+    paths-ignore: ['docs/**', 'wiki/**', '**/*.md', '**/*.markdown', '**/*.rst', 'Makefile_old', '.gitattributes', '.gitignore', 'AUTHORS', 'LICENSE', 'implementations/**']
+    branches: main
+  pull_request:
+    paths-ignore: ['docs/**', 'wiki/**', '**/*.md', '**/*.markdown', '**/*.rst', 'Makefile_old', '.gitattributes', '.gitignore', 'AUTHORS', 'LICENSE', 'implementations/**']
+  # Run workflow on the 1st and 15th of every month at 7:33 AM PST (UTC-8)
+  schedule:
+    - cron: '33 15 1,15 * *'
 
 jobs:
   ET-Legacy:
@@ -24,11 +32,11 @@ jobs:
       - name: Copy test data to working directory
         run: |
           testdata_ref=$(cat .github/et-legacy-testdata-ref)
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/ET_Legacy/ET_Legacy_${{ matrix.test-function }}_input.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/ET_Legacy/ET_Legacy_${{ matrix.test-function }}_output.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/ET_Legacy/ET_Legacy_${{ matrix.test-function }}_output_pert.bin"
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/ET_Legacy/ET_Legacy_${{ matrix.test-function }}_input.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/ET_Legacy/ET_Legacy_${{ matrix.test-function }}_output.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/ET_Legacy/ET_Legacy_${{ matrix.test-function }}_output_pert.bin
       - name: Run ET IllinoisGRMHD unit test for ET_Legacy_${{ matrix.test-function }}
-        run: LD_LIBRARY_PATH="$PWD/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./test/unit_test_ET_Legacy_${{ matrix.test-function }}
+        run: LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_ET_Legacy_${{ matrix.test-function }}
 #      - name: Generate coverage report
 #        uses: ./.github/actions/code-coverage
 #        with:
@@ -55,12 +63,12 @@ jobs:
       - name: Copy test data to working directory
         run: |
           testdata_ref=$(cat .github/con2prim-testdata-ref)
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/con2prim/metric_Bfield_initial_data.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/con2prim/${{ matrix.test-function }}_input.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/con2prim/${{ matrix.test-function }}_output.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/con2prim/${{ matrix.test-function }}_output_pert.bin"
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/con2prim/metric_Bfield_initial_data.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/con2prim/${{ matrix.test-function }}_input.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/con2prim/${{ matrix.test-function }}_output.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/con2prim/${{ matrix.test-function }}_output_pert.bin
       - name: Run con2prim unit test for ${{ matrix.test-function }} functions
-        run: LD_LIBRARY_PATH="$PWD/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./test/unit_test_${{ matrix.test-function }}
+        run: LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_${{ matrix.test-function }}
 #      - name: Generate coverage report
 #        uses: ./.github/actions/code-coverage
 #        with:
@@ -85,7 +93,7 @@ jobs:
         with:
           compiler: 'intel'
       - name: Run con2prim unit test for ${{ matrix.test-function }} function
-        run: LD_LIBRARY_PATH="$PWD/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./test/unit_test_${{ matrix.test-function }}
+        run: LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_${{ matrix.test-function }}
       - name: Generate coverage report
         uses: ./.github/actions/code-coverage
         with:
@@ -111,7 +119,7 @@ jobs:
       - name: Copy test data to working directory
         run: curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/EOS/simple_table.h5
       - name: Run tabulated EOS unit test
-        run: LD_LIBRARY_PATH="$PWD/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./test/unit_test_tabulated_eos simple_table.h5
+        run: LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_tabulated_eos simple_table.h5
 #      - name: Generate coverage report
 #        uses: ./.github/actions/code-coverage
 #        with:
@@ -135,7 +143,7 @@ jobs:
         with:
           compiler: 'intel'
       - name: Run piecewise polytrope EOS unit test
-        run: LD_LIBRARY_PATH="$PWD/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./test/unit_test_piecewise_polytrope
+        run: LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_piecewise_polytrope
 #      - name: Generate coverage report
 #        uses: ./.github/actions/code-coverage
 #        with:
@@ -162,7 +170,7 @@ jobs:
         run: |
           curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/grhayl_core/grhayl_core_test_suite_input.bin
       - name: Run GRHayL_Core unit test
-        run: LD_LIBRARY_PATH="$PWD/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./test/unit_test_grhayl_core_test_suite
+        run: LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_grhayl_core_test_suite
 #      - name: Generate coverage report
 #        uses: ./.github/actions/code-coverage
 #        with:
@@ -189,15 +197,15 @@ jobs:
       - name: Copy test data to working directory
         run: |
           testdata_ref=$(cat .github/et-legacy-testdata-ref)
-          curl -fL --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/flux_source/${{ matrix.test-function }}_input.bin"
-          curl -fL --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/flux_source/${{ matrix.test-function }}_output.bin"
-          curl -fL --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/flux_source/${{ matrix.test-function }}_output_pert.bin"
+          curl -fL --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/flux_source/${{ matrix.test-function }}_input.bin
+          curl -fL --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/flux_source/${{ matrix.test-function }}_output.bin
+          curl -fL --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/flux_source/${{ matrix.test-function }}_output_pert.bin
           if [ "${{ matrix.test-function }}" = tabulated_flux ]; then
             curl -fL --retry 5 -O https://stellarcollapse.org/EOS/LS220_234r_136t_50y_analmu_20091212_SVNr26.h5.bz2
             bunzip2 LS220_234r_136t_50y_analmu_20091212_SVNr26.h5.bz2
           fi
       - name: Run flux unit test for ${{ matrix.test-function }} function
-        run: LD_LIBRARY_PATH="$PWD/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./test/unit_test_${{ matrix.test-function }}
+        run: LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_${{ matrix.test-function }}
 #      - name: Generate coverage report
 #        uses: ./.github/actions/code-coverage
 #        with:
@@ -227,7 +235,7 @@ jobs:
           curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/reconstruction/${{ matrix.test-function }}_output.bin
           curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/reconstruction/${{ matrix.test-function }}_output_pert.bin
       - name: Run reconstruction unit test for ${{ matrix.test-function }} function
-        run: LD_LIBRARY_PATH="$PWD/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./test/unit_test_${{ matrix.test-function }}
+        run: LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_${{ matrix.test-function }}
       - name: Generate coverage report
         uses: ./.github/actions/code-coverage
         with:
@@ -254,16 +262,18 @@ jobs:
       - name: Run table-free neutrino physics checks
         if: matrix.test-function == 'nrpyleakage_optically_thin_gas'
         run: |
-          LD_LIBRARY_PATH="$PWD/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./test/unit_test_nrpyleakage_physics
-          LD_LIBRARY_PATH="$PWD/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./test/unit_test_nrpyleakage_classifier_fallback
-          LD_LIBRARY_PATH="$PWD/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./test/unit_test_nrpyleakage_interactions
+          LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_nrpyleakage_physics
+          LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_nrpyleakage_classifier_fallback
+          LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$PWD/lib" ./test/unit_test_nrpyleakage_interactions
       - name: Copy test data to working directory
         run: |
-          bash .github/download_nrpyleakage_data.sh "${{ matrix.test-function }}"
+          testdata_ref=$(cat .github/neutrino-replay-testdata-ref)
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/Neutrinos/${{ matrix.test-function }}_unperturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/Neutrinos/${{ matrix.test-function }}_perturbed.bin"
           curl -f --retry 5 -O https://stellarcollapse.org/EOS/SLy4_3335_rho391_temp163_ye66.h5.bz2 && bunzip2 SLy4_3335_rho391_temp163_ye66.h5.bz2
       - name: Run neutrinos unit test for ${{ matrix.test-function }} function
         run: |
-          export LD_LIBRARY_PATH="$PWD/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib
           ./test/unit_test_${{ matrix.test-function }} SLy4_3335_rho391_temp163_ye66.h5 1
 #      - name: Generate coverage report
 #        uses: ./.github/actions/code-coverage
@@ -294,31 +304,31 @@ jobs:
       - name: Copy test data to working directory
         run: |
           con2prim_testdata_ref=$(cat .github/con2prim-testdata-ref)
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_rho_vs_T_unperturbed.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_Pmag_vs_Wm1_unperturbed.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_rho_vs_T_perturbed.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_Pmag_vs_Wm1_perturbed.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_entropy_rho_vs_T_unperturbed.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_entropy_Pmag_vs_Wm1_unperturbed.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_entropy_rho_vs_T_perturbed.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_entropy_Pmag_vs_Wm1_perturbed.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_rho_vs_T_unperturbed.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_Pmag_vs_Wm1_unperturbed.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_rho_vs_T_perturbed.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_Pmag_vs_Wm1_perturbed.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_entropy_rho_vs_T_unperturbed.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_entropy_Pmag_vs_Wm1_unperturbed.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_entropy_rho_vs_T_perturbed.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_entropy_Pmag_vs_Wm1_perturbed.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Noble2D_rho_vs_T_unperturbed.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Noble2D_Pmag_vs_Wm1_unperturbed.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Noble2D_rho_vs_T_perturbed.bin"
-          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Noble2D_Pmag_vs_Wm1_perturbed.bin"
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_rho_vs_T_unperturbed.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_Pmag_vs_Wm1_unperturbed.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_rho_vs_T_perturbed.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_Pmag_vs_Wm1_perturbed.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_entropy_rho_vs_T_unperturbed.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_entropy_Pmag_vs_Wm1_unperturbed.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_entropy_rho_vs_T_perturbed.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_entropy_Pmag_vs_Wm1_perturbed.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_rho_vs_T_unperturbed.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_Pmag_vs_Wm1_unperturbed.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_rho_vs_T_perturbed.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_Pmag_vs_Wm1_perturbed.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_entropy_rho_vs_T_unperturbed.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_entropy_Pmag_vs_Wm1_unperturbed.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_entropy_rho_vs_T_perturbed.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_entropy_Pmag_vs_Wm1_perturbed.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Noble2D_rho_vs_T_unperturbed.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Noble2D_Pmag_vs_Wm1_unperturbed.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Noble2D_rho_vs_T_perturbed.bin
+          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Noble2D_Pmag_vs_Wm1_perturbed.bin
           curl -f --retry 5 -O https://stellarcollapse.org/EOS/SLy4_3335_rho391_temp163_ye66.h5.bz2 && bunzip2 SLy4_3335_rho391_temp163_ye66.h5.bz2
           pyghl append SLy4_3335_rho391_temp163_ye66.h5
       - name: Run unit test for tabulated EOS Con2Prim routines
         run: |
-          export LD_LIBRARY_PATH="$PWD/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib
           ./test/unit_test_con2prim_tabulated SLy4_3335_rho391_temp163_ye66.h5 1
 #      - name: Generate coverage report
 #        uses: ./.github/actions/code-coverage
@@ -347,8 +357,15 @@ jobs:
           curl -f --retry 5 -O https://stellarcollapse.org/EOS/SLy4_3335_rho391_temp163_ye66.h5.bz2 && bunzip2 SLy4_3335_rho391_temp163_ye66.h5.bz2
       - name: Run unit test for error-catching
         run: |
-          export LD_LIBRARY_PATH="$PWD/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-          bash .github/run_code_error_tests.sh
+          export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib
+          for i in {0..94}; do
+            if ./test/unit_test_code_error "$i"; then
+              echo "Failed to fail!"
+              exit 1
+            else
+              echo "Failed successfully!"
+            fi
+          done
 #      - name: Generate coverage report
 #        uses: ./.github/actions/code-coverage
 #        with:
@@ -384,7 +401,7 @@ jobs:
           curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/induction/induction_interpolation_${{ matrix.centering }}_${{ matrix.metric }}_output_pert.bin
       - name: Run interpolation test using ${{ matrix.metric }} metric with ${{ matrix.centering }}-centering
         run: |
-          export LD_LIBRARY_PATH="$PWD/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib
           ./test/unit_test_induction_${{ matrix.centering }}_${{ matrix.metric }}
 #      - name: Generate coverage report
 #        uses: ./.github/actions/code-coverage
@@ -417,7 +434,7 @@ jobs:
           curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/induction/HLL_flux_with_Btilde_output_pert.bin
       - name: Run test of HLL flux functions
         run: |
-          export LD_LIBRARY_PATH="$PWD/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib
           ./test/unit_test_HLL_flux
 #      - name: Generate coverage report
 #        uses: ./.github/actions/code-coverage

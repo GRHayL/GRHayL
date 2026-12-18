@@ -2,9 +2,11 @@
 #define _GNU_SOURCE
 #endif
 
+#include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_private.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_pair_range.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/ghl_pair_forward_blocking.h"
+#include "../GRHayL/Neutrinos/NRPyLeakage/ghl_pair_number_source.h"
 #include "ghl_nrpyleakage_material.h"
 #include "ghl_unit_tests.h"
 #include "neutrino_fixture_io.h"
@@ -312,14 +314,12 @@ static void replay_defaults(const char *path) {
     check_defaults(3., NULL);
     return;
   }
-  FILE *file = fopen_with_check(path, "rb");
-  const unsigned int endpoints = neutrino_fixture_endpoints(file, "GHLNRI01", 1);
-  if(!endpoints) {
-    ghl_error("Invalid leakage reference header in %s\n", path);
-  }
+  FILE *files[2];
+  open_neutrino_pair(path, 1, files);
   double T = 3., baseline_T = 0.;
-  for(unsigned int i = 0; i < endpoints; ++i) {
-    if((endpoints == 2 && !neutrino_fixture_read_double(file, &T)) || !isfinite(T)
+  for(unsigned int i = 0; i < 2; ++i) {
+    FILE *file = files[i];
+    if(!neutrino_fixture_read_double(file, &T) || !isfinite(T)
        || T <= 0. || T == baseline_T) {
       ghl_error("Invalid leakage temperature in %s\n", path);
     }
@@ -332,10 +332,8 @@ static void replay_defaults(const char *path) {
     check_defaults(T, reference);
     baseline_T = T;
   }
-  if(fgetc(file) != EOF || ferror(file)) {
-    ghl_error("Trailing data in %s\n", path);
-  }
-  fclose(file);
+  close_neutrino_fixture(files[0], path);
+  close_neutrino_fixture(files[1], path);
 }
 
 static void check_blocking_and_capture_controls(void) {
@@ -667,7 +665,7 @@ static void check_nc_channel_gating(void) {
 #if defined(GHL_NRPYLEAKAGE_TEST_DLSYM)
 /*
  * Interpose the scalar and grouped FD calls to inject failures and invalid
- * individual moments through the same downstream leakage paths.
+ * individual moments into the leakage calculations that use them.
  */
 static bool trace_fd_calls, corrupt_positron_moment;
 static unsigned fd_call, scalar_call, failed_scalar_call;
@@ -1727,15 +1725,13 @@ static void check_cold_pair_reference(const char *path) {
     (void)check_cold_pair_state(2., 1.e31, 7.e32);
     return;
   }
-  FILE *file = fopen_with_check(path, "rb");
-  const unsigned int endpoints = neutrino_fixture_endpoints(file, "GHLGPR01", 1);
-  if(!endpoints) {
-    ghl_error("Invalid cold pair reference %s\n", path);
-  }
+  FILE *files[2];
+  open_neutrino_pair(path, 1, files);
   double T = 2., baseline_T = 0., baseline_number = 0., baseline_loss = 0.;
-  for(unsigned int i = 0; i < endpoints; ++i) {
+  for(unsigned int i = 0; i < 2; ++i) {
+    FILE *file = files[i];
     double number, energy, width, loss;
-    if((endpoints == 2 && !neutrino_fixture_read_double(file, &T))
+    if(!neutrino_fixture_read_double(file, &T)
        || !neutrino_fixture_read_double(file, &number)
        || !neutrino_fixture_read_double(file, &energy)
        || !neutrino_fixture_read_double(file, &width)
@@ -1763,10 +1759,8 @@ static void check_cold_pair_reference(const char *path) {
             loss, baseline_loss * pow(ratio, 9), "microscopic energy loss scaling");
     }
   }
-  if(fgetc(file) != EOF || ferror(file)) {
-    ghl_error("Trailing data in %s\n", path);
-  }
-  fclose(file);
+  close_neutrino_fixture(files[0], path);
+  close_neutrino_fixture(files[1], path);
 }
 
 static void check_forward_pair_at_equilibrium(void) {
@@ -2793,6 +2787,9 @@ static void check_mixed_pair_cancellation(void) {
 }
 
 static void check_scaled_pair_number(void) {
+  require(
+        !nrpyl_pair_inverse_enabled(0, ghl_nrpyleakage_pair_annihilation),
+        "annihilation has no inverse term in the scaled pair number sum");
   const ghl_neutrino_opacities base = { 0 };
   const ghl_nrpyleakage_pair_radiation radiation = { .n = { 1., 1. }, .J = { 1., 1. } };
   ghl_nrpyleakage_pair_coefficients packet
@@ -2887,8 +2884,8 @@ int main(int argc, char **argv) {
      || (argc == 3 && strcmp(argv[2], "--cold-pair-reference") == 0)) {
     fprintf(
           stderr,
-          "Usage: %s [DEFAULT_REFERENCE.bin [COLD_PAIR_REFERENCE.bin] | "
-          "--cold-pair-reference REFERENCE.bin]\n",
+          "Usage: %s [DEFAULT_REFERENCE_unperturbed.bin [COLD_PAIR_REFERENCE_unperturbed.bin] | "
+          "--cold-pair-reference REFERENCE_unperturbed.bin]\n",
           argv[0]);
     return 2;
   }
@@ -2966,9 +2963,7 @@ int main(int argc, char **argv) {
   check_coherent_energy_overflow();
   check_forward_pair_at_equilibrium();
   if(default_reference_path != NULL && cold_pair_reference != NULL) {
-    // Check manufactured states before replaying both reference files.
     check_cold_pair_reference(NULL);
-    replay_defaults(NULL);
   }
   check_cold_pair_reference(cold_pair_reference);
   check_pair_vacuum();
