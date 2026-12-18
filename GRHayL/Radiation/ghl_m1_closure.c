@@ -835,8 +835,7 @@ static ghl_error_codes_t ghl_m1_compute_closure_minerbo_internal(
     ghl_m1_closure_root_result root;
     // Preserve Brent rounding in the public stress-energy and transport
     // tensors. The prepared collision operator checks its own residual.
-    if(!geometry || !species
-       || !minerbo_regular_root(m1_params, &ws, flux_factor, &root)) {
+    if(!geometry || !minerbo_regular_root(m1_params, &ws, flux_factor, &root)) {
       error = ghl_m1_closure_private_solve_root(
             m1_params, evaluate_workspace_minerbo, &ws, &root);
     }
@@ -990,7 +989,7 @@ static bool radiation_derivatives(
     return false;
   }
   minerbo_workspace ws;
-  if(geometry && species) {
+  if(geometry) {
     ws.metric = metric;
     ws.W = geometry->W;
     memcpy(ws.VU, geometry->VU, sizeof ws.VU);

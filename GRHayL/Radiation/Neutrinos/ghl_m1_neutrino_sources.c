@@ -241,8 +241,7 @@ ghl_error_codes_t ghl_m1_neutrino_compute_EF_interaction_sources_with_closure_va
     return error;
   }
   if(closure_fallback_observed != NULL
-     && (closure.solve_status == ghl_m1_closure_solve_endpoint_fallback
-         || closure.solve_status == ghl_m1_closure_solve_iteration_exhausted)) {
+     && ghl_m1_neutrino_closure_fallback_status(&closure)) {
     *closure_fallback_observed = true;
   }
   const ghl_error_codes_t source_error = compute_EF_sources_from_closure(

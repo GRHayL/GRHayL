@@ -12,6 +12,13 @@
 #include "ghl_m1.h"
 #include <float.h>
 
+static inline bool
+ghl_m1_neutrino_closure_fallback_status(const ghl_m1_closure *restrict closure) {
+  return (
+        closure->solve_status == ghl_m1_closure_solve_endpoint_fallback
+        || closure->solve_status == ghl_m1_closure_solve_iteration_exhausted);
+}
+
 /*
  * Range recovery for a validated product divided by one factor. The limiter
  * uses the capped form to avoid materializing a possibly overflowing ratio.

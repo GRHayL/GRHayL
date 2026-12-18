@@ -652,6 +652,15 @@ static void check_boosted_isotropic_endpoint(void) {
            || !isfinite(moments.J) || fabs(moments.J / scales[e] - J0) > rounding) {
           fail("boosted isotropic state did not recover its comoving energy");
         }
+        // For the first x boost, a shear stress adds H^y = -W v P^xy.
+        if(s == 0 && d == 0 && e == 0) {
+          closure.P[0][1] = closure.P[1][0] = .001;
+          ghl_abort_if_error(ghl_m1_compute_comoving_moments(
+                &params, &metric, &prims, &state, &closure, &moments));
+          if(!(fabs(moments.HU[1] + sqrt(W2) * v * closure.P[0][1]) <= DBL_EPSILON)) {
+            fail("boosted closure discarded the shear stress");
+          }
+        }
       }
     }
   }

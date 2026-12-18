@@ -137,13 +137,6 @@ static ghl_error_codes_t ghl_m1_neutrino_validate_state_input(
   return ghl_m1_validate_realizability_state(m1_params, metric, &rad_state, 128.0, NULL);
 }
 
-static bool
-ghl_m1_neutrino_closure_fallback_status(const ghl_m1_closure *restrict closure) {
-  return (
-        closure->solve_status == ghl_m1_closure_solve_endpoint_fallback
-        || closure->solve_status == ghl_m1_closure_solve_iteration_exhausted);
-}
-
 static ghl_error_codes_t ghl_m1_neutrino_evaluate_closure_and_sources(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_m1_neutrino_parameters *restrict nu_params,

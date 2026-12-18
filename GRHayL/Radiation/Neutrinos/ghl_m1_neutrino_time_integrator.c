@@ -304,8 +304,7 @@ static ghl_error_codes_t source_current(
   if(error != ghl_success) {
     return error;
   }
-  if(closure->solve_status == ghl_m1_closure_solve_endpoint_fallback
-     || closure->solve_status == ghl_m1_closure_solve_iteration_exhausted) {
+  if(ghl_m1_neutrino_closure_fallback_status(closure)) {
     c->diagnostics->closure_fallback_observed = true;
     return ghl_error_m1_implicit_admissibility;
   }
@@ -604,8 +603,7 @@ static ghl_error_codes_t ros2_evaluate(
   if(error != ghl_success) {
     return error;
   }
-  if(e->closure.solve_status == ghl_m1_closure_solve_endpoint_fallback
-     || e->closure.solve_status == ghl_m1_closure_solve_iteration_exhausted) {
+  if(ghl_m1_neutrino_closure_fallback_status(&e->closure)) {
     c->diagnostics->closure_fallback_observed = true;
     return ghl_error_m1_implicit_admissibility;
   }

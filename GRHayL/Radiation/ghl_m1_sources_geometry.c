@@ -97,7 +97,7 @@ static void add_pressure_contraction(
         }
       }
     }
-    if(max_tensor == 0.0 || max_flux == 0.0) {
+    if(max_tensor == 0.0) {
       return;
     }
     // Scale the flux and tensor separately. The coordinate components

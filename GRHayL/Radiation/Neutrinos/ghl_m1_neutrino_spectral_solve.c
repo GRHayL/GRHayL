@@ -53,9 +53,7 @@ ghl_error_codes_t ghl_m1_spectral_compute_residual(
   if(error != ghl_success) {
     return error;
   }
-  c->closure_fallback
-        |= closure.solve_status == ghl_m1_closure_solve_endpoint_fallback
-           || closure.solve_status == ghl_m1_closure_solve_iteration_exhausted;
+  c->closure_fallback |= ghl_m1_neutrino_closure_fallback_status(&closure);
   /*
    * At Eulerian rest the closure drops out of J and Gamma_N. Group each
    * residual about its representable BE ratio to avoid amplifying a rounded

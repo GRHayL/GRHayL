@@ -362,6 +362,10 @@ static void streaming_limits(void) {
   g.lapse = 0x1p540;
   ghl_abort_if_error(ghl_m1_compute_stress_energy(&p, &g, &rad, &c, &up));
   CHECK(up.T4[0][0] == 0x1p-980);
+
+  ghl_abort_if_error(
+        ghl_m1_set_state_admission(ghl_m1_state_admission_configured_floor, &p));
+  CHECK(p.state_admission == ghl_m1_state_admission_configured_floor);
 }
 
 static void check_range_limits(void) {
