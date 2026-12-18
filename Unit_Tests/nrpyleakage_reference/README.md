@@ -87,11 +87,11 @@ EOS return. This test needs no external binary reference file.
 ## Supplemental comparisons
 
 With HDF5 enabled, pass the complete `Neutrinos/` directory from the pinned
-TestData revision to the archived kernel test. The focused runner runs both supplemental modes automatically.
+TestData revision to the archived kernel test. The test runs the channel and cross-code comparisons in the same invocation.
 
 ```sh
 LD_LIBRARY_PATH="$PWD/build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-  ./test/unit_test_nrpyleakage_archived_kernels ../TestData/Neutrinos --comparisons
+  ./test/unit_test_nrpyleakage_archived_kernels ../TestData/Neutrinos
 ```
 
 For the two LS220 temperature pairs, `material_capture_unperturbed.bin` and `material_capture_perturbed.bin` supply
@@ -112,7 +112,6 @@ it also passes the warm sweep to the recoil executable.
 ```sh
 data=../TestData/Neutrinos
 export LD_LIBRARY_PATH="$PWD/build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-./test/unit_test_nrpyleakage_archived_kernels "$data" --channels
 ./test/unit_test_nrpyleakage_nc_recoil "$data/nc_recoil_unperturbed.bin" \
   "$data/nc_recoil_cold_unperturbed.bin" "$data/nc_recoil_warm_unperturbed.bin"
 ```

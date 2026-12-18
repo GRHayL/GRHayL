@@ -707,54 +707,8 @@ static void run_decay_leakage(const char *directory) {
 #endif
 
 int main(int argc, char **argv) {
-  const bool has_directory = argc >= 2 && strcmp(argv[1], "--nucleon-decay") != 0
-                             && strcmp(argv[1], "--channels") != 0
-                             && strcmp(argv[1], "--comparisons") != 0;
-  const char *option = has_directory && argc == 3 ? argv[2] : NULL;
-  const bool decay = option && strcmp(option, "--nucleon-decay") == 0;
-#ifndef GHL_DISABLE_HDF5
-  if(option && strcmp(option, "--channels") == 0) {
-    run(argv[1], "coherent_fd_midpoints_output.bin", NULL, 2048, coherent_midpoint);
-    run(argv[1], "stimulated_cc_unperturbed.bin", "stimulated_cc_perturbed.bin", 6,
-        matched_capture);
-    run(argv[1], "material_ls220_output.bin", NULL, 168, ls220_opacities);
-    run(argv[1], "thermal_channels_output.bin", NULL, 144, thermal_channels);
-    run(argv[1], "two_energy_output.bin", NULL, 15, two_energy);
-    return 0;
-  }
-  if(option && strcmp(option, "--comparisons") == 0) {
-    run(argv[1], "alpha_scattering_grey_unperturbed.bin",
-        "alpha_scattering_grey_perturbed.bin", 3, alpha_scattering_grey);
-    run(argv[1], "heavy_nucleus_weakrates_matched_output.bin", NULL, 2400,
-        heavy_nucleus_matched);
-    ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = pair_chemistry;
-    run(argv[1], "thermal_pair_weakrates_output.bin", NULL, 120, thermal_pair_matched);
-    printf(
-          "WeakRates maximum relative errors for plasmon %.9g and bremsstrahlung %.9g\n",
-          thermal_max[0], thermal_max[1]);
-    ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = reference_chemistry;
-    run(argv[1], "material_capture_unperturbed.bin", "material_capture_perturbed.bin", 2,
-        shifted_capture);
-    printf(
-          "NuRates capture shift ratios maximum relative error %.9g\n",
-          capture_ratio_max);
-    run(argv[1], "electron_pair_grey_unperturbed.bin",
-        "electron_pair_grey_perturbed.bin", 12, grey_pair);
-    printf(
-          "Grey pair maximum relative errors for forward %.9g reciprocal %.9g "
-          "extinction %.9g\n",
-          pair_forward_max, pair_inverse_max, pair_extinction_max);
-    return 0;
-  }
-#endif
-  if(!has_directory || (argc != 2 && !decay)) {
-#ifdef GHL_DISABLE_HDF5
-    fprintf(stderr, "Usage: %s REFERENCE_DIR [--nucleon-decay]\n", argv[0]);
-#else
-    fprintf(
-          stderr, "Usage: %s REFERENCE_DIR [--nucleon-decay|--comparisons|--channels]\n",
-          argv[0]);
-#endif
+  if(argc != 2) {
+    fprintf(stderr, "Usage: %s REFERENCE_DIR\n", argv[0]);
     return 2;
   }
   run(argv[1], "heavy_nucleus_angular_unperturbed.bin",
@@ -780,16 +734,38 @@ int main(int argc, char **argv) {
         "Archived inverse number approximation vs NuRates, maximum relative error "
         "%.9g\n",
         retired_number_error);
+  nucleon_decay_moments(argv[1]);
 #ifndef GHL_DISABLE_HDF5
+  run(argv[1], "coherent_fd_midpoints_output.bin", NULL, 2048, coherent_midpoint);
+  run(argv[1], "stimulated_cc_unperturbed.bin", "stimulated_cc_perturbed.bin", 6,
+      matched_capture);
+  run(argv[1], "material_ls220_output.bin", NULL, 168, ls220_opacities);
+  run(argv[1], "thermal_channels_output.bin", NULL, 144, thermal_channels);
+  run(argv[1], "two_energy_output.bin", NULL, 15, two_energy);
+  run(argv[1], "alpha_scattering_grey_unperturbed.bin",
+      "alpha_scattering_grey_perturbed.bin", 3, alpha_scattering_grey);
+  run(argv[1], "heavy_nucleus_weakrates_matched_output.bin", NULL, 2400,
+      heavy_nucleus_matched);
   ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = pair_chemistry;
   run(argv[1], "pair_annihilation_energy_unperturbed.bin",
       "pair_annihilation_energy_perturbed.bin", 2, degenerate_pair_annihilation);
+  run(argv[1], "thermal_pair_weakrates_output.bin", NULL, 120, thermal_pair_matched);
+  printf(
+        "WeakRates maximum relative errors for plasmon %.9g and bremsstrahlung %.9g\n",
+        thermal_max[0], thermal_max[1]);
+  ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = reference_chemistry;
+  run(argv[1], "material_capture_unperturbed.bin", "material_capture_perturbed.bin", 2,
+      shifted_capture);
+  printf(
+        "NuRates capture shift ratios maximum relative error %.9g\n",
+        capture_ratio_max);
+  run(argv[1], "electron_pair_grey_unperturbed.bin",
+      "electron_pair_grey_perturbed.bin", 12, grey_pair);
+  printf(
+        "Grey pair maximum relative errors for forward %.9g reciprocal %.9g "
+        "extinction %.9g\n",
+        pair_forward_max, pair_inverse_max, pair_extinction_max);
+  run_decay_leakage(argv[1]);
 #endif
-  if(decay) {
-    nucleon_decay_moments(argv[1]);
-#ifndef GHL_DISABLE_HDF5
-    run_decay_leakage(argv[1]);
-#endif
-  }
   return 0;
 }

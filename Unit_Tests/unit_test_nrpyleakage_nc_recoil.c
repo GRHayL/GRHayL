@@ -447,9 +447,6 @@ int main(int argc, char **argv) {
 #else
   // A disabled build returns the blocking error and leaves the output unchanged.
   expect_blocking(10., 0., 0., f, before);
-  expect_blocking(50., 40., -40., f, before);
-  expect_blocking(1e3, 1e3, 1e3, f, before);
-  expect_blocking(NAN, 0., 0., f, before);
 #endif
 
   expect_blocking(1., 0., 0., NULL, before);

@@ -46,7 +46,7 @@ Evidence (CI behavior): `run_nrpyleakage_tests.sh::unit_test_nrpyleakage_interac
 For individual runs, export the same library path and use the executables in `./test/`. No external EOS table is needed. The [supplemental comparisons](../../../Unit_Tests/nrpyleakage_reference/README.md#supplemental-comparisons) and [additional channel tests](../../../Unit_Tests/nrpyleakage_reference/README.md#additional-channel-tests) are included by the focused runner when their build options are enabled.
 
 - `unit_test_nrpyleakage_interactions` runs without arguments in every build. Only HDF5 builds accept reference files. Pass `DEFAULT_REFERENCE_unperturbed.bin` optionally followed by `COLD_PAIR_REFERENCE_unperturbed.bin`, or use `--cold-pair-reference REFERENCE_unperturbed.bin` for the cold comparison alone. Omitting the filename after this option gives usage status 2.
-- `unit_test_nrpyleakage_archived_kernels REFERENCE_DIR` accepts at most one option. Use `--nucleon-decay` in any build. The `--comparisons` and `--channels` modes require HDF5. Omitting the directory gives usage status 2.
+- `unit_test_nrpyleakage_archived_kernels REFERENCE_DIR` runs the table-free kernels and nucleon decay moments. HDF5 builds also run the leakage, channel and cross-code comparisons.
 - `unit_test_nrpyleakage_nc_recoil` accepts `[REFERENCE_unperturbed.bin [COLD_unperturbed.bin [WARM_unperturbed.bin]]]` with recoil enabled. With recoil disabled, run it without arguments to test the unsupported query.
 
 Evidence (descriptive behavior): `unit_test_nrpyleakage_interactions.c::main`; corroboration: `unit_test_nrpyleakage_archived_kernels.c::main`, `unit_test_nrpyleakage_nc_recoil.c::main`.

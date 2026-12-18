@@ -471,18 +471,22 @@ static void check_decay_quadrature(void) {
         == invalid);
 }
 
-static void check_decay_range(void) {
-  const ghl_error_codes_t invalid = ghl_error_nrpyleakage_medium_invalid;
-  const ghl_error_codes_t overflow = ghl_error_nrpyleakage_nonfinite_output;
-  const ghl_nrpyleakage_medium medium = { .use_decay = true };
-  const ghl_nrpyleakage_config cfg = { .nucleon_decay = true };
-  nrpyl_material_state state = { .X_n = .5,
+static nrpyl_material_state symmetric_material(void) {
+  return (nrpyl_material_state){ .X_n = .5,
                                  .X_p = .5,
                                  .Y_np = .5,
                                  .Y_pn = .5,
                                  .rho_cgs = 1.e12,
                                  .log_targets = { log(.5), log(.5) },
                                  .reaction_gap = -3. };
+}
+
+static void check_decay_range(void) {
+  const ghl_error_codes_t invalid = ghl_error_nrpyleakage_medium_invalid;
+  const ghl_error_codes_t overflow = ghl_error_nrpyleakage_nonfinite_output;
+  const ghl_nrpyleakage_medium medium = { .use_decay = true };
+  const ghl_nrpyleakage_config cfg = { .nucleon_decay = true };
+  nrpyl_material_state state = symmetric_material();
   nrpyl_fermi_integrals fermi;
   nrpyl_fermi_moments(0., &fermi);
   nrpyl_decay_tail tails[2] = { 0 };
@@ -696,13 +700,7 @@ static void check_material_decay(const ghl_eos_parameters *eos) {
               &cfg, &medium, eos, 1.e-6, .2, 1., &rates, NULL)
         == ghl_success);
   REQUIRE(!rates.capture_selected[0] && !rates.capture_selected[1]);
-  nrpyl_material_state state = { .X_n = .5,
-                                 .X_p = .5,
-                                 .Y_np = .5,
-                                 .Y_pn = .5,
-                                 .rho_cgs = 1.e12,
-                                 .log_targets = { log(.5), log(.5) },
-                                 .reaction_gap = -3. };
+  nrpyl_material_state state = symmetric_material();
   nrpyl_fermi_integrals fermi;
   nrpyl_fermi_moments(0., &fermi);
   cfg.nucleon_decay = true;

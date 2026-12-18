@@ -2962,9 +2962,6 @@ int main(int argc, char **argv) {
   check_coherent_failure(false);
   check_coherent_energy_overflow();
   check_forward_pair_at_equilibrium();
-  if(default_reference_path != NULL && cold_pair_reference != NULL) {
-    check_cold_pair_reference(NULL);
-  }
   check_cold_pair_reference(cold_pair_reference);
   check_pair_vacuum();
   check_extreme_pair_extraction();

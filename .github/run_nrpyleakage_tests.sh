@@ -8,7 +8,7 @@ if [[ $# != 2 || ( $1 != enabled && $1 != disabled ) || ( $2 != enabled && $2 !=
 fi
 
 required=(
-  alpha_scattering_unperturbed.bin alpha_scattering_perturbed.bin
+  alpha_scattering_{unperturbed,perturbed}.bin
   alpha_scattering_nulib_{unperturbed,perturbed}.bin
   electron_pair_annihilation_{unperturbed,perturbed}.bin
   heavy_nucleus_angular_{unperturbed,perturbed}.bin
@@ -17,7 +17,7 @@ required=(
 )
 if [[ $1 == enabled ]]; then
   required+=(
-    grey_pair_cold_unperturbed.bin grey_pair_cold_perturbed.bin
+    grey_pair_cold_{unperturbed,perturbed}.bin
     nrpyleakage_default_interactions_{unperturbed,perturbed}.bin
     pair_annihilation_energy_{unperturbed,perturbed}.bin
     nucleon_decay_leakage_{unperturbed,perturbed}.bin
@@ -30,9 +30,9 @@ if [[ $1 == enabled ]]; then
 fi
 if [[ $2 == enabled ]]; then
   required+=(
-    nc_recoil_unperturbed.bin nc_recoil_perturbed.bin
-    nc_recoil_cold_unperturbed.bin nc_recoil_cold_perturbed.bin
-    nc_recoil_warm_unperturbed.bin nc_recoil_warm_perturbed.bin
+    nc_recoil_{unperturbed,perturbed}.bin
+    nc_recoil_cold_{unperturbed,perturbed}.bin
+    nc_recoil_warm_{unperturbed,perturbed}.bin
   )
 fi
 
@@ -54,11 +54,9 @@ fi
 ./test/unit_test_nrpyleakage_material_rates
 ./test/unit_test_nrpyleakage_legacy_rates
 ./test/unit_test_nrpyleakage_classifier_fallback
-./test/unit_test_nrpyleakage_archived_kernels "$fixtures" --nucleon-decay
+./test/unit_test_nrpyleakage_archived_kernels "$fixtures"
 ./test/unit_test_nrpyleakage_physics "$fixtures/alpha_scattering_unperturbed.bin"
 if [[ $1 == enabled ]]; then
-  ./test/unit_test_nrpyleakage_archived_kernels "$fixtures" --channels
-  ./test/unit_test_nrpyleakage_archived_kernels "$fixtures" --comparisons
   ./test/unit_test_nrpyleakage_interactions \
     "$fixtures/nrpyleakage_default_interactions_unperturbed.bin" \
     "$fixtures/grey_pair_cold_unperturbed.bin"
