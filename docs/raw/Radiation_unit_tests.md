@@ -351,17 +351,16 @@ with GCC and Clang on Ubuntu and macOS and with Intel on Ubuntu. The Ubuntu
 GCC checks 100% line and branch coverage before uploading the M1 report.
 Clang exports coverage for the library and test executables in both HDF5
 modes. Codecov finalization waits for the M1 matrix. The [runner](../../.github/run_m1_tests.sh) passes its arguments
-to `./configure -r`, builds with `make tests` and runs the M1 executables.
+to `./configure -r`, builds with `make m1-tests` and runs the M1 executables.
 It downloads the raw Radiation fixtures at the revision in
 `.github/radiation-testdata-ref`. Set `M1_FIXTURE_DIR` to replay a local
 raw or gzip directory.
 
 The [Ubuntu Clang workflow](../../.github/workflows/github-actions-Ubuntu-clang.yml)
-selects the M1 provider, interaction boundary, material rate and error handling
-tests in its Ubuntu 24.04 neutrino luminosity job. See the
+also checks the rate provider with NC recoil disabled in its Ubuntu 24.04
+optically thin gas job. See the
 [M1 test guide](../../wiki/gems/radiation-m1/tests-and-fixtures.md#build-and-execution)
-for the build prerequisites and the distinction between these checks and
-the full M1 suite.
+for the build prerequisites.
 
 The provider tests distinguish test-local reference implementations from real
 production calls. Enabled builds exercise the real table-backed provider with

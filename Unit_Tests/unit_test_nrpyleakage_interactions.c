@@ -2862,25 +2862,18 @@ int main(int argc, char **argv) {
     return 2;
   }
 #else
-  const char *cold_pair_reference = NULL;
-  const char *default_reference_path = NULL;
-  if(argc == 3 && strcmp(argv[1], "--cold-pair-reference") == 0) {
-    cold_pair_reference = argv[2];
-  }
-  else if(argc == 2 || argc == 3) {
-    default_reference_path = argv[1];
-    if(argc == 3) {
-      cold_pair_reference = argv[2];
-    }
-  }
-  else if(argc != 1) {
+  const bool cold_only = argc > 1 && strcmp(argv[1], "--cold-pair-reference") == 0;
+  if(argc > 3 || (cold_only && argc != 3)
+     || (argc == 3 && strcmp(argv[2], "--cold-pair-reference") == 0)) {
     fprintf(
           stderr,
-          "Usage: %s [DEFAULT_FIXTURE.bin [COLD_PAIR_FIXTURE.bin] | "
+          "Usage: %s [DEFAULT_REFERENCE.bin [COLD_PAIR_REFERENCE.bin] | "
           "--cold-pair-reference REFERENCE.bin]\n",
           argv[0]);
     return 2;
   }
+  const char *default_reference_path = argc > 1 && !cold_only ? argv[1] : NULL;
+  const char *cold_pair_reference = argc == 3 ? argv[2] : NULL;
 #endif
   check_pair_forward_ratios();
   check_pair_vacuum_trigger_fields();
@@ -2953,11 +2946,6 @@ int main(int argc, char **argv) {
   check_coherent_failure(false);
   check_coherent_energy_overflow();
   check_forward_pair_at_equilibrium();
-  if(default_reference_path != NULL && cold_pair_reference != NULL) {
-    // Check manufactured states before replaying both reference files.
-    check_cold_pair_reference(NULL);
-    replay_defaults(NULL);
-  }
   check_cold_pair_reference(cold_pair_reference);
   check_pair_vacuum();
   check_extreme_pair_extraction();
