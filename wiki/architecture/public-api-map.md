@@ -5,7 +5,9 @@
 
 ## Summary
 
-Every public header under `GRHayL/include/` declares candidate functions, structs, or enums; installed availability comes from `GRHayL/include/make.code.defn` (`install_headers`), linkability requires a built definition or storage, and function-pointer callability requires compatible runtime initialization. `ghl_unit_tests.h` and `ghl_eos_functions_declaration.h` are not installed.
+During configuration, `configure` generates `ghl_build_config.h`. The `make install` target copies it and the public headers listed under `install_headers` in `GRHayL/include/make.code.defn`. Linkability requires a built definition or storage, and function-pointer callability requires compatible runtime initialization. `ghl_unit_tests.h` and `ghl_eos_functions_declaration.h` are not installed.
+
+Evidence (descriptive behavior): `configure::GHL_BUILD_CONFIG`; corroboration: `GRHayL/include/make.code.defn::install_headers`.
 
 ## Detail
 
@@ -35,7 +37,9 @@ Evidence (descriptive behavior): `GRHayL/include/make.code.defn::install_headers
 | [ghl_nrpyeos_tabulated.h](../../GRHayL/include/ghl_nrpyeos_tabulated.h) | EOS tabulated HDF5 API (installed). (Ev: `ghl_nrpyeos_tabulated.h`) | `GRHayL/EOS/Tabulated/`, `docs/raw/EOS.dox`, `unit_test_tabulated_eos.c`, C2P/Neutrinos tests. | Must agree with `GHL_DISABLE_HDF5`, table memory cleanup, and `GRHayLib` `requires HDF5`. |
 | [ghl_flux_source.h](../../GRHayL/include/ghl_flux_source.h) | Flux_Source (installed). (Ev: `ghl_flux_source.h`) | `GRHayL/Flux_Source/{,hybrid,hybrid_entropy,tabulated,tabulated_entropy}/`, `docs/raw/Flux_Source.dox`, hybrid/tabulated/ET_Legacy flux tests. | Legacy `void` names abort on error; `_checked` variants return `ghl_error_codes_t`; direct tabulated HLLE stays built without HDF5. |
 | [ghl_induction.h](../../GRHayL/include/ghl_induction.h) | Induction (installed). (Ev: `ghl_induction.h`) | `GRHayL/Induction/` + `Interpolators/`, `docs/raw/Induction.dox`, HLL/ccc/vvv/gauge tests. | Stencil and staggering conventions are caller-managed; `GRHayLib.h` aggregates it. |
-| [ghl_radiation.h](../../GRHayL/include/ghl_radiation.h) & [ghl_nrpyleakage.h](../../GRHayL/include/ghl_nrpyleakage.h) | Neutrinos / NRPyLeakage (both installed). (Ev: `ghl_radiation.h`) | `GRHayL/Neutrinos/NRPyLeakage/`, inline Doxygen group in `ghl_radiation.h` (no `.dox` file), NRPyLeakage tests. | `ghl_radiation.h` defines structs then includes `ghl_nrpyleakage.h`; table-backed tests couple to EOS/HDF5. |
+| [ghl_radiation.h](../../GRHayL/include/ghl_radiation.h) & [ghl_nrpyleakage.h](../../GRHayL/include/ghl_nrpyleakage.h) | Neutrinos / NRPyLeakage (both installed). (Ev: `ghl_radiation.h`) | `GRHayL/Neutrinos/NRPyLeakage/`, inline Doxygen group in `ghl_radiation.h`, [pair-rate documentation](../../docs/raw/NRPyLeakage_pair_rates.md), and NRPyLeakage tests. | `ghl_radiation.h` defines structs then includes `ghl_nrpyleakage.h`; configurable leakage and pair calls share those types. The [Neutrinos API](../gems/neutrinos/api-and-data.md) also documents the installed medium, material, recoil, and legacy-rate headers. |
+| [ghl_m1.h](../../GRHayL/include/ghl_m1.h) and [ghl_neutrino_rate_provider.h](../../GRHayL/include/ghl_neutrino_rate_provider.h) | Installed through the Radiation header list and included by `ghl_radiation.h`. (Ev: `ghl_radiation.h::ghl_m1.h`) | [M1 transport and interactions](../gems/radiation-m1.md), `GRHayL/Radiation/`, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md). | The [provider](../gems/radiation-m1/rate-provider-contract.md) needs a tabulated EOS. |
+| `ghl_m1_axial.h`, `ghl_m1_transport.h`, `ghl_m1_stress_energy.h`, `ghl_m1_time_integrator.h` and `ghl_m1_dense_solver.h` | Installed for direct inclusion. (Ev: `GRHayL/include/make.code.defn::ghl_m1_transport.h`) | [Radiation header map](../gems/radiation-m1/api-build-boundary.md#installed-public-headers). | Include the relevant header for axial fluxes, conservative limiting, spacetime coupling, local integration or dense solves. |
 | [ghl_reconstruction.h](../../GRHayL/include/ghl_reconstruction.h) | Reconstruction (installed). (Ev: `ghl_reconstruction.h`) | `GRHayL/Reconstruction/{PLM,PPM,WENOZ}/`, `docs/raw/Reconstruction.dox` (read-only), PLM/WENOZ/ET_Legacy tests. | Built public API with no in-repo production caller; caller supplies stencils and face conventions. |
 
 Claim status: contested; contradiction: CONTR-0009. See [CONTR-0009](../contradictions.md#contr-0009).
@@ -48,6 +52,8 @@ Evidence (descriptive behavior): `GRHayLib.h::ghl_params`; corroboration: `ghl_r
 
 ## Sources
 
+- [Pair-rate documentation](../../docs/raw/NRPyLeakage_pair_rates.md)
+- [configure](../../configure) - generated build configuration header and installation rule
 - [GRHayL/include/make.code.defn](../../GRHayL/include/make.code.defn) - `install_headers` list
 - [GRHayL/include/ghl.h](../../GRHayL/include/ghl.h) - Core structs, enums, and transitive includes
 - [GRHayL/include/ghl_io.h](../../GRHayL/include/ghl_io.h) - error and logging declarations
@@ -62,6 +68,8 @@ Evidence (descriptive behavior): `GRHayLib.h::ghl_params`; corroboration: `ghl_r
 - [GRHayL/include/ghl_nrpyeos_tabulated.h](../../GRHayL/include/ghl_nrpyeos_tabulated.h) - Tabulated EOS declarations
 - [GRHayL/include/ghl_flux_source.h](../../GRHayL/include/ghl_flux_source.h) - Flux_Source declarations
 - [GRHayL/include/ghl_induction.h](../../GRHayL/include/ghl_induction.h) - Induction declarations
+- [GRHayL/include/ghl_m1.h](../../GRHayL/include/ghl_m1.h) - grey transport and source updates
+- [GRHayL/include/ghl_neutrino_rate_provider.h](../../GRHayL/include/ghl_neutrino_rate_provider.h) - material provider and cache
 - [GRHayL/include/ghl_radiation.h](../../GRHayL/include/ghl_radiation.h) - radiation structs and Neutrinos Doxygen group
 - [GRHayL/include/ghl_nrpyleakage.h](../../GRHayL/include/ghl_nrpyleakage.h) - NRPyLeakage declarations
 - [GRHayL/include/ghl_reconstruction.h](../../GRHayL/include/ghl_reconstruction.h) - Reconstruction declarations

@@ -28,7 +28,7 @@ Helper-only files under `Unit_Tests/` and source-tree-only `GRHayL/include/ghl_u
 | --- | --- |
 | `con2prim_newman_history.h` | Drives tabulated Newman recovery through the final iteration; detecting an out-of-bounds history write requires running `unit_test_con2prim_tabulated` with a bounds sanitizer ([Con2Prim Tests](../gems/con2prim/tests-and-reference-data.md)). (Ev: `con2prim_newman_history.h`) |
 | `ghl_test_helpers.c`, `ghl_test_helpers.h` | Shared Induction grid-header read, minimum-size, and overflow checks linked via `TOBJS` ([Induction Tests](../gems/induction/tests-and-reference-data.md)). (Ev: `ghl_test_helpers.h`) |
-| `nrpyleakage_main.h` | Shared `main`/CLI key `0` (generate) and key `1` (replay) handler for table-backed NRPyLeakage tests; physics and classifier-fallback define `main(void)` ([Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md)). (Ev: `nrpyleakage_main.h`) |
+| `nrpyleakage_main.h` | Shared `main`/CLI key `0` (generate) and key `1` (replay) handler for table-backed NRPyLeakage tests; the focused tests use their own entry points ([Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md)). (Ev: `nrpyleakage_main.h`) |
 | `pert_test_fail_{conservatives,primitives,stress_energy}.c` | Componentwise perturbation-bar comparators wrapping `ghl_pert_test_fail` ([Reference Data And Test Drivers](reference-data-and-test-drivers.md)). (Ev: `pert_test_fail_primitives.c`) |
 | `randomize_metric.c`, `randomize_primitives.c` | Random metric (`lapse = 1`, `shift = 0`) and velocity/magnetic-field generators ([Core Tests](../core/tests-and-reference-data.md)). (Ev: `randomize_metric.c`) |
 | `compute_A_flux_with_{B,Btilde}.c`, `compute_{ccc_ADM,ccc_BSSN,vvv_ADM}.c` | Induction HLL and ADM/BSSN interpolation test helpers ([Induction Tests](../gems/induction/tests-and-reference-data.md)). (Ev: `compute_A_flux_with_B.c`) |
@@ -36,8 +36,23 @@ Helper-only files under `Unit_Tests/` and source-tree-only `GRHayL/include/ghl_u
 
 For `Unit_Tests/sample_table/` (`Hempel_SFHoEOS_*_simple.h5`, `generate_simple_table.py`, `table_info.txt`), see [HDF5 Sample Tables](hdf5-sample-tables.md).
 
+### Radiation M1 test helpers
+
+| Files in `Unit_Tests/` | Role |
+| --- | --- |
+| `m1_test_utils.h`, `m1_neutrino_seeded_test_utils.h` | Construct repeatable metric, primitive, radiation and rate data and check errors and tolerances. (Ev: `m1_neutrino_seeded_test_utils.h::m1_neutrino_seeded_make_case`) |
+| `m1_neutrino_rate_provider_reference.h` | Supplies the synthetic provider and cache used in `unit_test_m1_rate_provider.c`. The same test exercises the production provider separately. (Ev: `unit_test_m1_rate_provider.c::m1_neutrino_rate_provider_reference.h`) |
+| `m1_pair_range_tests.h` | Exercises the paired number quadratic and number projection near the binary64 range limits in `unit_test_m1_fd_jacobian.c`. (Ev: `unit_test_m1_fd_jacobian.c::test_pair_quadratic_range_rejection`) |
+| `m1_source_update_fault_injection.h` | On Linux the source-update test interposes selected functions with `dlsym(RTLD_NEXT)` to force failures and check rollback. Other platforms omit those cases. (Ev: `unit_test_m1_neutrino_source_update.c::test_source_update_fault_injections`) |
+| `m1_helpers/m1_thcm1_*.c` and matching headers | `configure` links the shared reader and the required source, stress-energy, Rusanov or transport comparisons into individual [THC_M1 replay tests](../gems/radiation-m1/tests-and-fixtures.md#thc_m1-reference-data). (Ev: `configure::M1_FIXTURE_HELPER_OBJS`) |
+
 ## Sources
 
+- [Seeded M1 states](../../Unit_Tests/m1_neutrino_seeded_test_utils.h) and [random numbers and comparison helpers](../../Unit_Tests/m1_test_utils.h)
+- [Rate provider test](../../Unit_Tests/unit_test_m1_rate_provider.c) and [synthetic rates and types](../../Unit_Tests/m1_neutrino_rate_provider_reference.h)
+- [Jacobian test](../../Unit_Tests/unit_test_m1_fd_jacobian.c) and [pair range checks](../../Unit_Tests/m1_pair_range_tests.h)
+- [Source update test](../../Unit_Tests/unit_test_m1_neutrino_source_update.c) and [Linux failure cases](../../Unit_Tests/m1_source_update_fault_injection.h)
+- [configure](../../configure) - test-specific [THC_M1 helpers](../../Unit_Tests/m1_helpers/)
 - [Unit_Tests/data_gen/unit_test_data_grhayl_core_test_suite.c](../../Unit_Tests/data_gen/unit_test_data_grhayl_core_test_suite.c) - Core generator
 - [Unit_Tests/data_gen/unit_test_data_con2prim_multi_method_hybrid.c](../../Unit_Tests/data_gen/unit_test_data_con2prim_multi_method_hybrid.c) - Con2Prim/Core shared generator
 - [Unit_Tests/data_gen/unit_test_data_hybrid_flux.c](../../Unit_Tests/data_gen/unit_test_data_hybrid_flux.c) - hybrid flux generator

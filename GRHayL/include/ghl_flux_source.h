@@ -144,7 +144,7 @@ void ghl_calculate_HLLE_fluxes_dirn2_hybrid_entropy(
 
 /** Tabulated-EOS direction-0 HLLE flux; also writes `Y_e`.
  *
- * Wave-speed, mutation, error, and magnetic-rescaling contracts match
+ * The wave speeds, modified inputs, errors and magnetic rescaling match
  * ghl_calculate_HLLE_fluxes_dirn0_hybrid().
  */
 void ghl_calculate_HLLE_fluxes_dirn0_tabulated(

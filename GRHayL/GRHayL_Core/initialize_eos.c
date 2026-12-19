@@ -425,7 +425,7 @@ ghl_error_codes_t ghl_initialize_tabulated_eos(
     T_max = eos->table_T_max;
   }
 
-  // Step 3.d: Sanity check mins and maxs
+  // Step 3.d: Check the minimum and maximum values.
   if(rho_min > rho_max) {
     err = ghl_error_rho_min_gt_rho_max;
     goto cleanup;
@@ -568,7 +568,7 @@ ghl_error_codes_t ghl_initialize_tabulated_eos_functions_and_params(
   *eos = (ghl_eos_parameters){ .eos_type = ghl_eos_tabulated };
   return ghl_error_used_disabled_hdf5;
 #else
-  // FIXME: these are hard-coded default values for now
+  // Use the default table settings when HDF5 is unavailable.
   const ghl_eos_table_t default_table_type = ghl_eos_table_stellarcollapse;
   const bool default_clean_sound_speed = false;
   const bool default_enable_neural_net_c2p = false;

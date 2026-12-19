@@ -27,6 +27,9 @@ Use these spellings when routing, citing, or writing KB leaves. Terms link to th
 | StellarCollapse | O'Connor-Ott 19-field HDF5 tabulated EOS format read by `NRPyEOS_stellarcollapse_read_table`; see [StellarCollapse Adapter](gems/eos/stellarcollapse-table-adapter.md). |
 | CompOSE | External nuclear EOS database (`(T, n_b, Y_q)`) converted via `compose_to_grhayl.py`; see [CompOSE Conversion](gems/neutrinos/compose-eos-conversion-and-regularization.md). |
 | `SRO` | Schneider-Roberts-Ott nuclear EOS family (e.g., CompOSE table 141 SLy4 SNA profile); see [StellarCollapse Adapter](gems/eos/stellarcollapse-table-adapter.md). |
+| M1 | [Radiation moment transport](gems/radiation-m1.md) with an algebraic pressure closure. GRHayL also evolves neutrino number. |
+| NEPS | [Inelastic scattering](gems/radiation-m1/neutrino-interaction-closures.md) of neutrinos on electrons and positrons at fixed neutrino number. |
+| HR98 | Hannestad–Raffelt spectral bremsstrahlung. [Why M1 removed it](gems/radiation-m1/neutrino-pair-source-model.md#why-spectral-hr98-bremsstrahlung-was-removed). |
 | `NRPyLeakage` | Grey neutrino-leakage module under `GRHayL/Neutrinos/NRPyLeakage/` computing opacities, sources, luminosities, and depths; see [Neutrinos](gems/neutrinos/index.md). |
 | `muhat` | Neutron-proton chemical-potential difference $\widehat{\mu} = \mu_n - \mu_p$ (MeV) for leakage; see [EOS Inputs](gems/neutrinos/eos-inputs-and-chemical-potentials.md). |
 | `PLM` | Piecewise linear reconstruction (`minmod`, `MC`, `superbee`) in `GRHayL/Reconstruction/`; see [PLM Limiters](gems/reconstruction/plm-limiters.md). |

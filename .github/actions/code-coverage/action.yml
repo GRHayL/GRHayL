@@ -4,6 +4,12 @@ inputs:
   compiler:
     description: compiler for test
     required: true
+  fail-on-upload-error:
+    description: Fail the job if Codecov cannot receive the report
+    default: 'false'
+  extra-objects:
+    description: Space-separated test executable paths or globs for inline header coverage
+    default: ''
 
 runs:
   using: "composite"
@@ -20,17 +26,20 @@ runs:
         fi
       shell: bash
 
-    # This still doesn't generate expected cov. files
     - if: runner.os == 'Linux' && inputs.compiler == 'clang'
+      env:
+        EXTRA_OBJECTS: ${{ inputs.extra-objects }}
+        DEBUGINFOD_URLS: ''
       run: |
-        LLVM_PROFDATA="$(ls /usr/bin/llvm-profdata-* | sort -V | tail -n 1)"
-        LLVM_COV="$(ls /usr/bin/llvm-cov-* | sort -V | tail -n 1)"
-
-        test -x "$LLVM_PROFDATA"
-        test -x "$LLVM_COV"
-
-        "$LLVM_PROFDATA" merge -sparse default.profraw -o coverage.profdata
-        "$LLVM_COV" export ./build/lib/libghl.so -instr-profile=coverage.profdata -format=lcov > coverage.lcov
+        version=$(clang -dumpversion)
+        "llvm-profdata-${version%%.*}" merge -sparse coverage-profiles/*.profraw -o coverage.profdata
+        objects=()
+        for file in $EXTRA_OBJECTS; do
+          objects+=(-object "$file")
+        done
+        "llvm-cov-${version%%.*}" export ./build/lib/libghl.so "${objects[@]}" -instr-profile=coverage.profdata -format=lcov > coverage.lcov
+        # Clang records the public headers through configure's build-directory symlinks.
+        sed -i 's|^SF:.*/build/include/ghl/|SF:GRHayL/include/|' coverage.lcov
       shell: bash
 
     # Try Intel's codecov tool? Not sure if this is compatible with gcovr
@@ -60,3 +69,7 @@ runs:
       shell: bash
 
     - uses: codecov/codecov-action@v5
+      with:
+        fail_ci_if_error: ${{ inputs.fail-on-upload-error == 'true' }}
+        files: ${{ runner.os == 'Linux' && inputs.compiler == 'clang' && 'coverage.lcov' || '' }}
+        disable_search: ${{ runner.os == 'Linux' && inputs.compiler == 'clang' }}

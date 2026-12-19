@@ -15,7 +15,7 @@ Every standalone C unit-test driver (`Unit_Tests/unit_test_*.c`) and CompOSE Pyt
 | --- | --- | --- |
 | `unit_test_grhayl_core_test_suite.c` | Core EOS bounds, constant atm, 4D metric helpers, ADM det, C2P names. | Default; [Core Tests](../core/tests-and-reference-data.md) |
 | `unit_test_compute_conservs_and_Tmunu.c` | Conservative vars and covariant `T_{\mu\nu}` replay. | Default; [Core Tests](../core/tests-and-reference-data.md) |
-| `unit_test_code_error.c` | Expected-failure error keys `0`–`90` (`ghl_abort_if_error`). | Default (no-HDF5 skips); [Error Keys](expected-failure-and-error-keys.md) |
+| `unit_test_code_error.c` | Expected-failure error keys `0`–`94` (`ghl_abort_if_error`). | Default (no-HDF5 skips); [Error Keys](expected-failure-and-error-keys.md) |
 | `unit_test_apply_conservative_limits.c` | Con2Prim conservative floors (`tau_fix`, limits). | Default; [Con2Prim Tests](../gems/con2prim/tests-and-reference-data.md) |
 | `unit_test_enforce_primitive_limits_and_compute_u0.c` | Primitive floors/ceilings and direct `u0` limiter cases. | Default; [Con2Prim Tests](../gems/con2prim/tests-and-reference-data.md) |
 | `unit_test_con2prim_multi_method_hybrid.c` | Hybrid multi-method C2P and `ghl_guess_primitives` replay. | Default; [Con2Prim Tests](../gems/con2prim/tests-and-reference-data.md) |
@@ -41,6 +41,7 @@ Every standalone C unit-test driver (`Unit_Tests/unit_test_*.c`) and CompOSE Pyt
 | --- | --- | --- |
 | `unit_test_nrpyleakage_physics.c` | Table-free blocking, Fermi, detailed-balance, stencil checks. | Default + no-HDF5; [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md) |
 | `unit_test_nrpyleakage_classifier_fallback.c` | Portable finite/Inf/NaN classifier value matrix. | Default + no-HDF5; [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md) |
+| NRPyLeakage focused tests | Historical and optional interaction rates | [Executables and build modes](../gems/neutrinos/tests-and-reference-data.md#focused-tests) |
 | `unit_test_nrpyleakage_optically_thin_gas.c` | Optically thin leakage evolution + RK lookup fault checks. | HDF5 (SLy4); [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md) |
 | `unit_test_nrpyleakage_constant_density_sphere.c` | Sphere opacities, optical-depth iteration, neighbor gather. | HDF5 (SLy4); [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md) |
 | `unit_test_nrpyleakage_luminosities.c` | Fermi branch checks and neutrino luminosity replay. | HDF5 (SLy4); [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md) |
@@ -54,6 +55,35 @@ Every standalone C unit-test driver (`Unit_Tests/unit_test_*.c`) and CompOSE Pyt
 | `unit_test_ET_Legacy_reconstruction.c` | ET_Legacy PPM face reconstruction replay. | Default; [ET Legacy](et-legacy-comparison.md) |
 
 Evidence (descriptive behavior): `configure::unit_test_`; corroboration: `test_compose_to_grhayl.py` and `test_compose_failure_coverage.py`.
+
+### Radiation M1 Tests
+
+| Test | Subsystem & scope | Mode & defining route |
+| --- | --- | --- |
+| `unit_test_m1_accuracy_operations.c` | Opacity, species stress-energy and pair limits. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_archived_interactions.c` | Pair, capture, alpha and NEPS comparisons. | Manual HDF5 replay, exits without comparisons otherwise, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_charged_current_coefficients.c` | Charged-current material normalization. | HDF5 checks, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_closure_fallback.c` | Pressure covariance and admissibility fallback. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_collision_rhs.c` | Coupled collision terms and matter exchange. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_diffusion_flux.c` | Optional Fick flux and Jthick replay. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_error_handling.c` | Invalid inputs, error codes and publication. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_fd_jacobian.c` | Implicit residual, Jacobian and Newton safeguards. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_heavy_inelastic.c` | Electron and heavy scattering, number conservation. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_interaction_boundaries.c` | Pair, opacity and dilute LTE limits. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_material_rates.c` | LTE number, absorption, decay, recoil and scattering. | Both modes, disabled-backend error without HDF5, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_neutrino_rusanov_flux.c` | Five-component and number-current Rusanov. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_neutrino_seeded_invariants.c` | Moments, geometry, stress and instantaneous sources. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_neutrino_source_update.c` | Thin, implicit and paired updates, exchange and rollback. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_provider_snapshot_isolation.c` | Provider cache identity and medium checks. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_rate_provider.c` | Synthetic rates, generated EOS, masks and cache. | Both, EOS needs HDF5, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_spectral_numerical.c` | Fermi–Dirac quadrature and inversion. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_spectral_opacity.c` | Mean-energy response, elastic target split, range limits and invalid states. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_spectral_residual.c` | E/F/N residual and scattering Jacobian. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_spectral_solve.c` | Coupled radiation-dependent implicit solve. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_thcm1_blended_rusanov.c` | Constant and varying volume transport replays. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_time_integrator.c` | Backward Euler, SDIRK2 and ROS2-W. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_m1_transport_solver_limits.c` | Flux correction limits and dense linear solves. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
+| `unit_test_rusanov_flux.c` | Generic component and typed Rusanov fluxes. | Both HDF5 modes, [M1 tests](../gems/radiation-m1/tests-and-fixtures.md) |
 
 ## Sources
 

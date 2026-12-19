@@ -21,18 +21,30 @@ Evidence (descriptive behavior): `unit_test_grhayl_core_test_suite.c`; corrobora
 
 - **Flux_Source (`unit_test_hybrid_flux.c`, `unit_test_tabulated_flux.c`, `unit_test_ET_Legacy_flux_source.c`):** Covers direct hybrid/tabulated HLLE (legacy and `_checked`), callback errors, and ET_Legacy geometric sources. **Limits:** `unit_test_tabulated_flux.c` uses synthetic `test_compute_h_and_cs2.c` (not an EOS-table sound-speed oracle); deprecated generic `ghl_calculate_HLLE_fluxes_dirn*` pointers remain unassigned and untested; `unit_test_HLL_flux.c` belongs to Induction, not Flux_Source. See [Flux_Source Tests](../gems/flux-source/tests-and-reference-data.md).
 - **Induction (`unit_test_HLL_flux.c`, `unit_test_ET_Legacy_HLL_flux.c`, `unit_test_induction_{ccc_ADM,ccc_BSSN,vvv_ADM}.c`, `unit_test_ET_Legacy_induction_gauge_rhs.c`):** Covers vector-potential HLL, `ccc_ADM`/`ccc_BSSN`/`vvv_ADM` interpolators, and ET_Legacy gauge RHS. **Gaps:** no standalone `phitilde_rhs`-only unit test and no `vvv_BSSN` interpolation test. See [Induction Tests](../gems/induction/tests-and-reference-data.md).
-- **Neutrinos (`unit_test_nrpyleakage_{physics,classifier_fallback,optically_thin_gas,constant_density_sphere,luminosities}.c`, `unit_test_code_error.c`):** Table-free `physics` and `classifier_fallback` verify Fermi branches, nucleon blocking, detailed balance, diffusion, free-nucleon endpoints, chemical-potential reference invariance, asymmetric optical-depth stencil, and portable NaN/Inf classification without HDF5; table-backed replay checks optically thin evolution (with RK lookup failure injection), constant-density sphere, and luminosities on `SLy4`. See [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md).
+- **Neutrinos:** Focused tests check the local material API, optional interactions, Fermi and blocking limits, finite-value handling, and disabled-feature paths. Independent and archived reference panels complement the inherited SLy4 regressions. See [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md).
 - **Reconstruction (`unit_test_PLM_reconstruction.c`, `unit_test_WENOZ_reconstruction.c`, `unit_test_ET_Legacy_reconstruction.c`):** PLM and WENO-z have direct reference-data tests (note: `.github/run_tests.sh` omits WENO-z while CI workflows run it). **Gap:** no dedicated `unit_test_PPM_reconstruction.c` or PPM data generator exists; PPM is exercised only through `ET_Legacy_reconstruction`. See [Reconstruction Tests](../gems/reconstruction/tests-and-reference-data.md).
 
 Evidence (descriptive behavior): `unit_test_nrpyleakage_physics.c`; corroboration: `unit_test_tabulated_flux.c`.
 
+### Radiation M1
+
+[M1 tests and fixtures](../gems/radiation-m1/tests-and-fixtures.md) separate
+local analytic and invariant checks, discrete THC_M1 comparisons and
+optional interaction replays. They cover closure, stress, face transport,
+material rates, coupled collisions, local updates and rollback. The library
+tests leave mesh convergence, AMR and coupled host evolution to the caller.
+
+Evidence (descriptive behavior): `run_m1_tests.sh::run_m1_tests`; corroboration: `unit_test_m1_neutrino_source_update.c`.
+
 ### Cross-Cutting Error Keys, Helpers, And Run-Mode Gaps
 
-- **Error keys (`unit_test_code_error.c`):** Expected nonzero exits for keys `0`–`90`; keys `86`–`88` pass enum values directly to `ghl_abort_if_error` without testing producing physics routines; HDF5-only keys skip cleanly under `GHL_DISABLE_HDF5`. See [Expected Failure And Error Keys](expected-failure-and-error-keys.md).
+- **Error keys (`unit_test_code_error.c`):** Expected nonzero exits for keys `0`–`94`; keys `86`–`88` and `91`–`94` pass enum values directly to `ghl_abort_if_error` without testing producing physics routines; HDF5-only keys skip cleanly under `GHL_DISABLE_HDF5`. See [Expected Failure And Error Keys](expected-failure-and-error-keys.md).
 - **Test-only helpers & generators:** Helper C/H files under `Unit_Tests/` and `ghl_unit_tests.h` are not installed production API; `make datagen` compiles generators without running them; ET_Legacy tests do not verify `implementations/GRHayLib/` Cactus integration.
 
 ## Sources
 
+- [M1 runner](../../.github/run_m1_tests.sh)
+- [Neutrino source update tests](../../Unit_Tests/unit_test_m1_neutrino_source_update.c)
 - [Unit_Tests/unit_test_grhayl_core_test_suite.c](../../Unit_Tests/unit_test_grhayl_core_test_suite.c) - Core direct suite and commented tabulated block
 - [Unit_Tests/unit_test_c2p_nn_guess.c](../../Unit_Tests/unit_test_c2p_nn_guess.c) - NN inference/HDF5 and synthetic atmosphere fallback checks
 - [Unit_Tests/unit_test_tabulated_flux.c](../../Unit_Tests/unit_test_tabulated_flux.c) - tabulated HLLE test using synthetic callback

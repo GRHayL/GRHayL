@@ -23,6 +23,22 @@ infrastructure-agnostic functions for computing quantities for GRMHD simulations
 More information about the details of the library functions are provided in the
 [online wiki](https://github.com/GRHayL/GRHayL/wiki).
 
+### Standalone NRPyLeakage interactions
+
+NRPyLeakage supports optional coherent nuclear scattering, free-nucleon recoil,
+static blocking, shifted capture, and explicit grey pair sources. It also
+provides local material coefficients for a caller's transport scheme.
+[Interaction options and API examples](wiki/gems/neutrinos/api-and-data.md#interaction-selection) ·
+[TestData and reference tests](Unit_Tests/nrpyleakage_reference.md)
+
+### Building M1 radiation transport
+
+Run `./configure -r` and `make` from the repository root. The M1 provider
+uses the NRPyLeakage material API in this tree. The build uses Python 3
+with the standard `lzma` module to expand the [NEPS coefficients](tools/neps/README.md)
+offline. The compiled library needs no external scattering tables.
+See the [M1 tests and fixtures](wiki/gems/radiation-m1/tests-and-fixtures.md).
+
 ## Building and Installing `GRHayL`
 
 `GRHayL` includes a `configure` script which sets up a Makefile. For a full list of options,

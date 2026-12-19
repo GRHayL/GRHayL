@@ -10,35 +10,41 @@ runs:
   using: "composite"
   steps:
     - if: runner.os == 'Linux' && inputs.compiler == 'gcc'
-      run: CC=gcc ./configure --prefix=`pwd` --cflags='-ftest-coverage -fprofile-arcs'
+      run: CC=gcc ./configure --prefix="$PWD" --cflags='-ftest-coverage -fprofile-arcs'
       shell: bash
 
     - if: runner.os == 'Linux' && inputs.compiler == 'clang'
-      run: CC=clang ./configure --prefix=`pwd` --cflags='-fprofile-instr-generate -fcoverage-mapping'
+      run: CC=clang ./configure --prefix="$PWD" --cflags='-fprofile-instr-generate -fcoverage-mapping'
       shell: bash
 
     - if: runner.os == 'Linux' && inputs.compiler == 'intel'
       run: |
         source /opt/intel/oneapi/setvars.sh
-        printenv >> $GITHUB_ENV
-        CC=icx ./configure --prefix=`pwd` --cflags='-ftest-coverage -fprofile-arcs'
-        export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib
+        # Persist only the compiler environment needed by make and the tests.
+        dirname "$(command -v icx)" >> "$GITHUB_PATH"
+        for name in LD_LIBRARY_PATH LIBRARY_PATH CPATH; do
+          printf '%s=%s\n' "$name" "${!name}" >> "$GITHUB_ENV"
+        done
+        CC=icx ./configure --prefix="$PWD" --cflags='-ftest-coverage -fprofile-arcs'
       shell: bash
 
     - if: runner.os == 'MacOS' && inputs.compiler == 'gcc'
       run: |
-        export CC=`ls $(brew --prefix)/opt/gcc/bin/gcc-** | egrep gcc-[0-9]{2}$'`
-        ./configure --prefix="$(pwd)" --cflags='-ftest-coverage -fprofile-arcs' --hdf5dir="$(brew --prefix)/opt/hdf5"
-        export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib
+        gcc_bins=("$(brew --prefix gcc)"/bin/gcc-[0-9]*)
+        if [[ ${#gcc_bins[@]} != 1 || ! -x "${gcc_bins[0]}" ]]; then
+          echo "Expected one versioned Homebrew GCC executable" >&2
+          exit 1
+        fi
+        CC="${gcc_bins[0]}" ./configure --prefix="$PWD" --hdf5dir="$(brew --prefix hdf5)" \
+          --cflags='-ftest-coverage -fprofile-arcs'
       shell: bash
 
     - if: runner.os == 'MacOS' && inputs.compiler == 'clang'
       run: |
-        export CC=`ls $(brew --prefix)/opt/llvm/bin/clang-** | egrep 'clang-[0-9]{2}$'`
-        ./configure --prefix="$(pwd)" --cflags='-ftest-coverage -fprofile-arcs' --hdf5dir=$(brew --prefix)/opt/hdf5 \
-        --cflags="-I$(brew --prefix)/opt/llvm/include" \
-        --clibs="-L$(brew --prefix)/opt/llvm/lib"
-        export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:$(brew --prefix)/opt/llvm/lib:`pwd`/lib
+        llvm_prefix=$(brew --prefix llvm)
+        CC="$llvm_prefix/bin/clang" ./configure --prefix="$PWD" --hdf5dir="$(brew --prefix hdf5)" \
+          --cflags="-ftest-coverage -fprofile-arcs -I$llvm_prefix/include" \
+          --clibs="-L$llvm_prefix/lib"
       shell: bash
 
     - run: |

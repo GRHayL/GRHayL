@@ -79,6 +79,40 @@ typedef enum {
   ghl_error_invalid_eos_parameters,
   ghl_error_invalid_eos_table,
   ghl_error_invalid_hlle_wavespeeds,
+  ghl_error_nrpyleakage_medium_unavailable,
+  ghl_error_nrpyleakage_medium_invalid,
+  ghl_error_nrpyleakage_pair_invalid,
+  ghl_error_nrpyleakage_pair_number_range,
+  ghl_error_flux_source_invalid_input,
+  ghl_error_m1_null_pointer,
+  ghl_error_m1_invalid_epsilon_c,
+  ghl_error_m1_invalid_E_floor,
+  ghl_error_m1_invalid_zeta_min,
+  ghl_error_m1_invalid_fd_epsilon_rel,
+  ghl_error_m1_invalid_fd_epsilon_abs,
+  ghl_error_m1_invalid_newton_max_iterations,
+  ghl_error_m1_invalid_newton_tolerance,
+  ghl_error_m1_invalid_metric,
+  ghl_error_m1_invalid_implicit_jacobian,
+  ghl_error_m1_invalid_state,
+  ghl_error_m1_implicit_admissibility,
+  ghl_error_m1_implicit_solve_failure,
+  ghl_error_m1_implicit_terminal_fallback,
+  ghl_error_m1_microphysics_failure,
+  ghl_error_m1_invalid_newton_absolute_tolerance,
+  ghl_error_m1_invalid_closure_tolerance,
+  ghl_error_m1_invalid_closure_max_iterations,
+  ghl_error_m1_closure_residual_too_large,
+  ghl_error_m1_source_double_application,
+  ghl_error_m1_dense_invalid_dimension,
+  ghl_error_m1_dense_singular_pivot,
+  ghl_error_m1_dense_nonfinite_factor,
+  ghl_error_m1_dense_nonfinite_solution,
+  ghl_error_m1_dense_invalid_pivot,
+  ghl_error_m1_dense_invalid_scale,
+  ghl_error_m1_dense_nonfinite_scaled_entry,
+  ghl_error_m1_invalid_state_admission,
+  ghl_error_m1_dense_scaling_underflow,
 } ghl_error_codes_t;
 
 typedef enum {
@@ -357,7 +391,7 @@ ghl_error_codes_t ghl_initialize_hybrid_eos(
  * before reinitializing it or switching families. In HDF5-enabled builds this
  * low-level initializer requires tabulated dispatch to have been installed with
  * ghl_initialize_eos_functions(ghl_eos_tabulated); the functions-and-params
- * wrapper performs that step. Without HDF5, the initializer instead publishes
+ * wrapper performs that step. Without HDF5, the initializer sets eos to
  * an allocation-free empty object and returns ghl_error_used_disabled_hdf5.
  */
 ghl_error_codes_t ghl_initialize_tabulated_eos(
@@ -400,7 +434,7 @@ ghl_error_codes_t ghl_initialize_hybrid_eos_functions_and_params(
 /**
  * In HDF5-enabled builds, install tabulated dispatch and initialize a fresh,
  * non-owning EOS object. On failure, eos is an empty object tagged
- * ghl_eos_tabulated. Without HDF5, publish that empty object and return
+ * ghl_eos_tabulated. Without HDF5, set eos to that empty object and return
  * ghl_error_used_disabled_hdf5 without installing dispatch.
  */
 ghl_error_codes_t ghl_initialize_tabulated_eos_functions_and_params(

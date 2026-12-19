@@ -28,7 +28,8 @@ Use this page after editing source, header, documentation, test, or CI files to 
 | `GRHayL/EOS/` | [EOS](../gems/eos/index.md), `docs/raw/EOS.dox`, [CompOSE Callback](../gems/neutrinos/compose-eos-leakage-callback.md) | `unit_test_piecewise_polytrope`, `unit_test_tabulated_eos`, `unit_test_tabulated_eos_compose`, `unit_test_con2prim_tabulated`, NRPyLeakage tests. Note: `unit_test_tabulated_flux` uses synthetic `test_compute_h_and_cs2.c`, not a table sound-speed oracle. (Ev: `GRHayL/EOS/make.code.defn`) |
 | `GRHayL/Flux_Source/` | [Flux_Source](../gems/flux-source/index.md), `docs/raw/Flux_Source.dox`, `docs/raw/derivation.md`, [Generated Boundaries](generated-boundaries.md) | `unit_test_hybrid_flux`, `unit_test_tabulated_flux`, `unit_test_ET_Legacy_flux_source` (HDF5 enabled for tabulated variants). (Ev: `GRHayL/Flux_Source/make.code.defn`) |
 | `GRHayL/Induction/` | [Induction](../gems/induction/index.md), `docs/raw/Induction.dox`, `docs/raw/derivation.md` | `unit_test_HLL_flux`, `unit_test_ET_Legacy_HLL_flux`, `unit_test_induction_{ccc_ADM,ccc_BSSN,vvv_ADM}`, `unit_test_ET_Legacy_induction_gauge_rhs`. (Ev: `GRHayL/Induction/make.code.defn`) |
-| `GRHayL/Neutrinos/` | [Neutrinos](../gems/neutrinos/index.md), `GRHayL/include/ghl_radiation.h`, [Generated Boundaries](generated-boundaries.md) | `unit_test_nrpyleakage_{physics,classifier_fallback,optically_thin_gas,constant_density_sphere,luminosities}`, `unit_test_code_error`. (Ev: `GRHayL/Neutrinos/make.code.defn`) |
+| `GRHayL/Neutrinos/` | [Neutrinos](../gems/neutrinos/index.md), `GRHayL/include/ghl_radiation.h`, [Generated Boundaries](generated-boundaries.md) | [Focused NRPyLeakage tests and SLy4 replays](../gems/neutrinos/tests-and-reference-data.md), `unit_test_code_error`. (Ev: `GRHayL/Neutrinos/make.code.defn`) |
+| `GRHayL/Radiation/` and `tools/neps/` | [Radiation M1](../gems/radiation-m1.md), [installed headers](../gems/radiation-m1/api-build-boundary.md), [scattering tables](generated-boundaries.md#neutrino-scattering-tables) | [M1 tests and replays](../gems/radiation-m1/tests-and-fixtures.md) for face transport, sources and interactions. (Ev: `GRHayL/Radiation/make.code.defn::Neutrinos`) |
 | `GRHayL/Reconstruction/` | [Reconstruction](../gems/reconstruction/index.md); keep `docs/raw/Reconstruction.dox` read-only | `unit_test_PLM_reconstruction`, `unit_test_WENOZ_reconstruction`, `unit_test_ET_Legacy_reconstruction` (PPM tested via ET_Legacy only). (Ev: `GRHayL/Reconstruction/make.code.defn`) |
 
 ### Tests, Offline Table Tools, And GRHayLib Implementation
@@ -49,6 +50,7 @@ Use this page after editing source, header, documentation, test, or CI files to 
 - [GRHayL/EOS/make.code.defn](../../GRHayL/EOS/make.code.defn) - EOS manifest
 - [GRHayL/Flux_Source/make.code.defn](../../GRHayL/Flux_Source/make.code.defn) - Flux_Source manifest
 - [GRHayL/Induction/make.code.defn](../../GRHayL/Induction/make.code.defn) - Induction manifest
+- [GRHayL/Radiation/make.code.defn](../../GRHayL/Radiation/make.code.defn) - M1 sources and neutrino subdirectory
 - [GRHayL/Neutrinos/make.code.defn](../../GRHayL/Neutrinos/make.code.defn) - Neutrinos manifest
 - [GRHayL/Reconstruction/make.code.defn](../../GRHayL/Reconstruction/make.code.defn) - Reconstruction manifest
 - [configure](../../configure) - build and HDF5 selection script

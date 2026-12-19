@@ -94,7 +94,7 @@ static ghl_error_codes_t ghl_newman_energy(
     const ghl_error_codes_t error
           = ghl_tabulated_compute_P_T_from_eps(eos, xrho, xye, xeps, &xprs, &xtemp);
     if(error) {
-      // Stale xprs would equal P_old and pass the convergence test below
+      // Reusing xprs would make it equal to P_old and falsely signal convergence.
       return error;
     }
 

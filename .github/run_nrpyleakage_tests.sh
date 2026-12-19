@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Run from the configured GRHayL root with its library on the loader path.
+set -euo pipefail
+
+if [[ $# != 2 || ( $1 != enabled && $1 != disabled ) || ( $2 != enabled && $2 != disabled ) ]]; then
+  echo "Usage: $0 {enabled|disabled} {enabled|disabled} (HDF5, NC recoil)" >&2
+  exit 2
+fi
+
+required=(
+  alpha_scattering_independent.bin
+  alpha_scattering_nulib_reference.bin
+  electron_pair_annihilation_reference.bin
+  heavy_nucleus_angular_reference.bin
+  heavy_nucleus_weakrates_reference.bin
+  nucleon_decay_moment_reference.bin
+)
+if [[ $1 == enabled ]]; then
+  required+=(grey_pair_cold_nurates.bin nrpyleakage_default_interactions_reference.bin
+             pair_annihilation_energy_reference.bin nucleon_decay_leakage_unperturbed.bin
+             nucleon_decay_leakage_perturbed.bin)
+fi
+if [[ $2 == enabled ]]; then
+  required+=(nc_recoil_independent.bin)
+fi
+
+fixtures=$(mktemp -d)
+trap 'rm -rf -- "$fixtures"' EXIT
+python3 Unit_Tests/neutrino_reference/stage_leakage.py "$fixtures" "${required[@]}"
+
+./test/unit_test_nrpyleakage_material_rates
+./test/unit_test_nrpyleakage_legacy_rates
+./test/unit_test_nrpyleakage_classifier_fallback
+./test/unit_test_nrpyleakage_archived_kernels "$fixtures" --nucleon-decay
+./test/unit_test_nrpyleakage_physics "$fixtures/alpha_scattering_independent.bin"
+if [[ $1 == enabled ]]; then
+  ./test/unit_test_nrpyleakage_interactions \
+    "$fixtures/nrpyleakage_default_interactions_reference.bin" \
+    "$fixtures/grey_pair_cold_nurates.bin"
+else
+  ./test/unit_test_nrpyleakage_interactions
+fi
+if [[ $2 == enabled ]]; then
+  ./test/unit_test_nrpyleakage_nc_recoil "$fixtures/nc_recoil_independent.bin"
+else
+  ./test/unit_test_nrpyleakage_nc_recoil
+fi

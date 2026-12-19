@@ -11,6 +11,9 @@
 
 ### `configure` Options And Floating-Point Guards
 
+For M1, install Python 3 with the standard `lzma` module to
+[expand the NEPS tables](generated-boundaries.md#neutrino-scattering-tables).
+
 `configure` probes host OS, commands, C compilers, `-lm`, OpenMP (for test and data-generator compilation/linking), and optional HDF5 support, then populates `tests` and `datagen` targets from `Unit_Tests/unit_test_*.c` and `Unit_Tests/data_gen/unit_test_data_*.c` filtered by HDF5 mode:
 
 | Flag | Effect |
@@ -20,6 +23,7 @@
 | `--noomp`, `--disable-hdf5` | Disable OpenMP for tests/generators; disable HDF5 and filter tabulated sources/tests. (Ev: `configure::--disable-hdf5`) |
 | `--prefix=<dir>`, `--builddir=<dir>` | Set install prefix and build directory (default `build`). (Ev: `configure::--builddir`) |
 | `--buildtype=<type>`, `--cflags="<flags>"`, `--clibs="<libs>"` | Select compiler flag preset and append extra safe compile/link flags. (Ev: `configure::--buildtype`) |
+| `--enable-nc-grey-recoil-form-factors`, `--disable-nc-grey-recoil-form-factors` | Select whether neutral-current recoil form factors are built. Enabled by default. (Ev: `configure::--disable-nc-grey-recoil-form-factors`) |
 | `--hdf5dir=<dir>`, `--hdf5inc=<dir>`, `--hdf5lib=<dir>` | Set custom HDF5 root (`--hdf5dir` takes precedence) or paired include/lib paths. (Ev: `configure::--hdf5dir`) |
 
 Claim status: contested; contradiction: CONTR-0001. See [CONTR-0001](../contradictions.md#contr-0001).
@@ -32,8 +36,8 @@ Evidence (descriptive behavior): `configure::--buildtype`; corroboration: `confi
 
 `configure` starts at `GRHayL/make.code.defn`, parses `subdirs`, `sources`, `headers`, and `install_headers` via `scripts/parser` and `scripts/match_all.awk`, and writes `Makefile` rules; `make` (`make grhayl`) then compiles the listed C files into `<builddir>` and links `<builddir>/lib/libghl.so` (or host shared-library extension).
 
-- During `configure`, every `GRHayL/include/*.h` is symlinked into `<builddir>/include/ghl`.
-- During `make install`, only headers listed in `GRHayL/include/make.code.defn` (`install_headers`) are copied into `<prefix>/include/ghl`, excluding `ghl_unit_tests.h` and internal storage companion `ghl_eos_functions_declaration.h`.
+- During `configure`, headers in `GRHayL/include/` are symlinked into `<builddir>/include/ghl`. The source fallback symlink for `ghl_build_config.h` is replaced by a generated header recording the configured recoil setting.
+- During `make install`, the generated `ghl_build_config.h` and headers listed under `install_headers` in `GRHayL/include/make.code.defn` are copied into `<prefix>/include/ghl`. The unit-test header and internal EOS storage header are omitted.
 - `make install` also copies the versioned shared library and symlink into `<prefix>/lib` and installs `THIRD_PARTY_NOTICES` (FDINT BSD-3 notice) into `<prefix>/share/doc/grhayl`.
 
 Evidence (descriptive behavior): `GRHayL/include/make.code.defn::install_headers`; corroboration: `parser` and `configure::THIRD_PARTY_NOTICES`.
@@ -44,8 +48,12 @@ Default builds enable HDF5: without custom paths, `configure` tries `pkg-config 
 
 - adds `-DGHL_DISABLE_HDF5` to `CFLAGS`;
 - filters implementation sources with its path/name predicate while explicitly retaining `Con2Prim/Tabulated/tabulated_primitive_guess_helpers.c`, `Con2Prim/Tabulated/neural_network_guess/`, and direct tabulated HLLE flux sources; the non-mutating disabled-feature direct tabulated Con2Prim stubs (`Con2Prim/hdf5_disabled_stubs.c`) pass the same predicate because their path carries no `tabulated` token;
-- excludes `unit_test_*tabulated*.c`, `unit_test_con2prim_debug.c`, and table-backed NRPyLeakage tests (`constant_density_sphere`, `luminosities`, `optically_thin_gas`) while keeping `physics` and `classifier_fallback`;
+- excludes `unit_test_*tabulated*.c`, `unit_test_con2prim_debug.c`, and table-backed NRPyLeakage tests (`constant_density_sphere`, `luminosities`, `optically_thin_gas`) while keeping the [focused executables](../gems/neutrinos/tests-and-reference-data.md#focused-tests);
 - excludes tabulated data generators from `DGEXES`.
+
+[M1 transport and local solvers](../gems/radiation-m1/api-build-boundary.md) remain in the build. The table-backed rate provider uses its disabled-HDF5 implementation. See the [M1 runner](../gems/radiation-m1/tests-and-fixtures.md#build-and-execution) for which checks use a generated EOS table.
+
+Evidence (descriptive behavior): `ghl_m1_neutrino_rate_backend.c::GHL_DISABLE_HDF5`.
 
 Manual or downstream no-HDF5 builds must define `GHL_DISABLE_HDF5` and mirror this exact source-selection predicate (`README.md` documents the retained helpers and exclusion tokens). Direct tabulated HLLE flux routines remain linkable in no-HDF5 mode for link compatibility only, not supported execution; see [HLLE Flux Variant Matrix](../gems/flux-source/hlle-flux-variant-matrix.md). By contrast, [GRHayLib Cactus Build](../implementations/grhaylib-cactus-build.md) hard-codes `requires HDF5`.
 
@@ -71,6 +79,7 @@ Evidence (descriptive behavior): `generate_makefile.sh::libgrhayl.a`; corroborat
 
 ## Sources
 
+- [M1 provider backend](../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_rate_backend.c) - HDF5 selection
 - [configure](../../configure) - options, `--buildtype`, floating-point probes, HDF5 filtering, and `Makefile` generation
 - [generate_makefile.sh](../../generate_makefile.sh) - broken legacy static `Makefile` generator
 - [scripts/parser](../../scripts/parser) - manifest parser wrapper invoking `scripts/match_all.awk`

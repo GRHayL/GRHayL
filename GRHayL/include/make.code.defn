@@ -1,4 +1,4 @@
-# This is GRHayL syntax to install these headers to <prefix>/grhayl/include
+# This is GRHayL syntax to install these headers to <prefix>/include/ghl
 # whenever `make install` is run.
 #! install_headers = ghl_atmosphere.h
 #!                   ghl_con2prim.h
@@ -12,9 +12,25 @@
 #!                   ghl_radiation.h
 #!                   ghl_nrpyeos_hybrid.h
 #!                   ghl_nrpyeos_tabulated.h
+#!                   ghl_m1.h
+#!                   ghl_m1_axial.h
+#!                   ghl_m1_dense_solver.h
+#!                   ghl_m1_stress_energy.h
+#!                   ghl_m1_time_integrator.h
+#!                   ghl_m1_transport.h
+#!                   ghl_neutrino_rate_provider.h
 #!                   ghl_nrpyleakage.h
+#!                   ghl_nrpyleakage_medium.h
+#!                   ghl_nrpyleakage_material.h
+#!                   ghl_nrpyleakage_legacy_rates.h
+#!                   ghl_nrpyleakage_nc_recoil.h
+#!                   ghl_pair_forward_blocking.h
+#!                   ghl_scaled_positive.h
+#!                   ghl_pair_number_source.h
 #!                   ghl_reconstruction.h
 
-# Keep source-tree-only headers in the generated dependency list without
-# installing them as public headers.
-#! INCS = ghl_eos_functions_declaration.h ghl_unit_tests.h
+# Keep source-tree-only headers in the generated dependency list.
+# configure installs the generated build config in place of the source fallback.
+#! INCS = ghl_build_config.h \
+          ghl_eos_functions_declaration.h \
+          ghl_unit_tests.h
