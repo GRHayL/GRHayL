@@ -28,7 +28,7 @@ runs:
     - if: runner.os == 'Linux' && inputs.compiler == 'clang'
       run: |
         sudo apt-get update
-        sudo apt-get install -y clang libhdf5-serial-dev
+        sudo apt-get install -y clang llvm libhdf5-serial-dev
       shell: bash
 
     - if: runner.os == 'Linux' && inputs.compiler == 'intel'

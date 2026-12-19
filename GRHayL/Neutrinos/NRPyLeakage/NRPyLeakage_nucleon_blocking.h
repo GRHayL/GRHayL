@@ -4,7 +4,7 @@
 #include <float.h>
 #include <math.h>
 
-#include "ghl_nrpyleakage.h"
+#include "NRPyLeakage_rate_helpers.h"
 
 /**
  * Free-nucleon blocking follows the density-derived kinetic-degeneracy
@@ -14,9 +14,7 @@
  * evaluated through the density-normalization identity. Charged-current grey
  * moments use the polynomial threshold expansion of ILEAS Appendix B,
  * Eqs. (78)--(88), with the reaction shift chosen so that the spectral parent
- * kernels obey the Kirchhoff pairing in Appendix C, Eqs. (100)--(109). This is
- * an algebraic approximation: it adds no quadrature, root solve, or table
- * lookup to the leakage hot path.
+ * kernels obey the Kirchhoff pairing in Appendix C, Eqs. (100)--(109).
  * Exact subtraction of nearby positive floating-point populations uses
  * Sterbenz's lemma: P. H. Sterbenz, Floating-Point Computation,
  * Prentice-Hall, 1974, Sec. 4.3.
@@ -533,11 +531,6 @@ static inline double nrpyl_log_fd1h_derivative(const double eta) {
   return eta + log(0.886226925452758014);
 }
 
-/** Complete Fermi integrals \f$F_2\f$--\f$F_5\f$ at one degeneracy parameter. */
-typedef struct {
-  double F2, F3, F4, F5;
-} nrpyl_fermi_integrals;
-
 /**
  * @brief Combine complete Fermi integrals into threshold-shifted beta moments.
  *
@@ -545,7 +538,8 @@ typedef struct {
  * @param[in] b Charged-lepton-energy shift in units of temperature.
  * @param[in] F The integrals at the degeneracy parameter of the shifted moments.
  * @param[out] moments Number and energy phase-space moments.
- * @return `ghl_success` on success, otherwise a Fermi-integral error.
+ * @return `ghl_success` on success, otherwise `ghl_error_nrpyleakage_blocking` for
+ * invalid moments.
  * @see nrpyl_compute_shifted_fermi_moments
  */
 static inline ghl_error_codes_t nrpyl_combine_shifted_fermi_moments(
@@ -584,16 +578,16 @@ static inline ghl_error_codes_t nrpyl_combine_shifted_fermi_moments(
  * \f$\Phi_k=\int_0^\infty (x+a)^{2+k}(x+b)^2
  * [1+\exp(x-\eta)]^{-1}dx\f$ for \f$k=0,1\f$ by expanding the polynomial into
  * the existing complete Fermi integrals. This is the algebraic grey
- * approximation adapted from ILEAS Appendix B, Eqs. (78)--(88). The only error
- * of `NRPyLeakage_Fermi_Dirac_integrals()` is an unsupported key, and the
- * literal keys 2--5 used here are supported, so its status returns are
- * discarded.
+ * approximation adapted from ILEAS Appendix B, Eqs. (78)--(88).
+ * nrpyl_fermi_moments() evaluates fixed orders 2 through 5.
+ * The combined moments are checked for finiteness and nonnegativity.
  *
  * @param[in] a Neutrino-energy threshold in units of temperature.
  * @param[in] b Charged-lepton-energy shift in units of temperature.
  * @param[in] eta Degeneracy parameter after the threshold change of variable.
  * @param[out] moments Number and energy phase-space moments.
- * @return `ghl_success` on success, otherwise a Fermi-integral error.
+ * @return `ghl_success` on success, otherwise `ghl_error_nrpyleakage_blocking` for
+ * invalid moments.
  */
 static inline ghl_error_codes_t nrpyl_compute_shifted_fermi_moments(
       const double a,
@@ -601,10 +595,7 @@ static inline ghl_error_codes_t nrpyl_compute_shifted_fermi_moments(
       const double eta,
       nrpyl_beta_moments *restrict moments) {
   nrpyl_fermi_integrals F;
-  (void)NRPyLeakage_Fermi_Dirac_integrals(2, eta, &F.F2);
-  (void)NRPyLeakage_Fermi_Dirac_integrals(3, eta, &F.F3);
-  (void)NRPyLeakage_Fermi_Dirac_integrals(4, eta, &F.F4);
-  (void)NRPyLeakage_Fermi_Dirac_integrals(5, eta, &F.F5);
+  nrpyl_fermi_moments(eta, &F);
   return nrpyl_combine_shifted_fermi_moments(a, b, &F, moments);
 }
 
@@ -629,7 +620,7 @@ static inline double nrpyl_fermi_vacancy(const double mu_minus_E_over_T) {
  * kernels obey detailed balance with the EOS chemical-potential difference.
  * No physical clamp is applied: the current EOS API supplies no authoritative
  * mean-field bound. Large finite \f$|q/T|\f$ can remain poorly conditioned;
- * downstream helpers reject nonfinite inputs and results.
+ * the functions below reject nonfinite inputs and results.
  *
  * @param[in] T Temperature in MeV.
  * @param[in] muhat EOS neutron-minus-proton chemical potential in MeV.
@@ -641,6 +632,45 @@ static inline double nrpyl_compute_reaction_shift(
       const double muhat,
       const double eta_n_minus_eta_p) {
   return muhat - T * eta_n_minus_eta_p;
+}
+
+/**
+ * At a single-species endpoint the shifted rate vanishes. If the reaction
+ * shift is disabled, evaluate capture on the remaining target.
+ */
+static inline bool nrpyl_evaluate_beta_targets(
+      const ghl_nrpyleakage_medium *medium,
+      double X_n,
+      double X_p) {
+  return (X_n > 0.0 && X_p > 0.0)
+         || (medium && medium->disable_reaction_shift && (X_n > 0.0 || X_p > 0.0));
+}
+
+static inline double
+nrpyl_capture_shift(const ghl_nrpyleakage_medium *medium, double gap) {
+  return medium && medium->disable_reaction_shift ? 0.0 : gap;
+}
+
+/**
+ * Capture and decay share the same thermodynamic inputs and flavor sign.
+ * Classify the temperature before comparing it with zero.
+ */
+static inline bool
+nrpyl_valid_beta_inputs(double T, double mu_e, double eta_nu, int sign, double q) {
+  return robust_isfinite(T) && T > 0.0 && robust_isfinite(mu_e)
+         && robust_isfinite(eta_nu) && robust_isfinite(q) && (sign == 1 || sign == -1);
+}
+
+static inline ghl_error_codes_t nrpyl_unblocked_capture_moments(
+      double T,
+      double mu_e,
+      int sign,
+      double q,
+      nrpyl_beta_moments *moments) {
+  const double shift = sign * q / T;
+  const double a = fmax(0.0, -shift);
+  const double b = fmax(0.0, shift);
+  return nrpyl_compute_shifted_fermi_moments(a, b, sign * mu_e / T - b, moments);
 }
 
 /**
@@ -659,29 +689,30 @@ static inline double nrpyl_compute_reaction_shift(
  * @param[in] sign `+1` for nue or `-1` for anue.
  * @param[in] q Reaction-energy shift in MeV.
  * @param[out] moments Dimensionless blocked emission moments.
- * @return `ghl_success` on success, otherwise a Fermi-integral or input error.
+ * @param[out] unblocked Optional dimensionless moments before neutrino blocking.
+ * @return `ghl_success` on success, otherwise `ghl_error_nrpyleakage_blocking`.
  */
-static inline ghl_error_codes_t nrpyl_compute_beta_emission_moments(
+static inline ghl_error_codes_t nrpyl_capture_emission_moments(
       const double T,
       const double mu_e,
       const double eta_nu,
       const int sign,
       const double q,
-      nrpyl_beta_moments *restrict moments) {
-  if(!(T > 0.0) || !robust_isfinite(T) || !robust_isfinite(mu_e)
-     || !robust_isfinite(eta_nu) || !robust_isfinite(q) || (sign != 1 && sign != -1)) {
+      nrpyl_beta_moments *restrict moments,
+      nrpyl_beta_moments *restrict unblocked) {
+  if(!nrpyl_valid_beta_inputs(T, mu_e, eta_nu, sign, q)) {
     return ghl_error_nrpyleakage_blocking;
   }
 
-  const double shift = sign * q / T;
-  const double a = fmax(0.0, -shift);
-  const double b = fmax(0.0, shift);
-  ghl_error_codes_t error
-        = nrpyl_compute_shifted_fermi_moments(a, b, sign * mu_e / T - b, moments);
+  const ghl_error_codes_t error
+        = nrpyl_unblocked_capture_moments(T, mu_e, sign, q, moments);
   if(error != ghl_success) {
     return error;
   }
 
+  if(unblocked != NULL) {
+    *unblocked = *moments;
+  }
   if(moments->number == 0.0) {
     return ghl_success;
   }
@@ -693,17 +724,22 @@ static inline ghl_error_codes_t nrpyl_compute_beta_emission_moments(
   return ghl_success;
 }
 
+static inline ghl_error_codes_t nrpyl_compute_beta_emission_moments(
+      const double T,
+      const double mu_e,
+      const double eta_nu,
+      const int sign,
+      const double q,
+      nrpyl_beta_moments *restrict moments) {
+  return nrpyl_capture_emission_moments(T, mu_e, eta_nu, sign, q, moments, NULL);
+}
+
 /**
  * @brief Compute absorption moments, optionally reusing unshifted Fermi integrals.
  *
- * Identical to nrpyl_compute_beta_absorption_moments() except for the optional
- * `unshifted` integrals. A caller that already holds \f$F_2\f$--\f$F_5\f$ at
- * `eta_nu` passes them to supply the normalization and, when the threshold
- * vanishes, the shifted moments, instead of evaluating them again. Without a
- * threshold the shifted and unshifted integrals coincide. `NULL` evaluates the
- * integrals here. The only error of `NRPyLeakage_Fermi_Dirac_integrals()` is an
- * unsupported key, and the literal keys 2 and 3 used here are supported, so its
- * status returns are discarded.
+ * Use the supplied Fermi integrals at `eta_nu` to normalize the absorption
+ * moments. If the threshold vanishes, the same integrals give the numerator.
+ * With `unshifted == NULL`, evaluate the required integrals here.
  *
  * @param[in] T Temperature in MeV.
  * @param[in] mu_e Electron chemical potential in MeV.
@@ -712,7 +748,7 @@ static inline ghl_error_codes_t nrpyl_compute_beta_emission_moments(
  * @param[in] q Reaction-energy shift in MeV.
  * @param[in] unshifted The integrals at `eta_nu`, or `NULL`.
  * @param[out] moments Dimensionless blocked opacity moments.
- * @return `ghl_success` on success, otherwise a Fermi-integral or input error.
+ * @return `ghl_success` on success, otherwise `ghl_error_nrpyleakage_blocking`.
  * @see nrpyl_compute_beta_absorption_moments
  */
 static inline ghl_error_codes_t nrpyl_compute_beta_absorption_moments_with_fermi(
@@ -723,8 +759,7 @@ static inline ghl_error_codes_t nrpyl_compute_beta_absorption_moments_with_fermi
       const double q,
       const nrpyl_fermi_integrals *restrict unshifted,
       nrpyl_beta_moments *restrict moments) {
-  if(!(T > 0.0) || !robust_isfinite(T) || !robust_isfinite(mu_e)
-     || !robust_isfinite(eta_nu) || !robust_isfinite(q) || (sign != 1 && sign != -1)) {
+  if(!nrpyl_valid_beta_inputs(T, mu_e, eta_nu, sign, q)) {
     return ghl_error_nrpyleakage_blocking;
   }
 
@@ -749,12 +784,14 @@ static inline ghl_error_codes_t nrpyl_compute_beta_absorption_moments_with_fermi
     (void)NRPyLeakage_Fermi_Dirac_integrals(3, eta_nu, &F3);
   }
 
-  if(moments->number == 0.0) {
+  // With no threshold, the same rounded fugacity multiplies both moments and their
+  // denominators. Keep the leakage ratios while it is nonzero.
+  if(moments->number == 0.0 || (a > 0.0 && eta_nu - a < log(DBL_MIN))) {
     /*
-     * Reconstruct a shifted numerator below double's range from its Boltzmann
-     * limit. Retain a representable unshifted F2/F3 denominator; if it also
-     * underflows, cancel the common exp(eta_nu) factor analytically. This
-     * preserves every normalized opacity that remains representable.
+     * Subnormal exp(eta_nu - a) loses relative precision before it vanishes.
+     * Use the Boltzmann limit for the shifted moments. Cancel exp(eta_nu)
+     * analytically for a dilute neutrino gas, but retain F2 and F3 when
+     * only the reaction threshold suppresses the numerator.
      */
     const double number_polynomial = 12.0 + 6.0 * (a + b) + a * a + b * b;
     const double energy_polynomial
@@ -767,12 +804,12 @@ static inline ghl_error_codes_t nrpyl_compute_beta_absorption_moments_with_fermi
     const double mean_energy_over_T = 3.0 * energy_polynomial / number_polynomial;
     const double lepton_energy_over_T = mean_energy_over_T + shift;
     const double vacancy = nrpyl_fermi_vacancy(sign * mu_e / T - lepton_energy_over_T);
-    const double log_number_ratio
-          = F2 > 0.0 ? log(2.0) + eta_nu - a + log(number_polynomial) - log(F2)
-                     : log(number_polynomial) - a;
-    const double log_energy_ratio
-          = F3 > 0.0 ? log(6.0) + eta_nu - a + log(energy_polynomial) - log(F3)
-                     : log(energy_polynomial) - a;
+    double log_number_ratio = log(number_polynomial) - a;
+    double log_energy_ratio = log(energy_polynomial) - a;
+    if(eta_nu >= -40.0) {
+      log_number_ratio += eta_nu + log(2.0) - log(F2);
+      log_energy_ratio += eta_nu + log(6.0) - log(F3);
+    }
     moments->number = exp(log_number_ratio) * vacancy;
     moments->energy = exp(log_energy_ratio) * vacancy;
     return nrpyl_validate_beta_moments(moments);
@@ -781,10 +818,7 @@ static inline ghl_error_codes_t nrpyl_compute_beta_absorption_moments_with_fermi
   const double mean_energy_over_T = moments->energy / moments->number;
   const double lepton_energy_over_T = mean_energy_over_T + shift;
   const double vacancy = nrpyl_fermi_vacancy(sign * mu_e / T - lepton_energy_over_T);
-  /* Divide the paired Boltzmann factors before applying the O(1) vacancy.
-   * Forming vacancy/Fk first can overflow when both the shifted moment and Fk
-   * are representable subnormals, even though their physical ratio is finite.
-   */
+  // Normalize each moment before applying the charged-lepton vacancy.
   moments->number = (moments->number / F2) * vacancy;
   moments->energy = (moments->energy / F3) * vacancy;
   return nrpyl_validate_beta_moments(moments);
@@ -803,7 +837,7 @@ static inline ghl_error_codes_t nrpyl_compute_beta_absorption_moments_with_fermi
  * @param[in] sign `+1` for nue or `-1` for anue.
  * @param[in] q Reaction-energy shift in MeV.
  * @param[out] moments Dimensionless blocked opacity moments.
- * @return `ghl_success` on success, otherwise a Fermi-integral or input error.
+ * @return `ghl_success` on success, otherwise `ghl_error_nrpyleakage_blocking`.
  */
 static inline ghl_error_codes_t nrpyl_compute_beta_absorption_moments(
       const double T,
@@ -829,11 +863,44 @@ static inline ghl_error_codes_t nrpyl_validate_blocking_outputs(
     return ghl_error_nrpyleakage_blocking;
   }
   /* Project small fit and rounding errors onto the exact population bounds;
-   * independent qualification, rather than this projection, bounds fit error.
+   * clamping enforces the bounds but does not measure the fit error.
    */
   *Y_np = fmin(*Y_np, physical_X_n);
   *Y_pn = fmin(*Y_pn, physical_X_p);
   return ghl_success;
+}
+
+/**
+ * Normalize free-nucleon mass fractions at the interpolation boundary.
+ *
+ * Clamp only deviations within nrpyl_fraction_roundoff(), such as the
+ * neutron mass fraction of -8.24e-17 in SLy4. Reject larger deviations.
+ *
+ * @param[in] X_n Free-neutron mass fraction.
+ * @param[in] X_p Free-proton mass fraction.
+ * @param[out] normalized_X_n Free-neutron fraction clamped to [0,1].
+ * @param[out] normalized_X_p Free-proton fraction clamped to [0,1].
+ * @return `ghl_success` or `ghl_error_nrpyleakage_blocking` for a nonfinite
+ * fraction or one outside the roundoff envelope; outputs are then unchanged.
+ */
+static inline ghl_error_codes_t ghl_nrpyleakage_normalize_nucleon_fractions(
+      const double X_n,
+      const double X_p,
+      double *restrict normalized_X_n,
+      double *restrict normalized_X_p) {
+  const double fraction_roundoff = nrpyl_fraction_roundoff();
+  if(!robust_isfinite(X_n) || X_n < -fraction_roundoff || X_n > 1.0 + fraction_roundoff
+     || !robust_isfinite(X_p) || X_p < -fraction_roundoff
+     || X_p > 1.0 + fraction_roundoff) {
+    return ghl_error_nrpyleakage_blocking;
+  }
+  *normalized_X_n = fmin(1.0, fmax(0.0, X_n));
+  *normalized_X_p = fmin(1.0, fmax(0.0, X_p));
+  return ghl_success;
+}
+
+static inline double nrpyl_log_positive_fraction(double fraction) {
+  return fraction > 0.0 ? log(fraction) : -INFINITY;
 }
 
 /**
@@ -843,6 +910,7 @@ static inline ghl_error_codes_t nrpyl_validate_blocking_outputs(
  * EOS chemical-energy zero. Stable normalization identities evaluate the
  * transition overlaps without a quotient singularity at equal populations.
  *
+ * @param[in] medium Optional selection of target blocking and reaction shift.
  * @param[in] rho_cgs Rest-mass density in g cm\f$^{-3}\f$.
  * @param[in] T Temperature in MeV.
  * @param[in] X_n Free-neutron mass fraction.
@@ -854,9 +922,14 @@ static inline ghl_error_codes_t nrpyl_validate_blocking_outputs(
  * @param[out] eta_n_minus_eta_p Kinetic nucleon degeneracy difference. This
  * is zero and must not be used at an exact single-species endpoint, where
  * the charged-current products have their analytic zero limit.
+ * @param[out] normalized_X_n Optional neutron fraction after endpoint clamping.
+ * @param[out] normalized_X_p Optional proton fraction after endpoint clamping.
+ * @param[out] log_targets Optional logarithms of Y_np and Y_pn, in that order.
+ * @param[out] log_scattering Optional logarithms for nonnormal B_n and B_p.
  * @return `ghl_success` on success, otherwise a blocking-evaluator error.
  */
-static inline ghl_error_codes_t NRPyLeakage_compute_nucleon_blocking(
+static inline ghl_error_codes_t nrpyl_prepare_nucleon_targets(
+      const ghl_nrpyleakage_medium *medium,
       const double rho_cgs,
       const double T,
       const double X_n,
@@ -865,29 +938,50 @@ static inline ghl_error_codes_t NRPyLeakage_compute_nucleon_blocking(
       double *restrict B_p,
       double *restrict Y_np,
       double *restrict Y_pn,
-      double *restrict eta_n_minus_eta_p) {
-  /*
-   * NRPyEOS evaluates an eight-corner trilinear polynomial in coefficient
-   * form.  Expanding that expression gives 27 signed corner contributions,
-   * each bounded by one for in-cell coordinates and fractions in [0,1].  Its
-   * path has fewer than 64 rounded additions and multiplications, so
-   * 27*gamma_64 is a conservative absolute forward-error bound.  Normalize
-   * only that table/interpolation noise; larger excursions remain errors.
-   * This includes the -8.24e-17 neutron fraction present in SLy4.
-   */
-  const double gamma_64 = 64.0 * DBL_EPSILON / (1.0 - 64.0 * DBL_EPSILON);
-  const double fraction_roundoff = 27.0 * gamma_64;
+      double *restrict eta_n_minus_eta_p,
+      double *restrict normalized_X_n,
+      double *restrict normalized_X_p,
+      double *log_targets,
+      double *log_scattering) {
+  double physical_X_n, physical_X_p;
   if(!robust_isfinite(rho_cgs) || !(rho_cgs > 0.0) || !robust_isfinite(T) || !(T > 0.0)
-     || !robust_isfinite(X_n) || X_n < -fraction_roundoff
-     || X_n > 1.0 + fraction_roundoff || !robust_isfinite(X_p)
-     || X_p < -fraction_roundoff || X_p > 1.0 + fraction_roundoff) {
+     || ghl_nrpyleakage_normalize_nucleon_fractions(
+              X_n, X_p, &physical_X_n, &physical_X_p)
+              != ghl_success) {
     return ghl_error_nrpyleakage_blocking;
   }
-
-  const double physical_X_n = fmin(1.0, fmax(0.0, X_n));
-  const double physical_X_p = fmin(1.0, fmax(0.0, X_p));
+  if(normalized_X_n != NULL) {
+    *normalized_X_n = physical_X_n;
+  }
+  if(normalized_X_p != NULL) {
+    *normalized_X_p = physical_X_p;
+  }
 
   *B_n = *B_p = *Y_np = *Y_pn = *eta_n_minus_eta_p = 0.0;
+  if(log_targets != NULL) {
+    log_targets[0] = -INFINITY;
+    log_targets[1] = -INFINITY;
+  }
+  if(log_scattering != NULL) {
+    log_scattering[0] = log_scattering[1] = -INFINITY;
+  }
+  const bool unblocked = medium && medium->disable_nucleon_blocking;
+  if(unblocked) {
+    *B_n = *Y_np = physical_X_n;
+    *B_p = *Y_pn = physical_X_p;
+    if(log_scattering != NULL) {
+      log_scattering[0] = nrpyl_log_positive_fraction(physical_X_n);
+      log_scattering[1] = nrpyl_log_positive_fraction(physical_X_p);
+    }
+    if(log_targets != NULL) {
+      log_targets[0] = nrpyl_log_positive_fraction(physical_X_n);
+      log_targets[1] = nrpyl_log_positive_fraction(physical_X_p);
+    }
+    if(physical_X_n == 0.0 || physical_X_p == 0.0
+       || (medium->disable_reaction_shift && !medium->use_decay)) {
+      return ghl_success;
+    }
+  }
   if(physical_X_n == 0.0 && physical_X_p == 0.0) {
     return ghl_success;
   }
@@ -910,7 +1004,13 @@ static inline ghl_error_codes_t NRPyLeakage_compute_nucleon_blocking(
     if(error != ghl_success) {
       return error;
     }
-    *B_n = physical_X_n / (1.0 + (2.0 / 3.0) * fmax(neutron.eta, 0.0));
+    if(!unblocked) {
+      const double blocking = 1.0 + (2.0 / 3.0) * fmax(neutron.eta, 0.0);
+      *B_n = physical_X_n / blocking;
+      if(log_scattering != NULL && !nrpyl_isnormal(*B_n)) {
+        log_scattering[0] = log(physical_X_n) - log(blocking);
+      }
+    }
   }
   if(physical_X_p > 0.0) {
     error = nrpyl_compute_population(
@@ -918,7 +1018,13 @@ static inline ghl_error_codes_t NRPyLeakage_compute_nucleon_blocking(
     if(error != ghl_success) {
       return error;
     }
-    *B_p = physical_X_p / (1.0 + (2.0 / 3.0) * fmax(proton.eta, 0.0));
+    if(!unblocked) {
+      const double blocking = 1.0 + (2.0 / 3.0) * fmax(proton.eta, 0.0);
+      *B_p = physical_X_p / blocking;
+      if(log_scattering != NULL && !nrpyl_isnormal(*B_p)) {
+        log_scattering[1] = log(physical_X_p) - log(blocking);
+      }
+    }
   }
 
   /*
@@ -931,10 +1037,16 @@ static inline ghl_error_codes_t NRPyLeakage_compute_nucleon_blocking(
    */
   if(physical_X_n == 0.0) {
     *Y_pn = physical_X_p;
+    if(log_targets != NULL) {
+      log_targets[1] = log(physical_X_p);
+    }
     return ghl_success;
   }
   if(physical_X_p == 0.0) {
     *Y_np = physical_X_n;
+    if(log_targets != NULL) {
+      log_targets[0] = log(physical_X_n);
+    }
     return ghl_success;
   }
 
@@ -948,7 +1060,10 @@ static inline ghl_error_codes_t NRPyLeakage_compute_nucleon_blocking(
   double a = high.eta - low.eta;
 
   const double population_difference = X_high - X_low;
-  if(population_difference <= sqrt(DBL_EPSILON) * X_high) {
+  if(!unblocked && log_targets != NULL && population_difference == 0.) {
+    a = 0.0;
+  }
+  else if(population_difference <= sqrt(DBL_EPSILON) * X_high) {
     /*
      * Independent inverse-fit rounding dominates a direct subtraction as the
      * populations converge. A midpoint derivative gives the centered inverse
@@ -965,18 +1080,31 @@ static inline ghl_error_codes_t NRPyLeakage_compute_nucleon_blocking(
     const double log_midpoint_overlap
           = log_C - log_number_density + nrpyl_log_fd1h_derivative(midpoint_eta);
     const double midpoint_overlap = exp(log_midpoint_overlap);
-    if(!(midpoint_overlap > 0.0) || !robust_isfinite(midpoint_overlap)) {
-      return ghl_error_nrpyleakage_blocking;
+    if(log_targets != NULL && !unblocked && !nrpyl_isnormal(midpoint_overlap)) {
+      a = exp(log(population_difference) - log_midpoint_overlap);
     }
-    a = population_difference / midpoint_overlap;
+    else {
+      const bool valid_overlap
+            = (midpoint_overlap > 0.0) & robust_isfinite(midpoint_overlap);
+      if(!valid_overlap) {
+        return ghl_error_nrpyleakage_blocking;
+      }
+      a = population_difference / midpoint_overlap;
+    }
   }
   *eta_n_minus_eta_p = neutron_is_high ? a : -a;
+  if(unblocked) {
+    return ghl_success;
+  }
 
   double Y_high_to_low, Y_low_to_high;
   if(a == 0.0) {
     // lim_{a->0} C*J/n_b = C*F'_{1/2}(eta)/n_b.
     const double log_overlap
           = log_C - log_number_density + nrpyl_log_fd1h_derivative(high.eta);
+    if(log_targets != NULL) {
+      log_targets[0] = log_targets[1] = log_overlap;
+    }
     Y_high_to_low = exp(log_overlap);
     Y_low_to_high = Y_high_to_low;
   }
@@ -993,6 +1121,11 @@ static inline ghl_error_codes_t NRPyLeakage_compute_nucleon_blocking(
      */
     const double overlap = population_difference / (-expm1(-a));
     const double reverse_overlap = overlap * exp(-a);
+    if(log_targets != NULL) {
+      const double log_overlap = log(population_difference) - log(-expm1(-a));
+      log_targets[neutron_is_high ? 0 : 1] = log_overlap;
+      log_targets[neutron_is_high ? 1 : 0] = log_overlap - a;
+    }
     Y_high_to_low = overlap;
     Y_low_to_high = reverse_overlap;
   }
@@ -1007,6 +1140,22 @@ static inline ghl_error_codes_t NRPyLeakage_compute_nucleon_blocking(
 
   return nrpyl_validate_blocking_outputs(
         physical_X_n, physical_X_p, *B_n, *B_p, Y_np, Y_pn);
+}
+
+/** The blocking-only path needs no copies of the normalized fractions. */
+static inline ghl_error_codes_t NRPyLeakage_compute_nucleon_blocking(
+      const double rho_cgs,
+      const double T,
+      const double X_n,
+      const double X_p,
+      double *restrict B_n,
+      double *restrict B_p,
+      double *restrict Y_np,
+      double *restrict Y_pn,
+      double *restrict eta_n_minus_eta_p) {
+  return nrpyl_prepare_nucleon_targets(
+        NULL, rho_cgs, T, X_n, X_p, B_n, B_p, Y_np, Y_pn, eta_n_minus_eta_p, NULL, NULL,
+        NULL, NULL);
 }
 
 #endif // NRPYLEAKAGE_NUCLEON_BLOCKING_H_

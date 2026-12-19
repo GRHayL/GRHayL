@@ -10,6 +10,9 @@ on:
   schedule:
     - cron: '33 15 1,15 * *'
 
+env:
+  LLVM_PROFILE_FILE: ${{ github.workspace }}/coverage-profiles/%m.profraw
+
 jobs:
   ET-Legacy:
     strategy:
@@ -110,6 +113,10 @@ jobs:
           done
       - name: Run con2prim unit test for ${{ matrix.test-function }} function
         run: LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_${{ matrix.test-function }}
+      - name: Run NRPyLeakage tests without HDF5
+        if: ${{ matrix.test-function == 'c2p_nn_guess' && matrix.os == 'ubuntu-24.04' }}
+        run: |
+          LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH:-}" bash .github/run_nrpyleakage_tests.sh disabled enabled
       - name: Generate coverage report
         uses: ./.github/actions/code-coverage
         with:
@@ -263,6 +270,15 @@ jobs:
       matrix:
         test-function: [nrpyleakage_optically_thin_gas, nrpyleakage_constant_density_sphere, nrpyleakage_luminosities]
         os: [ubuntu-22.04, ubuntu-24.04]
+        include:
+          - test-function: nrpyleakage_luminosities
+            os: ubuntu-24.04
+            # These tests exercise inline code that the library alone misses.
+            coverage-objects: |
+              ./test/unit_test_nrpyleakage_interactions
+              ./test/unit_test_nrpyleakage_material_rates
+              ./test/unit_test_nrpyleakage_nc_recoil
+              ./test/unit_test_nrpyleakage_physics
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -272,18 +288,27 @@ jobs:
         with:
           compiler: 'clang'
       - name: Compile GRHayL
+        if: matrix.test-function != 'nrpyleakage_optically_thin_gas'
         uses: ./.github/actions/compile_GRHayL
         with:
           compiler: 'clang'
-      - name: Run table-free neutrino physics checks
+      - name: Compile GRHayL without NC recoil form factors
         if: matrix.test-function == 'nrpyleakage_optically_thin_gas'
         run: |
-          LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_nrpyleakage_physics
-          LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_nrpyleakage_classifier_fallback
+          CC=clang ./configure --disable-nc-grey-recoil-form-factors --prefix="$PWD" \
+            --cflags='-fprofile-instr-generate -fcoverage-mapping'
+          make tests install
+      - name: Run standalone NRPyLeakage tests
+        if: matrix.test-function == 'nrpyleakage_optically_thin_gas' || (matrix.test-function == 'nrpyleakage_luminosities' && matrix.os == 'ubuntu-24.04')
+        env:
+          NC_RECOIL: ${{ matrix.test-function == 'nrpyleakage_optically_thin_gas' && 'disabled' || 'enabled' }}
+        run: |
+          LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH:-}" bash .github/run_nrpyleakage_tests.sh enabled "$NC_RECOIL"
       - name: Copy test data to working directory
         run: |
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/Neutrinos/${{ matrix.test-function }}_unperturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/Neutrinos/${{ matrix.test-function }}_perturbed.bin
+          testdata_ref=$(cat .github/neutrino-replay-testdata-ref)
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/Neutrinos/${{ matrix.test-function }}_unperturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/Neutrinos/${{ matrix.test-function }}_perturbed.bin"
           curl -f --retry 5 -O https://stellarcollapse.org/EOS/SLy4_3335_rho391_temp163_ye66.h5.bz2 && bunzip2 SLy4_3335_rho391_temp163_ye66.h5.bz2
       - name: Run neutrinos unit test for ${{ matrix.test-function }} function
         run: |
@@ -293,6 +318,7 @@ jobs:
         uses: ./.github/actions/code-coverage
         with:
           compiler: 'clang'
+          extra-objects: ${{ matrix.coverage-objects }}
 
   con-to-prim-tabulated:
     strategy:
@@ -372,7 +398,7 @@ jobs:
       - name: Run unit test for error-catching
         run: |
           export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib
-          for i in {0..90}; do
+          for i in {0..94}; do
             if ./test/unit_test_code_error "$i"; then
               echo "Failed to fail!"
               exit 1

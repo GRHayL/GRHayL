@@ -44,14 +44,23 @@ Evidence (descriptive behavior): `NRPyEOS_tabulated_compute_Ye_of_rho_beq_consta
 
 Nucleon blocking and transition overlaps do not consume raw `mu_n` or `mu_p`; instead, `NRPyLeakage_nucleon_blocking.h` inverts free populations `X_n` and `X_p` with a common bare nucleon mass to obtain kinetic degeneracies $\eta_n, \eta_p$, evaluates close-population subtractions using Sterbenz's exact-subtraction theorem, and supplies the shared reaction-energy shift $q = \widehat\mu - T(\eta_n - \eta_p)$ to paired charged-current emission and absorption moments. See [Nucleon Blocking And EOS Conventions](nucleon-blocking-and-eos-conventions.md) for the complete blocking derivation, detailed-balance pairing, producer-energy conventions, and BNS_NURATES/DD2 dense-matter qualification, and [StellarCollapse Table Adapter](../eos/stellarcollapse-table-adapter.md#producer-chemical-potential-energy-references) for legacy SLy4 vs. CompOSE SRO-141 zero points.
 
-No physical clamp is applied to $q$ or $q/T$ because the current EOS callback supplies no mean-field bound; large finite $|q/T|$ remains a conditioning limit. Normalized absorption can divide two representable subnormal Fermi moments, so supported builds require IEEE gradual underflow (`configure` enforces `-no-ftz` on Intel LLVM and probes subnormal behavior); flushing either operand to zero alters a finite physical ratio before final-output sanitization can detect it.
+The EOS callback supplies no mean-field bound on $q$ or $q/T$. Large finite $|q/T|$ can still cause loss of precision. For a positive neutrino threshold $a$, when the shifted fugacity $\exp(\eta_\nu-a)$ falls below the smallest normal double, absorption uses the Boltzmann limit for the shifted moments. For $\eta_\nu < -40$ the common fugacity cancels analytically. Otherwise the unshifted Fermi integrals supply the normalization. At zero threshold, leakage retains the direct ratio while the common fugacity remains representable. The material-rate calls recompute absorption in logarithms when a positive subnormal $F_2$ can distort that ratio. Gradual underflow remains necessary for representable subnormal rates and populations.
+
+Evidence (descriptive behavior): `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_beta_absorption_moments_with_fermi`; corroboration: `unit_test_nrpyleakage_physics.c::check_strongly_blocked_channel_limit`.
 
 Adapter validation must check all six callback outputs in declaration order, `mu_e / T`, `(mu_e - muhat) / T`, and the derived blocking populations against known thermodynamic states before comparing final rates or opacities. Matching pressure and internal energy alone does not validate the leakage EOS boundary, and matching raw `mu_n/T` or `mu_p/T` no longer tests active blocking.
 
 Evidence (descriptive behavior): `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_population`.
 
+### Composition For Optional Nuclear Targets
+
+The six-output chemistry callback still supplies the free populations and chemical potentials. For the optional coherent terms, pass the nuclear composition separately in `ghl_nrpyleakage_medium` using data from the same EOS state. Heavy scattering uses the representative heavy mass fraction, with mean mass and charge required when that fraction is positive. Alpha scattering uses the alpha mass fraction. [Composition fields](../../../GRHayL/include/ghl_nrpyleakage_medium.h) · [Selections and examples](api-and-data.md#interaction-selection)
+
+Evidence (descriptive behavior): `ghl_nrpyleakage_medium.h::ghl_nrpyleakage_medium`.
+
 ## Sources
 
+- [unit_test_nrpyleakage_physics.c](../../../Unit_Tests/unit_test_nrpyleakage_physics.c) - Strongly blocked channel limit
 - [GRHayL/include/ghl_eos_functions_declaration.h](../../../GRHayL/include/ghl_eos_functions_declaration.h) - `ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T`
 - [GRHayL/include/ghl_eos_functions.h](../../../GRHayL/include/ghl_eos_functions.h) - tabulated EOS dispatch declarations
 - [GRHayL/include/ghl_nrpyleakage.h](../../../GRHayL/include/ghl_nrpyleakage.h) - `NRPyLeakage_Q_npmass`, `NRPyLeakage_ZL_Q_npmass`
@@ -62,6 +71,7 @@ Evidence (descriptive behavior): `NRPyLeakage_nucleon_blocking.h::nrpyl_compute_
 - [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h) - `NRPyLeakage_compute_nucleon_blocking`, Sterbenz subtraction, shifted moments
 - [StellarCollapse EOS Table Documentation](https://stellarcollapse.org/equationofstate.html) - `mu_e` rest-mass convention and LS `munu` warning
 - [O2scl eos_sn_oo Reference](https://awsteiner.org/code/o2scl/html/class/eos_sn_oo.html) - O'Connor-Ott table chemical-potential conventions
+- [Composition fields](../../../GRHayL/include/ghl_nrpyleakage_medium.h)
 
 ## See Also
 

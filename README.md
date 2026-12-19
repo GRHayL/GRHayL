@@ -3,11 +3,11 @@
 ---
 
 [![Ubuntu-gcc](https://github.com/GRHayL/GRHayL/actions/workflows/github-actions-Ubuntu-gcc.yml/badge.svg)](https://github.com/GRHayL/GRHayL/actions/workflows/github-actions-Ubuntu-gcc.yml)
-[![Ubuntu-intel](https://github.com/GRHayL/GRHayL/actions/workflows/github-actions-Ubuntu-intel.yml/badge.svg)](https://github.com/GRHayL/GRHayL/actions/workflows/github-actions-Ubuntu-intel.yml)
-[![Ubuntu-clang](https://github.com/GRHayL/GRHayL/actions/workflows/github-actions-Ubuntu-clang.yml/badge.svg)](https://github.com/GRHayL/GRHayL/actions/workflows/github-actions-Ubuntu-clang.yml)
-[![MacOS-gcc](https://github.com/GRHayL/GRHayL/actions/workflows/github-actions-MacOS-gcc.yml/badge.svg)](https://github.com/GRHayL/GRHayL/actions/workflows/github-actions-MacOS-gcc.yml)
 [![MacOS-clang](https://github.com/GRHayL/GRHayL/actions/workflows/github-actions-MacOS-clang.yml/badge.svg)](https://github.com/GRHayL/GRHayL/actions/workflows/github-actions-MacOS-clang.yml)
 [![codecov](https://codecov.io/gh/GRHayL/GRHayL/branch/main/graph/badge.svg)](https://codecov.io/gh/GRHayL/GRHayL)
+
+Ubuntu-gcc also reports the Ubuntu Clang, Ubuntu Intel and macOS GCC results
+when those jobs run. MacOS-clang runs independently.
 
 The General Relativistic Hydrodynamic Library (GRHayL) is an infrastructure-agnostic
 magnetohydrodynamics code library designed for modular development of GRMHD code.
@@ -22,6 +22,14 @@ infrastructure-agnostic functions for computing quantities for GRMHD simulations
 
 More information about the details of the library functions are provided in the
 [online wiki](https://github.com/GRHayL/GRHayL/wiki).
+
+### Standalone NRPyLeakage interactions
+
+NRPyLeakage supports optional coherent nuclear scattering, free-nucleon recoil,
+static blocking, shifted capture, and explicit grey pair sources. It also
+provides local material coefficients for a caller's transport scheme.
+[Interaction options and API examples](wiki/gems/neutrinos/api-and-data.md#interaction-selection) ·
+[TestData and reference tests](Unit_Tests/nrpyleakage_reference/README.md)
 
 ## Building and Installing `GRHayL`
 

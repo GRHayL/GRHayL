@@ -93,7 +93,7 @@ download_test_data ET_Legacy/ET_Legacy_flux_source_output_pert.bin
 ./test/unit_test_ET_Legacy_reconstruction
 ./test/unit_test_ET_Legacy_flux_source
 
-# These coupled fixtures must match the generator replay and CI consumers.
+# Use the same files for local and CI comparisons with the generated data.
 con2prim_testdata_ref=$(cat .github/con2prim-testdata-ref)
 test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}"
 download_test_data con2prim/metric_Bfield_initial_data.bin
@@ -153,6 +153,8 @@ download_test_data reconstruction/PLM_reconstruction_output_pert.bin
 download_file https://stellarcollapse.org/EOS/SLy4_3335_rho391_temp163_ye66.h5.bz2
 decompress_bz2 SLy4_3335_rho391_temp163_ye66.h5.bz2
 
+neutrino_testdata_ref=$(cat .github/neutrino-replay-testdata-ref)
+test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/${neutrino_testdata_ref}"
 download_test_data Neutrinos/nrpyleakage_optically_thin_gas_unperturbed.bin
 download_test_data Neutrinos/nrpyleakage_optically_thin_gas_perturbed.bin
 
@@ -162,8 +164,7 @@ download_test_data Neutrinos/nrpyleakage_constant_density_sphere_perturbed.bin
 download_test_data Neutrinos/nrpyleakage_luminosities_unperturbed.bin
 download_test_data Neutrinos/nrpyleakage_luminosities_perturbed.bin
 
-./test/unit_test_nrpyleakage_physics
-./test/unit_test_nrpyleakage_classifier_fallback
+bash .github/run_nrpyleakage_tests.sh enabled enabled
 ./test/unit_test_nrpyleakage_optically_thin_gas SLy4_3335_rho391_temp163_ye66.h5 1
 ./test/unit_test_nrpyleakage_constant_density_sphere SLy4_3335_rho391_temp163_ye66.h5 1
 ./test/unit_test_nrpyleakage_luminosities SLy4_3335_rho391_temp163_ye66.h5 1
@@ -198,7 +199,7 @@ code_error_workdir=$(mktemp -d)
 created_directories+=("$code_error_workdir")
 ln -s "$repo_root/SLy4_3335_rho391_temp163_ye66.h5" \
   "$code_error_workdir/SLy4_3335_rho391_temp163_ye66.h5"
-for i in {0..90}; do
+for i in {0..94}; do
   if (cd "$code_error_workdir" && "$repo_root/test/unit_test_code_error" "$i"); then
     echo "Failed to fail!"
     exit 1

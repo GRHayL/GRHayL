@@ -15,7 +15,7 @@ Every standalone C unit-test driver (`Unit_Tests/unit_test_*.c`) and CompOSE Pyt
 | --- | --- | --- |
 | `unit_test_grhayl_core_test_suite.c` | Core EOS bounds, constant atm, 4D metric helpers, ADM det, C2P names. | Default; [Core Tests](../core/tests-and-reference-data.md) |
 | `unit_test_compute_conservs_and_Tmunu.c` | Conservative vars and covariant `T_{\mu\nu}` replay. | Default; [Core Tests](../core/tests-and-reference-data.md) |
-| `unit_test_code_error.c` | Expected-failure error keys `0`–`90` (`ghl_abort_if_error`). | Default (no-HDF5 skips); [Error Keys](expected-failure-and-error-keys.md) |
+| `unit_test_code_error.c` | Expected-failure keys 0–94. | Default build with HDF5-only keys skipped in table-free builds. [Error Keys](expected-failure-and-error-keys.md) |
 | `unit_test_apply_conservative_limits.c` | Con2Prim conservative floors (`tau_fix`, limits). | Default; [Con2Prim Tests](../gems/con2prim/tests-and-reference-data.md) |
 | `unit_test_enforce_primitive_limits_and_compute_u0.c` | Primitive floors/ceilings and direct `u0` limiter cases. | Default; [Con2Prim Tests](../gems/con2prim/tests-and-reference-data.md) |
 | `unit_test_con2prim_multi_method_hybrid.c` | Hybrid multi-method C2P and `ghl_guess_primitives` replay. | Default; [Con2Prim Tests](../gems/con2prim/tests-and-reference-data.md) |
@@ -41,6 +41,11 @@ Every standalone C unit-test driver (`Unit_Tests/unit_test_*.c`) and CompOSE Pyt
 | --- | --- | --- |
 | `unit_test_nrpyleakage_physics.c` | Table-free blocking, Fermi, detailed-balance, stencil checks. | Default + no-HDF5; [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md) |
 | `unit_test_nrpyleakage_classifier_fallback.c` | Portable finite/Inf/NaN classifier value matrix. | Default + no-HDF5; [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md) |
+| `unit_test_nrpyleakage_archived_kernels.c` | Archived interaction reference data. | Default + no-HDF5. [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md#focused-tests) |
+| `unit_test_nrpyleakage_interactions.c` | Channel selection and pair exchange. | Default + no-HDF5. [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md#focused-tests) |
+| `unit_test_nrpyleakage_legacy_rates.c` | Raw rates and masks. | Default + no-HDF5. [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md#focused-tests) |
+| `unit_test_nrpyleakage_material_rates.c` | LTE rates, scattering and decay. | Default + no-HDF5. [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md#focused-tests) |
+| `unit_test_nrpyleakage_nc_recoil.c` | Recoil tables and domain checks. | Default + no-HDF5. [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md#focused-tests) |
 | `unit_test_nrpyleakage_optically_thin_gas.c` | Optically thin leakage evolution + RK lookup fault checks. | HDF5 (SLy4); [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md) |
 | `unit_test_nrpyleakage_constant_density_sphere.c` | Sphere opacities, optical-depth iteration, neighbor gather. | HDF5 (SLy4); [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md) |
 | `unit_test_nrpyleakage_luminosities.c` | Fermi branch checks and neutrino luminosity replay. | HDF5 (SLy4); [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md) |

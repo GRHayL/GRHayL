@@ -4,6 +4,9 @@ inputs:
   compiler:
     description: compiler for test
     required: true
+  extra-objects:
+    description: Additional executables containing instrumented header code (one per line)
+    default: ''
 
 runs:
   using: "composite"
@@ -20,17 +23,18 @@ runs:
         fi
       shell: bash
 
-    # This still doesn't generate expected cov. files
     - if: runner.os == 'Linux' && inputs.compiler == 'clang'
+      env:
+        EXTRA_OBJECTS: ${{ inputs.extra-objects }}
+        DEBUGINFOD_URLS: ''
       run: |
-        LLVM_PROFDATA="$(ls /usr/bin/llvm-profdata-* | sort -V | tail -n 1)"
-        LLVM_COV="$(ls /usr/bin/llvm-cov-* | sort -V | tail -n 1)"
-
-        test -x "$LLVM_PROFDATA"
-        test -x "$LLVM_COV"
-
-        "$LLVM_PROFDATA" merge -sparse default.profraw -o coverage.profdata
-        "$LLVM_COV" export ./build/lib/libghl.so -instr-profile=coverage.profdata -format=lcov > coverage.lcov
+        version=$(clang -dumpversion)
+        "llvm-profdata-${version%%.*}" merge -sparse coverage-profiles/*.profraw -o coverage.profdata
+        objects=()
+        while IFS= read -r file; do
+          [[ -n "$file" ]] && objects+=(-object "$file")
+        done <<< "$EXTRA_OBJECTS"
+        "llvm-cov-${version%%.*}" export ./build/lib/libghl.so "${objects[@]}" -instr-profile=coverage.profdata -format=lcov > coverage.lcov
       shell: bash
 
     # Try Intel's codecov tool? Not sure if this is compatible with gcovr

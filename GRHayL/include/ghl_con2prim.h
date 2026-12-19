@@ -47,8 +47,8 @@ typedef struct ghl_con2prim_diagnostics {
  * @brief Legacy Palenzuela workspace retained for source and ABI compatibility.
  *
  * The implementation uses private workspace types from Con2Prim/roots.h.
- * No supported solver API consumes this type; external users may retain its
- * existing layout without relying on it as the solver's active workspace.
+ * No supported solver takes this type as an argument. Existing code can use its
+ * layout without relying on it as the solver's active workspace.
  */
 typedef struct ghl_palenzuela_quantities {
   double q, r, s, t, D, Y_e, S;
@@ -139,7 +139,7 @@ void ghl_compute_conservs(
 /**
  * @ingroup Con2Prim
  * @brief Recover hybrid primitives using the configured primary and backup methods.
- * See the common input, output, and initialization contract in @ref Con2Prim.
+ * See @ref Con2Prim for the inputs, outputs and initialization requirements.
  * @return ghl_success on recovery; otherwise the last attempted method's
  *         error, or ghl_error_invalid_c2p_key for an unsupported selection.
  */
@@ -155,7 +155,7 @@ ghl_error_codes_t ghl_con2prim_hybrid_multi_method(
 /**
  * @ingroup Con2Prim
  * @brief Recover tabulated primitives using configured methods and optional NN guesses.
- * See the common input, output, and initialization contract in @ref Con2Prim.
+ * See @ref Con2Prim for the inputs, outputs and initialization requirements.
  * @return ghl_success on recovery; otherwise the last attempted method's
  *         error, or ghl_error_invalid_c2p_key for an unsupported selection.
  *         Without HDF5, returns ghl_error_used_disabled_hdf5.
@@ -172,7 +172,7 @@ ghl_error_codes_t ghl_con2prim_tabulated_multi_method(
 /**
  * @ingroup Con2Prim
  * @brief Dispatch a single hybrid recovery method on undensitized conservatives.
- * See the common input, output, and initialization contract in @ref Con2Prim.
+ * See @ref Con2Prim for the inputs, outputs and initialization requirements.
  * @return ghl_success on recovery; otherwise the selected method's
  *         error, or ghl_error_invalid_c2p_key for an unsupported selection.
  */
@@ -189,7 +189,7 @@ ghl_error_codes_t ghl_con2prim_hybrid_select_method(
 /**
  * @ingroup Con2Prim
  * @brief Dispatch a single tabulated recovery method on undensitized conservatives.
- * See the common input, output, and initialization contract in @ref Con2Prim.
+ * See @ref Con2Prim for the inputs, outputs and initialization requirements.
  * @return ghl_success on recovery; otherwise the selected method's
  *         error, or ghl_error_invalid_c2p_key for an unsupported selection.
  *         Without HDF5, returns ghl_error_used_disabled_hdf5.
@@ -474,7 +474,7 @@ void ghl_tabulated_primitive_guess_from_x(
 /**
  * @ingroup Con2Prim
  * @brief EOS-selected multi-method driver; initialize EOS dispatch before use.
- * Accepts undensitized conservatives under the common @ref Con2Prim contract.
+ * Pass undensitized conservative variables as described in @ref Con2Prim.
  */
 extern ghl_error_codes_t (*ghl_con2prim_multi_method)(
       const ghl_parameters *restrict params,
@@ -549,7 +549,7 @@ struct ghl_c2p_nn_model {
 };
 
 /** @ingroup c2p_guess
- * Informational version for the expected HDF5 schema/output-kind semantics.
+ * Version of the expected HDF5 layout and output variable definitions.
  * The current loader validates fields but does not negotiate this value from
  * an on-disk version dataset. */
 #define GHL_NN_C2P_API_VERSION 4u

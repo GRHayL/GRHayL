@@ -1,11 +1,11 @@
 # Expected Failure And Error Keys
 
-> Inverted exit-code protocol, `GHL_DISABLE_HDF5` skip sets, and subsystem key ranges (`0`–`90`) in `Unit_Tests/unit_test_code_error.c`. · Status: confirmed
+> Inverted exit-code protocol, `GHL_DISABLE_HDF5` skip sets, and subsystem key ranges (`0`–`94`) in `Unit_Tests/unit_test_code_error.c`. · Status: confirmed
 > Up: [Tests](index.md)
 
 ## Summary
 
-`Unit_Tests/unit_test_code_error.c` verifies GRHayL error-code paths over integer keys `0`–`90` using an inverted process-status protocol: matched errors exit nonzero through `ghl_abort_if_error`, whereas unexpected internal setup failures exit `0` so `.github/run_tests.sh` reports `Failed to fail!`. Under `GHL_DISABLE_HDF5`, HDF5-dependent keys exit as expected skips rather than running tabulated code.
+`Unit_Tests/unit_test_code_error.c` verifies GRHayL error-code paths over integer keys `0`–`94` using an inverted process-status protocol: matched errors exit nonzero through `ghl_abort_if_error`, whereas unexpected internal setup failures exit `0` so `.github/run_tests.sh` reports `Failed to fail!`. Under `GHL_DISABLE_HDF5`, HDF5-dependent keys exit as expected skips rather than running tabulated code.
 
 ## Detail
 
@@ -13,10 +13,10 @@
 
 Claim status: contested; contradiction: CONTR-0010. See [CONTR-0010](../contradictions.md#contr-0010).
 
-`.github/run_tests.sh` runs `unit_test_code_error` over keys `0..90` inside a private `code_error_workdir` removed on `EXIT`. Inside `unit_test_code_error.c`:
+`.github/run_tests.sh` runs `unit_test_code_error` over keys `0..94` inside a private `code_error_workdir` removed on `EXIT`. Inside `unit_test_code_error.c`:
 - `expect_error_code(...)` compares the produced `ghl_error_codes_t` against the expected code, then invokes `ghl_abort_if_error(error)` for nonzero termination (the test does not assert emitted message strings).
 - `pass_test(...)` exits nonzero for intended expected-error or skip outcomes; `fail_test(...)` exits `0` on unexpected internal setup failures (such as common hybrid setup failure, key `33` returning non-`NULL`, or key `80` prerequisite failure) so the outer runner fails the key.
-- Keys `86`–`88` pass enum values directly (`ghl_abort_if_error` coverage for NRPyLeakage blocking/nonfinite errors and `ghl_error_invalid_hlle_wavespeeds`) rather than invoking the producing physics routines.
+- Keys `86`–`88` and `91`–`94` pass enum values to `expect_error_code` to exercise `ghl_abort_if_error` directly.
 - Under `GHL_DISABLE_HDF5`, keys `6..32`, `34..60`, `63`, `66`, `69..85`, and `89..90` take expected-skip exits.
 
 Evidence (descriptive behavior): `unit_test_code_error.c::expect_error_code`; corroboration: `unit_test_code_error.c::fail_test` and `run_tests.sh::Failed to fail!`.
@@ -36,10 +36,11 @@ Evidence (descriptive behavior): `unit_test_code_error.c::expect_error_code`; co
 | `83..85` | `ghl_c2p_nn_load_hdf5` null EOS (`83`), empty path (`84`), and `enable_neural_net_c2p` on `SLy4` lacking `grhayl_nn_c2p` (`85`). | [Neural-Network Primitive Guess](../gems/con2prim/neural-network-primitive-guess.md) |
 | `86..88` | Direct enum abort checks for NRPyLeakage blocking/nonfinite errors (`86`, `87`) and `ghl_error_invalid_hlle_wavespeeds` (`88`). | [Errors, IO, Debug, And Utilities](../core/errors-io-debug-utilities.md) |
 | `89`, `90` | Tabulated `ghl_tabulated_Newman1D_energy` (`89`) and `ghl_tabulated_Palenzuela1D_energy` (`90`) returning `ghl_error_table_bisection` on over-range `tau`. | [Recovery Flow](../gems/con2prim/recovery-flow.md) |
+| `91..94` | Missing composition, invalid medium, invalid pair data and pair number overflow. | [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md) |
 
 ## Sources
 
-- [Unit_Tests/unit_test_code_error.c](../../Unit_Tests/unit_test_code_error.c) - keys `0`–`90`, `expect_error_code`, `pass_test`, `fail_test`, `GHL_DISABLE_HDF5` skips
+- [Unit_Tests/unit_test_code_error.c](../../Unit_Tests/unit_test_code_error.c) - keys `0`–`94`, `expect_error_code`, `pass_test`, `fail_test`, `GHL_DISABLE_HDF5` skips
 - [.github/run_tests.sh](../../.github/run_tests.sh) - `code_error_workdir` loop and `Failed to fail!` check
 
 ## See Also

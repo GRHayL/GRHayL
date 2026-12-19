@@ -8,7 +8,7 @@ Active source discrepancies and unreconciled drift are tracked below. Recording 
 
 - Follow [KB Rules](SCHEMA.md#contradiction-rules): keep only `contested` and `stale` claims in `## Register`, paired with `### CONTR-XXXX` subsections and literal inline markers (`Claim status: contested; contradiction: CONTR-0001.` or `stale`) on every affected leaf.
 - Look up one entry with `rg -n -F '| CONTR-0001 |' wiki/contradictions.md` and read its `### CONTR-XXXX` subsection.
-- Retire resolved entries in the resolving commit once affected leaves are reconciled and all `#contr-*` links are removed. Retired IDs: none.
+- Retire resolved entries in the resolving commit once affected leaves are reconciled and all `#contr-*` links are removed. Retired IDs: CONTR-0007.
 
 ## Register
 
@@ -19,8 +19,7 @@ Active source discrepancies and unreconciled drift are tracked below. Recording 
 | CONTR-0003 | contested | [Ref](tests/reference-data-and-test-drivers.md), [Run](tests/runner-and-build-outputs.md), [ET](tests/et-legacy-comparison.md) | `Test_Data` vs `TestData`. |
 | CONTR-0004 | contested | [RefData](tests/reference-data-and-test-drivers.md); [ET](tests/et-legacy-comparison.md) | `README.md` states fixed `input * (1 + 1e-14)`; `data_gen/*.c` use test-specific random scales. |
 | CONTR-0005 | contested | [CI](architecture/ci-workflows.md); [GRHayLib](implementations/grhaylib-verification.md) | Ubuntu-GCC `paths-ignore` omits `implementations/**` unlike peers; ignores absent `Makefile_old`. |
-| CONTR-0006 | contested | [CI Workflows](architecture/ci-workflows.md) | Coverage action runs on Ubuntu clang (missing-file comment) and commented Intel/macOS-GCC collection bodies. |
-| CONTR-0007 | contested | [CI Workflows](architecture/ci-workflows.md) | `compile_GRHayL/action.yml` has unmatched macOS GCC quote and repeated clang `--cflags` overwritten by `configure`. |
+| CONTR-0006 | contested | [CI Workflows](architecture/ci-workflows.md) | Selected Intel and macOS GCC jobs invoke the coverage action despite commented collection steps. |
 | CONTR-0008 | contested | [CI Workflows](architecture/ci-workflows.md) | Ubuntu-GCC `codecov-finalize` polls recent peer runs without checking peer presence, conclusions, or uploads. |
 | CONTR-0009 | contested | [Atmosphere](gems/atmosphere.md); [API](architecture/public-api-map.md) | `ghl_set_prims_to_radial_falloff_atm` is declared with incomplete source, omitted from manifest/tests. |
 | CONTR-0010 | contested | [TabLayout](gems/eos/tabulated-table-layout.md); [Errors](tests/expected-failure-and-error-keys.md) | `unit_test_code_error.c` reinitializes one live `tab_eos` without freeing table memory. |
@@ -69,19 +68,11 @@ Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::Makefile_old`; corrobora
 
 ### CONTR-0006
 
-- Competing sources & authority: `.github/workflows/github-actions-*.yml` invoking `.github/actions/code-coverage/action.yml` on Ubuntu clang, selected Ubuntu Intel, and macOS GCC jobs versus active Linux clang `llvm-profdata`/`llvm-cov` steps carrying a missing-file comment and commented-out Intel/macOS collection bodies inside `code-coverage/action.yml`. Action shell steps decide actual collection; [CI Workflows](architecture/ci-workflows.md) is `contested`.
+- Competing sources & authority: `.github/workflows/github-actions-*.yml` invoking `.github/actions/code-coverage/action.yml` on selected Ubuntu Intel and macOS GCC jobs versus commented collection commands for those targets in `code-coverage/action.yml`. Linux Clang actively runs `llvm-profdata` and `llvm-cov`. Action shell steps decide actual collection; [CI Workflows](architecture/ci-workflows.md) is `contested`.
 - Recheck trigger: edits to `.github/actions/code-coverage/action.yml` or coverage job steps in `.github/workflows/github-actions-*.yml`.
 - Resolution check: inspect `code-coverage/action.yml` and every workflow job invoking it, verifying active collection commands or removal of no-op invocations.
 
 Evidence (CI behavior): `.github/actions/code-coverage/action.yml::codecov/codecov-action@v5`; corroboration: `github-actions-MacOS-gcc.yml`.
-
-### CONTR-0007
-
-- Competing sources & authority: `.github/actions/compile_GRHayL/action.yml` macOS GCC `CC` command substitution (unmatched quote in `egrep`) and repeated macOS clang `--cflags` arguments versus `configure` retaining only the final `--cflags` value. `configure` and shell syntax decide actual execution; [CI Workflows](architecture/ci-workflows.md) is `contested`.
-- Recheck trigger: edits to `.github/actions/compile_GRHayL/action.yml` or `configure` `--cflags` parsing.
-- Resolution check: inspect macOS GCC quoting and clang `--cflags` consolidation in `.github/actions/compile_GRHayL/action.yml` and confirm `configure` preserves all intended flags.
-
-Evidence (CI behavior): `.github/actions/compile_GRHayL/action.yml::--cflags`; corroboration: `configure::--cflags`.
 
 ### CONTR-0008
 

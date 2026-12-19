@@ -79,6 +79,10 @@ typedef enum {
   ghl_error_invalid_eos_parameters,
   ghl_error_invalid_eos_table,
   ghl_error_invalid_hlle_wavespeeds,
+  ghl_error_nrpyleakage_medium_unavailable,
+  ghl_error_nrpyleakage_medium_invalid,
+  ghl_error_nrpyleakage_pair_invalid,
+  ghl_error_nrpyleakage_pair_number_range,
 } ghl_error_codes_t;
 
 typedef enum {
@@ -357,7 +361,7 @@ ghl_error_codes_t ghl_initialize_hybrid_eos(
  * before reinitializing it or switching families. In HDF5-enabled builds this
  * low-level initializer requires tabulated dispatch to have been installed with
  * ghl_initialize_eos_functions(ghl_eos_tabulated); the functions-and-params
- * wrapper performs that step. Without HDF5, the initializer instead publishes
+ * wrapper performs that step. Without HDF5, the initializer sets eos to
  * an allocation-free empty object and returns ghl_error_used_disabled_hdf5.
  */
 ghl_error_codes_t ghl_initialize_tabulated_eos(
@@ -400,7 +404,7 @@ ghl_error_codes_t ghl_initialize_hybrid_eos_functions_and_params(
 /**
  * In HDF5-enabled builds, install tabulated dispatch and initialize a fresh,
  * non-owning EOS object. On failure, eos is an empty object tagged
- * ghl_eos_tabulated. Without HDF5, publish that empty object and return
+ * ghl_eos_tabulated. Without HDF5, set eos to that empty object and return
  * ghl_error_used_disabled_hdf5 without installing dispatch.
  */
 ghl_error_codes_t ghl_initialize_tabulated_eos_functions_and_params(

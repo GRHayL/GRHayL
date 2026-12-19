@@ -60,8 +60,10 @@ help_message()
     cat <<EOF
 This is the configuration script for GRHayL
 Syntax: ./configure [-h,--help] [-l,--license] [-r,--reconfigure] [-s,--silent]
-                    [--noomp] [--disable-hdf5] [--prefix=<dir>] [--builddir=<dir>]
+                    [--noomp] [--disable-hdf5] [--prefix=<dir>]
+                    [--builddir=<dir>]
                     [--buildtype=<type>] [--cflags="<flag1> <flag2>..."]
+                    [--enable-nc-grey-recoil-form-factors|--disable-nc-grey-recoil-form-factors]
                     [--clibs="<lib1> <lib2>..."] [--hdf5dir=<dir>]
                     [--hdf5inc=<dir>] [--hdf5lib=<dir>]
 Options:'
@@ -72,6 +74,10 @@ Options:'
     -s,--silent         Generate a less verbose Makefile
     --noomp             Disables OpenMP flags when linking unit tests
     --disable-hdf5      Disables HDF5; for now this means no tabulated EOS
+    --enable-nc-grey-recoil-form-factors
+                        Builds support for momentum-dependent NC recoil and weak magnetism (default)
+    --disable-nc-grey-recoil-form-factors
+                        Disables NC recoil and weak magnetism
     --prefix            Installation directory
     --builddir          Build directory (default build)
     --buildtype         Build type (default debug-opt). Supported values:
@@ -429,6 +435,7 @@ hdf5dir=""
 hdf5inc=""
 hdf5lib=""
 useomp=1
+nc_recoil_form_factors=1
 
 while [ $# -gt 0 ]; do
     case $1 in
@@ -453,6 +460,8 @@ while [ $# -gt 0 ]; do
         -s|--silent) silent=1;;
         --noomp) ompcflag=""; useomp=0;;
         --disable-hdf5) usehdf5=0;;
+        --enable-nc-grey-recoil-form-factors) nc_recoil_form_factors=1;;
+        --disable-nc-grey-recoil-form-factors) nc_recoil_form_factors=0;;
         --prefix=*) prefix=$(echo "$1" | cut -d= -f2);;
         --buildtype=*) buildtype=$(echo "$1" | cut -d= -f2);;
         --builddir=*) builddir=$(echo "$1" | cut -d= -f2);;
@@ -736,6 +745,29 @@ int main() {
     fi
 fi
 
+# Before glibc 2.34, the Linux test's dynamic loader calls need libdl.
+nrpyleakage_test_dl_lib=""
+nrpyleakage_test_dl_flag=""
+if [ "$unames" = "Linux" ] && [ "$usehdf5" = 1 ]; then
+    code='
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+#include <dlfcn.h>
+int main(void) {
+  return dlsym(RTLD_NEXT, "NRPyLeakage_Fermi_Dirac_integrals") == 0;
+}
+'
+    if c_compiles "$code" "$CC" " $cflags " " $clibs" "Checking NRPyLeakage test loader linkage... "; then
+        nrpyleakage_test_dl_flag="-DGHL_NRPYLEAKAGE_TEST_DLSYM"
+    elif c_compiles "$code" "$CC" " $cflags " " $clibs -ldl" "Checking NRPyLeakage test loader linkage with libdl... "; then
+        nrpyleakage_test_dl_lib="-ldl"
+        nrpyleakage_test_dl_flag="-DGHL_NRPYLEAKAGE_TEST_DLSYM"
+    else
+        echo "Skipping NRPyLeakage fault injection because dlsym and RTLD_NEXT are unavailable."
+    fi
+fi
+
 parse_mcd()
 {
     name=$(printf $2 | awk '{n=split($0, arr, "/"); print arr[n]}')
@@ -777,6 +809,9 @@ mkdir -p "${builddir}"/include/ghl
 rm -f "${builddir}"/include/ghl/*
 ln -s "$(pwd)"/GRHayL/include/*.h "${builddir}"/include/ghl
 green "DONE\n"
+if [ "$nc_recoil_form_factors" -eq 0 ]; then
+    cflags="$cflags -DNRPyLeakage_enable_nc_recoil_form_factors=0"
+fi
 printf "Creating directory $builddir/lib... "
 mkdir -p $builddir/lib
 green "DONE\n"
@@ -907,7 +942,10 @@ TEXEOBJS = ${texeobjs}
     Makefile_tests_targets="
 \$(TEXES): test/%: \$(BUILDDIR)/Unit_Tests/%.o \$(TOBJS) \$(LIBS)
 ${LINKEXE_MESSAGE}
-${TAB}${SILENT}\$(CCOMPILEOMP) \$(TOBJS) $< -o \$@ \$(LD_FLAGS) -L\$(BUILDDIR)/lib -l${libname}
+${TAB}${SILENT}\$(CCOMPILEOMP) \$(TOBJS) $< -o \$@ \$(LD_FLAGS) \$(NRPYLEAKAGE_TEST_DL_LIB) -L\$(BUILDDIR)/lib -l${libname}
+
+test/unit_test_nrpyleakage_interactions: NRPYLEAKAGE_TEST_DL_LIB = ${nrpyleakage_test_dl_lib}
+\$(BUILDDIR)/Unit_Tests/unit_test_nrpyleakage_interactions.o: CFLAGS += ${nrpyleakage_test_dl_flag}
 
 \$(TOBJS): \$(BUILDDIR)/%.o: %.c \$(INC) \$(wildcard Unit_Tests/*.h)
 ${COMPILE_MESSAGE}
@@ -1045,6 +1083,7 @@ print_info "C linking flags" "${clibs}"
 print_yes_no "OpenMP unit tests" "${useomp}"
 print_yes_no "Silent Makefile" "${silent}"
 print_yes_no "HDF5 support" "${usehdf5}"
+print_yes_no "Momentum-dependent NC recoil form factors" "${nc_recoil_form_factors}"
 
 printf "%4s%-19s : " " " "Gems found"
 ./scripts/parser awk "GRHayL/make.code.defn" "subdirs" | awk '{sub(/include /, "", $0); print}'

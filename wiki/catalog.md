@@ -47,6 +47,7 @@ Search this table with `rg -n -i -F '<term>' wiki/catalog.md` when router titles
 | [Induction Verification Workflows](gems/induction/verification-workflows.md) | Focused build and verification steps for Induction. | Induction verification, make tests, disable-hdf5 |
 | [Neutrinos API And Data](gems/neutrinos/api-and-data.md) | Radiation structs, NRPyLeakage calls, errors, HDF5. | ghl_radiation.h, ghl_nrpyleakage.h, robust_isfinite, NRPYLEAKAGE_FD_OR_RETURN |
 | [Neutrinos Physics Model And Sources](gems/neutrinos/physics-model-and-sources.md) | Grey leakage rates, [0]/[1] slots, Valencia closure. | R_source, Q_source, nue, anue, nux, 6.0/NRPyLeakage_c_light |
+| [Optional Interaction Physics](gems/neutrinos/optional-interaction-physics.md) | Coherent scattering, recoil, capture, and pairs | nuclear targets, weak magnetism, grey pair exchange |
 | [Neutrinos EOS Inputs And Chemical Potentials](gems/neutrinos/eos-inputs-and-chemical-potentials.md) | Six-output EOS callback, mu_e/muhat, munu, underflow. | muhat, mu_e, munu, NRPyLeakage_Q_npmass, gradual underflow |
 | [Nucleon Blocking And EOS Conventions](gems/neutrinos/nucleon-blocking-and-eos-conventions.md) | Density-derived blocking, expm1 overlaps, DD2 tests. | NRPyLeakage_nucleon_blocking.h, BNS_NURATES, DD2, ILEAS, FDINT |
 | [Neutrinos Implementation Flow](gems/neutrinos/implementation-flow.md) | NRPyLeakage build list, link sets, per-file C flows. | NRPyLeakage_rate_helpers.h, EnsureFinite, PathOfLeastResistance |
@@ -68,5 +69,5 @@ Search this table with `rg -n -i -F '<term>' wiki/catalog.md` when router titles
 | [Reference Data And Test Drivers](tests/reference-data-and-test-drivers.md) | Perturbation tolerances, binary replay, driver rules. | ghl_pert_test_fail, TestData |
 | [HDF5 Sample Tables](tests/hdf5-sample-tables.md) | Tracked Hempel SFHo, generated simple_table.h5, SLy4/LS220. | simple_table.h5, SLy4, LS220, HDF5 table |
 | [ET Legacy Comparison](tests/et-legacy-comparison.md) | ET_Legacy regression drivers and pinned TestData ref. | et-legacy-testdata-ref, ET_Legacy |
-| [Expected Failure And Error Keys](tests/expected-failure-and-error-keys.md) | unit_test_code_error.c keys 0..90 and error paths. | unit_test_code_error, error keys, ghl_error_codes_t |
+| [Expected Failure And Error Keys](tests/expected-failure-and-error-keys.md) | unit_test_code_error.c keys 0..94 and error paths. | unit_test_code_error, error keys, ghl_error_codes_t |
 | [Unit Test Coverage And Gap Matrix](tests/unit-test-coverage-and-gap-matrix.md) | Module-by-module test coverage and unverified gaps. | coverage matrix, test gaps, untested paths, no-HDF5 |

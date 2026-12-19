@@ -58,7 +58,7 @@ compute_rho_P_eps_T_W_entropy(
 }
 
 /* ghl_tabulated_Palenzuela1D_entropy selects the entropy callback for
- * ghl_tabulated_Palenzuela1D. See ghl_con2prim.h for the public calling contract.
+ * ghl_tabulated_Palenzuela1D. See ghl_con2prim.h for the required inputs and outputs.
  */
 ghl_error_codes_t ghl_tabulated_Palenzuela1D_entropy(
       const ghl_parameters *restrict params,
