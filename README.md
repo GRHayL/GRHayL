@@ -95,6 +95,34 @@ The tabulated HLLE symbols are retained for link compatibility, not supported
 no-HDF5 execution: they require an initialized compatible tabulated EOS
 dispatch and must not be called in a no-HDF5 build.
 
+### Static library
+
+From the repository root, run
+
+```shell
+$ ./generate_makefile.sh
+$ make
+```
+
+This builds `lib/libgrhayl.a` with the same sources, headers and compiler
+checks as `./configure`. You can still pass an HDF5 installation prefix as
+the sole argument, for example `./generate_makefile.sh /usr/local/opt/hdf5`.
+Alternatively, pass configure options such as `--disable-hdf5`. Set `CC` when
+running the script to select the compiler. To change an existing configuration,
+repeat the desired options with `-r`, for example
+`./generate_makefile.sh -r --hdf5dir=/usr/local/opt/hdf5`.
+
+If you already ran `./configure`, use `make libgrhayl` to build the archive
+directly. The script calls `./configure --static-default`, which changes what
+`make` and `make all` build. The `grhayl`, `tests`, `datagen` and `install`
+targets still use the shared library. Both `make clean` and `make veryclean`
+remove the archive and compiled outputs while keeping the configuration.
+
+When linking an application, put `lib/libgrhayl.a` after its object files,
+followed by the HDF5 libraries (for example `$(pkg-config --libs hdf5)`) and
+`-lm`. For a build without HDF5, compile the application with
+`-DGHL_DISABLE_HDF5` and omit the HDF5 libraries.
+
 ### System-wide Installation (default)
 
 As an example, suppose you wish to install `GRHayL` on your system using

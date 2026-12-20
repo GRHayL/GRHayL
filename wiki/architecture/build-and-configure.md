@@ -5,7 +5,7 @@
 
 ## Summary
 
-`configure` is the supported GRHayL build generator: it probes compiler, math, OpenMP, and HDF5 toolchains, parses recursive `GRHayL/**/make.code.defn` manifests through `scripts/parser`, symlinks public headers into `<builddir>/include/ghl`, and emits a top-level `Makefile` with `all`, `grhayl`, `tests`, `datagen`, `clean`, `realclean`, `install`, and `uninstall` targets. Repository formatting rules live in `.clang-format` and `.editorconfig`.
+`configure` is the supported GRHayL build generator: it probes compiler, math, OpenMP, and HDF5 toolchains, parses recursive `GRHayL/**/make.code.defn` manifests through `scripts/parser`, symlinks public headers into `<builddir>/include/ghl`, and emits a top-level `Makefile` with `all`, `grhayl`, `libgrhayl`, `tests`, `datagen`, `clean`, `veryclean`, `realclean`, `install`, and `uninstall` targets. Repository formatting rules live in `.clang-format` and `.editorconfig`.
 
 ## Detail
 
@@ -16,7 +16,8 @@
 | Flag | Effect |
 | --- | --- |
 | `-h`, `--help`, `-u`, `--usage`, `-l`, `--license` | Print flag help, basic/host usage (`ubuntu`, `mac`, `falcon`, `sawtooth`, `lemhi`), or `LICENSE`. (Ev: `configure::--help`) |
-| `-r`, `--reconfigure`, `-s`, `--silent` | Allow reconfiguration without restoring prior flags or cleaning old objects; reduce command echo. (Ev: `configure::--reconfigure`) |
+| `-r`, `--reconfigure`, `-s`, `--silent` | Reconfigure with the supplied options or reduce command echo. Regenerating `Makefile` causes the next build to recompile the requested objects. (Ev: `configure::--reconfigure`) |
+| `--static-default` | Select `libgrhayl` as the default target for `make all`. (Ev: `configure::--static-default`) |
 | `--noomp`, `--disable-hdf5` | Disable OpenMP for tests/generators; disable HDF5 and filter tabulated sources/tests. (Ev: `configure::--disable-hdf5`) |
 | `--prefix=<dir>`, `--builddir=<dir>` | Set install prefix and build directory (default `build`). (Ev: `configure::--builddir`) |
 | `--buildtype=<type>`, `--cflags="<flags>"`, `--clibs="<libs>"` | Select compiler flag preset and append extra safe compile/link flags. (Ev: `configure::--buildtype`) |
@@ -32,7 +33,11 @@ Evidence (descriptive behavior): `configure::--buildtype`; corroboration: `confi
 
 ### Recursive `make.code.defn` Parsing And Installation
 
-`configure` starts at `GRHayL/make.code.defn`, parses `subdirs`, `sources`, `headers`, and `install_headers` via `scripts/parser` and `scripts/match_all.awk`, and writes `Makefile` rules; `make` (`make grhayl`) then compiles the listed C files into `<builddir>` and links `<builddir>/lib/libghl.so` (or host shared-library extension).
+`configure` starts at `GRHayL/make.code.defn`, parses `subdirs`, `sources`, `headers`, and `install_headers` via `scripts/parser` and `scripts/match_all.awk`, and writes `Makefile` rules. By default `make` (`make grhayl`) then compiles the listed C files into `<builddir>` and links `<builddir>/lib/libghl.so` (or host shared-library extension).
+
+`generate_makefile.sh` runs `./configure --static-default` and maps a single positional HDF5 prefix to `--hdf5dir`. In either configuration, `make libgrhayl` uses the same object list as `make grhayl`. It builds a fresh archive before replacing `lib/libgrhayl.a` so removed sources cannot leave old members behind. The `tests`, `datagen` and `install` targets still build the shared library.
+
+Evidence (descriptive behavior): `configure::STATICLIB`. See also the [static build instructions](../../README.md#static-library).
 
 - During `configure`, every `GRHayL/include/*.h` is symlinked into `<builddir>/include/ghl`.
 - During `make install`, only headers listed in `GRHayL/include/make.code.defn` (`install_headers`) are copied into `<prefix>/include/ghl`, excluding `ghl_unit_tests.h` and internal storage companion `ghl_eos_functions_declaration.h`.
@@ -61,7 +66,7 @@ Repository code-formatting and editor settings live in `.clang-format` and `.edi
 ./configure --help
 ./scripts/parser awk GRHayL/make.code.defn subdirs
 ./scripts/parser awk GRHayL/include/make.code.defn install_headers
-for s in configure scripts/parser; do sh -n "$s" || exit; done
+for s in configure generate_makefile.sh scripts/parser; do sh -n "$s" || exit; done
 bash -n .github/run_tests.sh
 ```
 
@@ -70,6 +75,7 @@ Evidence (descriptive behavior): `.clang-format`; corroboration: `.editorconfig`
 ## Sources
 
 - [configure](../../configure) - options, `--buildtype`, floating-point probes, HDF5 filtering, and `Makefile` generation
+- [generate_makefile.sh](../../generate_makefile.sh) - static build and positional HDF5 prefix
 - [scripts/parser](../../scripts/parser) - manifest parser wrapper invoking `scripts/match_all.awk`
 - [GRHayL/make.code.defn](../../GRHayL/make.code.defn) - top-level library `subdirs` manifest
 - [GRHayL/include/make.code.defn](../../GRHayL/include/make.code.defn) - `install_headers` manifest

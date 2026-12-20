@@ -1,5 +1,7 @@
 # Ignore all of these files
 Makefile
+/lib/libgrhayl.a
+/lib/libgrhayl.a.tmp
 *.asc
 *.txt
 *.bin

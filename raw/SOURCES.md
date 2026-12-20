@@ -29,6 +29,7 @@ Add an exact local path here only when no Source Map `Glob pattern` covers it.
 | `LICENSE` | living |
 | `THIRD_PARTY_NOTICES` | living |
 | `configure` | living |
+| `generate_makefile.sh` | living |
 | `Doxyfile` | living |
 | `DoxygenLayout.xml` | living |
 | `codecov.yml` | living |

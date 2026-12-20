@@ -35,6 +35,7 @@ Evidence (descriptive behavior): `Doxyfile::OUTPUT_DIRECTORY`; corroboration: `D
 | Generator / path | Output paths | Cleanup & safety boundary |
 | --- | --- | --- |
 | `configure`, then `make` | `configure` writes `Makefile`, `<builddir>/` (default `build/`; `.check`, header symlinks), `test/`, and `test/data_gen/`; `make` adds objects and `<builddir>/lib/libghl*` | `make clean` removes the configured library, test and generator binaries and their objects; `make realclean` removes `<builddir>/` (default `build/`), `test/`, and `Makefile`; neither removes downloaded root data files. (Ev: `configure::realclean`) |
+| `generate_makefile.sh` then `make`, or `make libgrhayl` after `configure` | Same configuration files and object paths as above. The archive is `lib/libgrhayl.a` even with a custom build directory. | `make clean` also removes the archive and its temporary file. `make veryclean` is an alias for `clean`. Both keep `lib/` and the configuration. (Ev: `configure::veryclean`) |
 | `implementations/GRHayLib/src/` | Tracked `make.code.defn` + symlinks to `GRHayL/` modules and `GRHayL/include` | Repository inputs, not generated copies; see [GRHayLib Cactus Build](../implementations/grhaylib-cactus-build.md). (Ev: `implementations/GRHayLib/src/make.code.defn::SUBDIRS`) |
 
 ### Test Binaries, Downloaded Data, And Sample Tables
@@ -50,6 +51,7 @@ Evidence (descriptive behavior): `Doxyfile::OUTPUT_DIRECTORY`; corroboration: `D
 
 - [Doxyfile](../../Doxyfile) - `INPUT`, `EXCLUDE`, `EXCLUDE_PATTERNS`, `USE_MDFILE_AS_MAINPAGE`, `OUTPUT_DIRECTORY`
 - [DoxygenLayout.xml](../../DoxygenLayout.xml) - auto-parsed Doxygen layout file
+- [generate_makefile.sh](../../generate_makefile.sh) - static build entry point
 - [configure](../../configure) - generated build tree, `clean`, and `realclean` targets
 - [implementations/GRHayLib/src/make.code.defn](../../implementations/GRHayLib/src/make.code.defn) - Cactus thorn `SUBDIRS` manifest
 
