@@ -35,7 +35,7 @@ static ghl_error_codes_t ghl_newman_energy(
   if(cubic_error) {
     return cubic_error;
   }
-  double z, invW, W;
+  double a, z, invW, W;
 
   // Now initialize the pressure and AtP
   double P_old, xprs = 0.0;
@@ -51,7 +51,7 @@ static ghl_error_codes_t ghl_newman_energy(
     P_old = xprs;
     step++;
 
-    const double a = e + xprs + 0.5 * B_squared;
+    a = e + xprs + 0.5 * B_squared;
     cubic_error = newman_cubic_state(
           a, a0, R0, B_squared, S_squared, BdotS, params->max_Lorentz_factor, &z, &invW,
           &W);
@@ -92,11 +92,12 @@ static ghl_error_codes_t ghl_newman_energy(
 
   diagnostics->n_iter = step;
 
-  if(conacc) {
-    const double a = e + xprs + 0.5 * B_squared;
+  // Reuse the last root if the converged pressure gives the same cubic.
+  const double a_final = e + xprs + 0.5 * B_squared;
+  if(conacc && a_final != a) {
     cubic_error = newman_cubic_state(
-          a, a0, R0, B_squared, S_squared, BdotS, params->max_Lorentz_factor, &z, &invW,
-          &W);
+          a_final, a0, R0, B_squared, S_squared, BdotS, params->max_Lorentz_factor,
+          &z, &invW, &W);
     if(cubic_error) {
       return cubic_error;
     }

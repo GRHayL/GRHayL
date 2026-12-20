@@ -82,37 +82,39 @@ static inline ghl_error_codes_t newman_cubic_state(
   if(!isfinite(a) || a <= 0.0) {
     return ghl_error_newman_invalid_discriminant;
   }
-  const double r = a0 / a;
-  const double R = R0 * r * r * r;
-  // Allow for rounding of the Gram difference and rescaling near the double root.
-  if(!isfinite(R) || R < 0.0 || R > 1.0 + 48.0 * DBL_EPSILON) {
-    return ghl_error_newman_invalid_discriminant;
-  }
-
+  // On the largest branch X >= 2a/3, so (a - X)/a = d/(a X^2) <= R/3.
+  // For R <= DBL_EPSILON/2 this is below the relative half-spacing
+  // toward zero (at least DBL_EPSILON/4), so round-to-nearest gives X = a.
+  // The zero-pressure ratio bounds R from above whenever a >= a0.
   double X = a;
-  if(R > 0.0) {
-    const double phi = acos(sqrt(fmin(1.0, R)));
+  if(!(R0 >= 0.0 && R0 <= 0.5 * DBL_EPSILON && a >= a0)) {
+    const double r = a0 / a;
+    const double R = R0 * r * r * r;
+    // Allow for rounding near the double root.
+    if(!(R >= 0.0 && R <= 1.0 + 48.0 * DBL_EPSILON)) {
+      return ghl_error_newman_invalid_discriminant;
+    }
+    const double phi = acos(sqrt(R > 1.0 ? 1.0 : R));
     X = a * ((1.0 - 2.0 * cos((2.0 / 3.0) * (phi + M_PI))) / 3.0);
   }
   *z = X - b;
-  if(!isfinite(X) || !isfinite(*z) || *z <= 0.0) {
+  if(!isfinite(*z) || *z <= 0.0) {
     return ghl_error_invalid_Z;
   }
 
   const double t = (c / *z) / sqrt(X);
   const double vsq = (s / X) / X + (1.0 + *z / X) * t * t;
-  if(!isfinite(vsq) || vsq < 0.0 || vsq >= 1.0 || !isfinite(Wmax) || Wmax < 1.0) {
+  if(!(vsq >= 0.0 && vsq < 1.0) || !isfinite(Wmax) || Wmax < 1.0) {
     return ghl_error_invalid_utsq;
   }
-  *invW = ghl_clamp(sqrt(1.0 - vsq), 1.0 / Wmax, 1.0);
-  *W = 1.0 / *invW;
-  if(!isfinite(*W) || !isfinite(*invW) || *invW <= 0.0 || *invW > 1.0) {
-    return ghl_error_invalid_utsq;
-  }
-  *W = fmin(*W, Wmax);
-  if(*W < 1.0 || *W > Wmax) {
-    return ghl_error_invalid_utsq;
-  }
+  // For binary64 vsq in [0, 1), 1 - vsq >= 2^-53. The square root is
+  // at most one and its reciprocal is finite. Apply only the
+  // lower limit, then cap W in case the reciprocal rounds above Wmax.
+  const double invW_min = 1.0 / Wmax;
+  const double invW_raw = sqrt(1.0 - vsq);
+  *invW = invW_raw < invW_min ? invW_min : invW_raw;
+  const double W_raw = 1.0 / *invW;
+  *W = W_raw > Wmax ? Wmax : W_raw;
   return ghl_success;
 }
 
