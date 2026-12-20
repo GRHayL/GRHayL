@@ -588,6 +588,29 @@ static ghl_error_codes_t Newman_entropy_EOS_failure(
   return ghl_error_table_bisection;
 }
 
+static const double *Newman_pressures;
+static unsigned Newman_pressure_calls, Newman_attempt_length;
+
+static ghl_error_codes_t Newman_pressure_sequence(
+      const ghl_eos_parameters *restrict eos,
+      const double rho,
+      const double Y_e,
+      const double eps_or_entropy,
+      double *restrict press,
+      double *restrict T) {
+  (void)eos;
+  (void)rho;
+  (void)Y_e;
+  (void)eps_or_entropy;
+  (void)T;
+  if(Newman_attempt_length == 0) {
+    ghl_error("Unexpected Newman EOS call before pressure iteration\n");
+  }
+  // Repeat the same pressures on the minimum-temperature retry.
+  *press = Newman_pressures[Newman_pressure_calls++ % Newman_attempt_length];
+  return ghl_success;
+}
+
 static void check_Newman_failures(
       const ghl_parameters *restrict params,
       const ghl_eos_parameters *restrict eos) {
@@ -631,26 +654,94 @@ static void check_Newman_failures(
     ghl_error("Newman energy accepted an invalid discriminant (error=%d)\n", error);
   }
 
-  // Nonfinite momentum makes the cubic root invalid even if EOS bounding
-  // supplies finite thermodynamics. Neither variant may publish success.
-  cons.tau = 1.0;
-  cons.SD[0] = NAN;
-  for(int use_entropy = 0; use_entropy <= 1; ++use_entropy) {
-    prims.temperature = 1.0;
-    ghl_initialize_diagnostics(&diagnostics);
-    error = use_entropy
-                  ? ghl_tabulated_Newman1D_entropy(
-                          params, eos, &metric, &metric_aux, &cons, &prims, &diagnostics)
-                  : ghl_tabulated_Newman1D_energy(
-                          params, eos, &metric, &metric_aux, &cons, &prims,
-                          &diagnostics);
-    if(error != ghl_error_c2p_singular
-       || diagnostics.which_routine != ghl_con2prim_id_None) {
-      ghl_error(
-            "Newman variant %d accepted a nonfinite root (error=%d)\n", use_entropy,
-            error);
+  // Test both attempts through the public solvers. Set the atmosphere
+  // energy to zero so the scaled Gram products have known magnitudes.
+  ghl_eos_parameters test_eos = *eos;
+  test_eos.tau_atm = 0.0;
+  ghl_error_codes_t (*saved_energy)(
+        const ghl_eos_parameters *, double, double, double, double *, double *)
+        = ghl_tabulated_compute_P_T_from_eps;
+  enum metric_fault {
+    flat, overflow_SU, invalid_u0, negative_u0, invalid_vx
+  };
+  static const struct {
+    const char *name;
+    double D, tau, Sy, Bx;
+    ghl_error_codes_t error;
+    unsigned calls_per_attempt;
+    enum metric_fault fault;
+    double pressures[4];
+  } cases[] = {
+    // Inputs rejected before the first pressure lookup.
+    { "nonfinite momentum", 1, 1, NAN, 1, ghl_error_c2p_singular },
+    { "nonfinite a0", 1, INFINITY, 0, 0, ghl_error_newman_invalid_discriminant },
+    // a0 = B^2 = 2^-512. The Gram product overflows for Sy = 1.
+    // For Sy = 3/4 only (27/8) G overflows.
+    { "Gram overflow", 0x1p-513, -2, 1, 0x1p-256, ghl_error_newman_invalid_discriminant },
+    { "R0 overflow", 0x1p-513, -2, 0.75, 0x1p-256, ghl_error_newman_invalid_discriminant },
+    // At a0 = 3/2, R0 = (3 Sy / 2)^2 is just above one. Use the double
+    // root X = 1 and reject Z = X - B^2 = -5/4.
+    { "negative Z", 0.375, -2, 2.0 / 3.0 + DBL_EPSILON, 1.5, ghl_error_invalid_Z },
+    { "luminal velocity", 1, 0, 1, 0, ghl_error_invalid_utsq },
+    // The extrapolation would overflow e + P. Retain the second pressure
+    // and reject the nonfinite EOS result on the third call.
+    { "rejected Aitken trial", 1, 0x1.7ffffffffffffp1023, 0, 0, ghl_error_c2p_singular,
+      3, flat, { 0x1p1021, 0x1.cp1021, NAN } },
+    // Aitken gives P = 2^1022 and e + P = DBL_MAX. Increasing P by two
+    // ulps meets the convergence tolerance but overflows the final a.
+    { "final cubic overflow", 1, 0x1.7ffffffffffffp1023, 0, 0, ghl_error_newman_invalid_discriminant,
+      3, flat, { 0x1p1021, 0x1.8p1021, 0x1.0000000000002p1022 } },
+    // The decreasing pressures extrapolate to -0.5. Damping to 0.75
+    // gives convergence on call four, before the velocity checks.
+    { "overflowing raised momentum", 1, 2, 2, 1, ghl_error_c2p_singular,
+      4, overflow_SU, { 4, 2.5, 1.5, 0.75 } },
+    { "nonfinite u0", 1, 1, 0, 0, ghl_error_c2p_singular, 1, invalid_u0 },
+    { "negative u0", 1, 1, 0, 0, ghl_error_c2p_singular, 1, negative_u0 },
+    { "nonfinite vx", 1, 1, 0, 0, ghl_error_c2p_singular, 1, invalid_vx },
+  };
+
+  ghl_tabulated_compute_P_T_from_eps = Newman_pressure_sequence;
+  ghl_tabulated_compute_P_T_from_S = Newman_pressure_sequence;
+  for(size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+    cons = (ghl_conservative_quantities){ .rho = cases[i].D,
+                                          .tau = cases[i].tau,
+                                          .SD = { 0, cases[i].Sy, 0 },
+                                          .Y_e = 0.1 * cases[i].D,
+                                          .entropy = cases[i].D };
+    ghl_metric_quantities test_metric = metric;
+    if(cases[i].fault == overflow_SU) {
+      // S_x = 0 keeps S^2 finite even when raising the index overflows S^x.
+      test_metric.gammaUU[0][1] = test_metric.gammaUU[1][0] = DBL_MAX;
+    }
+    else if(cases[i].fault == invalid_u0 || cases[i].fault == negative_u0) {
+      test_metric.lapseinv = cases[i].fault == invalid_u0 ? NAN : -1.0;
+    }
+    else if(cases[i].fault == invalid_vx) {
+      test_metric.betaU[0] = NAN;
+    }
+    Newman_pressures = cases[i].pressures;
+    Newman_attempt_length = cases[i].calls_per_attempt;
+    for(int use_entropy = 0; use_entropy <= 1; ++use_entropy) {
+      prims = (ghl_primitive_quantities){ .temperature = 1.0,
+                                          .BU = { cases[i].Bx, 0, 0 } };
+      ghl_initialize_diagnostics(&diagnostics);
+      Newman_pressure_calls = 0;
+      error
+            = (use_entropy ? ghl_tabulated_Newman1D_entropy
+                           : ghl_tabulated_Newman1D_energy)(
+                  params, &test_eos, &test_metric, &metric_aux, &cons, &prims,
+                  &diagnostics);
+      if(error != cases[i].error || Newman_pressure_calls != 2 * Newman_attempt_length
+         || diagnostics.which_routine != ghl_con2prim_id_None) {
+        ghl_error(
+              "Newman %s %s expected error %d and %u EOS calls, got %d and %u calls\n",
+              use_entropy ? "entropy" : "energy", cases[i].name, cases[i].error,
+              2 * Newman_attempt_length, error, Newman_pressure_calls);
+      }
     }
   }
+  ghl_tabulated_compute_P_T_from_eps = saved_energy;
+  ghl_tabulated_compute_P_T_from_S = saved_entropy;
 }
 
 void generate_test_data(
