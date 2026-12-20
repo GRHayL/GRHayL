@@ -130,8 +130,8 @@ void GRHayLib_paramcheck() {
 
     if(T_atm == -1)
       CCTK_ERROR("Parameter T_atm must be set in the parameter file");
-    else if(T_atm < 0)
-      CCTK_ERROR("Parameter T_atm must be non-negative.");
+    else if(!(T_atm > 0))
+      CCTK_ERROR("Parameter T_atm must be positive.");
 
     if(T_min < 0 && T_min != -1)
       CCTK_ERROR("Parameter T_min must be non-negative.");
@@ -251,6 +251,7 @@ void GRHayLib_initialize(CCTK_ARGUMENTS) {
           Y_e_atm, Y_e_min, Y_e_max,
           T_atm, T_min, T_max,
           ghl_eos));
+    ghl_eos->use_mass_weighted_entropy = use_mass_weighted_entropy;
   } else if (CCTK_EQUALS(EOS_type, "")) {
     CCTK_VERROR("GRHayLib parameter EOS_type is unset. Please set an EOS type.");
   } else {

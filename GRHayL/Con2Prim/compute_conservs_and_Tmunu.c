@@ -123,3 +123,17 @@ void ghl_compute_conservs_and_Tmunu(
   Tmunu->T4[2][3] = rho0_h_plus_b2*uD[2]*uD[3] + P_plus_half_b2*metric_aux->g4DD[2][3] - smallb_lower[2]*smallb_lower[3];
   Tmunu->T4[3][3] = rho0_h_plus_b2*uD[3]*uD[3] + P_plus_half_b2*metric_aux->g4DD[3][3] - smallb_lower[3]*smallb_lower[3];
 }
+
+/** @brief Convert primitives using the entropy convention selected by the EOS. */
+void ghl_compute_conservs_and_Tmunu_for_eos(
+      const ghl_eos_parameters *restrict eos,
+      const ghl_metric_quantities *restrict metric_adm,
+      const ghl_ADM_aux_quantities *restrict metric_aux,
+      const ghl_primitive_quantities *restrict prims,
+      ghl_conservative_quantities *restrict cons,
+      ghl_stress_energy *restrict Tmunu) {
+  ghl_compute_conservs_and_Tmunu(metric_adm, metric_aux, prims, cons, Tmunu);
+  if(eos->eos_type == ghl_eos_tabulated && eos->use_mass_weighted_entropy) {
+    cons->entropy = cons->rho * prims->entropy;
+  }
+}

@@ -50,7 +50,7 @@ When sources conflict or living-source drift cannot be reconciled in the same ch
 
 ## Safe Reproduction
 
-In the shared repository checkout, run only side-effect-free scoped checks (`PYTHONDONTWRITEBYTECODE=1 python3 -B tools/kb_lint.py`, `git diff HEAD --check`, `./configure --help`, `./scripts/parser`, `sh -n`/`bash -n`, read-only YAML parsing). Run `./configure`, `make`, `make tests`, `make datagen`, `.github/run_tests.sh`, CompOSE converters, and Doxygen builds inside a unique disposable copy with redirected output paths (`OUTPUT_DIRECTORY` for Doxygen, never beside `docs/raw/`). Inspect scripts for downloads, cleanup globs, and failure leftovers before execution; never edit `docs/raw/Reconstruction.dox` during KB work, and never add or enable tests or CI test executions without explicit user permission.
+In the shared repository checkout, run only side-effect-free scoped checks (`PYTHONDONTWRITEBYTECODE=1 python3 -B tools/kb_lint.py`, `git diff HEAD --check`, `./configure --help`, `./scripts/parser`, `sh -n`/`bash -n`, read-only YAML parsing). Run `./configure`, `./generate_makefile.sh`, `make`, `make tests`, `make datagen`, `.github/run_tests.sh`, CompOSE converters, and Doxygen builds inside a unique disposable copy with redirected output paths (`OUTPUT_DIRECTORY` for Doxygen, never beside `docs/raw/`). Inspect scripts for downloads, cleanup globs, and failure leftovers before execution; never edit `docs/raw/Reconstruction.dox` during KB work, and never add or enable tests or CI test executions without explicit user permission.
 
 ## Evidence-First Debugging
 
@@ -91,6 +91,7 @@ Semantic review checklist:
 - [AGENTS.md](../AGENTS.md) - root router, working rules, computational-physics prose mandate, and test/CI restriction
 - [tools/kb_lint.py](../tools/kb_lint.py) - link, reachability, and Evidence-citation checks
 - [README.md](../README.md) - build, install, and test workflow overview
+- [generate_makefile.sh](../generate_makefile.sh) - static library configuration
 - [configure](../configure) - build configuration options and HDF5 flags
 
 ## See Also

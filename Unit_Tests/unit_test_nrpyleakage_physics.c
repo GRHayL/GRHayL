@@ -173,6 +173,28 @@ static void check_all_fermi_dirac_keys(void) {
   }
 }
 
+/** Cover reciprocal overflow and complete loss of the dilute F3. */
+static void check_dilute_pair_rate(void) {
+  // Evaluate the fits at T = 1 MeV with 80-digit arithmetic, retaining
+  // the dilute factor 6 exp(-|eta|) through the full cgs normalization.
+  const double eta[] = { -720.0, 750.0 };
+  const double number[] = { 7.996194566638909e-274, 8.809731398016409e-287 };
+  const double mean[] = { 290.00731063871545, 302.00701821945175 };
+  for(int i = 0; i < 2; i++) {
+    double e3, e4, p3, p4;
+    ghl_abort_if_error(NRPyLeakage_Fermi_Dirac_integrals(3, eta[i], &e3));
+    ghl_abort_if_error(NRPyLeakage_Fermi_Dirac_integrals(4, eta[i], &e4));
+    ghl_abort_if_error(NRPyLeakage_Fermi_Dirac_integrals(3, -eta[i], &p3));
+    ghl_abort_if_error(NRPyLeakage_Fermi_Dirac_integrals(4, -eta[i], &p4));
+    check_close(
+          "dilute pair mean energy", nrpyl_pair_mean_energy_over_T(e3, e4, p3, p4),
+          mean[i], 32.0 * DBL_EPSILON * mean[i]);
+    check_close(
+          "dilute pair number rate", nrpyl_pair_number_rate(1.0, eta[i], e3, p3),
+          number[i], 32.0 * DBL_EPSILON * number[i]);
+  }
+}
+
 /** Check every Fukushima F_{-1/2} fit interval against quadrature references. */
 static void check_fdm1h_references(void) {
   /*
@@ -440,6 +462,59 @@ static ghl_error_codes_t mock_eos_failure(
   (void)X_p;
   return ghl_error_table_max_rho;
 }
+
+/** Isolate neutron scattering at fixed composition for either dilute flavor. */
+static void check_dilute_scattering(void) {
+  const ghl_eos_parameters eos = { 0 };
+  const double rho = 1.6e-4, T = 0.01;
+  const double rho_cgs = rho * NRPyLeakage_units_geom_to_cgs_D;
+  const ghl_neutrino_optical_depths tau
+        = { .nue = { 10.0, 10.0 }, .anue = { 10.0, 10.0 }, .nux = { 10.0, 10.0 } };
+  mock_X_n = 0.8;
+  mock_X_p = 0.0;
+  mock_muhat = 0.0;
+  double B_n, B_p, Y_np, Y_pn, delta;
+  ghl_abort_if_error(NRPyLeakage_compute_nucleon_blocking(
+        rho_cgs, T, mock_X_n, mock_X_p, &B_n, &B_p, &Y_np, &Y_pn, &delta));
+  const double scale = NRPyLeakage_N_A * rho_cgs * NRPyLeakage_sigma_0 * B_n
+                       * pow(T / NRPyLeakage_m_e_c2, 2)
+                       * (1.0 + 5.0 * NRPyLeakage_alpha * NRPyLeakage_alpha) / 24.0;
+  const double tol = 64.0 * DBL_EPSILON;
+  for(int sign = -1; sign <= 1; sign += 2) {
+    mock_mu_e = sign * 10.0;
+    ghl_neutrino_opacities plain, combined;
+    ghl_neutrino_luminosities lum;
+    double R, Q;
+    ghl_abort_if_error(
+          NRPyLeakage_compute_neutrino_opacities(&eos, rho, 0.1, T, &tau, &plain));
+    ghl_abort_if_error(NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms(
+          &eos, rho, 0.1, T, &tau, &combined, &R, &Q));
+    ghl_abort_if_error(NRPyLeakage_compute_neutrino_luminosities(
+          &eos, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, rho, 0.1, T, 1.0, &tau, &lum));
+    for(int j = 0; j < 2; j++) {
+      const double expected = NRPyLeakage_units_geom_to_cgs_L * scale * (j ? 20 : 12);
+      check_close(
+            "dilute scattering", sign < 0 ? plain.nue[j] : plain.anue[j], expected,
+            tol * expected);
+      check_close(
+            "combined dilute scattering", sign < 0 ? combined.nue[j] : combined.anue[j],
+            expected, tol * expected);
+    }
+    // The diffusion limit uses the phase-space floor for the dilute flavor.
+    const double expected = NRPyLeakage_units_cgs_to_geom_Q * NRPyLeakage_c_light * 20.0
+                            * scale * 1.0e-15 / (6.0 * 10.0 * 10.0);
+    check_close(
+          "dilute luminosity", sign < 0 ? lum.nue : lum.anue, expected, tol * expected);
+    check_close("dilute cooling", -Q, lum.nue + lum.anue + 4.0 * lum.nux, tol * fabs(Q));
+    if(!robust_isfinite(R) || !(sign * R < 0.0)) {
+      ghl_error("Wrong dilute lepton source %.17e for mu_e = %g\n", R, mock_mu_e);
+    }
+  }
+  mock_X_n = 0.7;
+  mock_X_p = 0.2;
+  mock_muhat = 5.0;
+  mock_mu_e = 2.0;
+}
 #endif
 
 /** Check public leakage error, consistency, and finite-output contracts. */
@@ -481,6 +556,7 @@ static void check_public_api_contracts(void) {
   }
 
   ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = mock_eos_success;
+  check_dilute_scattering();
   const ghl_neutrino_opacities opacity_sentinel = {
     .nue = { 2.0, 3.0 },
     .anue = { 5.0, 7.0 },
@@ -882,6 +958,17 @@ static void check_public_single_species_endpoints(void) {
   mock_X_p = 0.0;
   evaluate_mock_public_outputs(exact);
 
+  // With no free nucleons and |mu_e/T| = 20000, pair and plasmon rates
+  // vanish. No intermediate floor may create optically thin emission.
+  for(int sign = -1; sign <= 1; sign += 2) {
+    mock_mu_e = sign * 60000.0;
+    evaluate_mock_public_outputs(exact);
+    if(exact[6] != 0.0 || exact[7] != 0.0 || exact[8] != 0.0 || exact[16] != 0.0) {
+      ghl_error("Spurious emission after pair and plasmon underflow\n");
+    }
+  }
+  mock_mu_e = 2.0;
+
   mock_X_n = 0.7;
   mock_X_p = 0.2;
   ghl_tabulated_compute_muhat_mue_mup_mun_Xn_Xp_from_T = saved_eos_callback;
@@ -1271,6 +1358,7 @@ int main(void) {
   check_emission_rate_identities();
   check_fermi_dirac_zero_order();
   check_all_fermi_dirac_keys();
+  check_dilute_pair_rate();
   check_fdm1h_references();
   check_blocking_helper_contracts();
   check_output_fallbacks();

@@ -317,6 +317,7 @@ def _project_composition(raw, heavy_charge_fraction, ye):
                 feasible = (a != b) & (np.minimum(a, b) <= ye_flat) & (ye_flat <= np.maximum(a, b))
                 np.divide(ye_flat - b, a - b, out=candidate[i], where=feasible)
                 candidate[j] = 1.0 - candidate[i]
+                feasible &= (candidate[i] >= 0.0) & (candidate[i] <= 1.0)
             else:
                 # Any three species span at least half a unit of charge.
                 sum_charge = sum(charge_coefficients[index] for index in support)
@@ -331,7 +332,6 @@ def _project_composition(raw, heavy_charge_fraction, ye):
                 feasible = np.all((candidate >= -roundoff) & (candidate <= 1.0 + roundoff), axis=0)
                 np.clip(candidate, 0.0, 1.0, out=candidate)
 
-            feasible &= np.all(np.isfinite(candidate) & (candidate >= 0.0) & (candidate <= 1.0), axis=0)
             feasible &= np.abs(np.sum(candidate, axis=0) - 1.0) <= NODE_CLOSURE_TOLERANCE
             charge = candidate[1] + 0.5 * candidate[2] + q_flat * candidate[3]
             feasible &= np.abs(charge - ye_flat) <= NODE_CLOSURE_TOLERANCE

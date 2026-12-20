@@ -49,8 +49,12 @@ double ghl_HLL_flux_with_B(
     Bxterm = \psi^6 * cy_min * cy_max (Bx^R - Bx^L)/ (cy_min + cy_max)
     Byterm = \psi^6 * cx_min * cx_max (By^R - By^L)/ (cx_min + cx_max)
   */
-  const double B1term = vars->c2_min * w2l * (vars->B1r - vars->B1l);
-  const double B2term = vars->c1_min * w1l * (vars->B2r - vars->B2l);
+  const double d2 = fabs(vars->c2_min) < fabs(vars->c2_max)
+                    ? vars->c2_min * w2l : vars->c2_max * w2r;
+  const double B1term = d2 * (vars->B1r - vars->B1l);
+  const double d1 = fabs(vars->c1_min) < fabs(vars->c1_max)
+                    ? vars->c1_min * w1l : vars->c1_max * w1r;
+  const double B2term = d1 * (vars->B2r - vars->B2l);
 
   /*
      Additionally, we need the electric field contribution

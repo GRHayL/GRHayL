@@ -1,6 +1,10 @@
 #ifndef GHL_METRIC_HELPERS_H_
 #define GHL_METRIC_HELPERS_H_
 
+#include <float.h>
+#include <math.h>
+#include <stdbool.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -165,6 +169,27 @@ static inline double ghl_compute_vec2_from_vec3D(
           2.0 * (gamma[0][1] * vec[0] * vec[1] +
                  gamma[0][2] * vec[0] * vec[2] +
                  gamma[1][2] * vec[1] * vec[2]));
+}
+
+// Storing v = alpha V - beta loses precision when the shift dominates.
+// Bound the resulting change in gamma_ij V^i V^j using the upper triangle.
+static inline bool ghl_velocity_normalization_ok(
+      const double g[3][3], const double v[3], const double beta[3],
+      const double alpha, const double V[3], double residual) {
+  const double roundoff = 128.0 * DBL_EPSILON;
+  double delta[3];
+  for(int i = 0; i < 3; ++i) {
+    delta[i] = DBL_EPSILON * (fabs(v[i]) + fabs(beta[i])) / alpha;
+  }
+  double bound = roundoff;
+  for(int i = 0; i < 3; ++i) {
+    for(int j = 0; j < 3; ++j) {
+      bound += fabs(i <= j ? g[i][j] : g[j][i]) * delta[i]
+               * (2.0 * fabs(V[j]) + delta[j]);
+    }
+  }
+  // Require at least half the significand to remain resolved.
+  return bound <= sqrt(DBL_EPSILON) && fabs(residual) <= bound;
 }
 
 #ifdef __cplusplus

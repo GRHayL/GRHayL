@@ -44,7 +44,8 @@ ghl_error_codes_t ghl_limit_utilde_and_compute_v_checked(
   }
   const double v2 = ghl_compute_vec2_from_vec3D(metric_adm->gammaDD, V);
   if(!isfinite(v2) || v2 < 0.0 || v2 >= 1.0
-     || fabs(v2 - u2 / (1.0 + u2)) > 128.0 * DBL_EPSILON) {
+     || !ghl_velocity_normalization_ok(metric_adm->gammaDD, v, metric_adm->betaU,
+                                       metric_adm->lapse, V, v2 - u2 / (1.0 + u2))) {
     return ghl_error_u0_singular;
   }
   prims->u0 = u0;

@@ -67,8 +67,12 @@
  * - @ref ghl_calculate_HLLE_fluxes_dirn0_tabulated_entropy
  *
  * Directions one and two follow the same naming pattern. Primitive inputs are
- * mutable because tabulated thermodynamic callbacks can limit them to table
- * bounds; callers that need the original values must provide copies. EOS
+ * mutable. Hybrid can project a face onto the cold curve, and tabulated
+ * callbacks can enforce table bounds. Use the same states for speeds and
+ * fluxes. Tabulated entropy variants take specific entropy at each face.
+ * With use_mass_weighted_entropy, both transport and dissipation use
+ * density times specific entropy. Callers needing original values must
+ * provide copies. EOS
  * global callbacks must be initialized before calling a direct kernel. The
  * unsuffixed `ghl_calculate_HLLE_fluxes_dirn0/1/2` globals remain only for
  * source and binary compatibility. GRHayL never initializes them, and their `const`

@@ -45,7 +45,7 @@ Every standalone C unit-test driver (`Unit_Tests/unit_test_*.c`) and CompOSE Pyt
 | `unit_test_nrpyleakage_constant_density_sphere.c` | Sphere opacities, optical-depth iteration, neighbor gather. | HDF5 (SLy4); [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md) |
 | `unit_test_nrpyleakage_luminosities.c` | Fermi branch checks and neutrino luminosity replay. | HDF5 (SLy4); [Neutrinos Tests](../gems/neutrinos/tests-and-reference-data.md) |
 | `unit_test_PLM_reconstruction.c` | PLM minmod, MC, and superbee face reconstruction. | Default; [Recon Tests](../gems/reconstruction/tests-and-reference-data.md) |
-| `unit_test_WENOZ_reconstruction.c` | WENO-z face reconstruction replay. | Default CI-only; [Recon Tests](../gems/reconstruction/tests-and-reference-data.md) |
+| `unit_test_WENOZ_reconstruction.c` | WENO-z face reconstruction replay. | Local and CI [Recon Tests](../gems/reconstruction/tests-and-reference-data.md) |
 | `unit_test_ET_Legacy_conservs.c` | ET_Legacy primitive-to-conservative + `T_{\mu\nu}` replay. | Default; [ET Legacy](et-legacy-comparison.md) |
 | `unit_test_ET_Legacy_primitives.c` | ET_Legacy hybrid Con2Prim recovery replay. | Default; [ET Legacy](et-legacy-comparison.md) |
 | `unit_test_ET_Legacy_flux_source.c` | ET_Legacy geometric source/flux RHS replay. | Default; [ET Legacy](et-legacy-comparison.md) |

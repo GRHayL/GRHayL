@@ -65,7 +65,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities(
   const double tmp_5 = tmp_5_fd;
   const double tmp_6 = NRPyLeakage_N_A * NRPyLeakage_sigma_0 * ((T) * (T)) * rho_cgs
                        / ((NRPyLeakage_m_e_c2) * (NRPyLeakage_m_e_c2));
-  const double tmp_7 = tmp_5 * tmp_6 / tmp_7_fd;
+  const double tmp_7 = tmp_6 * nrpyl_moment_ratio(tmp_5, tmp_7_fd, 12.0);
   const double tmp_9 = (5.0 / 24.0) * ((NRPyLeakage_alpha) * (NRPyLeakage_alpha));
   const double tmp_10 = B_n * (tmp_9 + 1.0 / 24.0);
   const double tmp_11
@@ -73,7 +73,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities(
   const double tmp_12 = tmp_12_fd;
   const double tmp_13
         = (3.0 / 4.0) * ((NRPyLeakage_alpha) * (NRPyLeakage_alpha)) + 1.0 / 4.0;
-  const double tmp_15 = tmp_12 / tmp_15_fd;
+  const double tmp_15 = nrpyl_moment_ratio(tmp_12, tmp_15_fd, 20.0);
   const double tmp_17 = tmp_11 * tmp_6;
   const double tmp_18 = exp(-tau->anue[0]);
   const double tmp_20
@@ -111,9 +111,9 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities(
   NRPYLEAKAGE_FD_OR_RETURN(tmp_30_fd5, 5, 0);
   NRPYLEAKAGE_FD_OR_RETURN(tmp_30_fd3, 3, 0);
   const double tmp_21 = tmp_21_fd;
-  const double tmp_22 = tmp_21 / tmp_22_fd;
+  const double tmp_22 = nrpyl_moment_ratio(tmp_21, tmp_22_fd, 12.0);
   const double tmp_24 = tmp_24_fd;
-  const double tmp_26 = tmp_24 / tmp_26_fd;
+  const double tmp_26 = nrpyl_moment_ratio(tmp_24, tmp_26_fd, 20.0);
   const double tmp_28 = tmp_28_fd4 / tmp_28_fd2;
   const double tmp_30 = tmp_30_fd5 / tmp_30_fd3;
   kappa->nue[0] = NRPyLeakage_units_geom_to_cgs_L

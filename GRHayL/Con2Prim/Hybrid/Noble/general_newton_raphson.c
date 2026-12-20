@@ -100,7 +100,7 @@ ghl_error_codes_t ghl_general_newton_raphson(
         }
         // Only a stationary upper bound in Hybrid has a scaled residual.
         const bool capped = funcd == ghl_func_2D && id == 1 && raw[id] > 0.0
-                            && x_old[id] == 1.0 - 1e-15 && x[id] == x_old[id];
+                            && x_old[id] == GHL_NOBLE_VSQ_MAX && x[id] == x_old[id];
         const double step = capped ? 0.0 : fabs(raw[id]);
         errx = fmax(errx, x[id] == 0.0 ? step : step / fabs(x[id]));
       }

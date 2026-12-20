@@ -3,6 +3,17 @@
 
 int main(int argc, char **argv) {
 
+  ghl_HLL_vars jump = { .c1_min = 1e200, .c1_max = 1e-200,
+                        .c2_min = 1e200, .c2_max = 1e-200, .B1r = 1.0 };
+  if(ghl_HLL_flux_with_B(1.0, &jump) != 1e-200) {
+    ghl_error("Lost the transverse B1 jump at unequal speeds\n");
+  }
+  jump.B1r = 0.0;
+  jump.B2r = 1.0;
+  if(ghl_HLL_flux_with_Btilde(&jump) != -1e-200) {
+    ghl_error("Lost the transverse B2 jump at unequal speeds\n");
+  }
+
   FILE* infile = fopen_with_check("HLL_flux_input.bin", "rb");
 
   int dirlength;

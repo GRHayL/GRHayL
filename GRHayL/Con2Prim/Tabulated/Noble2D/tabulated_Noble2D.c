@@ -54,7 +54,7 @@ static ghl_error_codes_t tabulated_initialize_Noble(
 
   // Shared initialization validates conservative density before using it.
   ghl_error_codes_t error = ghl_initialize_Noble(
-        params, eos, metric_adm, metric_aux, cons_undens, prims, harm_aux, Z_ptr);
+        params, eos, metric_adm, metric_aux, cons_undens, prims, harm_aux, NULL);
   if(error) {
     return error;
   }
@@ -68,7 +68,7 @@ static ghl_error_codes_t tabulated_initialize_Noble(
   if(!isfinite(vsq)) {
     return ghl_error_invalid_utsq;
   }
-  vsq = ghl_clamp(vsq, 0.0, 1.0 - 1e-15);
+  vsq = ghl_clamp(vsq, 0.0, GHL_NOBLE_VSQ_MAX);
   const double Wsq = 1.0 / (1.0 - vsq);
   const double W = sqrt(Wsq);
 
@@ -233,18 +233,8 @@ static ghl_error_codes_t tabulated_finalize_Noble(
   const double gtmp = sqrt(1.0 - vsq);
   double W = 1.0 / gtmp;
 
-
-  const double g_o_ZBsq = W / (Z + harm_aux->Bsq);
-  const double QdB_o_Z = harm_aux->QdotB / Z;
-
-  double utU[3] = {
-    g_o_ZBsq * (harm_aux->QtU[0] + QdB_o_Z * prims->BU[0]),
-    g_o_ZBsq * (harm_aux->QtU[1] + QdB_o_Z * prims->BU[1]),
-    g_o_ZBsq * (harm_aux->QtU[2] + QdB_o_Z * prims->BU[2]),
-  };
-
-  const ghl_error_codes_t velocity_error = ghl_limit_utilde_and_compute_v_checked(
-        params, metric_adm, utU, prims, &diagnostics->speed_limited);
+  const ghl_error_codes_t velocity_error = ghl_Noble_velocity(
+        params, metric_adm, harm_aux, Z, W, prims, &diagnostics->speed_limited);
   if(velocity_error) {
     return ghl_error_invalid_utsq;
   }
@@ -402,9 +392,6 @@ ghl_error_codes_t ghl_tabulated_Noble2D(
   // The final residual evaluation already checked finite Z > 0 and 0 <= vsq < 1.
   const double Z = gnr_out[0];
   const double vsq = gnr_out[1];
-  if(Z > 1e20) {
-    return ghl_error_invalid_Z;
-  }
 
   error = tabulated_finalize_Noble(
         params, eos, metric_adm, metric_aux, cons_undens, &harm_aux, Z, vsq, prims,
@@ -412,10 +399,6 @@ ghl_error_codes_t ghl_tabulated_Noble2D(
   if(error) {
     return error;
   }
-  if(!ghl_Noble_pressure_is_valid(prims->press)) {
-    return ghl_error_neg_pressure;
-  }
-
   diagnostics->n_iter = harm_aux.n_iter;
   diagnostics->which_routine = ghl_con2prim_id_Noble2D;
 

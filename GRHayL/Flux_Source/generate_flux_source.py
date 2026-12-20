@@ -467,7 +467,9 @@ def wave_guard(direction: int) -> str:
   }}
   const double cmin_weight = cmin_floored / wavespeed_sum;
   const double cmax_weight = cmax_floored / wavespeed_sum;
-  const double dissipation_speed = cmin_floored * cmax_floored / wavespeed_sum;
+  const double dissipation_speed = cmin_floored < cmax_floored
+                                   ? cmin_floored * cmax_weight
+                                   : cmax_floored * cmin_weight;
 """
 
 
@@ -632,7 +634,10 @@ def generate_fluxes(destination: Path, face: FaceSymbols) -> None:
                 names.append("cons->entropy")
                 expressions.append(outputs[5])
                 extra_reads += [
-                    f"const double S_{side} = prims_{side}->entropy;"
+                    f"const double S_{side} = prims_{side}->entropy"
+                    + (f" * (eos->use_mass_weighted_entropy ? prims_{side}->rho : 1.0)"
+                       if "tabulated" in variant else "")
+                    + ";"
                     for side in ("r", "l")
                 ]
             if "tabulated" in variant:

@@ -121,6 +121,32 @@ int main(int argc, char **argv) {
               != ghl_error_invalid_rho_atm) {
     ghl_error("Simple EOS limits or ideal-fluid energy are inconsistent\n");
   }
+  // Simple recovery must reject D/W outside either configured density bound.
+  const ghl_con2prim_id_t none = ghl_con2prim_id_None;
+  const ghl_con2prim_id_t backup[] = { none, none, none };
+  ghl_parameters params;
+  ghl_initialize_params(none, backup, false, false, false, 5, 10, 0, &params);
+  ghl_metric_quantities metric;
+  ghl_ADM_aux_quantities aux;
+  ghl_initialize_metric(1, 0, 0, 0, 1, 0, 0, 1, 0, 1, &metric);
+  ghl_compute_ADM_auxiliaries(&metric, &aux);
+  ghl_abort_if_error(ghl_initialize_simple_eos(1, 1, 2, 0, 0, 3, 2, &simple));
+  for(int upper = 0; upper < 2; ++upper) {
+    ghl_primitive_quantities p = { .rho = upper ? 3.0 : 0.6, .press = 0.1,
+                                   .u0 = 2, .vU = { sqrt(0.75), 0, 0 } };
+    p.eps = p.press / p.rho;
+    ghl_conservative_quantities c;
+    ghl_compute_conservs(&metric, &aux, &p, &c);
+    for(int method = 0; method < 2; ++method) {
+      ghl_con2prim_diagnostics d;
+      ghl_initialize_diagnostics(&d);
+      ghl_primitive_quantities guess = p;
+      if((method ? ghl_hybrid_Noble2D : ghl_hybrid_Palenzuela1D_energy)(
+               &params, &simple, &metric, &aux, &c, &guess, &d) != ghl_error_c2p_singular) {
+        ghl_error("Simple recovery did not reject out-of-bounds density\n");
+      }
+    }
+  }
   prims.press = 1.0;
   ghl_abort_if_error(ghl_initialize_simple_eos(1, 0, 2, 0, 0, 3, 2.5, &simple));
   const double cold[1] = { 1.5 };

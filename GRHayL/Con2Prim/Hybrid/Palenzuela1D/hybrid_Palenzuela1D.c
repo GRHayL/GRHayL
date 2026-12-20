@@ -74,6 +74,7 @@ static ghl_error_codes_t solve_bracket(
   double probe = a;
   double invalid_low = 0.0, invalid_high = 0.0;
   for(int k = 0; k < 64; ++k) {
+    const double previous = probe;
     f->eos_error = ghl_success;
     const double residual = froot(probe, params, eos, cons, f, p);
     if(!isfinite(residual)) {
@@ -129,7 +130,7 @@ static ghl_error_codes_t solve_bracket(
         break;
       }
     }
-    if(!isfinite(probe) || probe == left || probe == right) {
+    if(!isfinite(probe) || probe == previous || probe == left || probe == right) {
       break;
     }
   }
@@ -162,11 +163,15 @@ ghl_error_codes_t ghl_solve_Palenzuela1D(
   f->t = aux.t;
   roots_params roots = { .tol = 1e-15, .max_iters = 300 };
   error = solve_bracket(params, eos, &local, f, prims, &roots);
+#ifndef GHL_DISABLE_HDF5
   if(error && eos->eos_type == ghl_eos_tabulated
-     && f->closure != ghl_palenzuela_fixed_T) {
+     && f->closure != ghl_palenzuela_fixed_T
+     && (f->temperature_seed != eos->T_min
+         || !ghl_builtin_1D_inversion(f->closure == ghl_palenzuela_entropy, false))) {
     f->temperature_seed = eos->T_min;
     error = solve_bracket(params, eos, &local, f, prims, &roots);
   }
+#endif
   if(error) {
     return error;
   }
@@ -187,8 +192,10 @@ ghl_error_codes_t ghl_solve_Palenzuela1D(
   // Clamping density inside an entropy trial can introduce an extraneous
   // root that changes mass even though the input admits a physical density.
   if(f->closure == ghl_palenzuela_entropy && eos->eos_type == ghl_eos_tabulated
-     && cons->rho >= eos->rho_min
-     && cons->rho / f->W < eos->rho_min * (1.0 - 128 * DBL_EPSILON)) {
+     && ((cons->rho >= eos->rho_min
+          && cons->rho / f->W < eos->rho_min * (1.0 - 128 * DBL_EPSILON))
+         || (cons->rho / params->max_Lorentz_factor <= eos->rho_max
+             && cons->rho / f->W > eos->rho_max * (1.0 + 128 * DBL_EPSILON)))) {
     return ghl_error_root_not_bracketed;
   }
   // A value on the capped W plateau need not solve the momentum equation.

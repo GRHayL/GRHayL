@@ -17,7 +17,6 @@ MATRIX = {
     "neutrinos": 3, "con-to-prim-tabulated": 1, "code-failure": 1,
     "induction-interpolators": 3, "induction-flux": 1,
 }
-PEERS = {"Ubuntu-clang", "Ubuntu-intel", "MacOS-gcc", "MacOS-clang"}
 
 
 def api(path, field=None):
@@ -28,7 +27,7 @@ def api(path, field=None):
     return json.loads(subprocess.check_output(command))
 
 
-def peers_required(event, payload):
+def clang_required(event, payload):
     if event == "schedule":
         return True
     if event == "pull_request":
@@ -78,11 +77,12 @@ def check_jobs(run):
         if attempt < run["run_attempt"]:
             print(f"{name} reuses {title} from attempt {attempt} of run {run['id']}")
         upload = [step["conclusion"] for step in job["steps"] if step["name"] == "Generate coverage report"]
-        required = name in {"Ubuntu-gcc", "Ubuntu-clang"} and title != "compose-regularized-eos"
+        required = title != "compose-regularized-eos"
         if job["conclusion"] != "success":
             raise SystemExit(f"{name} {title} ended with {job['conclusion']}, coverage step {upload}")
         if upload != (["success"] if required else []):
             raise SystemExit(f"{name} {title} has missing, skipped, failed or unexpected coverage step {upload}")
+    return latest.keys() - {"compose-regularized-eos"}
 
 
 def tested_revision(run, number):
@@ -121,35 +121,31 @@ def main():
             or current["head_sha"] != head or current["name"] != "Ubuntu-gcc"):
         raise SystemExit("Ubuntu GCC run does not match the triggering revision or attempt")
     print(f"Checking {event} head {head}, checked out {os.environ['GITHUB_SHA']}", flush=True)
-    check_jobs(current)
-    if not peers_required(event, payload):
-        print("Only implementation paths selected Ubuntu GCC. Peer workflows are intentionally filtered.")
+    gcc_jobs = check_jobs(current)
+    if not clang_required(event, payload):
+        print("Only implementation paths selected Ubuntu GCC.")
         return
+    workflow = "github-actions-Ubuntu-clang.yml"
     for poll in range(300):
-        runs = api(f"actions/runs?event={event}&head_sha={head}&per_page=100", "workflow_runs")
-        peers = {}
-        for run in runs:
-            name = run["name"]
-            if name not in PEERS or run["path"] != f".github/workflows/github-actions-{name}.yml":
-                continue
-            if not same_event(run, current, payload.get("number")):
-                continue
-            if name in peers:
-                raise SystemExit(f"Ambiguous {name} runs for this event")
-            peers[name] = run
-        missing = PEERS - peers.keys()
-        pending = {name for name, run in peers.items() if run["status"] != "completed"}
-        for name in peers.keys() - pending:
-            if peers[name]["conclusion"] != "success":
-                raise SystemExit(f"{name} run {peers[name]['id']} ended with {peers[name]['conclusion']}")
-        if not missing and not pending:
-            for run in peers.values():
-                check_jobs(run)
+        runs = api(f"actions/workflows/{workflow}/runs?event={event}&head_sha={head}&per_page=100",
+                   "workflow_runs")
+        matches = [run for run in runs
+                   if run["name"] == "Ubuntu-clang" and run["path"] == f".github/workflows/{workflow}"
+                   and same_event(run, current, payload.get("number"))]
+        if len(matches) > 1:
+            raise SystemExit("Ambiguous Ubuntu Clang runs for this event")
+        if matches and matches[0]["status"] == "completed":
+            run = matches[0]
+            if run["conclusion"] != "success":
+                raise SystemExit(f"Ubuntu Clang run {run['id']} ended with {run['conclusion']}")
+            clang_jobs = check_jobs(run)
+            if clang_jobs != gcc_jobs:
+                raise SystemExit(f"Ubuntu coverage matrices differ at {sorted(clang_jobs ^ gcc_jobs)}")
             return
-        print(f"Missing {sorted(missing)}, still running {sorted(pending)}", flush=True)
+        print("Waiting for the matching Ubuntu Clang run", flush=True)
         if poll < 299:
             time.sleep(30)
-    raise SystemExit("Timed out waiting for required compiler workflows")
+    raise SystemExit("Timed out waiting for Ubuntu Clang coverage")
 
 
 if __name__ == "__main__":

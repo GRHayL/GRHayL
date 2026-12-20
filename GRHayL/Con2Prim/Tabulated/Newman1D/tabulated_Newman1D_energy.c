@@ -88,8 +88,9 @@ static bool closes_conservatives(
     return false;
   }
   if(entropy) {
-    return fabs(p->entropy * W - cons->entropy)
-           <= (eos->root_finding_precision + roundoff) * fmax(W, fabs(cons->entropy));
+    const double weight = eos->use_mass_weighted_entropy ? cons->rho : W;
+    return fabs(p->entropy * weight - cons->entropy)
+           <= (eos->root_finding_precision + roundoff) * fmax(weight, fabs(cons->entropy));
   }
   const double energy = Z - p->press + 0.5 * (B2 * (1.0 + v2) - BV * BV);
   return fabs(energy - (cons->rho + cons->tau)) <= dZ + roundoff * (E + p->press);
@@ -112,7 +113,7 @@ static ghl_error_codes_t newman_pressure(
   p->rho = rho;
   p->Y_e = Ye;
   *target = entropy
-                  ? cons->entropy / W
+                  ? cons->entropy / (eos->use_mass_weighted_entropy ? cons->rho : W)
                   : ghl_palenzuela_eps(z / cons->rho, W, aux->q, aux->r, aux->s, aux->t);
   if(!isfinite(*target) || !isfinite(rho) || rho <= 0.0) {
     return ghl_error_c2p_singular;
@@ -224,7 +225,9 @@ static ghl_error_codes_t newman_attempt(
       return error;
     }
   }
-  error = ghl_finish_tabulated_1D(eos, entropy, false, target, p, &projected);
+  error = ghl_finish_tabulated_1D(
+        eos, entropy ? ghl_palenzuela_entropy : ghl_palenzuela_energy, target, p,
+        &projected);
   if(error) {
     return error;
   }
@@ -266,7 +269,8 @@ ghl_error_codes_t ghl_newman_1D(
   const double dot2 = SQR(aux.BdotS / c.a0 / sqrt(c.a0));
   c.d0 = 0.5 * (product - dot2);
   c.gram_error = 16.0 * DBL_EPSILON * fmax(product, dot2);
-  if(!isfinite(c.d0) || c.d0 < -c.gram_error) {
+  if(!isfinite(c.d0) || (c.d0 < -c.gram_error
+                         && !ghl_gram_roundoff(metric, -c.d0, 0.5 * dot2))) {
     return ghl_error_newman_invalid_discriminant;
   }
   if(c.d0 < 0.0) {
@@ -277,9 +281,12 @@ ghl_error_codes_t ghl_newman_1D(
   if(!isfinite(p.temperature) || p.temperature <= 0.0) {
     p.temperature = eos->T_max;
   }
+  const double seed = p.temperature;
   error = newman_attempt(
         entropy, params, eos, metric, &local, &aux, &c, Ye, &p, diagnostics);
-  if(error) {
+  if(error && (seed != eos->T_min || !ghl_builtin_1D_inversion(entropy, true)
+               || ghl_tabulated_enforce_bounds_rho_Ye_T != NRPyEOS_enforce_table_bounds_rho_Ye_T
+               || ghl_tabulated_compute_P_eps_S_from_T != NRPyEOS_P_eps_and_S_from_rho_Ye_T)) {
     p = *prims;
     p.temperature = eos->T_min;
     error = newman_attempt(

@@ -41,5 +41,5 @@ void ghl_validate_2D(
       double x[2]) {
   // Keep the Z update free at both velocity boundaries. A smaller
   // positive fraction alone cannot restore a negative step at rest.
-  x[1] = ghl_clamp(x[1], 0.0, 1.0 - 1.e-15);
+  x[1] = ghl_clamp(x[1], 0.0, GHL_NOBLE_VSQ_MAX);
 }

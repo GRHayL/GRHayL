@@ -27,6 +27,11 @@
  * on densitized evolution variables before recovery. In contrast,
  * ghl_apply_conservative_limits() operates on densitized conservatives, and
  * ghl_compute_conservs() / ghl_compute_conservs_and_Tmunu() produce them.
+ * For mass-weighted tabulated entropy, set use_mass_weighted_entropy on
+ * the initialized EOS and call ghl_compute_conservs_for_eos() or
+ * ghl_compute_conservs_and_Tmunu_for_eos(). After undensitization,
+ * entropy recovery divides D s by D. The original routines store the
+ * legacy entropy variable, which becomes W s after undensitization.
  *
  * Initialize the EOS and its function-pointer dispatch, metric and ADM
  * auxiliaries, and ghl_con2prim_diagnostics before recovery. The primitive

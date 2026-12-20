@@ -320,6 +320,22 @@ int main(int argc, char **argv) {
      || psi6_cons.tau != corrected_psi6_tau) {
     ghl_error("isolated high-psi6 tau correction was not diagnosed\n");
   }
+  // S_i parallel to B_i in a positive definite, nondiagonal metric.
+  ghl_metric_quantities aligned;
+  ghl_initialize_metric(1, 0, 0, 0, 1, 0.9999, 0, 1, 0, 1, &aligned);
+  const ghl_primitive_quantities parallel = { .BU = { 1, 1, 0 } };
+  for(int inside = 0; inside < 2; ++inside) {
+    params.psi6threshold = inside ? 0.0 : 1.0;
+    ghl_conservative_quantities c = { .rho = 1, .tau = 2, .SD = { 1, 1, 0 } };
+    ghl_con2prim_diagnostics d;
+    ghl_initialize_diagnostics(&d);
+    ghl_abort_if_error(ghl_apply_conservative_limits_checked(
+          &params, &eos, &aligned, &parallel, &c, &d));
+    if(d.tau_fix || d.Stilde_fix) {
+      ghl_error("Spurious correction of aligned magnetic field and momentum\n");
+    }
+  }
+
   // The tabulated lower bound uses densitized mass and magnetic energy.
   // Check both sides of the horizon threshold without invoking a table.
   const ghl_eos_parameters tab = { .eos_type = ghl_eos_tabulated, .eps_min = -0.125 };

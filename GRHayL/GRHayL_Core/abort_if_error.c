@@ -41,7 +41,7 @@ void ghl_abort_if_error(const ghl_error_codes_t error) {
     GHL_CASE_ERROR(ghl_error_exceed_table_vars,
                    "The number of requested quantities for interpolation is greater than the number of table quantities.\n");
     GHL_CASE_ERROR(ghl_error_table_neg_energy,
-                   "While interpolating temperature, found eps+energy_shift < 0.0. Interpolation cannot be performed.\n");
+                   "While interpolating temperature, found eps+energy_shift <= 0.0. Interpolation cannot be performed.\n");
     GHL_CASE_ERROR(ghl_error_invalid_utsq,
                    "While computing u^0 squared in Con2Prim, found an invalid value (<0 or >>1)\n");
     GHL_CASE_ERROR(ghl_error_invalid_Z,

@@ -30,6 +30,21 @@ typedef struct harm_auxiliary_vars {
   ghl_error_codes_t error; /**< Residual callback failure for the active solve. */
 } harm_aux_vars_struct;
 
+#define GHL_NOBLE_VSQ_MAX (1.0 - 1e-15)
+
+static inline ghl_error_codes_t ghl_Noble_velocity(
+      const ghl_parameters *params, const ghl_metric_quantities *metric,
+      const harm_aux_vars_struct *aux, double Z, double W,
+      ghl_primitive_quantities *prims, bool *limited) {
+  const double scale = W / (Z + aux->Bsq);
+  const double parallel = aux->QdotB / Z;
+  double utU[3];
+  for(int i = 0; i < 3; ++i) {
+    utU[i] = scale * (aux->QtU[i] + parallel * prims->BU[i]);
+  }
+  return ghl_limit_utilde_and_compute_v_checked(params, metric, utU, prims, limited);
+}
+
 /** Return whether a finalized Noble pressure can be reported as successful. */
 static inline bool ghl_Noble_pressure_is_valid(const double press) {
   if(!isfinite(press)) {

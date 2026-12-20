@@ -64,6 +64,11 @@ ghl_error_codes_t ghl_initialize_Noble(
     return ghl_error_invalid_utsq;
   }
 
+  if(!Z_ptr) {
+    // Tabulated Noble computes Z from its own temperature lookup.
+    return ghl_success;
+  }
+
   const double Wsq = 1.0 + utsq;   // Lorentz factor squared
   const double W = sqrt(Wsq);
 

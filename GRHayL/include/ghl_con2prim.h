@@ -142,7 +142,22 @@ void ghl_compute_conservs_and_Tmunu(
       ghl_conservative_quantities *restrict cons,
       ghl_stress_energy *restrict Tmunu);
 
+void ghl_compute_conservs_and_Tmunu_for_eos(
+      const ghl_eos_parameters *restrict eos,
+      const ghl_metric_quantities *restrict metric_adm,
+      const ghl_ADM_aux_quantities *restrict metric_aux,
+      const ghl_primitive_quantities *restrict prims,
+      ghl_conservative_quantities *restrict cons,
+      ghl_stress_energy *restrict Tmunu);
+
 void ghl_compute_conservs(
+      const ghl_metric_quantities *restrict metric_adm,
+      const ghl_ADM_aux_quantities *restrict metric_aux,
+      const ghl_primitive_quantities *restrict prims,
+      ghl_conservative_quantities *restrict cons);
+
+void ghl_compute_conservs_for_eos(
+      const ghl_eos_parameters *restrict eos,
       const ghl_metric_quantities *restrict metric_adm,
       const ghl_ADM_aux_quantities *restrict metric_aux,
       const ghl_primitive_quantities *restrict prims,

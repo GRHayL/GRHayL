@@ -5,6 +5,8 @@ Makefile
 *.asc
 *.txt
 *.bin
+!Unit_Tests/Neutrinos/nrpyleakage_luminosities_unperturbed.bin
+!Unit_Tests/Neutrinos/nrpyleakage_luminosities_perturbed.bin
 *.h5
 *.o
 

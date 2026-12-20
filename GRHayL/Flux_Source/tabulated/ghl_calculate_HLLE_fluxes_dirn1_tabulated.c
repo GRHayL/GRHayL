@@ -22,7 +22,9 @@ ghl_error_codes_t ghl_calculate_HLLE_fluxes_dirn1_tabulated_checked(ghl_primitiv
   }
   const double cmin_weight = cmin_floored / wavespeed_sum;
   const double cmax_weight = cmax_floored / wavespeed_sum;
-  const double dissipation_speed = cmin_floored * cmax_floored / wavespeed_sum;
+  const double dissipation_speed = cmin_floored < cmax_floored
+                                   ? cmin_floored * cmax_weight
+                                   : cmax_floored * cmin_weight;
   // The EOS may update both face states before the NRPy equations read them.
   double h_r, h_l, cs2_r, cs2_l;
   ghl_error_codes_t error = ghl_compute_h_and_cs2(eos, prims_r, &h_r, &cs2_r);

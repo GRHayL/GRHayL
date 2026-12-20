@@ -65,7 +65,6 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities(
   const double tmp_1 = mu_e * tmp_0;
   double tmp_2_fd;
   NRPYLEAKAGE_FD_OR_RETURN(tmp_2_fd, 4, tmp_1);
-  const double tmp_2 = tmp_2_fd;
   const double tmp_4 = exp(-tau->nue[0]);
   const double tmp_6
         = NRPyLeakage_eta_nue_0 * tmp_4 + (1 - tmp_4) * (-muhat * tmp_0 + tmp_1);
@@ -125,31 +124,23 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities(
   NRPYLEAKAGE_FD_OR_RETURN(tmp_28_fd, 3, tmp_1);
   NRPYLEAKAGE_FD_OR_RETURN(tmp_30_fd, 4, -tmp_1);
   NRPYLEAKAGE_FD_OR_RETURN(tmp_31_fd, 3, -tmp_1);
-  const double tmp_28 = tmp_28_fd;
-  const double tmp_29 = (1.0 / (tmp_28));
-  const double tmp_30 = tmp_30_fd;
-  const double tmp_31 = tmp_31_fd;
-  const double tmp_32 = (1.0 / (tmp_31));
-  const double tmp_33 = -1.0 / 2.0 * tmp_2 * tmp_29 - 1.0 / 2.0 * tmp_30 * tmp_32;
-  const double tmp_34 = tmp_15 * tmp_23 * tmp_28;
-  const double tmp_35 = (16.0 / 9.0) * NRPyLeakage_beta * tmp_24 * tmp_31 * tmp_34;
-  const double tmp_36 = 32 * pow(T, 9);
-  const double tmp_37
-        = (1.0 / 64.0) * ((NRPyLeakage_hc3) * (NRPyLeakage_hc3)) * tmp_29 * tmp_32
-          * (tmp_15 * tmp_2 * tmp_23 * tmp_31 * tmp_36 + tmp_30 * tmp_34 * tmp_36)
-          / (tmp_15 * tmp_24);
-  const double tmp_38
-        = tmp_11
-          + EnsureFinite(
-                NRPyLeakage_enable_pair_nue_anue * tmp_37
-                * EnsureFinite(
-                      NRPyLeakage_C1pC2_nue_anue * tmp_35
-                      / ((exp(tmp_14 + tmp_33) + 1) * (exp(tmp_33 + tmp_6) + 1))))
-          + EnsureFinite(
-                NRPyLeakage_enable_plasmon_nue_anue * tmp_27
-                * EnsureFinite(
-                      ((NRPyLeakage_C_V) * (NRPyLeakage_C_V)) * tmp_26
-                      / ((exp(tmp_14 + tmp_21) + 1) * (exp(tmp_21 + tmp_6) + 1))));
+  const double tmp_33
+        = -nrpyl_pair_mean_energy_over_T(tmp_28_fd, tmp_2_fd, tmp_31_fd, tmp_30_fd);
+  const double tmp_35 = nrpyl_pair_number_rate(tmp_24, tmp_1, tmp_28_fd, tmp_31_fd);
+  const double tmp_37 = -T * tmp_33;
+  const double tmp_38 = tmp_11
+                        + EnsureFinite(
+                              NRPyLeakage_enable_pair_nue_anue * tmp_37
+                              * EnsureFinite(
+                                    NRPyLeakage_C1pC2_nue_anue * tmp_35
+                                    * nrpyl_fermi_vacancy(tmp_14 + tmp_33)
+                                    * nrpyl_fermi_vacancy(tmp_33 + tmp_6)))
+                        + EnsureFinite(
+                              NRPyLeakage_enable_plasmon_nue_anue * tmp_27
+                              * EnsureFinite(
+                                    ((NRPyLeakage_C_V) * (NRPyLeakage_C_V)) * tmp_26
+                                    * nrpyl_fermi_vacancy(tmp_14 + tmp_21)
+                                    * nrpyl_fermi_vacancy(tmp_21 + tmp_6)));
   const double tmp_39
         = tmp_38
           + NRPyLeakage_enable_beta_nue
@@ -161,7 +152,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities(
   const double tmp_41 = tmp_41_fd;
   const double tmp_42 = NRPyLeakage_N_A * NRPyLeakage_sigma_0 * ((T) * (T)) * rho_cgs
                         / ((NRPyLeakage_m_e_c2) * (NRPyLeakage_m_e_c2));
-  const double tmp_43 = tmp_40 * tmp_42 / tmp_41;
+  const double tmp_43 = tmp_42 * nrpyl_moment_ratio(tmp_40, tmp_41, 20.0);
   const double tmp_45 = B_n * ((5.0 / 24.0) * tmp_7 + 1.0 / 24.0);
   const double tmp_46 = ((NRPyLeakage_C_V - 1) * (NRPyLeakage_C_V - 1));
   const double tmp_47 = B_p * ((1.0 / 6.0) * tmp_46 + (5.0 / 24.0) * tmp_7);
@@ -184,7 +175,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_luminosities(
   NRPYLEAKAGE_FD_OR_RETURN(tmp_61_fd, 5, 0);
   const double tmp_55 = tmp_55_fd;
   const double tmp_56 = tmp_56_fd;
-  const double tmp_57 = tmp_55 / tmp_56;
+  const double tmp_57 = nrpyl_moment_ratio(tmp_55, tmp_56, 20.0);
   const double tmp_60 = tmp_60_fd;
   const double tmp_61 = tmp_61_fd / tmp_60;
   // Free energy emission rate of a single heavy-lepton species. It is both the

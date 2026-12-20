@@ -59,13 +59,13 @@ runs:
           grep -iq 'gcc' <<< "$version"
           grep -q '^#define __GNUC__ ' <<< "$macros"
           if grep -q '^#define __clang__ ' <<< "$macros"; then exit 1; fi
-          CC="$compiler" ./configure --prefix="$PWD" --hdf5dir="$hdf5" --cflags='-ftest-coverage -fprofile-arcs'
+          CC="$compiler" ./configure --prefix="$PWD" --hdf5dir="$hdf5"
         else
           grep -iq 'clang version' <<< "$version"
           grep -q '^#define __clang__ ' <<< "$macros"
           if grep -q '^#define __apple_build_version__ ' <<< "$macros"; then exit 1; fi
           CC="$compiler" ./configure --prefix="$PWD" --hdf5dir="$hdf5" \
-            --cflags="-ftest-coverage -fprofile-arcs -I$prefix/include" --clibs="-L$prefix/lib"
+            --cflags="-I$prefix/include" --clibs="-L$prefix/lib"
         fi
         echo "DYLD_LIBRARY_PATH=$PWD/lib:$prefix/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" >> "$GITHUB_ENV"
 

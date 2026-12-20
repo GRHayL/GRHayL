@@ -151,10 +151,51 @@ Repeated `--cflags` and `--clibs` append in command-line order. Use either
 When HDF5 discovery finds several installations, select one with `--hdf5dir`
 or set both `--hdf5inc` and `--hdf5lib` to unambiguous directories.
 
+Repeating an identical configuration preserves the Makefile timestamp. Rebuild
+from clean objects if a compiler or dependency was replaced in place.
+
+## Recovery and reconstructed faces
+
+Hybrid face reconstruction can give a pressure below the cold curve even
+when every cell center is cold. The built-in enthalpy and sound-speed routine
+bounds positive density, chooses the corresponding polytropic piece and
+raises nonnegative pressure to the cold value if needed. A projection also
+updates specific energy and the Hybrid entropy proxy. Pass the same mutable
+states to wave speeds and HLLE. Negative pressure, nonpositive density and
+acausal sound speeds still fail. Simple uses its ideal-fluid bounds.
+
+Simple Palenzuela and Noble reject recovered densities outside either runtime
+bound. Tabulated Palenzuela with prescribed temperature requires an in-range
+temperature. Its entropy solve rejects a density outside the runtime interval
+when an admissible density is kinematically possible. Other bounded tabulated
+solutions can set `thermodynamic_limited`. Recompute conservatives after
+projection or speed limiting, or try a backup if the original conservatives
+must be preserved. A successful projected state can change mass and energy.
+
+## Tabulated entropy transport
+
+For source-free advection of specific entropy `s`, evolve
+`sqrt(gamma) rho W s`. After EOS initialization set
+`eos.use_mass_weighted_entropy = true` and use
+`ghl_compute_conservs_for_eos` and `ghl_compute_conservs_and_Tmunu_for_eos`.
+Both take the EOS pointer first. The generated tabulated entropy fluxes
+weight both the advective and jump terms by density. Entropy recovery
+divides the undensitized variable by `D = rho W`. Reconstruct specific
+entropy at faces.
+
+The default and the original converters retain `sqrt(gamma) W s` for
+compatibility. Hybrid and Simple always retain their entropy proxy.
+Rebuild callers and use the same convention for initial data, evolution,
+boundaries and every checkpoint level. Set `GRHayLib::use_mass_weighted_entropy`
+only with migrated thorns. Reject legacy restarts or convert each old
+entropy field using the contemporaneous primitive density before restarting.
+Do not switch conventions during evolution.
+
 ## CI Testing
 
 GitHub Actions runs the programs in `Unit_Tests/`. The local script
-`.github/run_tests.sh` omits WENO-Z and the CompOSE Python and C checks.
+`.github/run_tests.sh` includes WENO-Z and the CompOSE Python and C checks.
+Install the Python dependencies from `tools/compose/requirements.txt`.
 It requires `pyghl==0.4.0` for neural-network replay. Keep the original SLy4
 table free of neural-network data for the error and leakage tests. The scripts
 append the network to a temporary copy.
@@ -173,6 +214,14 @@ the field. ET_Legacy conservs and reconstruction use `1e-14`, while ET_Legacy
 primitives and tabulated flux inputs use `1e-12`. Some limits use one-sided
 perturbations. Perturbed outputs estimate sensitivity to the input change.
 
+The two SLy4 luminosity references in `Unit_Tests/Neutrinos/` use the
+finite dilute limits of the Fermi moment ratios. In a disposable build
+directory, run `./test/unit_test_nrpyleakage_luminosities SLy4_3335_rho391_temp163_ye66.h5 0`
+to generate the pair. The binaries contain the original metric, fluid and
+optical depth inputs and revised luminosities. The replay uses key `1`.
+Move stale root-level copies aside before replay. Both the local driver
+and CI check the saved files against the same checksum list.
+
 For ET_Legacy, preserve the original and perturbed inputs. Run each through
 the `GRHayLTestPatch` branch of `IllinoisGRMHD` in the Einstein Toolkit at a
 recorded revision. Standalone replay reads the original inputs and both
@@ -180,8 +229,8 @@ external outputs.
 
 Ubuntu GCC and Clang collect C coverage. The CompOSE Python branch check
 runs separately on Ubuntu GCC. Intel and macOS run tests only. The final
-notification depends on successful tests and required upload steps for the
-same event. GitHub Actions records Codecov client success, while service-side
+notification depends on tests and uploads from the applicable Ubuntu GCC
+and Clang jobs for the same event. Intel and macOS report independently. GitHub Actions records Codecov client success, while service-side
 receipt requires separate confirmation.
 
 ## Implementations

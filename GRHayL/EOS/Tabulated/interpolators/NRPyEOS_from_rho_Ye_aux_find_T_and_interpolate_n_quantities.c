@@ -34,7 +34,8 @@ static inline evaluation
 evaluate(const temperature_search *s, int i, plane_values l, plane_values r, double u) {
   const double *axis = s->eos->table_logT + i;
   const double du = axis[1] - axis[0];
-  const double t = NRPyEOS_fraction(axis, 0, u);
+  // The outward search evaluates many grid points. Their plane values are exact.
+  const double t = u == axis[0] ? 0.0 : u == axis[1] ? 1.0 : NRPyEOS_fraction(axis, 0, u);
   const double a = NRPyEOS_linear(l.a, r.a, t);
   double value = a, slope = (r.a - l.a) / du;
   double scale = 1.0 + fabs(l.a) + fabs(r.a);

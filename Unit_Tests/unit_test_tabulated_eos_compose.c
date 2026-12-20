@@ -511,6 +511,31 @@ static void check_downstream_consumers(
   ghl_abort_if_error(flux_error);
   check_close("entropy flux", S * W * velocity, flux.entropy, 2.0e-12, 2.0e-13);
 
+  // In mass-weighted mode a uniform s must give s times the mass flux,
+  // including the jump term for different left and right densities.
+  ghl_eos_parameters weighted = *eos;
+  weighted.use_mass_weighted_entropy = true;
+  ghl_stress_energy stress;
+  ghl_compute_conservs_and_Tmunu_for_eos(
+        &weighted, &metric, &metric_aux, &original, &conservative, &stress);
+  check_close("stress conversion Ds", D * S, conservative.entropy, 2e-12, 0.0);
+  ghl_compute_conservs_for_eos(&weighted, &metric, &metric_aux, &original, &conservative);
+  check_close("conservative Ds", D * S, conservative.entropy, 2e-12, 0.0);
+  for(int method = 0; method < 2; ++method) {
+    recovered = original;
+    recovered.temperature *= 1.05;
+    ghl_initialize_diagnostics(&diagnostics);
+    ghl_abort_if_error((method ? ghl_tabulated_Newman1D_entropy
+                               : ghl_tabulated_Palenzuela1D_entropy)(
+          &params, &weighted, &metric, &metric_aux, &conservative, &recovered, &diagnostics));
+    check_close("Ds recovered temperature", T, recovered.temperature, 2e-8, 2e-12);
+    check_close("Ds recovered entropy", S, recovered.entropy, 2e-8, 2e-13);
+  }
+  right.rho = eos->rho_min;
+  ghl_abort_if_error(ghl_calculate_HLLE_fluxes_dirn0_tabulated_entropy_checked(
+        &right, &left, &weighted, &metric, 0.5, 0.5, &flux));
+  check_close("Ds flux", S * flux.rho, flux.entropy, 2e-12, 0.0);
+
   ghl_metric_quantities derivative_x = { 0 };
   ghl_metric_quantities derivative_y = { 0 };
   ghl_metric_quantities derivative_z = { 0 };

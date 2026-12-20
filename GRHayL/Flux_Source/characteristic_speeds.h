@@ -28,7 +28,8 @@ static inline bool fast_wave_roots(
   }
   const double v2 = ghl_compute_vec2_from_vec3D(g, v);
   if(!isfinite(W2) || W2 < 0.5 || !isfinite(v2) || v2 < 0 || v2 >= 1
-     || fabs(v2 + 1.0 / W2 - 1.0) > 64 * DBL_EPSILON) {
+     || !ghl_velocity_normalization_ok(g, p->vU, m->betaU, m->lapse, v,
+                                       v2 + 1.0 / W2 - 1.0)) {
     return false;
   }
   const double *B = p->BU;

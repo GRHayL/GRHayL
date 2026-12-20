@@ -113,9 +113,7 @@ static void check_Noble_and_fixed_temperature_Palenzuela(
     }
     if(test < 2) {
       const double expected_h = unlimited_Z / (D * W);
-      // The table interpolates h separately from log(P) and log(eps+shift),
-      // so recombining returned P/eps need not reproduce the inversion input.
-      // Capture the actual target without replacing the real EOS lookup.
+      // Capture the physical enthalpy target while forwarding to the built-in lookup.
       // Allow 100 times the 1e-12 Newton tolerance when deriving h via Z and W.
       if(!isfinite(final_Noble_enthalpy)
          || fabs(final_Noble_enthalpy - expected_h) > 1e-10 * fabs(expected_h)) {
@@ -575,6 +573,8 @@ static void check_tabulated_Noble_finalization_guards(
   }
 }
 
+static int Newman_entropy_calls;
+
 static ghl_error_codes_t Newman_entropy_EOS_failure(
       const ghl_eos_parameters *restrict eos,
       const double rho,
@@ -588,6 +588,7 @@ static ghl_error_codes_t Newman_entropy_EOS_failure(
   (void)entropy;
   (void)press;
   (void)T;
+  ++Newman_entropy_calls;
   return ghl_error_table_bisection;
 }
 
@@ -603,12 +604,19 @@ static void check_Newman_failures(
   ghl_error_codes_t (*saved_entropy)(
         const ghl_eos_parameters *, double, double, double, double *, double *)
         = ghl_tabulated_compute_P_T_from_S;
+  // A replacement callback may be stateful even when both seeds are cold.
+  prims.temperature = eos->T_min;
+  Newman_entropy_calls = 0;
   ghl_tabulated_compute_P_T_from_S = Newman_entropy_EOS_failure;
   ghl_con2prim_diagnostics diagnostics;
   ghl_initialize_diagnostics(&diagnostics);
   ghl_error_codes_t error = ghl_tabulated_Newman1D_entropy(
         params, eos, &metric, &metric_aux, &cons, &prims, &diagnostics);
   ghl_tabulated_compute_P_T_from_S = saved_entropy;
+  if(Newman_entropy_calls != 2) {
+    ghl_error("Expected both cold attempts with a replacement entropy callback\n");
+  }
+  prims.temperature = 1.0;
   if(error != ghl_error_table_bisection
      || diagnostics.which_routine != ghl_con2prim_id_None) {
     ghl_error("Newman entropy did not propagate its EOS failure (error=%d)\n", error);

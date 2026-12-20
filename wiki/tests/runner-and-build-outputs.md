@@ -5,7 +5,7 @@
 
 ## Summary
 
-`configure` generates `tests` (`test/`) and `datagen` (`test/data_gen/`) targets from `Unit_Tests/unit_test_*.c` and `Unit_Tests/data_gen/unit_test_data_*.c`, filtered by `--disable-hdf5`. `.github/run_tests.sh` runs a broad local replay pass (downloading missing `GRHayL/TestData` files and StellarCollapse tables into repo root and cleaning tracked downloads on `EXIT`), but omits WENO-z reconstruction, the CompOSE integration test, and manual Con2Prim debug binaries.
+`configure` generates `tests` (`test/`) and `datagen` (`test/data_gen/`) targets from `Unit_Tests/unit_test_*.c` and `Unit_Tests/data_gen/unit_test_data_*.c`, filtered by `--disable-hdf5`. `.github/run_tests.sh` runs a broad local replay pass (downloading missing `GRHayL/TestData` files and StellarCollapse tables into repo root and cleaning tracked downloads on `EXIT`). The Con2Prim debug program is manual.
 
 ## Detail
 
@@ -25,7 +25,7 @@
 The local driver builds tests and generators, sets the platform library path and runs the selected binaries. The [error driver](expected-failure-and-error-keys.md) uses SLy4 without `grhayl_nn_c2p` for key `85`. Only a disposable copy receives `pyghl append` before neural-network replay. Run in a disposable checkout because the leakage test writes and removes a fixed marker file.
 
 - Local and hosted runs use `.github/fetch_test_data.sh` to verify new and existing TestData files. Separate revision files select ET_Legacy, Con2Prim, flux and neutrino data. The standalone selector covers the analytic EOS, Core, reconstruction and induction. The StellarCollapse archives come from a separate source.
-- **Omissions from `run_tests.sh`:** Default `make tests` builds every `Unit_Tests/unit_test_*.c`, whereas `.github/run_tests.sh` skips `unit_test_WENOZ_reconstruction` (run in CI `reconstruction` jobs), `unit_test_tabulated_eos_compose` (run in Ubuntu-GCC `compose-regularized-eos`), and `unit_test_con2prim_debug` (manual-only).
+- The local driver includes WENO-Z and the Python and C CompOSE checks. It generates the analytic table in a temporary directory. Ubuntu GCC also measures Python branch coverage.
 
 Evidence (CI behavior): `run_tests.sh::fetch_test_data`; corroboration: `run_tests.sh::nn_workdir`.
 

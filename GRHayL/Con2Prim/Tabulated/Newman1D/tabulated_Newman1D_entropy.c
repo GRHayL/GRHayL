@@ -1,11 +1,11 @@
-#include "../../utils_Palenzuela1D.h"
+#include "../../recovery.h"
 
 /**
  * @ingroup tab_c2p
  * @brief Recovers tabulated primitives with the Newman1D entropy method.
  *
  * Uses the conservative entropy to recover temperature. After density
- * validation, a failed recovery is retried with the EOS minimum temperature
+ * validation, a failed recovery may be retried with the EOS minimum temperature
  * as the initial guess.
  *
  * @param[in] params recovery parameters

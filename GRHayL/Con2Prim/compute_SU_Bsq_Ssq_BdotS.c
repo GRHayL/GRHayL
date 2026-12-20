@@ -50,7 +50,7 @@ ghl_error_codes_t ghl_prepare_1D_conservatives(
       cons->tau = floor;
       diagnostics->tau_fix = true;
     }
-    if(!isfinite(D + cons->tau) || D + cons->tau <= 0.0) {
+    if(!isfinite(D + cons->tau)) {
       return ghl_error_c2p_singular;
     }
     diagnostics->Stilde_fix

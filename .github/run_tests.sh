@@ -94,6 +94,19 @@ download_test_data con2prim/compute_conservs_and_Tmunu_output_pert.bin
 download_test_data EOS/simple_table.h5
 ./test/unit_test_tabulated_eos simple_table.h5
 
+python3 -m unittest discover -s Unit_Tests/compose -p 'test_*.py'
+compose_dir=$(mktemp -d)
+created_directories+=("$compose_dir")
+python3 - "$compose_dir" <<'PYTHON'
+from pathlib import Path
+import sys
+from Unit_Tests.compose.test_compose_to_grhayl import _write_fixture
+_write_fixture(Path(sys.argv[1]))
+PYTHON
+python3 tools/compose/compose_to_grhayl.py --input-dir "$compose_dir" \
+  --profile test-analytic --output "$compose_dir/table.h5"
+./test/unit_test_tabulated_eos_compose "$compose_dir/table.h5"
+
 ./test/unit_test_piecewise_polytrope
 
 download_test_data grhayl_core/grhayl_core_test_suite_input.bin
@@ -117,6 +130,11 @@ download_test_data reconstruction/PLM_reconstruction_output.bin
 download_test_data reconstruction/PLM_reconstruction_output_pert.bin
 
 ./test/unit_test_PLM_reconstruction
+
+download_test_data reconstruction/WENOZ_reconstruction_input.bin
+download_test_data reconstruction/WENOZ_reconstruction_output.bin
+download_test_data reconstruction/WENOZ_reconstruction_output_pert.bin
+./test/unit_test_WENOZ_reconstruction
 
 download_test_data StellarCollapse/SLy4_3335_rho391_temp163_ye66.h5
 

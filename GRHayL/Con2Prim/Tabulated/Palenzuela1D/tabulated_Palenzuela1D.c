@@ -16,7 +16,7 @@ static void tabulated_thermodynamics(
           eos, p->rho, p->Y_e, p->temperature, &p->press, &p->eps);
   }
   else if(f->closure == ghl_palenzuela_entropy) {
-    p->entropy = f->target = cons->entropy / f->W;
+    p->entropy = f->target = cons->entropy / (eos->use_mass_weighted_entropy ? cons->rho : f->W);
     ghl_tabulated_enforce_bounds_rho_Ye_S(eos, &p->rho, &p->Y_e, &p->entropy);
     f->projected = p->entropy != f->target;
     f->eos_error = ghl_tabulated_compute_P_eps_T_from_S(
@@ -40,8 +40,7 @@ static void tabulated_thermodynamics(
 // an exact endpoint root from saturation below the cold end of the table.
 ghl_error_codes_t ghl_finish_tabulated_1D(
       const ghl_eos_parameters *eos,
-      bool entropy,
-      bool fixed,
+      ghl_palenzuela_closure closure,
       double target,
       ghl_primitive_quantities *p,
       bool *projected) {
@@ -61,7 +60,8 @@ ghl_error_codes_t ghl_finish_tabulated_1D(
      || 1.0 + p->eps + p->press / p->rho <= 0.0) {
     return ghl_error_c2p_singular;
   }
-  if(!fixed && !*projected) {
+  if(closure != ghl_palenzuela_fixed_T && !*projected) {
+    const bool entropy = closure == ghl_palenzuela_entropy;
     const double scale
           = entropy ? fmax(1.0, fabs(target)) : fabs(target + eos->energy_shift);
     const double tol = eos->root_finding_precision * scale
@@ -117,8 +117,7 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
     return ghl_error_table_max_T;
   }
   error = ghl_finish_tabulated_1D(
-        eos, closure == ghl_palenzuela_entropy, closure == ghl_palenzuela_fixed_T,
-        f.target, &p, &f.projected);
+        eos, closure, f.target, &p, &f.projected);
   if(error) {
     return error;
   }

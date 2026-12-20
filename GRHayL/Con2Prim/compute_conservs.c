@@ -97,3 +97,16 @@ void ghl_compute_conservs(
   cons->entropy = alpha_sqrt_gamma * prims->entropy * uU[0];
   cons->Y_e = cons->rho * prims->Y_e;
 }
+
+/** @brief Convert primitives using the entropy convention selected by the EOS. */
+void ghl_compute_conservs_for_eos(
+      const ghl_eos_parameters *restrict eos,
+      const ghl_metric_quantities *restrict metric_adm,
+      const ghl_ADM_aux_quantities *restrict metric_aux,
+      const ghl_primitive_quantities *restrict prims,
+      ghl_conservative_quantities *restrict cons) {
+  ghl_compute_conservs(metric_adm, metric_aux, prims, cons);
+  if(eos->eos_type == ghl_eos_tabulated && eos->use_mass_weighted_entropy) {
+    cons->entropy = cons->rho * prims->entropy;
+  }
+}

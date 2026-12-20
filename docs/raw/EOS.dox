@@ -81,10 +81,12 @@
  * The bounded cold lookup evaluates both quantities at one clamped
  * density, with zero pressure and specific energy at vacuum. The energy
  * helper evaluates the analytic EOS at the supplied positive density.
- * Simple uses \f$\epsilon=P/[(\Gamma-1)\rho]\f$ directly. At physical
- * states the combined enthalpy and sound-speed callback requires density
- * within bounds, Hybrid pressure at least as large as the cold pressure
- * to roundoff, and \f$0 \le c_s^2 \le 1\f$.
+ * Simple uses \f$\epsilon=P/[(\Gamma-1)\rho]\f$ directly. The combined enthalpy
+ * and sound-speed callback rejects invalid or acausal thermodynamics.
+ * For Hybrid it bounds positive density before selecting the cold piece
+ * and raises nonnegative pressure to the cold value if necessary. This
+ * projection updates energy and the entropy proxy in place. Simple
+ * rejects out-of-range density and pressure.
  */
 
 /**

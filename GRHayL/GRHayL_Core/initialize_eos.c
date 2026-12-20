@@ -109,6 +109,7 @@ ghl_error_codes_t ghl_initialize_simple_eos(
 
   // Step 1: Set EOS type to Ideal Fluid
   eos->eos_type = ghl_eos_simple;
+  eos->use_mass_weighted_entropy = false;
 
   // Step 2: Initialize quantities which are common to all EOSs.
   init_common_eos_quantities;
@@ -236,6 +237,7 @@ ghl_error_codes_t ghl_initialize_hybrid_eos(
 
   // Step 1: Set EOS type to Hybrid
   eos->eos_type = ghl_eos_hybrid;
+  eos->use_mass_weighted_entropy = false;
 
   // Step 2: Initialize quantities which are common to all EOSs.
   init_common_eos_quantities;
@@ -368,6 +370,7 @@ ghl_error_codes_t ghl_initialize_tabulated_eos(
 
   // Step 1: Set EOS type and whether or not to clean sound speed
   eos->eos_type = ghl_eos_tabulated;
+  eos->use_mass_weighted_entropy = false;
   eos->table_type = table_type;
   eos->clean_sound_speed = clean_sound_speed;
   eos->enable_neural_net_c2p = enable_neural_net_c2p;

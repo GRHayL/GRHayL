@@ -12,6 +12,16 @@ ghl_error_codes_t ghl_limit_utilde_and_compute_v_checked(
       ghl_primitive_quantities *restrict prims,
       bool *restrict speed_limited);
 
+// Near alignment, forming S^2 with the inverse metric amplifies roundoff.
+// For positive definite gamma, tr(gamma) tr(gamma^-1) bounds its condition number.
+static inline bool ghl_gram_roundoff(
+      const ghl_metric_quantities *m, double deficit, double scale) {
+  const double (*g)[3] = m->gammaDD, (*inv)[3] = m->gammaUU;
+  const double tol = 8.0 * DBL_EPSILON * (g[0][0] + g[1][1] + g[2][2])
+                     * (inv[0][0] + inv[1][1] + inv[2][2]);
+  return tol <= sqrt(DBL_EPSILON) && deficit <= tol * scale;
+}
+
 // The energy floor and momentum correction apply only to the solver's copy.
 ghl_error_codes_t ghl_prepare_1D_conservatives(
       const ghl_eos_parameters *restrict eos,
@@ -41,14 +51,6 @@ static inline void ghl_recovery_cold_curve(
   NRPyEOS_cold_at_density(eos, rho, j, P, eps);
 }
 #ifndef GHL_DISABLE_HDF5
-ghl_error_codes_t ghl_finish_tabulated_1D(
-      const ghl_eos_parameters *eos,
-      bool entropy,
-      bool fixed,
-      double target,
-      ghl_primitive_quantities *p,
-      bool *projected);
-
 ghl_error_codes_t ghl_newman_1D(
       bool entropy,
       const ghl_parameters *restrict params,

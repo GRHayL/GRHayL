@@ -6,7 +6,7 @@ Search this table with `rg -n -i -F '<term>' wiki/catalog.md` when router titles
 
 | Page | Scope | Query terms |
 | --- | --- | --- |
-| [Build And Configure](architecture/build-and-configure.md) | Configure flags, make.code.defn, HDF5 filter, style. | configure, make.code.defn, GHL_DISABLE_HDF5, parser, clang-format |
+| [Build And Configure](architecture/build-and-configure.md) | Configure flags, make.code.defn, HDF5 filter, style. | configure, generate_makefile.sh, make.code.defn, GHL_DISABLE_HDF5, parser, clang-format |
 | [CI Workflows](architecture/ci-workflows.md) | GitHub Actions matrix, actions, coverage, codecov. | github-actions, compile_GRHayL, codecov.yml, run_tests.sh, paths-ignore |
 | [Public API Map](architecture/public-api-map.md) | Public headers, install lists, conditional symbols. | ghl.h, ghl_con2prim.h, ghl_eos_functions.h, ghl_radiation.h, IHDS |
 | [Generated Boundaries](architecture/generated-boundaries.md) | Doxygen outputs, Flux_Source, NRPyLeakage, Makefile. | Doxyfile, DoxygenLayout.xml, generate_flux_source.py, configure |

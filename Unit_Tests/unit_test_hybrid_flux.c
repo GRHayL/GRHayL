@@ -86,6 +86,23 @@ static void check_hybrid_flux_contract(const ghl_eos_parameters *restrict eos) {
         1.0, 2.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.4, 0.2, 1.0, &prims_l);
   prims_l.u0 = 1.0;
 
+  // For K=1 and Gamma=2 the cold face has P=rho^2 and eps=S=rho.
+  ghl_primitive_quantities cold = prims_r;
+  cold.press = 3.9;
+  double cm, cp;
+  ghl_abort_if_error(ghl_calculate_characteristic_speed_dirn0_checked(
+        &cold, &prims_l, eos, &metric, &cm, &cp));
+  if(cold.press != 4 || cold.eps != 2 || cold.entropy != 2) {
+    ghl_error("Inconsistent cold Hybrid face after speed calculation\n");
+  }
+  cold.press = 3.9;
+  ghl_conservative_quantities jump;
+  ghl_abort_if_error(functions[1][0](&cold, &prims_l, eos, &metric, 1e-200, 1e-200, &jump));
+  if(cold.press != 4 || jump.rho != -5e-201 || jump.SD[0] != 3
+     || fabs(jump.entropy / 1e-200 + 0.8) > 1e-14) {
+    ghl_error("Hybrid HLLE lost the cold face or the small-speed jump\n");
+  }
+
   for(int entropy = 0; entropy < 2; entropy++) {
     for(int dir = 0; dir < 3; dir++) {
       ghl_conservative_quantities cons
@@ -357,6 +374,34 @@ int main(int argc, char **argv) {
   ghl_eos_parameters replay_eos;
   ghl_abort_if_error(ghl_initialize_simple_eos(
         rho_b_min, rho_b_min, rho_b_max, 0.0, 0.0, 1e300, 2.0, &replay_eos));
+  // With a small lapse, storing the coordinate velocity loses several bits.
+  ghl_metric_quantities shifted;
+  ghl_initialize_metric(0.001, 0.5, 0, 0, 16, 0, 0, 16, 0, 16, &shifted);
+  double ut[3] = { 0.125, 0, 0 };
+  ghl_primitive_quantities right = { .rho = 1e-3, .press = 1e-5 };
+  if(ghl_limit_utilde_and_compute_v(&params, &shifted, ut, &right)
+     || fabs(shifted.lapse * right.u0 - sqrt(1.25)) > 1e-14) {
+    ghl_error("Unexpected velocity limit or normalization at small lapse\n");
+  }
+  ghl_primitive_quantities left = right;
+  double cm, cp;
+  ghl_abort_if_error(ghl_calculate_characteristic_speed_dirn0_checked(
+        &right, &left, &eos, &shifted, &cm, &cp));
+  right.u0 *= 1.01;
+  if(ghl_calculate_characteristic_speed_dirn0_checked(
+           &right, &left, &eos, &shifted, &cm, &cp) != ghl_error_invalid_hlle_wavespeeds) {
+    ghl_error("Wave speeds accepted inconsistent u0\n");
+  }
+  // At this lapse, (0.48, 0.14, 0) rounds to (0.5, 0, 0) with unchanged norm.
+  ghl_initialize_metric(0x1p-52, 0.75, 0.75, 0, 1, 0, 0, 1, 0, 1, &shifted);
+  right.u0 = shifted.lapseinv / sqrt(0.75);
+  right.vU[0] = 0.48 * shifted.lapse - shifted.betaU[0];
+  right.vU[1] = 0.14 * shifted.lapse - shifted.betaU[1];
+  left = right;
+  if(ghl_calculate_characteristic_speed_dirn0_checked(
+           &right, &left, &eos, &shifted, &cm, &cp) != ghl_error_invalid_hlle_wavespeeds) {
+    ghl_error("Wave speeds accepted an unresolved velocity direction\n");
+  }
   check_hybrid_flux_contract(&eos);
   check_flux_source_callback_errors(&eos);
 

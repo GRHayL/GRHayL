@@ -84,7 +84,7 @@ jobs:
         with:
           compiler: 'gcc'
       - name: Run con2prim unit test for ${{ matrix.test-function }} function
-        run: DYLD_LIBRARY_PATH="$PWD/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" ./test/unit_test_${{ matrix.test-function }}
+        run: ./test/unit_test_${{ matrix.test-function }}
 
   tabulated-eos:
     strategy:

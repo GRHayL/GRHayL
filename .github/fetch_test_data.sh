@@ -2,6 +2,11 @@
 # Use the same reference files for local and hosted replays.
 set -euo pipefail
 
+checksum=(shasum -a 256)
+if ! command -v shasum >/dev/null; then
+  checksum=(sha256sum)
+fi
+
 verify_file() {
   local expected
   expected=$(awk -v path="$1" '$2 == path { print $1 }' .github/testdata.sha256)
@@ -9,7 +14,7 @@ verify_file() {
     echo "Missing SHA-256 for $1" >&2
     exit 1
   fi
-  printf '%s  %s\n' "$expected" "${1##*/}" | shasum -a 256 -c -
+  printf '%s  %s\n' "$expected" "${1##*/}" | "${checksum[@]}" -c -
 }
 
 for path in "$@"; do
@@ -30,6 +35,12 @@ for path in "$@"; do
     ET_Legacy/*) group=et-legacy ;;
     con2prim/*) group=con2prim ;;
     flux_source/*) group=flux ;;
+    Neutrinos/nrpyleakage_luminosities_unperturbed.bin|Neutrinos/nrpyleakage_luminosities_perturbed.bin)
+      if [[ ! -f $filename ]]; then
+        cp "Unit_Tests/$path" "$filename"
+      fi
+      verify_file "$path"
+      continue ;;
     Neutrinos/*) group=neutrinos ;;
     EOS/*|grhayl_core/*|induction/*|reconstruction/*) group=standalone ;;
     *) echo "Unknown TestData path $path" >&2; exit 1 ;;

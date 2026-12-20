@@ -1,6 +1,4 @@
-#include <float.h>
-
-#include "ghl_con2prim.h"
+#include "recovery.h"
 
 /**
  * @ingroup Con2Prim
@@ -54,29 +52,6 @@ ghl_error_codes_t ghl_apply_conservative_limits_checked(
     return ghl_error_c2p_singular;
   }
 
-  // Cauchy-Schwarz must hold in the same spatial metric used for the
-  // contractions, including outside the fluid-only stabilization branch.
-  // A subnormal norm loses relative precision. Rescale before testing the angle.
-  double norm_B = sqrt(B2), norm_S = sqrt(S2);
-  if(B2 < DBL_MIN && BS != 0.0) {
-    double b[3];
-    for(int i = 0; i < 3; i++) {
-      b[i] = scalbn(prims->BU[i], 512);
-    }
-    norm_B = scalbn(sqrt(ghl_compute_vec2_from_vec3D(metric_adm->gammaDD, b)), -512);
-  }
-  if(S2 < DBL_MIN && BS != 0.0) {
-    double s[3];
-    for(int i = 0; i < 3; i++) {
-      s[i] = scalbn(cons->SD[i], 512);
-    }
-    norm_S = scalbn(sqrt(ghl_compute_vec2_from_vec3D(metric_adm->gammaUU, s)), -512);
-  }
-  if(BS != 0.0
-     && (!(norm_B > 0.0) || !(norm_S > 0.0)
-         || fabs(BS) / norm_B > (1.0 + 16.0 * DBL_EPSILON) * norm_S)) {
-    return ghl_error_c2p_singular;
-  }
   double tau = cons->tau;
   double scale = 1.0;
   if(eos->eos_type == ghl_eos_tabulated) {
@@ -120,7 +95,10 @@ ghl_error_codes_t ghl_apply_conservative_limits_checked(
             gram = 0.0;
           }
           if(gram < 0.0) {
-            return ghl_error_c2p_singular;
+            if(!ghl_gram_roundoff(metric_adm, -gram, BS2)) {
+              return ghl_error_c2p_singular;
+            }
+            gram = 0.0;
           }
           const double Wm = hypot(BS / sqrt(B2), D) / J;
           const double denom = SQR(Wm + B2);
