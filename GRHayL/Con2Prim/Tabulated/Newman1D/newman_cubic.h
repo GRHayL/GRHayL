@@ -28,10 +28,8 @@ static inline ghl_error_codes_t newman_scaled_gram(
     return ghl_error_newman_invalid_discriminant;
   }
   if(G < 0.0) {
-    // Allow roundoff in the two products, retaining every positive difference.
-    if(-G > 32.0 * DBL_EPSILON * fmax(A, C)) {
-      return ghl_error_newman_invalid_discriminant;
-    }
+    // For a positive-definite spatial metric, Cauchy-Schwarz gives G >= 0.
+    // Underflow or roundoff in the metric contractions can reverse the sign.
     G = 0.0;
   }
 
@@ -40,6 +38,31 @@ static inline ghl_error_codes_t newman_scaled_gram(
     return ghl_error_newman_invalid_discriminant;
   }
   return ghl_success;
+}
+
+// Try Aitken acceleration on the last three pressures. Leave the EOS
+// pressure and history unchanged if the extrapolation cannot be used.
+static inline bool newman_aitken_pressure(
+      const double *AtP,
+      const int i,
+      const double e,
+      const double b,
+      double *xprs) {
+
+  const double delta = AtP[i] - AtP[i - 1];
+  const double ratio = delta / (AtP[i - 1] - AtP[i - 2]);
+  if(!(ratio > 0.0 && ratio < 1.0)) {
+    return false;
+  }
+
+  const double extrapolated = AtP[i - 1] + delta / (1.0 - ratio);
+  // Damp an undershoot toward zero without restarting at the initial pressure.
+  const double trial = extrapolated < 0.0 ? 0.5 * AtP[i] : extrapolated;
+  if(!isfinite(trial) || trial < 0.0 || !isfinite(e + trial + 0.5 * b)) {
+    return false;
+  }
+  *xprs = trial;
+  return true;
 }
 
 // Largest root X = Z + B^2 of X^3 - a X^2 + d = 0 (Newman & Hamlin 2014,

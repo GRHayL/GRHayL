@@ -22,7 +22,6 @@ static ghl_error_codes_t ghl_newman_entropy(
   unsigned step = 0;
   const unsigned maxsteps = 300;
   double AtP[maxsteps + 1]; // Initial pressure plus every iteration without a reset
-  double AtR;
   int AtStep = 0;
 
   // Floor tau
@@ -66,20 +65,16 @@ static ghl_error_codes_t ghl_newman_entropy(
       return error;
     }
 
-    AtStep++;
-    AtP[AtStep] = xprs;
-
-    if(AtStep >= 2) { // Aitken extrapolation
-      AtR = (AtP[AtStep] - AtP[AtStep - 1]) / (AtP[AtStep - 1] - AtP[AtStep - 2]);
-      if(AtR < 1. && AtR > 0.) {
-        xprs = AtP[AtStep - 1] + (AtP[AtStep] - AtP[AtStep - 1]) / (1. - AtR);
-        AtStep = 0;
-        conacc = true;
-        AtP[0] = xprs; // starting value for next Aitken extrapolation
-      }
-    }
     if(!isfinite(xprs)) {
       return ghl_error_c2p_singular;
+    }
+
+    AtStep++;
+    AtP[AtStep] = xprs;
+    if(AtStep >= 2 && newman_aitken_pressure(AtP, AtStep, e, B_squared, &xprs)) {
+      AtStep = 0;
+      conacc = true;
+      AtP[0] = xprs;
     }
   } while(fabs(xprs - P_old) > tol_x * (xprs + P_old) && step < maxsteps);
 
