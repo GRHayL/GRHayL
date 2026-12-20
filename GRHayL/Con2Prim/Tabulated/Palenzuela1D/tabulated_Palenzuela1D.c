@@ -24,9 +24,13 @@ froot(
       ghl_primitive_quantities *restrict prims) {
 
   double W;
+  fparams->eos_error = ghl_success;
   fparams->compute_rho_P_eps_T_W(
     x, params, eos, cons_undens, fparams, prims, &W);
 
+  if(!isfinite(W) || fparams->eos_error) {
+    return NAN;
+  }
   // Eq: (33) of https://arxiv.org/pdf/1712.07538.pdf
   return x - (1.0 + prims->eps + prims->press/prims->rho)*W;
 }
@@ -37,6 +41,7 @@ froot(
  * @author Leo Werneck
  *
  * @param[in] compute_rho_P_eps_T_W Internal energy/entropy callback for trial x
+ * @param[in] method Palenzuela energy or entropy method
  * @param[in] params Recovery and velocity-limit parameters
  * @param[in] eos EOS parameters
  * @param[in] metric_adm ADM metric
@@ -57,6 +62,7 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
             fparams_struct *restrict fparams,
             ghl_primitive_quantities *restrict prims,
             double *restrict W_ptr),
+      const ghl_con2prim_id_t method,
       const ghl_parameters *restrict params,
       const ghl_eos_parameters *restrict eos,
       const ghl_metric_quantities *restrict metric_adm,
@@ -66,61 +72,97 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
 
   diagnostics->speed_limited = false;
 
-  double SU[3], B_squared, S_squared, BdotS;
-  ghl_compute_SU_Bsq_Ssq_BdotS(metric_adm, cons_undens, prims, SU, &B_squared, &S_squared, &BdotS);
-  const double tau = fmax(cons_undens->tau, eos->tau_atm);
+  ghl_conservative_quantities local;
+  ghl_tabulated_primitive_guess_aux aux;
+  ghl_error_codes_t error = ghl_prepare_1D_recovery(
+        method, params, eos, metric_adm, cons_undens, prims, &local, &aux, diagnostics);
+  if(error) {
+    return error;
+  }
 
-  // Set specific quantities for this routine (Eq. A7 of [1])
-  fparams_struct fparams;
-  const double invD             = 1.0/cons_undens->rho;
-  fparams.compute_rho_P_eps_T_W = compute_rho_P_eps_T_W;
-  fparams.evolve_T              = params->evolve_temp;
-  fparams.q                     = tau * invD;
-  fparams.r                     = S_squared * invD * invD;
-  fparams.s                     = B_squared * invD;
-  fparams.t                     = BdotS/pow(cons_undens->rho, 1.5);
+  fparams_struct fparams = {
+    .q = aux.q, .r = aux.r, .s = aux.s, .t = aux.t,
+    .evolve_T = params->evolve_temp,
+    .compute_rho_P_eps_T_W = compute_rho_P_eps_T_W
+  };
 
   // Bracket x (Eq. A8 of [1])
   double xlow = 1 + fparams.q - fparams.s;
   double xup  = 2*(1 + fparams.q) - fparams.s;
 
+  // At a positive root x=hW, h >= h0 and x^2 v^2 >= min(r,t^2/s).
+  // Account for the Lorentz cap in the trial velocity before raising xlow.
+  const double h0 = 1.0 + eos->eps_min;
+  const double d = params->inv_sq_max_Lorentz_factor;
+  if(fparams.s > 0.0 && h0 > 0.0 && d > 0.0 && d <= 1.0) {
+    const double parallel = fmin(sqrt(fparams.r), fabs(fparams.t) / sqrt(fparams.s));
+    const double lower = fmin(h0 / sqrt(d), hypot(h0, parallel));
+    if(xlow < lower && lower < xup) {
+      xlow = lower;
+    }
+  }
+
   // Call the main function and perform the con2prim
   roots_params rparams;
   rparams.tol = 1e-15;
   rparams.max_iters = 300;
-  ghl_error_codes_t error = ghl_brent(froot, params, eos, cons_undens, &fparams, prims, xlow, xup, &rparams);
-  if(error) {
+  error = ghl_brent(froot, params, eos, &local, &fparams, prims, xlow, xup, &rparams);
+  if(error && fparams.evolve_T) {
     // Adjust the temperature guess and try again
     prims->temperature = eos->T_min;
-    error = ghl_brent(froot, params, eos, cons_undens, &fparams, prims, xlow, xup, &rparams);
-    if(error)
-      return error;
+    error = ghl_brent(froot, params, eos, &local, &fparams, prims, xlow, xup, &rparams);
+  }
+  if(error) {
+    return fparams.eos_error ? fparams.eos_error : error;
   }
   diagnostics->n_iter = rparams.n_iters;
 
   // Set core primitives using the EOS and the root
   double x = rparams.root;
   double W;
-  compute_rho_P_eps_T_W(x, params, eos, cons_undens, &fparams, prims, &W);
-  // Brent may probe points where the table inversion fails; only the
-  // evaluation at the root sets the returned primitives
+  fparams.eos_error = ghl_success;
+  compute_rho_P_eps_T_W(x, params, eos, &local, &fparams, prims, &W);
+  if(!isfinite(W) || W <= 0.0) {
+    return ghl_error_c2p_singular;
+  }
   if(fparams.eos_error) {
     return fparams.eos_error;
   }
 
-  // Set Z
+  if(!isfinite(prims->rho) || prims->rho <= 0.0 || !isfinite(prims->press)
+     || !isfinite(prims->eps) || !isfinite(prims->temperature) || !isfinite(prims->Y_e)) {
+    return ghl_error_c2p_singular;
+  }
+
   const double Z = x*prims->rho*W;
 
-  // Compute utilde^{i}
-  double utildeU[3] = {
-    W*(SU[0] + BdotS*prims->BU[0]/Z)/(Z+B_squared),
-    W*(SU[1] + BdotS*prims->BU[1]/Z)/(Z+B_squared),
-    W*(SU[2] + BdotS*prims->BU[2]/Z)/(Z+B_squared)
-  };
+  if(!isfinite(Z) || Z <= 0.0 || !isfinite(Z + aux.B_squared)) {
+    return ghl_error_c2p_singular;
+  }
+
+  double utildeU[3];
+  for(int i = 0; i < 3; ++i) {
+    utildeU[i] = W * (aux.SU[i] + aux.BdotS * prims->BU[i] / Z) / (Z + aux.B_squared);
+    if(!isfinite(utildeU[i])) {
+      return ghl_error_c2p_singular;
+    }
+  }
 
   // Set prims struct
   ghl_tabulated_enforce_bounds_rho_Ye_T(eos, &prims->rho, &prims->Y_e, &prims->temperature);
   diagnostics->speed_limited = ghl_limit_utilde_and_compute_v(params, metric_adm, utildeU, prims);
-  return ghl_tabulated_compute_P_eps_S_from_T(eos, prims->rho, prims->Y_e, prims->temperature,
-                                              &prims->press, &prims->eps, &prims->entropy);
+  if(!isfinite(prims->u0) || prims->u0 <= 0.0 || !isfinite(prims->vU[0])
+     || !isfinite(prims->vU[1]) || !isfinite(prims->vU[2])) {
+    return ghl_error_c2p_singular;
+  }
+  error = ghl_tabulated_compute_P_eps_S_from_T(
+        eos, prims->rho, prims->Y_e, prims->temperature,
+        &prims->press, &prims->eps, &prims->entropy);
+  if(error) {
+    return error;
+  }
+  if(!isfinite(prims->press) || !isfinite(prims->eps) || !isfinite(prims->entropy)) {
+    return ghl_error_c2p_singular;
+  }
+  return ghl_success;
 }

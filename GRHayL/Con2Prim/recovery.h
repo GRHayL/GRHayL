@@ -1,0 +1,76 @@
+#ifndef GHL_RECOVERY_H
+#define GHL_RECOVERY_H
+
+#include "ghl_con2prim.h"
+
+// Only the zero vector can have zero norm in a positive definite metric.
+static inline double recovery_norm_squared(const double gamma[][3], const double v[3]) {
+  if(!isfinite(v[0]) || !isfinite(v[1]) || !isfinite(v[2])) {
+    return NAN;
+  }
+  const double m = ghl_compute_vec2_from_vec3D(gamma, v);
+  if(m < 0.0 || (m == 0.0 && (v[0] != 0.0 || v[1] != 0.0 || v[2] != 0.0))) {
+    return NAN;
+  }
+  return m;
+}
+
+// Compare lengths before applying the safety factor. Equality is admissible.
+static inline bool limit_total_momentum(
+      const ghl_metric_quantities *metric,
+      const double E,
+      const double safety,
+      double SD[3],
+      double *S2) {
+
+  const double norm = sqrt(*S2);
+  if(norm <= E) {
+    return true;
+  }
+  const double factor = sqrt(safety) * (E / norm);
+  if(!(factor > 0.0 && factor <= 1.0)) {
+    return false;
+  }
+  for(int i = 0; i < 3; ++i) {
+    SD[i] *= factor;
+  }
+  *S2 = recovery_norm_squared(metric->gammaUU, SD);
+  return *S2 > 0.0 && sqrt(*S2) <= E;
+}
+
+// The entropy form of Newman needs none of these normalizations.
+static inline bool normalize_recovery(
+      const ghl_conservative_quantities *cons,
+      const bool palenzuela,
+      ghl_tabulated_primitive_guess_aux *aux) {
+
+  const double invD = 1.0 / cons->rho;
+  const double D32 = pow(cons->rho, 1.5);
+  if(!isfinite(invD) || invD <= 0.0 || !isfinite(D32) || D32 <= 0.0) {
+    return false;
+  }
+  aux->q = cons->tau * invD;
+  aux->s = aux->B_squared * invD;
+  aux->t = aux->BdotS / D32;
+  if(palenzuela) {
+    aux->r = aux->S_squared * invD * invD;
+    if(!isfinite(aux->r) || (aux->S_squared > 0.0 && aux->r == 0.0)) {
+      return false;
+    }
+  }
+  return isfinite(aux->q) && isfinite(aux->s) && isfinite(aux->t)
+         && (aux->B_squared == 0.0 || aux->s > 0.0);
+}
+
+ghl_error_codes_t ghl_prepare_1D_recovery(
+      ghl_con2prim_id_t method,
+      const ghl_parameters *params,
+      const ghl_eos_parameters *eos,
+      const ghl_metric_quantities *metric,
+      const ghl_conservative_quantities *raw,
+      const ghl_primitive_quantities *prims,
+      ghl_conservative_quantities *local,
+      ghl_tabulated_primitive_guess_aux *aux,
+      ghl_con2prim_diagnostics *diagnostics);
+
+#endif

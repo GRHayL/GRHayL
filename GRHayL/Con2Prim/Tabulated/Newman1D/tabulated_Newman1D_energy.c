@@ -1,12 +1,10 @@
+#include "../../recovery.h"
 #include "newman_cubic.h"
 
 static ghl_error_codes_t ghl_newman_energy(
       const ghl_parameters *restrict params,
       const ghl_eos_parameters *restrict eos,
-      const double S_squared,
-      const double BdotS,
-      const double B_squared,
-      const double *restrict SU,
+      const ghl_tabulated_primitive_guess_aux *restrict aux,
       const ghl_metric_quantities *restrict metric_adm,
       const ghl_conservative_quantities *restrict cons_undens,
       ghl_primitive_quantities *restrict prims,
@@ -24,10 +22,10 @@ static ghl_error_codes_t ghl_newman_energy(
   double AtP[maxsteps + 1]; // Initial pressure plus every iteration without a reset
   int AtStep = 0;
 
-  // Floor tau
-  const double tau = fmax(cons_undens->tau, eos->tau_atm);
-
-  const double e = tau + cons_undens->rho;
+  const double S_squared = aux->S_squared;
+  const double B_squared = aux->B_squared;
+  const double BdotS = aux->BdotS;
+  const double e = cons_undens->tau + cons_undens->rho;
   const double a0 = e + 0.5 * B_squared;
   double R0;
   ghl_error_codes_t cubic_error
@@ -41,10 +39,7 @@ static ghl_error_codes_t ghl_newman_energy(
   double P_old, xprs = 0.0;
   AtP[0] = xprs;
 
-  // Leo mod: compute auxiliary variables so we can find eps
-  const double q = tau * invD;
-  const double s = B_squared * invD;
-  const double t = BdotS / (pow(cons_undens->rho, 1.5));
+  const double q = aux->q, s = aux->s, t = aux->t;
 
   bool conacc = false;
   do {
@@ -63,8 +58,14 @@ static ghl_error_codes_t ghl_newman_energy(
     // See e.g., Eq. (44) of https://arxiv.org/pdf/1712.07538.pdf
     double x = z * invD;
     double xrho = cons_undens->rho * invW;
+    if(!isfinite(x*x) || x*x == 0.0) {
+      return ghl_error_c2p_singular;
+    }
     double xeps = -1.0 + (1.0 - W * W) * x * invW
                   + W * (1.0 + q - s + 0.5 * (s * invW * invW + (t * t) / (x * x)));
+    if(!isfinite(xeps) || !isfinite(xtemp) || xtemp <= 0.0) {
+      return ghl_error_c2p_singular;
+    }
     ghl_tabulated_enforce_bounds_rho_Ye_eps(eos, &xrho, &xye, &xeps);
     const ghl_error_codes_t error
           = ghl_tabulated_compute_P_T_from_eps(eos, xrho, xye, xeps, &xprs, &xtemp);
@@ -106,7 +107,7 @@ static ghl_error_codes_t ghl_newman_energy(
   // Set the primitives
   double utildeU[3];
   for(int i = 0; i < 3; i++) {
-    utildeU[i] = W * ((SU[i] + (BdotS / z) * prims->BU[i]) / (z + B_squared));
+    utildeU[i] = W * ((aux->SU[i] + (BdotS / z) * prims->BU[i]) / (z + B_squared));
     if(!isfinite(utildeU[i])) {
       return ghl_error_c2p_singular;
     }
@@ -131,8 +132,8 @@ static ghl_error_codes_t ghl_newman_energy(
  * @ingroup tab_c2p
  * @brief Recovers tabulated primitives with the Newman1D energy method.
  *
- * Uses the specific internal energy to recover temperature. After density
- * validation, a failed recovery is retried with the EOS minimum temperature
+ * Uses the specific internal energy to recover temperature. After preparing
+ * the local energy and momentum once, a failed pressure solve is retried with the EOS minimum temperature
  * as the initial guess.
  *
  * @param[in] params recovery parameters
@@ -160,25 +161,23 @@ ghl_error_codes_t ghl_tabulated_Newman1D_energy(
 
   diagnostics->speed_limited = false;
 
-  if(!isfinite(cons_undens->rho) || cons_undens->rho <= 0.0) {
-    return ghl_error_neg_rho;
+  ghl_conservative_quantities local;
+  ghl_tabulated_primitive_guess_aux aux;
+  ghl_error_codes_t error = ghl_prepare_1D_recovery(
+        ghl_con2prim_id_Newman1D, params, eos, metric_adm, cons_undens, prims,
+        &local, &aux, diagnostics);
+  if(error) {
+    return error;
   }
 
-  // Step 1: Compute auxiliary quantities
-  double SU[3], Bsq, Ssq, BdotS;
-  ghl_compute_SU_Bsq_Ssq_BdotS(metric_adm, cons_undens, prims, SU, &Bsq, &Ssq, &BdotS);
-
-  // Step 2: Call the Newman routine that uses the energy to recover T
   const double tol_x = 1e-15;
-  ghl_error_codes_t error = ghl_newman_energy(
-        params, eos, Ssq, BdotS, Bsq, SU, metric_adm, cons_undens, prims, tol_x,
-        diagnostics);
+  error = ghl_newman_energy(
+        params, eos, &aux, metric_adm, &local, prims, tol_x, diagnostics);
 
   if(error) {
     prims->temperature = eos->T_min;
     error = ghl_newman_energy(
-          params, eos, Ssq, BdotS, Bsq, SU, metric_adm, cons_undens, prims, tol_x,
-          diagnostics);
+          params, eos, &aux, metric_adm, &local, prims, tol_x, diagnostics);
   }
   if(error == ghl_success) {
     diagnostics->which_routine = ghl_con2prim_id_Newman1D;

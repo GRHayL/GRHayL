@@ -2,6 +2,7 @@
 #include <float.h>
 #include "ghl_unit_tests.h"
 #include "con2prim_newman_history.h"
+#include "../GRHayL/Con2Prim/Tabulated/Newman1D/newman_cubic.h"
 
 static int observed_nn_retries;
 static int observed_nn_main_retry_successes;
@@ -634,8 +635,7 @@ static void check_Newman_failures(
     ghl_error("Newman entropy did not propagate its EOS failure (error=%d)\n", error);
   }
 
-  // Insufficient energy for transverse magnetic field and momentum must fail
-  // the cubic's physical-domain check, including after the temperature retry.
+  // Reject nonpositive D + tau before flooring tau or retrying the pressure solve.
   cons.tau = -10.0;
   cons.SD[0] = 2.0;
   prims.BU[1] = 1.0;
@@ -654,14 +654,25 @@ static void check_Newman_failures(
     ghl_error("Newman energy accepted an invalid discriminant (error=%d)\n", error);
   }
 
-  // Test both attempts through the public solvers. Set the atmosphere
-  // energy to zero so the scaled Gram products have known magnitudes.
+  // The public solvers now limit |S| to D + tau. Exercise the two overflow
+  // checks directly at a0 = B^2 = 2^-512 and B.S = 0.
+  double R0;
+  if(newman_scaled_gram(0x1p-512, 0x1p-512, 1, 0, &R0)
+     != ghl_error_newman_invalid_discriminant) {
+    ghl_error("Newman accepted an overflowing Gram product\n");
+  }
+  if(newman_scaled_gram(0x1p-512, 0x1p-512, 0.5625, 0, &R0)
+     != ghl_error_newman_invalid_discriminant) {
+    ghl_error("Newman accepted overflow in (27/8) G\n");
+  }
+
+  // Keep tau = 0 at the |S| = D + tau boundary for either EOS floor.
   ghl_eos_parameters test_eos = *eos;
   test_eos.tau_atm = 0.0;
   ghl_error_codes_t (*saved_energy)(
         const ghl_eos_parameters *, double, double, double, double *, double *)
         = ghl_tabulated_compute_P_T_from_eps;
-  enum metric_fault { flat, overflow_SU, invalid_u0, negative_u0, invalid_vx };
+  enum metric_fault { flat, overflow_utilde, invalid_u0, negative_u0, invalid_vx };
   static const struct {
     const char *name;
     double D, tau, Sy, Bx;
@@ -672,21 +683,17 @@ static void check_Newman_failures(
   } cases[] = {
     // Inputs rejected before the first pressure lookup.
     { "nonfinite momentum", 1, 1, NAN, 1, ghl_error_c2p_singular },
-    { "nonfinite a0", 1, INFINITY, 0, 0, ghl_error_newman_invalid_discriminant },
-    // a0 = B^2 = 2^-512. The Gram product overflows for Sy = 1.
-    // For Sy = 3/4 only (27/8) G overflows.
-    { "Gram overflow", 0x1p-513, -2, 1, 0x1p-256,
-      ghl_error_newman_invalid_discriminant },
-    { "R0 overflow", 0x1p-513, -2, 0.75, 0x1p-256,
-      ghl_error_newman_invalid_discriminant },
-    // At a0 = 3/2, R0 = (3 Sy / 2)^2 is just above one. Use the double
-    // root X = 1 and reject Z = X - B^2 = -5/4.
-    { "negative Z", 0.375, -2, 2.0 / 3.0 + DBL_EPSILON, 1.5, ghl_error_invalid_Z },
+    // D + tau is finite but adding B^2/2 overflows.
+    { "nonfinite a0", 1, DBL_MAX, 0, 0x1p511, ghl_error_newman_invalid_discriminant },
+    // At |S| = D + tau, R0 rounds just above one. The double root
+    // X = 2 a0/3 gives Z = X - B^2 < 0.
+    { "negative Z", 1, 0, 1, 1 + 0x1p-27, ghl_error_invalid_Z },
     { "luminal velocity", 1, 0, 1, 0, ghl_error_invalid_utsq },
+    // Large D keeps (Z/D)^2 finite in both extreme-pressure sequences.
     // The extrapolation would overflow e + P. Retain the second pressure
     // and reject the nonfinite EOS result on the third call.
     { "rejected Aitken trial",
-      1,
+      0x1p513,
       0x1.7ffffffffffffp1023,
       0,
       0,
@@ -697,7 +704,7 @@ static void check_Newman_failures(
     // Aitken gives P = 2^1022 and e + P = DBL_MAX. Increasing P by two
     // ulps meets the convergence tolerance but overflows the final a.
     { "final cubic overflow",
-      1,
+      0x1p513,
       0x1.7ffffffffffffp1023,
       0,
       0,
@@ -705,17 +712,17 @@ static void check_Newman_failures(
       3,
       flat,
       { 0x1p1021, 0x1.8p1021, 0x1.0000000000002p1022 } },
-    // The decreasing pressures extrapolate to -0.5. Damping to 0.75
+    // The decreasing pressures extrapolate to -1/16. Damping to 3/32
     // gives convergence on call four, before the velocity checks.
-    { "overflowing raised momentum",
+    { "overflowing spatial four-velocity",
+      1.125,
+      0,
       1,
-      2,
-      2,
-      1,
+      0,
       ghl_error_c2p_singular,
       4,
-      overflow_SU,
-      { 4, 2.5, 1.5, 0.75 } },
+      overflow_utilde,
+      { 0.5, 0.3125, 0.1875, 0.09375 } },
     { "nonfinite u0", 1, 1, 0, 0, ghl_error_c2p_singular, 1, invalid_u0 },
     { "negative u0", 1, 1, 0, 0, ghl_error_c2p_singular, 1, negative_u0 },
     { "nonfinite vx", 1, 1, 0, 0, ghl_error_c2p_singular, 1, invalid_vx },
@@ -730,8 +737,9 @@ static void check_Newman_failures(
                                           .Y_e = 0.1 * cases[i].D,
                                           .entropy = cases[i].D };
     ghl_metric_quantities test_metric = metric;
-    if(cases[i].fault == overflow_SU) {
-      // S_x = 0 keeps S^2 finite even when raising the index overflows S^x.
+    if(cases[i].fault == overflow_utilde) {
+      // S_x = 0 keeps S^2 = 1. S^x = DBL_MAX overflows only after
+      // multiplication by W / (Z + B^2) at the converged pressure.
       test_metric.gammaUU[0][1] = test_metric.gammaUU[1][0] = DBL_MAX;
     }
     else if(cases[i].fault == invalid_u0 || cases[i].fault == negative_u0) {

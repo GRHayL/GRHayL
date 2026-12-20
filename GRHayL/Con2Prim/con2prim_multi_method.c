@@ -95,6 +95,9 @@ ghl_error_codes_t ghl_con2prim_hybrid_multi_method(
       ghl_primitive_quantities *restrict prims,
       ghl_con2prim_diagnostics *restrict diagnostics) {
 
+  if(!isfinite(cons_undens->rho) || cons_undens->rho <= 0.0) {
+    return ghl_error_neg_rho;
+  }
   if(params->calc_prim_guess) {
     ghl_guess_primitives(params, eos, metric_adm, cons_undens, prims);
   }
@@ -155,7 +158,13 @@ ghl_error_codes_t ghl_con2prim_tabulated_multi_method(
 #ifdef GHL_DISABLE_HDF5
   return ghl_error_used_disabled_hdf5;
 #else
+  if(!isfinite(cons_undens->rho) || cons_undens->rho <= 0.0) {
+    return ghl_error_neg_rho;
+  }
   if(params->calc_prim_guess) {
+    if(!isfinite(cons_undens->Y_e / cons_undens->rho)) {
+      return ghl_error_c2p_singular;
+    }
     ghl_guess_primitives(params, eos, metric_adm, cons_undens, prims);
   }
 
@@ -181,6 +190,14 @@ ghl_error_codes_t ghl_con2prim_tabulated_multi_method(
     diagnostics->nn_guess_used = true;
     ghl_c2p_nn_guess_primitives(params, eos, metric_adm, cons_undens, &prims_guess_nn);
     *prims = prims_guess_nn;
+    if(!params->calc_prim_guess
+       && (params->main_routine == ghl_con2prim_id_Palenzuela1D
+           || params->main_routine == ghl_con2prim_id_Palenzuela1D_entropy)) {
+      prims->Y_e = prims_guess.Y_e;
+      if(!params->evolve_temp) {
+        prims->temperature = prims_guess.temperature;
+      }
+    }
     const bool previous_speed_limited = diagnostics->speed_limited;
     error = ghl_con2prim_tabulated_select_method(params->main_routine,
                                                  params, eos, metric_adm, metric_aux,
@@ -216,6 +233,14 @@ ghl_error_codes_t ghl_con2prim_tabulated_multi_method(
     // If we failed and the user requested neural network guesses, use them as a backup
     if(error != ghl_success && eos->enable_neural_net_c2p) {
       *prims = prims_guess_nn;
+      if(!params->calc_prim_guess
+         && (params->backup_routine[n] == ghl_con2prim_id_Palenzuela1D
+             || params->backup_routine[n] == ghl_con2prim_id_Palenzuela1D_entropy)) {
+        prims->Y_e = prims_guess.Y_e;
+        if(!params->evolve_temp) {
+          prims->temperature = prims_guess.temperature;
+        }
+      }
       previous_speed_limited = diagnostics->speed_limited;
       error = ghl_con2prim_tabulated_select_method(params->backup_routine[n],
                                                    params, eos, metric_adm, metric_aux,

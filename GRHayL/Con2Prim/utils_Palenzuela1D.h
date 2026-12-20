@@ -1,7 +1,7 @@
 #ifndef PALENZUELA_H_
 #define PALENZUELA_H_
 
-#include "ghl_con2prim.h"
+#include "recovery.h"
 #include "roots.h"
 
 /**
@@ -18,8 +18,9 @@
  * @param[in] fparams Normalized contractions r, s, and t from roots.h
  * @param[out] rho_ptr Rest-mass density D/W
  * @param[out] W_ptr Lorentz factor, limited to [1, max_Lorentz_factor]
+ * @return false for a singular trial
  */
-static inline void
+static inline bool
 compute_rho_W_from_x_and_conservatives(
   const double x,
   const ghl_parameters *restrict params,
@@ -34,7 +35,14 @@ compute_rho_W_from_x_and_conservatives(
   const double t = fparams->t;
 
   // Step 2: Compute W
-  double Wminus2 = 1.0 - ( x*x*r + (2*x+s)*t*t )/ (x*x*(x+s)*(x+s));
+  const double denominator = x*x*(x+s)*(x+s);
+  if(!isfinite(denominator) || denominator <= 0.0) {
+    return false;
+  }
+  double Wminus2 = 1.0 - (x*x*r + (2*x+s)*t*t) / denominator;
+  if(!isfinite(Wminus2)) {
+    return false;
+  }
   Wminus2        = ghl_clamp(Wminus2, params->inv_sq_max_Lorentz_factor, 1.0);
   const double W = pow(Wminus2, -0.5);
 
@@ -44,6 +52,7 @@ compute_rho_W_from_x_and_conservatives(
   // Step 4: Set the output
   *rho_ptr = rho;
   *W_ptr   = W;
+  return isfinite(W) && W > 0.0 && isfinite(rho) && rho > 0.0;
 }
 
 /*
@@ -58,6 +67,7 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
             fparams_struct *restrict fparams,
             ghl_primitive_quantities *restrict prims,
             double *restrict W_ptr),
+      const ghl_con2prim_id_t method,
       const ghl_parameters *restrict params,
       const ghl_eos_parameters *restrict eos,
       const ghl_metric_quantities *restrict metric_adm,
@@ -74,6 +84,7 @@ ghl_error_codes_t ghl_hybrid_Palenzuela1D(
             fparams_struct *restrict fparams,
             ghl_primitive_quantities *restrict prims,
             double *restrict W_ptr),
+      const ghl_con2prim_id_t method,
       const ghl_parameters *restrict params,
       const ghl_eos_parameters *restrict eos,
       const ghl_metric_quantities *restrict metric_adm,

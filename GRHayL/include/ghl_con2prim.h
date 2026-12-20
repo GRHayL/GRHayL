@@ -14,7 +14,9 @@ extern "C" {
  *
  * @details
  * Initialize this struct with @ref ghl_initialize_diagnostics before each
- * logical recovery. tau_fix and Stilde_fix are sticky OR accumulators.
+ * logical recovery. tau_fix and Stilde_fix accumulate changes made by the
+ * in-place limiter and by local Palenzuela or Newman preparation, including
+ * attempts whose subsequent root solve fails. Guesses leave both unchanged.
  * A successful direct solver writes its own speed_limited result; multi-method
  * drivers accumulate that result across attempts. backup and nn_guess_used
  * record attempted retry paths. which_routine and n_iter describe the
@@ -22,9 +24,9 @@ extern "C" {
  * ghl_con2prim_id_None.
  */
 typedef struct ghl_con2prim_diagnostics {
-  /** Whether any call limited \f$ \tilde{\tau} \f$ during this recovery */
+  /** Whether any call raised the conservative energy during this recovery */
   bool tau_fix;
-  /** Whether any call limited \f$ \tilde{S}_i \f$ during this recovery */
+  /** Whether any call rescaled the momentum during this recovery */
   bool Stilde_fix;
   /** Direct-solver speed-limit result, accumulated by multi-method drivers */
   bool speed_limited;
@@ -71,9 +73,19 @@ void ghl_initialize_diagnostics(ghl_con2prim_diagnostics *restrict diagnostics);
 
 //----------- Pre/Post-C2P routines ----------------
 /**
- * Apply conservative limits. diagnostics must be initialized. tau_fix and
- * Stilde_fix are [in,out] OR accumulators: incoming true values are preserved.
+ * Limit densitized tau and SD in place. Initialize diagnostics first.
+ * On failure the checked entry returns an error and changes no fields.
+ * The void entry warns on failure. Use the checked entry to decide whether
+ * to reset or reject a cell before undensitizing.
  */
+ghl_error_codes_t ghl_apply_conservative_limits_checked(
+      const ghl_parameters *restrict params,
+      const ghl_eos_parameters *restrict eos,
+      const ghl_metric_quantities *restrict metric_adm,
+      const ghl_primitive_quantities *restrict prims,
+      ghl_conservative_quantities *restrict cons,
+      ghl_con2prim_diagnostics *restrict diagnostics);
+
 void ghl_apply_conservative_limits(
       const ghl_parameters *restrict params,
       const ghl_eos_parameters *restrict eos,
@@ -139,9 +151,10 @@ void ghl_compute_conservs(
 /**
  * @ingroup Con2Prim
  * @brief Recover hybrid primitives using the configured primary and backup methods.
- * See the common input, output, and initialization contract in @ref Con2Prim.
- * @return ghl_success on recovery; otherwise the last attempted method's
- *         error, or ghl_error_invalid_c2p_key for an unsupported selection.
+ * See @ref Con2Prim for the required inputs and initialization.
+ * @retval ghl_error_neg_rho Nonpositive or nonfinite D before dispatch.
+ * @return After dispatch, ghl_success or the last attempted method's error,
+ *         including ghl_error_invalid_c2p_key for an unsupported selection.
  */
 ghl_error_codes_t ghl_con2prim_hybrid_multi_method(
       const ghl_parameters *restrict params,
@@ -155,10 +168,13 @@ ghl_error_codes_t ghl_con2prim_hybrid_multi_method(
 /**
  * @ingroup Con2Prim
  * @brief Recover tabulated primitives using configured methods and optional NN guesses.
- * See the common input, output, and initialization contract in @ref Con2Prim.
- * @return ghl_success on recovery; otherwise the last attempted method's
- *         error, or ghl_error_invalid_c2p_key for an unsupported selection.
- *         Without HDF5, returns ghl_error_used_disabled_hdf5.
+ * See @ref Con2Prim for the required inputs and initialization.
+ * @retval ghl_error_neg_rho Nonpositive or nonfinite D before dispatch.
+ * @retval ghl_error_c2p_singular Nonfinite conserved electron density divided
+ *         by D when automatic guessing is enabled.
+ * @retval ghl_error_used_disabled_hdf5 HDF5 disabled, before any input checks.
+ * @return After dispatch, ghl_success or the last attempted method's error,
+ *         including ghl_error_invalid_c2p_key for an unsupported selection.
  */
 ghl_error_codes_t ghl_con2prim_tabulated_multi_method(
       const ghl_parameters *restrict params,
@@ -343,10 +359,10 @@ ghl_error_codes_t ghl_tabulated_Noble2D(
  * @param[in,out] diagnostics Initialized recovery diagnostics
  * @return ghl_success on recovery; otherwise a root-finding or EOS error.
  *
- * Direct callers supply prims->Y_e and a temperature seed. The incoming
- * composition is bounded by the EOS, not recomputed from conservatives. When
- * params->evolve_temp is false, supply the desired fixed temperature; an
- * internal retry may reset the seed to eos->T_min.
+ * Supply finite prims->Y_e and a finite positive temperature seed for
+ * inversion. The EOS bounds the supplied composition. With evolve_temp
+ * false, supply a finite prescribed temperature within EOS bounds. Only
+ * evolved temperature permits a second Brent attempt from T_min.
  */
 ghl_error_codes_t ghl_tabulated_Palenzuela1D_energy(
       const ghl_parameters *restrict params,
@@ -369,10 +385,10 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D_energy(
  * @param[in,out] diagnostics Initialized recovery diagnostics
  * @return ghl_success on recovery; otherwise a root-finding or EOS error.
  *
- * Direct callers supply prims->Y_e and a temperature seed. The incoming
- * composition is bounded by the EOS, not recomputed from conservatives. When
- * params->evolve_temp is false, supply the desired fixed temperature; an
- * internal retry may reset the seed to eos->T_min.
+ * Supply finite prims->Y_e and a finite positive temperature seed for
+ * inversion. The EOS bounds the supplied composition. With evolve_temp
+ * false, supply a finite prescribed temperature within EOS bounds. Only
+ * evolved temperature permits a second Brent attempt from T_min.
  */
 ghl_error_codes_t ghl_tabulated_Palenzuela1D_entropy(
       const ghl_parameters *restrict params,
@@ -386,6 +402,8 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D_entropy(
 /**
  * @ingroup tab_c2p
  * @brief Recover tabulated primitives with the Newman energy solve.
+ * Supply finite conserved composition and a finite positive temperature seed.
+ * Finite nonpositive D + tau returns ghl_error_newman_invalid_discriminant.
  */
 ghl_error_codes_t ghl_tabulated_Newman1D_energy(
       const ghl_parameters *restrict params,
@@ -399,6 +417,8 @@ ghl_error_codes_t ghl_tabulated_Newman1D_energy(
 /**
  * @ingroup tab_c2p
  * @brief Recover tabulated primitives with the Newman entropy solve.
+ * Supply finite conserved composition and a finite positive temperature seed.
+ * Finite nonpositive D + tau returns ghl_error_newman_invalid_discriminant.
  */
 ghl_error_codes_t ghl_tabulated_Newman1D_entropy(
       const ghl_parameters *restrict params,
@@ -425,7 +445,8 @@ bool ghl_limit_utilde_and_compute_v(
  * @param[out] aux Locally limited momentum, contractions, and normalized q,r,s,t
  *
  * Uses ghl_compute_SU_Bsq_Ssq_BdotS() without changing the conservative input.
- * This algebraic helper does not validate inputs or test EOS admissibility.
+ * Use finite positive D and D + tau, finite momentum and field and a consistent
+ * metric. Invalid arithmetic sets q,r,s,t to NaN. No EOS floor is applied.
  */
 void ghl_tabulated_compute_primitive_guess_auxiliaries(
       const ghl_metric_quantities *restrict metric_adm,
