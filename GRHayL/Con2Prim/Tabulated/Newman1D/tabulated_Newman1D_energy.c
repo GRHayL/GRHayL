@@ -1,4 +1,4 @@
-#include "ghl_con2prim.h"
+#include "newman_cubic.h"
 
 static ghl_error_codes_t ghl_newman_energy(
       const ghl_parameters *restrict params,
@@ -28,19 +28,15 @@ static ghl_error_codes_t ghl_newman_energy(
   // Floor tau
   const double tau = fmax(cons_undens->tau, eos->tau_atm);
 
-  // d = 0.5( S^{2}*B^{2} - (B.S)^{2} ) (eq. 5.7 in Newman & Hamlin 2014)
-  double d = 0.5 * (S_squared * B_squared - BdotS * BdotS);
-  if(d < 1e-20) {
-    d = 0.0;
-  }
-
-  // e = tau + D
   const double e = tau + cons_undens->rho;
-  // z = rho*h*W^{2} = D*h*W; initialize to zero.
-  double z = 0, invW = 0, W = 0;
-
-  // Useful auxiliary variable
-  const double BdotSsq = BdotS * BdotS;
+  const double a0 = e + 0.5 * B_squared;
+  double R0;
+  ghl_error_codes_t cubic_error
+        = newman_scaled_gram(a0, B_squared, S_squared, BdotS, &R0);
+  if(cubic_error) {
+    return cubic_error;
+  }
+  double z, invW, W;
 
   // Now initialize the pressure and AtP
   double P_old, xprs = 0.0;
@@ -55,34 +51,14 @@ static ghl_error_codes_t ghl_newman_energy(
   do {
     P_old = xprs;
     step++;
-    // This check is required to ensure that |cos(cPhi)|<1 below
 
-    // a = e + P + B^{2}/2 (eq. 5.7 in Newman & Hamlin 2014)
-    double a = e + xprs + 0.5 * B_squared;
-
-    // Eq. (5.9) of Newman & Hamlin 2014
-    if(d > 4.0 * a * a * a / 27.0) {
-      return ghl_error_newman_invalid_discriminant;
+    const double a = e + xprs + 0.5 * B_squared;
+    cubic_error = newman_cubic_state(
+          a, a0, R0, B_squared, S_squared, BdotS, params->max_Lorentz_factor, &z, &invW,
+          &W);
+    if(cubic_error) {
+      return cubic_error;
     }
-
-    // phi = acos( sqrt(27d/4a^{3}) ) (eq. 5.10 in Newman & Hamlin 2014)
-    double phi = acos(sqrt(27.0 * d / (4.0 * a * a * a)));
-    // Eps = a/3 - 2a/3 cos( 2phi/3 + 2pi/3 )
-    double Eps = (a / 3.0) * (1.0 - 2.0 * cos((2.0 / 3.0) * (phi + M_PI)));
-
-    // From the definition of Eps: Eps = z + B^{2} => z = Eps - B^{2}
-    z = Eps - B_squared;
-
-    // Now compute (eq. 5.2 in Newman & Hamlin 2014)
-    //
-    // v^{2} = ( z^{2}S^{2} + (2z + B^{2})(B.S)^{2}/(z^{2}(z+B^{2})^{2})
-    const double Epssq = Eps * Eps;
-    const double zsq = z * z;
-    const double vsq = (zsq * S_squared + (z + Eps) * BdotSsq) / (zsq * Epssq);
-
-    // Impose physical limits and compute W
-    invW = ghl_clamp(sqrt(1.0 - vsq), 1.0 / params->max_Lorentz_factor, 1.0);
-    W = 1.0 / invW;
 
     // Set the prims (eps is computed as in Palenzuela et al.)
     // See e.g., Eq. (44) of https://arxiv.org/pdf/1712.07538.pdf
@@ -110,6 +86,9 @@ static ghl_error_codes_t ghl_newman_energy(
         AtP[0] = xprs; // starting value for next Aitken extrapolation
       }
     }
+    if(!isfinite(xprs)) {
+      return ghl_error_c2p_singular;
+    }
   } while(fabs(xprs - P_old) > tol_x * (xprs + P_old) && step < maxsteps);
 
   if(step >= maxsteps) {
@@ -118,26 +97,24 @@ static ghl_error_codes_t ghl_newman_energy(
 
   diagnostics->n_iter = step;
 
-  if(conacc) { // converged on an extrap. so recompute vars
+  if(conacc) {
     const double a = e + xprs + 0.5 * B_squared;
-    const double phi = acos(sqrt(27.0 * d / (4.0 * a)) / a);
-    const double Eps = a / 3.0 * (1.0 - 2.0 * cos((2.0 / 3.0) * (phi + M_PI)));
-    z = Eps - B_squared;
-    const double Epssq = Eps * Eps;
-    const double zsq = z * z;
-    const double vsq = (zsq * S_squared + (z + Eps) * BdotSsq) / (zsq * Epssq);
-    invW = ghl_clamp(sqrt(1.0 - vsq), 1.0 / params->max_Lorentz_factor, 1.0);
-    W = 1.0 / invW;
-  }
-
-  if(isnan(z * W)) {
-    return ghl_error_c2p_singular;
+    cubic_error = newman_cubic_state(
+          a, a0, R0, B_squared, S_squared, BdotS, params->max_Lorentz_factor, &z, &invW,
+          &W);
+    if(cubic_error) {
+      return cubic_error;
+    }
   }
 
   // Set the primitives
-  double utildeU[3] = { W * (SU[0] + BdotS * prims->BU[0] / z) / (z + B_squared),
-                        W * (SU[1] + BdotS * prims->BU[1] / z) / (z + B_squared),
-                        W * (SU[2] + BdotS * prims->BU[2] / z) / (z + B_squared) };
+  double utildeU[3];
+  for(int i = 0; i < 3; i++) {
+    utildeU[i] = W * ((SU[i] + (BdotS / z) * prims->BU[i]) / (z + B_squared));
+    if(!isfinite(utildeU[i])) {
+      return ghl_error_c2p_singular;
+    }
+  }
   prims->rho = cons_undens->rho * invW;
   prims->Y_e = xye;
   prims->temperature = xtemp;
@@ -145,6 +122,10 @@ static ghl_error_codes_t ghl_newman_energy(
         eos, &prims->rho, &prims->Y_e, &prims->temperature);
   diagnostics->speed_limited
         = ghl_limit_utilde_and_compute_v(params, metric_adm, utildeU, prims);
+  if(!isfinite(prims->u0) || prims->u0 <= 0.0 || !isfinite(prims->vU[0])
+     || !isfinite(prims->vU[1]) || !isfinite(prims->vU[2])) {
+    return ghl_error_c2p_singular;
+  }
   return ghl_tabulated_compute_P_eps_S_from_T(
         eos, prims->rho, prims->Y_e, prims->temperature, &prims->press, &prims->eps,
         &prims->entropy);
