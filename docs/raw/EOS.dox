@@ -30,8 +30,10 @@
  * combined callback. The deprecated generic
  * `ghl_calculate_HLLE_fluxes_dirn0/1/2` pointers are never assigned. Simple
  * and hybrid parameter initialization publishes a completed object only on
- * success. Their density atmosphere must be finite
- * and positive. For supported `Gamma > 1`, simple derived energy and entropy
+ * success. All atmosphere inputs must be finite and inside the inclusive
+ * runtime bounds after defaults and table limits are applied. Density and
+ * tabulated temperature must be positive. Simple permits zero atmosphere
+ * pressure and requires `Gamma > 1`. Simple derived energy and entropy
  * minima pair `press_min` with `rho_max`, and maxima pair `press_max` with
  * `rho_min`. Simple maxima use `DBL_MAX` for a zero density floor or the `1e300`
  * pressure-ceiling marker, and zero for a zero pressure ceiling.
@@ -50,7 +52,10 @@
  *
  * Hybrid callers provide `neos` gamma values and `neos - 1` strictly
  * increasing positive density breakpoints. The breakpoint pointer may be
- * NULL when `neos` is one.
+ * NULL when `neos` is one. The first cold and thermal exponents must exceed
+ * one. Other cold exponents must be positive and unequal to one. The cold
+ * constant `K_ppoly0` must now be strictly positive to allow cold pressure
+ * inversion. Select Simple for an ideal gas without a cold pressure floor.
  *
  * Source clients migrating to this interface must remove calls to the former
  * prototype-only `NRPyEOS_tabulated_get_index_rho` and
@@ -72,6 +77,14 @@
  * implementation specifics). The EOS also supports piecewise polytropes,
  * which allows the hybrid EOS to better approximate tabulated EOS without
  * the computational expense of the full tabulated approach.
+ *
+ * The bounded cold lookup evaluates both quantities at one clamped
+ * density, with zero pressure and specific energy at vacuum. The energy
+ * helper evaluates the analytic EOS at the supplied positive density.
+ * Simple uses \f$\epsilon=P/[(\Gamma-1)\rho]\f$ directly. At physical
+ * states the combined enthalpy and sound-speed callback requires density
+ * within bounds, Hybrid pressure at least as large as the cold pressure
+ * to roundoff, and \f$0 \le c_s^2 \le 1\f$.
  */
 
 /**
@@ -85,6 +98,34 @@
  * approximating a given nuclear data table compared to e.g. hybrid EOS,
  * but at significant computational expense. @grhayl provides all the code
  * required to both read, interpolate, and compute variables in the table.
+ *
+ * StellarCollapse field dimensions are (electron fraction, temperature,
+ * density). The loader requires finite fields except for diagnostic
+ * `gamma` and `cs2`, whose nonfinite values produce counted warnings.
+ * Forward and inverse specific enthalpy use the interpolated pressure
+ * and specific internal energy. The stored nodal log enthalpy remains
+ * available in the table. Initialize the temperature seed before inversion.
+ *
+ * Conversion to cgs units uses different solar mass and length scales
+ * in the leakage and tabulated EOS headers. Multiplying the leakage
+ * density factor 6.175828479261933e17 by CGS_TO_CODE_DENSITY
+ * (1.61887093132742e-18) gives 0.99978692. The leakage length factor
+ * 1.476625038050125e5 times CGS_TO_CODE_LENGTH (6.77269222552442e-6)
+ * gives 1.00007269. Preserve the distinction in comparisons of rates.
+ *
+ * Sound-speed cleaning applies only when enabled. Pressure, shifted
+ * energy and specific enthalpy must be positive and finite in code units.
+ *
+ * Fixed-temperature beta equilibrium interpolates `munu` in log temperature
+ * and selects the first root in increasing electron fraction, including
+ * exact zeros. A column without a root uses the nearest sampled residual
+ * and contributes to a warning. For strict equilibrium verify a zero or
+ * bracket and the residual over the densities used for initial data.
+ * A successful composition-only rebuild clears cached pressure, energy and
+ * enthalpy. A failed rebuild preserves the previous arrays. The joint
+ * rebuild records strict pressure ordering for density inversion in
+ * `ghl_eos_parameters::beq_pressure_increasing`. Rebuild all callers with
+ * the matching header.
  *
  * The offline `tools/compose/compose_to_grhayl.py` utility can produce this
  * existing StellarCollapse HDF5 schema from one fixed CompOSE-generated

@@ -83,4 +83,51 @@ int main(int argc, char **argv) {
      || two_piece_eos.p_ppoly[1] != 0.0) {
     ghl_error("Two-piece EOS pressure transition is invalid.\n");
   }
+
+  // Pressure transitions are properties of the EOS, independent of the
+  // runtime density interval.
+  ghl_abort_if_error(ghl_initialize_hybrid_eos(
+        1.0, 1.0, 1.5, 2, two_rho_ppoly, two_Gamma_ppoly, 1.0, 2.0, &two_piece_eos));
+  if(two_piece_eos.p_ppoly[0] != 4.0) {
+    ghl_error("Density ceiling changed a pressure transition\n");
+  }
+  const double soft[1] = { 0.5 };
+  if(ghl_initialize_hybrid_eos(1, 0, 2, 1, NULL, soft, 1, 2, &two_piece_eos)
+           == ghl_success
+     || ghl_initialize_hybrid_eos(
+              1, 0, 2, 1, NULL, one_Gamma_ppoly, 0, 2, &two_piece_eos)
+              == ghl_success
+     || two_piece_eos.p_ppoly[0] != 4.0) {
+    ghl_error("Invalid Hybrid cold branch accepted or modified prior EOS\n");
+  }
+
+  ghl_eos_parameters simple;
+  ghl_abort_if_error(
+        ghl_initialize_simple_eos_functions_and_params(1, 0, 2, 0, 0, 3, 2, &simple));
+  ghl_primitive_quantities prims = { .rho = 1.0, .press = 1e-17 };
+  double h, cs2;
+  ghl_abort_if_error(ghl_compute_h_and_cs2(&simple, &prims, &h, &cs2));
+  const double eps = ghl_hybrid_compute_epsilon(&simple, prims.rho, prims.press);
+  if(eps != 1e-17 || cs2 != 2e-17 || h != 1.0) {
+    ghl_error("Simple EOS lost a small positive thermal pressure\n");
+  }
+  prims.rho = 1e-4;
+  prims.press = 1e-7;
+  if(fabs(ghl_hybrid_compute_epsilon(&simple, prims.rho, prims.press) - 1e-3) > 1e-17
+     || ghl_initialize_simple_eos(1, 0, 2, 0, 0, 3, 0.5, &simple) == ghl_success
+     || ghl_initialize_simple_eos(1, 0, 2, 0, 1, 3, 2, &simple)
+              != ghl_error_invalid_press_atm
+     || ghl_initialize_simple_eos(nextafter(1, 0), 1, 2, 0, 0, 3, 2, &simple)
+              != ghl_error_invalid_rho_atm) {
+    ghl_error("Simple EOS limits or ideal-fluid energy are inconsistent\n");
+  }
+  prims.press = 1.0;
+  ghl_abort_if_error(ghl_initialize_simple_eos(1, 0, 2, 0, 0, 3, 2.5, &simple));
+  const double cold[1] = { 1.5 };
+  ghl_abort_if_error(
+        ghl_initialize_hybrid_eos(1, 0, 2, 1, NULL, cold, 100, 2.5, &one_piece_eos));
+  if(ghl_compute_h_and_cs2(&simple, &prims, &h, &cs2) == ghl_success
+     || ghl_compute_h_and_cs2(&one_piece_eos, &prims, &h, &cs2) == ghl_success) {
+    ghl_error("EOS accepted a superluminal sound speed\n");
+  }
 }

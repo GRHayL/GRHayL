@@ -1,8 +1,11 @@
 name: code-coverage
-description: 'Uses gcovr and Codecov to generate code coverage report'
+description: 'Collect and upload Linux GCC or Clang library coverage'
 inputs:
   compiler:
     description: compiler for test
+    required: true
+  producer:
+    description: matrix job and index
     required: true
 
 runs:
@@ -10,53 +13,52 @@ runs:
   steps:
     - if: runner.os == 'Linux' && inputs.compiler == 'gcc'
       run: |
-        sudo apt-get install gcovr
-        # Newer versions need a new flag; we can get rid of
-        # this once we move past Ubuntu 22
-        if [ $ImageOS == "ubuntu22" ]; then
-          gcovr -r . --keep
-        else
-          gcovr -r . --keep --gcov-ignore-errors no_working_dir_found
+        sudo apt-get install -y gcovr
+        options=()
+        if [[ "${ImageOS:-}" != ubuntu22 ]]; then
+          options+=(--gcov-ignore-errors no_working_dir_found)
         fi
+        gcovr -r . --filter 'GRHayL/' --xml -o coverage.xml "${options[@]}"
+        python3 - <<'PY'
+        import xml.etree.ElementTree as ET
+        report = ET.parse("coverage.xml")
+        if not any(int(line.attrib["hits"]) > 0 for line in report.iter("line")):
+            raise SystemExit("GCC reported no executed library lines")
+        PY
+        echo "REPORT=coverage.xml" >> "$GITHUB_ENV"
       shell: bash
 
-    # This still doesn't generate expected cov. files
     - if: runner.os == 'Linux' && inputs.compiler == 'clang'
       run: |
-        LLVM_PROFDATA="$(ls /usr/bin/llvm-profdata-* | sort -V | tail -n 1)"
-        LLVM_COV="$(ls /usr/bin/llvm-cov-* | sort -V | tail -n 1)"
-
-        test -x "$LLVM_PROFDATA"
-        test -x "$LLVM_COV"
-
-        "$LLVM_PROFDATA" merge -sparse default.profraw -o coverage.profdata
-        "$LLVM_COV" export ./build/lib/libghl.so -instr-profile=coverage.profdata -format=lcov > coverage.lcov
+        version=$(clang -dumpversion)
+        major=${version%%.*}
+        profiles=("${LLVM_PROFILE_FILE%/*}"/*.profraw)
+        test -s "${profiles[0]}"
+        "llvm-profdata-$major" merge -sparse "${profiles[@]}" -o coverage.profdata
+        # All library objects are local. Avoid external symbol lookups.
+        unset DEBUGINFOD_URLS
+        "llvm-cov-$major" export ./build/lib/libghl.so \
+          -instr-profile=coverage.profdata -format=lcov > coverage.lcov
+        grep -Eq '^SF:.*/GRHayL/' coverage.lcov
+        grep -Eq '^DA:[0-9]+,[1-9]' coverage.lcov
+        grep -qx end_of_record coverage.lcov
+        echo "REPORT=coverage.lcov" >> "$GITHUB_ENV"
       shell: bash
 
-    # Try Intel's codecov tool? Not sure if this is compatible with gcovr
-    - if: runner.os == 'Linux' && inputs.compiler == 'intel'
+    - name: Upload validated library coverage
+      if: runner.os == 'Linux' && (inputs.compiler == 'gcc' || inputs.compiler == 'clang')
+      id: upload
+      uses: codecov/codecov-action@v5
+      with:
+        files: ${{ env.REPORT }}
+        disable_search: true
+        name: ${{ inputs.compiler }}-${{ inputs.producer }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+        flags: ${{ inputs.compiler }}-${{ inputs.producer }}
+        fail_ci_if_error: true
+
+    - name: Require Codecov client success
+      if: always()
+      shell: bash
       run: |
-        #sudo apt-get install gcovr
-        #if [ $ImageOS == "ubuntu22" ]; then
-        #  gcovr -r . --keep
-        #else
-        #  gcovr -r . --keep --gcov-ignore-errors no_working_dir_found
-        #fi
-      shell: bash
-
-    # These probably fail because we need to tell gcovr to
-    # use the installed versions and not whatever MacOS
-    # ships with
-    - if: runner.os == 'MacOS' && inputs.compiler == 'gcc'
-      run: |
-        #brew install gcovr
-        #gcovr -r ./build --keep
-      shell: bash
-
-    - if: runner.os == 'MacOS' && inputs.compiler == 'clang'
-      run: |
-        #brew install gcovr
-        #gcovr -r . --gcov-executable "llvm-cov gcov" --keep
-      shell: bash
-
-    - uses: codecov/codecov-action@v5
+        echo "Numerical checks passed. Codecov upload for ${{ inputs.producer }} reported ${{ steps.upload.outcome }}." >> "$GITHUB_STEP_SUMMARY"
+        test '${{ steps.upload.outcome }}' = success

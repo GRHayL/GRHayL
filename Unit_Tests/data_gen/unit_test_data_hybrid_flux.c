@@ -89,15 +89,15 @@ int main(int argc, char **argv) {
     rho_r[index] = pow(10, randf(-12, -2));
     double P_cold = 0.0;
     ghl_hybrid_compute_P_cold(&eos, rho_r[index], &P_cold);
-    double P_min = log(0.9*P_cold);
+    double P_min = log(P_cold);
     double P_max = log(1000*P_cold);
-    press_r[index] = exp(randf(P_min, P_max));
+    press_r[index] = fmax(P_cold, exp(randf(P_min, P_max)));
 
     rho_l[index] = pow(10, randf(-12, -2));
     ghl_hybrid_compute_P_cold(&eos, rho_l[index], &P_cold);
-    P_min = log(0.9*P_cold);
+    P_min = log(P_cold);
     P_max = log(1000*P_cold);
-    press_l[index] = exp(randf(P_min, P_max));
+    press_l[index] = fmax(P_cold, exp(randf(P_min, P_max)));
 
     ghl_randomize_primitives(
           &eos, rho_r[index], press_r[index],

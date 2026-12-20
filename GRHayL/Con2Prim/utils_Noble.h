@@ -1,7 +1,7 @@
 #ifndef GHL_CON2PRIM_UTILS_NOBLE_H
 #define GHL_CON2PRIM_UTILS_NOBLE_H
 
-#include "ghl_con2prim.h"
+#include "recovery.h"
 
 // HARM uses lots of globals. These auxiliary variables
 // allow us to pass useful quantities to the con2prim
@@ -19,13 +19,14 @@
  * attempted iterations across outer solves, nested solves, and retries.
  */
 typedef struct harm_auxiliary_vars {
-  double QU[4];
+  double QtU[3]; // Spatial projection gamma^{ij} S_j
   double Bsq, QdotBsq, QdotB;
   double Qtsq, Qdotn;
   double D, W_times_S, Y_e, temp_guess;
   int n_iter;
   int max_iterations;
   double solver_tolerance;
+  bool retryable;          /**< The trial left the built-in EOS domain. */
   ghl_error_codes_t error; /**< Residual callback failure for the active solve. */
 } harm_aux_vars_struct;
 
@@ -63,9 +64,16 @@ static inline void ghl_compute_func_auxiliaries(
   // Compute rho_b = D / W
   const double rho_b = D * inv_W;
 
+  if(eos->eos_type == ghl_eos_simple) {
+    const double factor = (eos->Gamma_th - 1.0) / eos->Gamma_th;
+    *pressure = factor * (Z * inv_Wsq - rho_b);
+    *dPdvsq = factor * (0.5 * D * W - Z);
+    *dPdZ = factor * inv_Wsq;
+    return;
+  }
   // Compute P_cold and eps_cold
   double P_cold, eps_cold;
-  ghl_hybrid_compute_P_cold_and_eps_cold(eos, rho_b, &P_cold, &eps_cold);
+  ghl_recovery_cold_curve(eos, rho_b, &P_cold, &eps_cold);
 
   // Set up some intermediate quantities
   const double Gth_m1 = eos->Gamma_th - 1.0;
@@ -77,16 +85,11 @@ static inline void ghl_compute_func_auxiliaries(
   *pressure = (P_cold + Gth_m1_Z_invWsq - Gth_m1_rho_eps) / eos->Gamma_th;
 
   // At fixed D, drho/dvsq = -rho*W^2/2. Scale the cold derivatives by W^2.
-  // Outside the EOS density bounds the cold helper is constant. At a bound
-  // use the interior derivative; at a piece boundary use the selected piece.
-  double dPcold_dvsq_Wsq = 0.0;
-  double depscold_dvsq_Wsq = 0.0;
-  if(rho_b >= eos->rho_min && rho_b <= eos->rho_max) {
-    const double Gamma_ppoly
-          = eos->Gamma_ppoly[ghl_hybrid_find_polytropic_index(eos, rho_b)];
-    dPcold_dvsq_Wsq = -0.5 * Gamma_ppoly * P_cold;
-    depscold_dvsq_Wsq = -0.5 * P_cold / rho_b;
-  }
+  // At a piece boundary take the derivative of the selected piece.
+  const double Gamma_ppoly
+        = eos->Gamma_ppoly[ghl_hybrid_find_polytropic_index(eos, rho_b)];
+  const double dPcold_dvsq_Wsq = -0.5 * Gamma_ppoly * P_cold;
+  const double depscold_dvsq_Wsq = -0.5 * P_cold / rho_b;
 
   /* Now we implement the derivative of p_hybrid with respect to v^{2}, given by
    *  --------------------------------------------------------------------------
@@ -142,8 +145,11 @@ static inline double ghl_pressure_rho0_w(
       const double rho0,
       const double w) {
 
+  if(eos->eos_type == ghl_eos_simple) {
+    return (eos->Gamma_th - 1.0) * (w - rho0) / eos->Gamma_th;
+  }
   double P_cold, eps_cold;
-  ghl_hybrid_compute_P_cold_and_eps_cold(eos, rho0, &P_cold, &eps_cold);
+  ghl_recovery_cold_curve(eos, rho0, &P_cold, &eps_cold);
 
   return (
         (P_cold + (eos->Gamma_th - 1.0) * (w - rho0 * (1.0 + eps_cold)))
@@ -262,7 +268,7 @@ ghl_error_codes_t ghl_initialize_Noble_entropy(
       double *restrict rho_ptr,
       double *restrict Z_ptr);
 
-bool ghl_finalize_Noble(
+ghl_error_codes_t ghl_finalize_Noble(
       const ghl_parameters *restrict params,
       const ghl_eos_parameters *restrict eos,
       const ghl_metric_quantities *restrict metric_adm,
@@ -271,9 +277,10 @@ bool ghl_finalize_Noble(
       const harm_aux_vars_struct *restrict harm_aux,
       const double Z,
       const double vsq,
-      ghl_primitive_quantities *restrict prims);
+      ghl_primitive_quantities *restrict prims,
+      bool *restrict limited);
 
-bool ghl_finalize_Noble_entropy(
+ghl_error_codes_t ghl_finalize_Noble_entropy(
       const ghl_parameters *restrict params,
       const ghl_eos_parameters *restrict eos,
       const ghl_metric_quantities *restrict metric_adm,
@@ -282,7 +289,8 @@ bool ghl_finalize_Noble_entropy(
       const harm_aux_vars_struct *restrict harm_aux,
       const double Z,
       const double W,
-      ghl_primitive_quantities *restrict prims);
+      ghl_primitive_quantities *restrict prims,
+      bool *restrict limited);
 
 void ghl_validate_1D(
       const harm_aux_vars_struct *restrict harm_aux,

@@ -40,6 +40,9 @@ typedef struct ghl_con2prim_diagnostics {
   int n_iter;
   /** Whether the tabulated multi-method driver attempted a neural-network retry */
   bool nn_guess_used;
+  /** EOS bounds or inverse saturation changed the accepted thermodynamic state.
+   *  Failed attempts and initial guesses do not set this field. */
+  bool thermodynamic_limited;
 } ghl_con2prim_diagnostics;
 
 /**
@@ -71,9 +74,19 @@ void ghl_initialize_diagnostics(ghl_con2prim_diagnostics *restrict diagnostics);
 
 //----------- Pre/Post-C2P routines ----------------
 /**
- * Apply conservative limits. diagnostics must be initialized. tau_fix and
- * Stilde_fix are [in,out] OR accumulators: incoming true values are preserved.
+ * Apply limits to densitized conservatives, leaving them unchanged on error. diagnostics
+ * must be initialized. tau_fix and Stilde_fix are [in,out] OR accumulators: incoming
+ * true values are preserved.
  */
+ghl_error_codes_t ghl_apply_conservative_limits_checked(
+      const ghl_parameters *restrict params,
+      const ghl_eos_parameters *restrict eos,
+      const ghl_metric_quantities *restrict metric_adm,
+      const ghl_primitive_quantities *restrict prims,
+      ghl_conservative_quantities *restrict cons,
+      ghl_con2prim_diagnostics *restrict diagnostics);
+
+/** Like ghl_apply_conservative_limits_checked, aborting on invalid input. */
 void ghl_apply_conservative_limits(
       const ghl_parameters *restrict params,
       const ghl_eos_parameters *restrict eos,
@@ -344,9 +357,9 @@ ghl_error_codes_t ghl_tabulated_Noble2D(
  * @return ghl_success on recovery; otherwise a root-finding or EOS error.
  *
  * Direct callers supply prims->Y_e and a temperature seed. The incoming
- * composition is bounded by the EOS, not recomputed from conservatives. When
- * params->evolve_temp is false, supply the desired fixed temperature; an
- * internal retry may reset the seed to eos->T_min.
+ * composition is bounded by the EOS. When params->evolve_temp is false,
+ * provide a finite positive temperature inside the runtime bounds. In this
+ * mode neither energy nor entropy is used and there is no cold retry.
  */
 ghl_error_codes_t ghl_tabulated_Palenzuela1D_energy(
       const ghl_parameters *restrict params,
@@ -370,9 +383,9 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D_energy(
  * @return ghl_success on recovery; otherwise a root-finding or EOS error.
  *
  * Direct callers supply prims->Y_e and a temperature seed. The incoming
- * composition is bounded by the EOS, not recomputed from conservatives. When
- * params->evolve_temp is false, supply the desired fixed temperature; an
- * internal retry may reset the seed to eos->T_min.
+ * composition is bounded by the EOS. When params->evolve_temp is false,
+ * provide a finite positive temperature inside the runtime bounds. In this
+ * mode neither energy nor entropy is used and there is no cold retry.
  */
 ghl_error_codes_t ghl_tabulated_Palenzuela1D_entropy(
       const ghl_parameters *restrict params,

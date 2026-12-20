@@ -12,6 +12,11 @@ ghl_error_codes_t NRPyEOS_stellarcollapse_to_ghl(
     return err;
   }
 
+  if(!isfinite(sc->energy_shift)) {
+    ghl_warn("Nonfinite EOS energy_shift\n");
+    return ghl_error_invalid_eos_table;
+  }
+
   eos->N_rho = sc->n_rho;
   eos->N_T = sc->n_temperature;
   eos->N_Ye = sc->n_ye;
@@ -27,18 +32,7 @@ ghl_error_codes_t NRPyEOS_stellarcollapse_to_ghl(
 
   if(eos->table_logrho == NULL || eos->table_logT == NULL || eos->table_Y_e == NULL
      || eos->table_all == NULL || eos->table_eps == NULL || eos->table_logh == NULL) {
-    free(eos->table_logrho);
-    eos->table_logrho = NULL;
-    free(eos->table_logT);
-    eos->table_logT = NULL;
-    free(eos->table_Y_e);
-    eos->table_Y_e = NULL;
-    free(eos->table_all);
-    eos->table_all = NULL;
-    free(eos->table_eps);
-    eos->table_eps = NULL;
-    free(eos->table_logh);
-    eos->table_logh = NULL;
+    NRPyEOS_free_memory(eos);
     return ghl_error_out_of_memory;
   }
 
@@ -76,16 +70,31 @@ ghl_error_codes_t NRPyEOS_stellarcollapse_to_ghl(
     [NRPyEOS_sc_munu] = NRPyEOS_munu_key,
   };
 
-  for(int i = 0; i < npoints * NRPyEOS_ntablekeys; i++) {
-    eos->table_all[i] = 0.0;
-  }
-
-  for(int n = 0; n < NRPyEOS_sc_n_quantities; n++) {
-    const int key = map_sc_to_ghl[n];
-    for(int i = 0; i < npoints; i++) {
-      eos->table_all[key + NRPyEOS_ntablekeys * i] = sc->data[n][i];
+  // Store all fields for a node together. The remaining key, enthalpy,
+  // is filled after pressure and shifted energy are converted to code units.
+  size_t invalid_gamma = 0;
+  for(int i = 0; i < npoints; i++) {
+    double *node = &eos->table_all[NRPyEOS_ntablekeys * i];
+    for(int n = 0; n < NRPyEOS_sc_n_quantities; n++) {
+      const double value = sc->data[n][i];
+      if(!isfinite(value)) {
+        if(n == NRPyEOS_sc_gamma) {
+          invalid_gamma++;
+        }
+        else if(n != NRPyEOS_sc_cs2) {
+          ghl_warn(
+                "Nonfinite EOS field %s at node %d\n", NRPyEOS_sc_dataset_names[n], i);
+          NRPyEOS_free_memory(eos);
+          return ghl_error_invalid_eos_table;
+        }
+      }
+      node[map_sc_to_ghl[n]] = value;
     }
+    node[NRPyEOS_enthalpy_key] = 0.0;
   }
-
+  if(invalid_gamma) {
+    ghl_warn(
+          "EOS table contains %zu nonfinite diagnostic gamma values\n", invalid_gamma);
+  }
   return ghl_success;
 }

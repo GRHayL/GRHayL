@@ -203,6 +203,20 @@ static void check_hybrid_flux_contract(const ghl_eos_parameters *restrict eos) {
   }
 }
 
+static double test_cs2;
+
+static ghl_error_codes_t prescribed_sound_speed(
+      const ghl_eos_parameters *restrict eos,
+      ghl_primitive_quantities *restrict prims,
+      double *restrict h,
+      double *restrict cs2) {
+  (void)eos;
+  (void)prims;
+  *h = 1.0;
+  *cs2 = test_cs2;
+  return ghl_success;
+}
+
 static void check_flux_source_callback_errors(const ghl_eos_parameters *restrict eos) {
   ghl_error_codes_t (*const speed_functions[3])(
         ghl_primitive_quantities *restrict, ghl_primitive_quantities *restrict,
@@ -221,6 +235,60 @@ static void check_flux_source_callback_errors(const ghl_eos_parameters *restrict
   prims_r.u0 = prims_l.u0 = 1.0;
 
   saved_compute_h_and_cs2 = ghl_compute_h_and_cs2;
+  ghl_compute_h_and_cs2 = prescribed_sound_speed;
+  const double speeds[] = { 0.0, 1.0, -0.1, 1.1, NAN };
+  for(int dir = 0; dir < 3; dir++) {
+    for(int i = 0; i < 5; i++) {
+      test_cs2 = speeds[i];
+      double lo = 91.0, hi = 91.0;
+      const ghl_error_codes_t status
+            = speed_functions[dir](&prims_r, &prims_l, eos, &metric, &lo, &hi);
+      if(i < 2 ? (status || lo != 1.0 || hi != 1.0)
+               : (status != ghl_error_invalid_hlle_wavespeeds || lo != 91.0
+                  || hi != 91.0)) {
+        ghl_error(
+              "Unexpected characteristic speeds for direction %d and cs2=%g\n", dir,
+              test_cs2);
+      }
+    }
+  }
+  // Coordinate null speeds in a shifted diagonal metric are
+  // -beta^i +/- alpha/sqrt(gamma_ii). A fluid at rest has v^i=-beta^i.
+  for(int dir = 0; dir < 3; ++dir) {
+    ghl_metric_quantities face;
+    ghl_initialize_metric(0.5, 0.125, -0.0625, 0.03125, 4, 0, 0, 1, 0, 16, &face);
+    ghl_primitive_quantities r = prims_r, l = prims_l;
+    r.u0 = l.u0 = 2.0;
+    for(int j = 0; j < 3; j++) {
+      r.vU[j] = l.vU[j] = -face.betaU[j];
+    }
+    test_cs2 = 1.0;
+    double lo = 0.0, hi = 0.0;
+    const double light = face.lapse / sqrt(face.gammaDD[dir][dir]);
+    if(speed_functions[dir](&r, &l, eos, &face, &lo, &hi)
+       || lo != light + face.betaU[dir] || hi != light - face.betaU[dir]) {
+      ghl_error("Incorrect shifted light speeds in direction %d\n", dir);
+    }
+
+    // A nonpositive metric minor makes the characteristic roots invalid.
+    face.gammaDD[dir][dir] = -1.0;
+    lo = hi = 91.0;
+    if(speed_functions[dir](&r, &l, eos, &face, &lo, &hi)
+             != ghl_error_invalid_hlle_wavespeeds
+       || lo != 91.0 || hi != 91.0) {
+      ghl_error("Invalid metric changed characteristic speeds\n");
+    }
+
+    // A subnormal advection speed cannot supply a finite reciprocal.
+    r = prims_r;
+    l = prims_l;
+    test_cs2 = 0.0;
+    r.vU[dir] = l.vU[dir] = 1.e-310;
+    if(speed_functions[dir](&r, &l, eos, &metric, &lo, &hi) || lo != 1.0 || hi != 1.0) {
+      ghl_error("Subnormal flow did not select the light cone\n");
+    }
+  }
+
   ghl_compute_h_and_cs2 = injected_h_and_cs2_failure;
   for(int dir = 0; dir < 3; dir++) {
     for(fail_on_callback = 1; fail_on_callback <= 2; fail_on_callback++) {
@@ -283,6 +351,12 @@ int main(int argc, char **argv) {
         rho_b_min, rho_b_min, rho_b_max,
         neos, rho_ppoly, Gamma_ppoly,
         k_ppoly0, Gamma_th, &eos);
+  // The pinned Gamma=2 data include synthetic pressures below K rho^2.
+  // For Gamma_th=Gamma=2 and zero integration constant their analytic
+  // continuation has eps=P/rho. Use this law for the saved fluxes only.
+  ghl_eos_parameters replay_eos;
+  ghl_abort_if_error(ghl_initialize_simple_eos(
+        rho_b_min, rho_b_min, rho_b_max, 0.0, 0.0, 1e300, 2.0, &replay_eos));
   check_hybrid_flux_contract(&eos);
   check_flux_source_callback_errors(&eos);
 
@@ -485,7 +559,7 @@ int main(int argc, char **argv) {
 
         ghl_conservative_quantities cons_fluxes;
         error = calculate_HLLE_fluxes(
-              &prims_r, &prims_l, &eos, &metric_face, cmin[index], cmax[index],
+              &prims_r, &prims_l, &replay_eos, &metric_face, cmin[index], cmax[index],
               &cons_fluxes);
         ghl_abort_if_error(error);
 

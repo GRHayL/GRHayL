@@ -73,4 +73,10 @@ int main(int argc, char **argv) {
   fwrite(vy   , sizeof(double), arraylength, outfile);
   fwrite(vz   , sizeof(double), arraylength, outfile);
   fclose(outfile);
+
+  free(rho);
+  free(press);
+  free(vx);
+  free(vy);
+  free(vz);
 }

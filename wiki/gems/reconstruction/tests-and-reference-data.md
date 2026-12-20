@@ -23,8 +23,8 @@ Each replay binary branches on `ghl_pert_test_fail` and calls `ghl_error` on mis
 
 ### Runner Versus Workflow Selection
 
-- `.github/run_tests.sh` downloads `ET_Legacy_reconstruction_*` and `PLM_reconstruction_*` via `.github/et-legacy-testdata-ref` and runs both; it does **not** run `unit_test_WENOZ_reconstruction`.
-- Every compiler workflow in `.github/workflows/` runs `PLM_reconstruction` and `WENOZ_reconstruction` in its `reconstruction` matrix (downloading from `TestData` `main`) and runs `reconstruction` in its `ET-Legacy` matrix (using `.github/et-legacy-testdata-ref`).
+- The local driver selects legacy reconstruction from the ET_Legacy reference and PLM from the standalone reference. It omits WENO-Z.
+- Every compiler workflow in `.github/workflows/` runs `PLM_reconstruction` and `WENOZ_reconstruction` in its `reconstruction` matrix (using `.github/standalone-testdata-ref`) and runs `reconstruction` in its `ET-Legacy` matrix (using `.github/et-legacy-testdata-ref`).
 
 Evidence (CI behavior): `run_tests.sh::unit_test_PLM_reconstruction`; corroboration: `github-actions-Ubuntu-gcc.yml::WENOZ_reconstruction`.
 

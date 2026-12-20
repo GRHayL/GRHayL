@@ -32,7 +32,7 @@ YES()
 {
     green "YES"
     if [ $# -eq 1 ]; then
-        printf " ($1)\n"
+        printf " (%s)\n" "$1"
     else
         printf "\n"
     fi
@@ -42,7 +42,7 @@ NO()
 {
     red "NO"
     if [ $# -eq 1 ]; then
-        printf " ($1)\n"
+        printf " (%s)\n" "$1"
     else
         printf "\n"
     fi
@@ -51,7 +51,7 @@ NO()
 error()
 {
     red "ERROR: "
-    printf "$1\n"
+    printf "%b\n" "$1"
     exit 1
 }
 
@@ -64,7 +64,7 @@ Syntax: ./configure [-h,--help] [-l,--license] [-r,--reconfigure] [-s,--silent]
                     [--buildtype=<type>] [--cflags="<flag1> <flag2>..."]
                     [--clibs="<lib1> <lib2>..."] [--hdf5dir=<dir>]
                     [--hdf5inc=<dir>] [--hdf5lib=<dir>]
-Options:'
+Options:
     -h,--help           Print this message and exit
     -u,--usage          Print usage information and exit
     -l,--license        Print license information and exit
@@ -77,17 +77,17 @@ Options:'
     --buildtype         Build type (default debug-opt). Supported values:
                           <type>     : compiler flags
                           -----------:---------------
-                          nocflags   : None
+                          nocflags or plain: no preset flags
                           debug      : -Wall -std=c99 -O0 -g
                           debug-opt  : -Wall -std=c99 -march=native -fno-finite-math-only -O2 -g
                           opt        : -Wall -std=c99 -march=native -fno-finite-math-only -O2
                           production : -Wall -std=c99 -march=native -fno-finite-math-only -O3
-    --cflags            Additional compilation flags; NRPyLeakage requires
+    --cflags            Append compilation flags in order. NRPyLeakage requires
                         IEEE exceptional-value semantics. Explicit unsafe
-                        tokens in CC or --cflags are rejected
+                        tokens in CC, --cflags or --clibs are rejected
     NRPyLeakage rejects: $nrpyleakage_unsafe_cflags
     NRPyLeakage rejects separate Intel spelling: -fp-model fast[=1|=2]
-    --clibs             Additional linker flags
+    --clibs             Append linker flags in order
     --hdf5dir           Sets the HDF5 base directory. Possible values:
                           <dir> : assumes <dir>/include and <dir>/lib exist
                                   (see --hdf5inc and --hdf5lib if not)
@@ -311,15 +311,16 @@ c_compiles()
         return 1
     fi
     probe_exe="$probe_dir/probe"
-    printf "$1" | $2 $3 -x c - $4 -o "$probe_exe" >/dev/null 2>&1
+    printf "$1" | $2 $3 ${custom_inc:+"-I$custom_inc"} -x c - $4 ${custom_lib:+"-L$custom_lib" -lhdf5} -o "$probe_exe" >/dev/null 2>&1
     probe_status=$?
     rm -f "$probe_dir"/*
     rmdir "$probe_dir"
+    command_line="$2$3${custom_inc:+-I$custom_inc }<objs>$4${custom_lib:+ -L$custom_lib -lhdf5}"
     if [ $probe_status -eq 0 ]; then
-        YES "$2$3<objs>$4"
+        YES "$command_line"
         return 0
     else
-        NO "$2$3<objs>$4"
+        NO "$command_line"
         return 1
     fi
 }
@@ -367,53 +368,58 @@ Realpath()
     echo "$(cd "$dir"; pwd)/$base"
 }
 
-NL='
-'
 probe_file()
 {
-    # Source: https://serverfault.com/questions/225798/
-    tmp_=$(find $1 -name "$2" 2>/dev/null | grep .)
-    return $?
+    # Preserve find's status even when it produced partial results.
+    matches=$(find -H "$1" -name "$2") || {
+        NO "search failed under $1"
+        return 3
+    }
+    pattern=$2
+    set --
+    while IFS= read -r candidate; do
+        [ -f "$candidate" ] || continue
+        for prior in "$@"; do
+            [ "$candidate" -ef "$prior" ] && continue 2
+        done
+        set -- "$@" "$candidate"
+    done <<EOF
+$matches
+EOF
+    if [ "$#" -eq 0 ]; then
+        NO
+        return 1
+    fi
+    if [ "$#" -gt 1 ]; then
+        NO "multiple $pattern files"
+        printf '%s\n' "$@"
+        printf 'Select one installation with --hdf5dir or --hdf5inc and --hdf5lib.\n'
+        return 2
+    fi
+    matched_file=$1
+    YES "$matched_file"
 }
 
 set_hdf5()
 {
-    for dir in $1 $2; do
-        if [ ! -d $dir ]; then
-            error "Directory $dir not found"
-        fi
+    for dir in "$1" "$2"; do
+        [ -d "$dir" ] || error "Directory $dir not found"
     done
-    printf "Checking if hdf5.h can be found in $1... "
-    probe_file $1/ hdf5.h
-    err=$?
-    if [ $err -ne 0 ]; then
-        case $err in
-            1) NO;;
-            2) printf "\nFound multiple hdf5.h files:\n"
-               printf "$tmp_\n"
-               printf "Please specify the desired one using the --hdf5dir, --hdf5inc,\n"
-               printf "and/or --hdf5lib options. Run ./configure -h for further details.\n";;
-        esac
-        return $err
-    else
-        YES "$tmp_"
-        cflags="$cflags -I$(dirname $tmp_)"
-    fi
+    printf 'Checking for hdf5.h in %s... ' "$1"
+    probe_file "$1" hdf5.h || return $?
+    custom_inc=$(dirname "$matched_file") || return 3
     for f in $hdf5libfiles; do
-        printf "Checking if $f can be found in $2... "
-        probe_file $2/ $f
-        if [ $? -ne 0 ]; then
-            NO;
-            if [ "$f" = "libhdf5.a" ]; then
-                return 1;
-            fi
-        else
-            YES "$tmp_"
-            clibs="$clibs -L$(dirname $tmp_) -lhdf5"
-            break
-        fi
+        printf 'Checking for %s in %s... ' "$f" "$2"
+        probe_file "$2" "$f"
+        status=$?
+        case $status in
+            0) custom_lib=$(dirname "$matched_file") || return 3
+               return 0;;
+            1) continue;;
+            *) return "$status";;
+        esac
     done
-    return 0
+    return 1
 }
 
 silent=0
@@ -428,6 +434,8 @@ clibs=""
 hdf5dir=""
 hdf5inc=""
 hdf5lib=""
+custom_inc=""
+custom_lib=""
 useomp=1
 
 while [ $# -gt 0 ]; do
@@ -453,22 +461,32 @@ while [ $# -gt 0 ]; do
         -s|--silent) silent=1;;
         --noomp) ompcflag=""; useomp=0;;
         --disable-hdf5) usehdf5=0;;
-        --prefix=*) prefix=$(echo "$1" | cut -d= -f2);;
-        --buildtype=*) buildtype=$(echo "$1" | cut -d= -f2);;
-        --builddir=*) builddir=$(echo "$1" | cut -d= -f2);;
-        --cflags=*) cflags=${1#*=};;
-        --clibs=*) clibs=$(echo "$1" | cut -d= -f2);;
-        --hdf5dir=*) hdf5dir=$(echo "$1" | cut -d= -f2);;
-        --hdf5inc=*) hdf5inc=$(echo "$1" | cut -d= -f2);;
-        --hdf5lib=*) hdf5lib=$(echo "$1" | cut -d= -f2);;
-        --prefix) prefix=$2; shift;;
-        --buildtype) buildtype=$2; shift;;
-        --builddir) builddir=$2; shift;;
-        --cflags) cflags=$2; shift;;
-        --clibs) clibs=$2; shift;;
-        --hdf5dir) hdf5dir=$2; shift;;
-        --hdf5inc) hdf5inc=$2; shift;;
-        --hdf5lib) hdf5lib=$2; shift;;
+        --prefix|--buildtype|--builddir|--cflags|--clibs|--hdf5dir|--hdf5inc|--hdf5lib|\
+        --prefix=*|--buildtype=*|--builddir=*|--cflags=*|--clibs=*|--hdf5dir=*|--hdf5inc=*|--hdf5lib=*)
+            option=${1%%=*}
+            case $1 in
+                *=*) value=${1#*=};;
+                *)
+                    case ${2%%=*} in
+                        -h|--help|-u|--usage|-l|--license|-r|--reconfigure|-s|--silent|--noomp|--disable-hdf5|--|\
+                        --prefix|--buildtype|--builddir|--cflags|--clibs|--hdf5dir|--hdf5inc|--hdf5lib)
+                            error "Missing argument for $option before $2";;
+                    esac
+                    [ -n "$2" ] || error "Missing argument for $option"
+                    value=$2
+                    shift;;
+            esac
+            [ -n "$value" ] || error "Missing argument for $option"
+            case $option in
+                --prefix) prefix=$value;;
+                --buildtype) buildtype=$value;;
+                --builddir) builddir=$value;;
+                --cflags) cflags="${cflags:+$cflags }$value";;
+                --clibs) clibs="${clibs:+$clibs }$value";;
+                --hdf5dir) hdf5dir=$value;;
+                --hdf5inc) hdf5inc=$value;;
+                --hdf5lib) hdf5lib=$value;;
+            esac;;
         --) shift; break;;
         --*) error "Unknown option: $1";;
         -*)
@@ -497,7 +515,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-if [ -f $builddir/.check ] && [ $reconfigure -eq 0 ]; then
+if [ -f "$builddir/.check" ] && [ $reconfigure -eq 0 ]; then
     printf "Build directory '$builddir' exists. Stopping configuration.\n"
     printf "Run with -r or --reconfigure to force a new configuration.\n"
     exit 1
@@ -511,12 +529,12 @@ case $unames in
         printf "%s\n" $(green "$unames")
         hdf5libfiles="libhdf5.so libhdf5.a"
         sharedext=".so"
-        break;;
+        ;;
     Darwin)
         printf "%s\n" $(green "$unames")
         hdf5libfiles="libhdf5.dylib libhdf5.a"
         sharedext=".dylib"
-        break;;
+        ;;
     *)
         printf "Unsupported system %s\n" $(red "$unames")
         exit 1;;
@@ -529,16 +547,16 @@ if [ $have_awk -eq 0 ]; then
     exit 1
 fi
 
-prefix=$(Realpath $prefix)
+prefix=$(Realpath "$prefix")
 
 printf "Checking if build type is valid... "
 case $buildtype in
-         plain) ;;
+nocflags|plain) BUILDCFLAGS="" ;;
          debug) BUILDCFLAGS="-Wall -std=c99 -O0 -g" ;;
      debug-opt) BUILDCFLAGS="-Wall -std=c99 -march=native -fno-finite-math-only -O2 -g" ;;
            opt) BUILDCFLAGS="-Wall -std=c99 -march=native -fno-finite-math-only -O2" ;;
     production) BUILDCFLAGS="-Wall -std=c99 -march=native -fno-finite-math-only -O3" ;;
-             *) printf "%s\nUnsupported built type, use ./configure -h for help\n" "$(red "$buildtype")"
+             *) printf "%s\nUnsupported build type, use ./configure -h for help\n" "$(red "$buildtype")"
                 exit 1;;
 esac
 YES "buildtype: $buildtype; build flags: $BUILDCFLAGS"
@@ -549,18 +567,19 @@ if [ "$cflags" = "" ]; then
 else
     YES "$cflags"
 fi
-for flag in $CC $cflags; do
+previous_flag=
+for flag in $CC $cflags $clibs; do
     for unsafe_flag in $nrpyleakage_unsafe_cflags; do
         if [ "$flag" = "$unsafe_flag" ]; then
             error "Unsupported floating-point compiler flag '$flag': NRPyLeakage requires IEEE exceptional-value semantics\n"
         fi
     done
+    case "$previous_flag $flag" in
+        "-fp-model fast"|"-fp-model fast=1"|"-fp-model fast=2")
+            error "Unsupported floating-point compiler mode '-fp-model fast': NRPyLeakage requires IEEE exceptional-value semantics\n";;
+    esac
+    previous_flag=$flag
 done
-case " $CC $cflags " in
-    *" -fp-model fast "*|*" -fp-model fast=1 "*|*" -fp-model fast=2 "*)
-        error "Unsupported floating-point compiler mode '-fp-model fast': NRPyLeakage requires IEEE exceptional-value semantics\n"
-        ;;
-esac
 cflags="$BUILDCFLAGS $cflags"
 
 printf "Checking if clibs were provided... "
@@ -578,13 +597,17 @@ for compiler in gcc clang icc icx cc; do
     fi
 done
 
+[ -n "$CC" ] || error "No C compiler found"
+c_compiles "int main(void) { return 0; }" "$CC" " -O0 " "" "Checking if C compiler works... " ||
+    error "The C compiler does not work"
+
 code='
 #ifndef __INTEL_LLVM_COMPILER
 #error "not Intel LLVM"
 #endif
 int main(void) { return 0; }
 '
-c_compiles "$code" $CC " -O0 " "" "Checking if C compiler is Intel LLVM... "
+c_compiles "$code" "$CC" " -O0 " "" "Checking if C compiler is Intel LLVM... "
 if [ $? -eq 0 ]; then
     # ICX otherwise defaults to fast arithmetic and flush-to-zero at optimized
     # levels. Keep these last so supported configure builds retain gradual
@@ -594,7 +617,6 @@ fi
 
 clibs=$(printf "%s" "-lm $clibs" | awk '{sub(/ *$/, "", $0); print}')
 
-c_compiles "int main() { return 0; }" $CC " -O0 " "" "Checking if C compiler works... "
 code='
 #include <stdio.h>
 #include <math.h>
@@ -604,11 +626,11 @@ int main() {
   return 0;
 }
 '
-c_compiles "$code" $CC " -O0 " " -lm" "Checking if compiler works with -lm linker flag... "
+c_compiles "$code" "$CC" " -O0 " " -lm" "Checking if compiler works with -lm linker flag... "
 if [ $? -ne 0 ]; then
     error "The C compiler does not work with libm\n"
 fi
-c_compiles "$code" $CC " $cflags " " $clibs" "Checking if compiler works with build flags... "
+c_compiles "$code" "$CC" " $cflags " " $clibs" "Checking if compiler works with build flags... "
 if [ $? -ne 0 ]; then
     error "The C compiler does not work with the build flags\n"
 fi
@@ -618,7 +640,7 @@ code='
 #endif
 int main(void) { return 0; }
 '
-c_compiles "$code" $CC " $cflags " "" "Checking floating-point semantics... "
+c_compiles "$code" "$CC" " $cflags " "" "Checking floating-point semantics... "
 if [ $? -ne 0 ]; then
     error "Unsupported floating-point compiler mode: NRPyLeakage requires IEEE exceptional-value semantics\n"
 fi
@@ -631,7 +653,7 @@ int main(void) {
   return subnormal > 0.0 ? 0 : 1;
 }
 '
-c_runs "$code" $CC " $cflags " "" "Checking gradual underflow... "
+c_runs "$code" "$CC" " $cflags " "" "Checking gradual underflow... "
 if [ $? -ne 0 ]; then
     error "Unsupported floating-point compiler mode: NRPyLeakage requires gradual underflow (ICX: -fp-model=precise -no-ftz)\n"
 fi
@@ -647,7 +669,7 @@ int main() {
   return 0;
 }
 '
-    c_compiles "$code" $CC " -O0$ompcflag " " $clibs" "Checking if compiler works with$ompcflag flag... "
+    c_compiles "$code" "$CC" " -O0$ompcflag " " $clibs" "Checking if compiler works with$ompcflag flag... "
     if [ $? -ne 0 ]; then
         printf "Disabling OpenMP\n"
         ompcflag=""
@@ -684,7 +706,7 @@ if [ $usehdf5 -ne 0 ]; then
             fi
         fi
     else
-        if [ ! -d $hdf5dir ]; then
+        if [ ! -d "$hdf5dir" ]; then
             error "HDF5 directory $hdf5dir does not exist"
         fi
         set_hdf5 "${hdf5dir}/include" "${hdf5dir}/lib"
@@ -728,7 +750,7 @@ int main() {
   return 0;
 }
 '
-    c_compiles "$code" $CC " $cflags " " $clibs" "Checking if compiler works with hdf5... "
+    c_compiles "$code" "$CC" " $cflags " " $clibs" "Checking if compiler works with hdf5... "
     if [ $? -ne 0 ]; then
         msg="C compiler does not work with hdf5. Use ./configure --disable-hdf5 to disable hdf5 or
        run ./configure -h for more information on how to specify your hdf5 installation."
@@ -814,6 +836,10 @@ fi
 # Sanitize all white space (not really necessary)
 cflags=$(printf "%s" "$cflags" | awk '{gsub(/  */, " ", $0); sub(/^ */, "", $0); sub(/ $/, "", $0); print}')
 clibs=$(printf "%s" "$clibs" | awk '{gsub(/  */, " ", $0); sub(/^ */, "", $0); sub(/ $/, "", $0); print}')
+if [ -n "$custom_inc" ]; then
+    cflags="$cflags -I\"$custom_inc\""
+    clibs="$clibs -L\"$custom_lib\" -lhdf5"
+fi
 srcs=$(printf "$srcs" | awk '{gsub(/  */, " ", $0); sub(/^ */, "", $0); sub(/ $/, "", $0); print}')
 incs=$(printf "$incs" | awk '{gsub(/  */, " ", $0); sub(/^ */, "", $0); sub(/ $/, "", $0); print}')
 ihds=$(printf "$ihds" | awk '{gsub(/  */, " ", $0); sub(/^ */, "", $0); sub(/ $/, "", $0); print}')
@@ -930,11 +956,11 @@ DGEXEOBJS = ${dgexeobjs}
 ${LINKEXE_MESSAGE}
 ${TAB}\$(CCOMPILEOMP) \$(DGOBJS) \$(TOBJS) \$< -o \$@ \$(LD_FLAGS) -L\$(BUILDDIR)/lib -l${libname}
 
-\$(DGOBJS): \$(BUILDDIR)/%.o: %.c
+\$(DGOBJS): \$(BUILDDIR)/%.o: %.c \$(INC) \$(wildcard Unit_Tests/*.h Unit_Tests/data_gen/*.h)
 ${COMPILE_MESSAGE}
 ${TAB}\$(CCOMPILEOMP) -c \$< -o \$@
 
-\$(DGEXEOBJS): \$(BUILDDIR)/%.o: %.c
+\$(DGEXEOBJS): \$(BUILDDIR)/%.o: %.c \$(INC) \$(wildcard Unit_Tests/*.h Unit_Tests/data_gen/*.h)
 ${COMPILE_MESSAGE}
 ${TAB}\$(CCOMPILEOMP) -c \$< -o \$@
 "
@@ -992,7 +1018,7 @@ ${Makefile_datagen_targets}
 
 clean:
 ${CLEAN_MESSAGE}
-${TAB}${SILENT}rm -rf \$(OBJ) \$(TEXES) \$(TOBJS) \$(BUILDLIBSO) \$(BUILDLIBSOV)
+${TAB}${SILENT}rm -rf \$(OBJ) \$(TEXES) \$(TOBJS) \$(TEXEOBJS) \$(DGEXES) \$(DGOBJS) \$(DGEXEOBJS) \$(BUILDLIBSO) \$(BUILDLIBSOV)
 
 realclean: clean
 ${REALCLEAN_MESSAGE}
@@ -1038,7 +1064,7 @@ printf "  Configuration information\n"
 printf "  -------------------------\n"
 print_info "Version" "${pkg_version}"
 print_info "Installation prefix" "${prefix}"
-print_info "Build directory" "$(realpath "${builddir}")"
+print_info "Build directory" "$(Realpath "${builddir}")"
 print_info "Build type" "${buildtype}"
 print_info "C compiler flags" "${cflags}"
 print_info "C linking flags" "${clibs}"

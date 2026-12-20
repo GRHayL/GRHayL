@@ -414,4 +414,45 @@ int main(int argc, char **argv) {
 
   fclose(outfile);
   fclose(outpert);
+
+  free(gxx);
+  free(gxy);
+  free(gxz);
+  free(gyy);
+  free(gyz);
+  free(gzz);
+  free(lapse);
+  free(betax);
+  free(betay);
+  free(betaz);
+  free(kxx);
+  free(kxy);
+  free(kxz);
+  free(kyy);
+  free(kyz);
+  free(kzz);
+  free(rho);
+  free(press);
+  free(vx);
+  free(vy);
+  free(vz);
+  free(Bx);
+  free(By);
+  free(Bz);
+  free(rho_r);
+  free(press_r);
+  free(vx_r);
+  free(vy_r);
+  free(vz_r);
+  free(Bx_r);
+  free(By_r);
+  free(Bz_r);
+  free(rho_l);
+  free(press_l);
+  free(vx_l);
+  free(vy_l);
+  free(vz_l);
+  free(Bx_l);
+  free(By_l);
+  free(Bz_l);
 }

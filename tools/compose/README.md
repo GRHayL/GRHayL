@@ -87,7 +87,14 @@ gamma = B/P
 ```
 
 Fractions are minimum-L2 projected onto nonnegative baryon and charge closure
-at every node.  Absent heavy nuclei use the inert `Abar=1,Zbar=0,Xh=0`
+at every node. For distinct charges `a,b`, a two-species mixture exists
+only between those charges and has `Xa=(Ye-b)/(a-b), Xb=1-Xa` (here the
+subscripts identify the two charges). Larger supports include coincident
+charges. Each candidate must satisfy mass and charge closure to `1e-12`
+after clipping roundoff within 64 binary64 machine epsilons of either bound.
+A present nucleus with `Abar=1,Zbar=0` after charge correction is ambiguous
+and stops conversion. Only nodes with present nuclei use this four-species
+search. Absent heavy nuclei use the inert `Abar=1,Zbar=0,Xh=0`
 sentinel and the explicit three-species projection
 
 ```text

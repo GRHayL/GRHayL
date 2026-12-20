@@ -1,4 +1,5 @@
 #include "ghl_nrpyeos_hybrid.h"
+#include <float.h>
 
 /**
  * @ingroup hyb_eos
@@ -18,7 +19,7 @@
  *
  * @param[out] cs2_ptr pointer to squared sound speed
  *
- * @returns an error code (the hybrid version always succeeds)
+ * @returns an error for invalid thermodynamics or acausal sound speed
  */
 ghl_error_codes_t NRPyEOS_hybrid_compute_enthalpy_and_cs2(
       const ghl_eos_parameters *restrict eos,
@@ -26,38 +27,42 @@ ghl_error_codes_t NRPyEOS_hybrid_compute_enthalpy_and_cs2(
       double *restrict enthalpy_ptr,
       double *restrict cs2_ptr) {
 
-  // Step 1: Unpack the prims struct
   const double rho = prims->rho;
-  const double P   = prims->press;
+  const double P = prims->press;
+  const double Gamma_th = eos->Gamma_th;
+  if(!isfinite(rho) || rho <= 0.0 || rho < eos->rho_min || rho > eos->rho_max
+     || !isfinite(P) || P < 0.0) {
+    return ghl_error_invalid_eos_parameters;
+  }
 
-  // Step 2: Compute P_cold and eps_cold
-  double P_cold, eps_cold;
-  ghl_hybrid_compute_P_cold_and_eps_cold(eos, rho, &P_cold, &eps_cold);
+  double h, cs2;
+  if(eos->eos_type == ghl_eos_simple) {
+    if(P < eos->press_min || P > eos->press_max) {
+      return ghl_error_invalid_eos_parameters;
+    }
+    const double eps = P / rho / (Gamma_th - 1.0);
+    h = 1.0 + Gamma_th * eps;
+    cs2 = Gamma_th * (P / rho) / h;
+  }
+  else {
+    double Pc, eps_cold;
+    ghl_hybrid_compute_P_cold_and_eps_cold(eos, rho, &Pc, &eps_cold);
+    if(!isfinite(Pc) || Pc < 0.0 || P - Pc < -32.0 * DBL_EPSILON * Pc) {
+      return ghl_error_invalid_eos_parameters;
+    }
+    const double Gamma = eos->Gamma_ppoly[ghl_hybrid_find_polytropic_index(eos, rho)];
+    const double thermal = fmax(0.0, P - Pc) / rho;
+    h = 1.0 + eps_cold + thermal / (Gamma_th - 1.0) + P / rho;
+    if(!isfinite(h) || h <= 0.0) {
+      return ghl_error_invalid_eos_parameters;
+    }
+    cs2 = (Gamma * (Pc / rho) + Gamma_th * thermal) / h;
+  }
 
-  // Step 3: Set Gamma cold
-  const int polytropic_index = ghl_hybrid_find_polytropic_index(eos, rho);
-  const double Gamma = eos->Gamma_ppoly[polytropic_index];
-
-  // Step 4: Compute the derivative of cold pressure w.r.t. density,
-  //   dP/drho = Gamma K rho^(Gamma-1)
-  //           = Gamma/rho (K rho^Gamma)
-  //           = Gamma P_cold/rho .
-  const double dPcold_drho = Gamma * P_cold / rho;
-
-  // Step 5: Compute eps_thermal
-  const double eps_th = (P-P_cold)/( (eos->Gamma_th-1)*rho );
-
-  // Step 6: Compute eps
-  const double eps = eps_cold + eps_th;
-
-  // Step 7: Compute the enthalpy
-  const double h = 1 + eps + P/rho;
-
-  // Step 8: Compute cs2
-  const double cs2 = (dPcold_drho + eos->Gamma_th*(eos->Gamma_th-1)*eps_th)/h;
-
-  // Step 9: Set the output
+  if(!isfinite(h) || !isfinite(cs2) || cs2 < 0.0 || cs2 > 1.0 + 32.0 * DBL_EPSILON) {
+    return ghl_error_invalid_eos_parameters;
+  }
   *enthalpy_ptr = h;
-  *cs2_ptr      = cs2;
+  *cs2_ptr = fmin(1.0, cs2);
   return ghl_success;
 }

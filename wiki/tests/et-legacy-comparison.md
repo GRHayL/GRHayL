@@ -11,10 +11,6 @@ The `Unit_Tests/unit_test_ET_Legacy_*.c` binaries compare standalone GRHayL C ro
 
 ### Replay Semantics And Special Compatibility Bounds
 
-Claim status: contested; contradiction: CONTR-0003. See [CONTR-0003](../contradictions.md#contr-0003).
-
-Claim status: contested; contradiction: CONTR-0004. See [CONTR-0004](../contradictions.md#contr-0004).
-
 Claim status: contested; contradiction: CONTR-0012. See [CONTR-0012](../contradictions.md#contr-0012).
 
 Scripted and workflow runs download `ET_Legacy_*_{input,output,output_pert}.bin` and compare GRHayL outputs via `ghl_pert_test_fail` or typed wrappers:

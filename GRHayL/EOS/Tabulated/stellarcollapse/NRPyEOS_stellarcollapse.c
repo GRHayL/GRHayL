@@ -39,7 +39,7 @@ ghl_error_codes_t NRPyEOS_stellarcollapse_check_dimensions(
 
 #include "../NRPyEOS_hdf5_helpers.h"
 
-static const char *dataset_names[NRPyEOS_sc_n_quantities] = {
+const char *const NRPyEOS_sc_dataset_names[NRPyEOS_sc_n_quantities] = {
   "Abar", "Xa",      "Xh",      "Xn",      "Xp",    "Zbar",      "cs2",
   "dedt", "dpderho", "dpdrhoe", "entropy", "gamma", "logenergy", "logpress",
   "mu_e", "mu_n",    "mu_p",    "muhat",   "munu",
@@ -70,11 +70,20 @@ static ghl_error_codes_t check_axis(
       const double offset,
       const char *name) {
   const bool transform_changes_values = scale != 1.0 || offset != 0.0;
+  if(!isfinite(axis[0]) || !isfinite(axis[1]) || axis[1] <= axis[0]) {
+    ghl_warn(
+          "Invalid %s axis at node %d in EOS table\n", name, !isfinite(axis[0]) ? 0 : 1);
+    return ghl_error_invalid_eos_table;
+  }
   const double x0 = axis[0];
   const double dx = axis[1] - x0;
   const double dxi = 1.0 / dx;
   const double y0 = x0 * scale + offset;
   const double dy = axis[1] * scale + offset - y0;
+  if(!isfinite(dy) || dy <= 0.0) {
+    ghl_warn("Invalid %s axis spacing in code units\n", name);
+    return ghl_error_invalid_eos_table;
+  }
   const double dyi = 1.0 / dy;
   if(!isfinite(x0) || !isfinite(dx) || dx <= 0.0 || !isfinite(dxi) || dxi <= 0.0
      || !isfinite(y0) || !isfinite(dy) || dy <= 0.0 || !isfinite(dyi) || dyi <= 0.0) {
@@ -86,8 +95,12 @@ static ghl_error_codes_t check_axis(
   double previous_y = y0;
   for(int i = 0; i < n; i++) {
     const double x = axis[i];
+    if(!isfinite(x)) {
+      ghl_warn("Invalid %s axis at node %d in EOS table\n", name, i);
+      return ghl_error_invalid_eos_table;
+    }
     const double y = x * scale + offset;
-    if(!isfinite(x) || (i > 0 && x <= previous_x) || !isfinite((x - x0) * dxi)
+    if((i > 0 && x <= previous_x) || !isfinite((x - x0) * dxi)
        || fabs((x - x0) * dxi - (double)i) > 1.0e-8 || !isfinite(y)
        || (i > 0 && y <= previous_y)
        || (transform_changes_values
@@ -176,9 +189,12 @@ ghl_error_codes_t NRPyEOS_stellarcollapse_read_table(
   GHL_GOTO_CLEANUP_IF_ERROR(
         check_axis(table->ye, table->n_ye, 1.0, 0.0, "electron-fraction"));
 
-  // Tabulated data
+  // Density varies fastest in the StellarCollapse field arrays.
+  const hsize_t shape[3] = { table->n_ye, table->n_temperature, table->n_rho };
   for(int n = 0; n < NRPyEOS_sc_n_quantities; n++) {
-    GHL_GOTO_CLEANUP_IF_ERROR(NRPyEOS_hdf5_read_double_dataset(file_id, dataset_names[n], size, (void **)&table->data[n]));
+    GHL_GOTO_CLEANUP_IF_ERROR(NRPyEOS_hdf5_read_dataset(
+          file_id, GHL_HDF5_DOUBLE, NRPyEOS_sc_dataset_names[n], size, shape,
+          (void **)&table->data[n]));
   }
 
 cleanup:

@@ -1,4 +1,58 @@
-#include "ghl_con2prim.h"
+#include "recovery.h"
+
+ghl_error_codes_t ghl_limit_utilde_and_compute_v_checked(
+      const ghl_parameters *restrict params,
+      const ghl_metric_quantities *restrict metric_adm,
+      double utU[3],
+      ghl_primitive_quantities *restrict prims,
+      bool *restrict speed_limited) {
+
+  *speed_limited = false;
+  const double max_W = params->max_Lorentz_factor;
+  double u2 = ghl_compute_vec2_from_vec3D(metric_adm->gammaDD, utU);
+  if(!isfinite(u2) || u2 < 0.0) {
+    return ghl_error_invalid_utsq;
+  }
+  if(!isfinite(max_W) || max_W < 1.0 || !isfinite(metric_adm->lapse)
+     || metric_adm->lapse <= 0.0) {
+    return ghl_error_u0_singular;
+  }
+  if(sqrt(1.0 + u2) > max_W) {
+    const double scale = sqrt((max_W - 1.0) * (max_W + 1.0)) / sqrt(u2);
+    if(!isfinite(scale)) {
+      return ghl_error_invalid_utsq;
+    }
+    for(int i = 0; i < 3; ++i) {
+      utU[i] *= scale;
+    }
+    *speed_limited = true;
+    u2 = ghl_compute_vec2_from_vec3D(metric_adm->gammaDD, utU);
+    if(!isfinite(u2) || u2 < 0.0) {
+      return ghl_error_invalid_utsq;
+    }
+  }
+  const double W = sqrt(1.0 + u2);
+  const double u0 = W * metric_adm->lapseinv;
+  if(!isfinite(u0) || u0 <= 0.0 || W > max_W * (1.0 + 32.0 * DBL_EPSILON)
+     || fabs(metric_adm->lapse * u0 - W) > 32.0 * DBL_EPSILON * W) {
+    return ghl_error_u0_singular;
+  }
+  double v[3], V[3];
+  for(int i = 0; i < 3; ++i) {
+    v[i] = utU[i] / u0 - metric_adm->betaU[i];
+    V[i] = (v[i] + metric_adm->betaU[i]) * metric_adm->lapseinv;
+  }
+  const double v2 = ghl_compute_vec2_from_vec3D(metric_adm->gammaDD, V);
+  if(!isfinite(v2) || v2 < 0.0 || v2 >= 1.0
+     || fabs(v2 - u2 / (1.0 + u2)) > 128.0 * DBL_EPSILON) {
+    return ghl_error_u0_singular;
+  }
+  prims->u0 = u0;
+  for(int i = 0; i < 3; ++i) {
+    prims->vU[i] = v[i];
+  }
+  return ghl_success;
+}
 
 /**
  * @ingroup c2p_internal
@@ -28,28 +82,8 @@ bool ghl_limit_utilde_and_compute_v(
       double utU[3],
       ghl_primitive_quantities *restrict prims) {
 
-  bool speed_limited = false;
-  //Velocity limiter:
-  double ut2 = ghl_compute_vec2_from_vec3D(metric_adm->gammaDD, utU);
-  double au0m1 = ut2/( 1.0+sqrt(1.0+ut2) );
-
-  // *** Limit velocity
-  if (au0m1 > 0.9999999*(params->max_Lorentz_factor-1.0)) {
-    double fac = sqrt((SQR(params->max_Lorentz_factor)-1.0)/(SQR(1.0+au0m1) - 1.0));
-    if(fac < 1.0) {
-      utU[0] *= fac;
-      utU[1] *= fac;
-      utU[2] *= fac;
-      ut2 = ut2 * SQR(fac);
-      au0m1 = ut2 / (1.0 + sqrt(1.0 + ut2));
-      speed_limited = true;
-    }
-  } //Finished limiting velocity
-
-  // Calculate v^i and u^0 from \tilde{u}^i
-  prims->u0 = (au0m1+1.0)*metric_adm->lapseinv;
-  prims->vU[0] = utU[0]/prims->u0 - metric_adm->betaU[0];
-  prims->vU[1] = utU[1]/prims->u0 - metric_adm->betaU[1];
-  prims->vU[2] = utU[2]/prims->u0 - metric_adm->betaU[2];
-  return speed_limited;
+  bool limited;
+  ghl_abort_if_error(ghl_limit_utilde_and_compute_v_checked(
+        params, metric_adm, utU, prims, &limited));
+  return limited;
 }

@@ -11,9 +11,9 @@ HDF5 EOS tables used by `Unit_Tests/` drivers fall into three classes: the analy
 
 ### Table Inventory And Provenance
 
-- **Checked-in reduced Hempel SFHo table:** `Unit_Tests/sample_table/Hempel_SFHoEOS_rho222_temp180_ye60_version_1.1_20120817_simple.h5` is a repository sample table (not used by default `.github/run_tests.sh`). Its companion `table_info.txt` records dimensions/ranges alongside nonportable absolute paths from the machine that built it—never copy those paths into docs.
-- **Generated / downloaded `simple_table.h5`:** `Unit_Tests/sample_table/generate_simple_table.py` (requiring `numpy` and `h5py`) creates an analytic `N_rho = 7`, `N_T = 5`, `N_Y_e = 3` table matched by `tabulated_eos_unit_test_helpers.c`. Workflows download `EOS/simple_table.h5` from `TestData` `main`, whereas `.github/run_tests.sh` uses `.github/et-legacy-testdata-ref`.
-- **Downloaded StellarCollapse `LS220` & `SLy4`:** `.github/run_tests.sh` and workflows download `LS220_234r_136t_50y_analmu_20091212_SVNr26.h5.bz2` and `SLy4_3335_rho391_temp163_ye66.h5.bz2` from `stellarcollapse.org/EOS/` and decompress them into repository root. Before NN-enabled tabulated Con2Prim replay, scripts run `pyghl append SLy4_3335_rho391_temp163_ye66.h5`.
+- **Checked-in reduced Hempel SFHo table:** `Unit_Tests/sample_table/Hempel_SFHoEOS_rho222_temp180_ye60_version_1.1_20120817_simple.h5` has an anomalous integer energy shift and superluminal nodes. Use it only for numerical examples. Its companion `table_info.txt` records dimensions/ranges alongside nonportable absolute paths from the machine that built it—never copy those paths into docs.
+- **Generated / downloaded `simple_table.h5`:** `Unit_Tests/sample_table/generate_simple_table.py` (requiring `numpy` and `h5py`) creates an analytic `N_rho = 7`, `N_T = 5`, `N_Y_e = 3` table matched by `tabulated_eos_unit_test_helpers.c`. Workflows and the local driver select `EOS/simple_table.h5` using `.github/standalone-testdata-ref`.
+- **Downloaded StellarCollapse `LS220` & `SLy4`:** `.github/run_tests.sh` and workflows download `LS220_234r_136t_50y_analmu_20091212_SVNr26.h5.bz2` and `SLy4_3335_rho391_temp163_ye66.h5.bz2` from `stellarcollapse.org/EOS/` and decompress them into repository root. Before NN-enabled tabulated Con2Prim replay, scripts run `pyghl append` on a temporary copy.
 
 Evidence (descriptive behavior): `generate_simple_table.py::N_rho`; corroboration: `Hempel_SFHoEOS_rho222_temp180_ye60_version_1.1_20120817_simple.h5` and `table_info.txt`.
 

@@ -365,6 +365,14 @@ int main(int argc, char **argv) {
             ent_pert[i], poison, poison,
             &prims_pert);
 
+      // The old Font data used a density floor for thermodynamics only.
+      // At Gamma=2 and K=1 the cold solution has eps=rho and P=rho^2.
+      if(methods[method] == ghl_con2prim_id_Font1D && prims_trusted.rho < eos.rho_min) {
+        prims_trusted.eps = prims_trusted.rho;
+        prims_trusted.press = SQR(prims_trusted.rho);
+        prims_pert.eps = prims_pert.rho;
+        prims_pert.press = SQR(prims_pert.rho);
+      }
       const bool Noble_pressure_case = (methods[method] == ghl_con2prim_id_Noble1D
                                         || methods[method] == ghl_con2prim_id_Noble2D)
                                        && (check == ghl_error_neg_pressure

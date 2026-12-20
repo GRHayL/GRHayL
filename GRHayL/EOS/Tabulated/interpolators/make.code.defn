@@ -1,3 +1,4 @@
+#! INCS = NRPyEOS_tabulated_helpers.h
 # Source files in this directory that need compiled:
 SRCS = NRPyEOS_eps_from_rho_Ye_T.c                                   \
        NRPyEOS_cs2_from_rho_Ye_T.c                                   \

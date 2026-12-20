@@ -29,7 +29,7 @@ Evidence (descriptive behavior): `GRHayL/include/make.code.defn::install_headers
 
 | Header | Module & install status | Implementations, docs & tests | Key availability & downstream notes |
 | --- | --- | --- | --- |
-| [ghl_atmosphere.h](../../GRHayL/include/ghl_atmosphere.h) | Atmosphere (installed). (Ev: `ghl_atmosphere.h`) | `set_prims_to_constant_atm.c`, `docs/raw/Atmosphere.dox`, `unit_test_grhayl_core_test_suite.c`, `unit_test_c2p_nn_guess.c`. | Included by `GRHayLib.h`; `ghl_set_prims_to_radial_falloff_atm` is declared but unbuilt. |
+| [ghl_atmosphere.h](../../GRHayL/include/ghl_atmosphere.h) | Atmosphere (installed). (Ev: `ghl_atmosphere.h`) | `set_prims_to_constant_atm.c`, `docs/raw/Atmosphere.dox`, `unit_test_grhayl_core_test_suite.c`, `unit_test_c2p_nn_guess.c`. | Included by `GRHayLib.h`. Only the constant reset is available. |
 | [ghl_con2prim.h](../../GRHayL/include/ghl_con2prim.h) | Con2Prim (installed). (Ev: `ghl_con2prim.h`) | `GRHayL/Con2Prim/{,Hybrid,Tabulated}/`, `docs/raw/Con2Prim.dox`, C2P unit tests. | `Noble1D_entropy2` requires one-piece constant-Gamma; without HDF5, direct tabulated solvers become non-mutating stubs. |
 | [ghl_nrpyeos_hybrid.h](../../GRHayL/include/ghl_nrpyeos_hybrid.h) | EOS hybrid/piecewise polytrope (installed). (Ev: `ghl_nrpyeos_hybrid.h`) | `GRHayL/EOS/Hybrid/`, `docs/raw/EOS.dox`, `unit_test_piecewise_polytrope.c`. | Included by `GRHayLib.h`; affects simple/hybrid initialization and Con2Prim compatibility. |
 | [ghl_nrpyeos_tabulated.h](../../GRHayL/include/ghl_nrpyeos_tabulated.h) | EOS tabulated HDF5 API (installed). (Ev: `ghl_nrpyeos_tabulated.h`) | `GRHayL/EOS/Tabulated/`, `docs/raw/EOS.dox`, `unit_test_tabulated_eos.c`, C2P/Neutrinos tests. | Must agree with `GHL_DISABLE_HDF5`, table memory cleanup, and `GRHayLib` `requires HDF5`. |
@@ -37,8 +37,6 @@ Evidence (descriptive behavior): `GRHayL/include/make.code.defn::install_headers
 | [ghl_induction.h](../../GRHayL/include/ghl_induction.h) | Induction (installed). (Ev: `ghl_induction.h`) | `GRHayL/Induction/` + `Interpolators/`, `docs/raw/Induction.dox`, HLL/ccc/vvv/gauge tests. | Stencil and staggering conventions are caller-managed; `GRHayLib.h` aggregates it. |
 | [ghl_radiation.h](../../GRHayL/include/ghl_radiation.h) & [ghl_nrpyleakage.h](../../GRHayL/include/ghl_nrpyleakage.h) | Neutrinos / NRPyLeakage (both installed). (Ev: `ghl_radiation.h`) | `GRHayL/Neutrinos/NRPyLeakage/`, inline Doxygen group in `ghl_radiation.h` (no `.dox` file), NRPyLeakage tests. | `ghl_radiation.h` defines structs then includes `ghl_nrpyleakage.h`; table-backed tests couple to EOS/HDF5. |
 | [ghl_reconstruction.h](../../GRHayL/include/ghl_reconstruction.h) | Reconstruction (installed). (Ev: `ghl_reconstruction.h`) | `GRHayL/Reconstruction/{PLM,PPM,WENOZ}/`, `docs/raw/Reconstruction.dox` (read-only), PLM/WENOZ/ET_Legacy tests. | Built public API with no in-repo production caller; caller supplies stencils and face conventions. |
-
-Claim status: contested; contradiction: CONTR-0009. See [CONTR-0009](../contradictions.md#contr-0009).
 
 ### Header Aggregation And GRHayLib Boundary
 

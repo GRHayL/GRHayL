@@ -29,9 +29,7 @@ recursive manifests, and generated `SRC`, `TEXES`, `DGEXES`, `IHDS`; check appli
 default and `--disable-hdf5` modes. Not all tabulated code necessarily disappears.
 
 Run [.github/run_tests.sh](../.github/run_tests.sh) only in a disposable checkout
-after inspecting downloads, cleanup globs, and failure leftovers. While
-[Contradictions](../wiki/contradictions.md) marks `generate_makefile.sh` output broken,
-inspect it only in isolation; never run `make` from malformed output.
+after inspecting downloads, cleanup globs, and failure leftovers.
 
 ## Generated Code And Doxygen
 

@@ -1,126 +1,128 @@
 #include "../../utils_Palenzuela1D.h"
 
-/**
- * @ingroup c2p_internal
- * @brief Evaluate the Palenzuela residual x - hW for the selected EOS callback.
- * @author Leo Werneck
- *
- * Implements Eq. (33) of Siegel et al. (2018), arXiv:1712.07538.
- * @param[in] x Trial value of hW
- * @param[in] params Recovery and velocity-limit parameters
- * @param[in] eos EOS parameters
- * @param[in] cons_undens Undensitized conservatives
- * @param[in,out] fparams Normalized contractions and thermodynamic callback
- * @param[in,out] prims Primitive state evaluated at x
- * @return Residual x - (1 + eps + P/rho) W
- */
-static inline double
-froot(
-      const double x,
-      const ghl_parameters *restrict params,
-      const ghl_eos_parameters *restrict eos,
-      const ghl_conservative_quantities *restrict cons_undens,
-      fparams_struct *restrict fparams,
-      ghl_primitive_quantities *restrict prims) {
-
-  double W;
-  fparams->compute_rho_P_eps_T_W(
-    x, params, eos, cons_undens, fparams, prims, &W);
-
-  // Eq: (33) of https://arxiv.org/pdf/1712.07538.pdf
-  return x - (1.0 + prims->eps + prims->press/prims->rho)*W;
+static void tabulated_thermodynamics(
+      double x,
+      const ghl_eos_parameters *eos,
+      const ghl_conservative_quantities *cons,
+      fparams_struct *f,
+      ghl_primitive_quantities *p) {
+  const double rho = p->rho;
+  // Every evaluation in one Brent attempt starts on the same temperature branch.
+  p->Y_e = f->Y_e;
+  p->temperature = f->temperature_seed;
+  if(f->closure == ghl_palenzuela_fixed_T) {
+    ghl_tabulated_enforce_bounds_rho_Ye_T(eos, &p->rho, &p->Y_e, &p->temperature);
+    f->eos_error = ghl_tabulated_compute_P_eps_from_T(
+          eos, p->rho, p->Y_e, p->temperature, &p->press, &p->eps);
+  }
+  else if(f->closure == ghl_palenzuela_entropy) {
+    p->entropy = f->target = cons->entropy / f->W;
+    ghl_tabulated_enforce_bounds_rho_Ye_S(eos, &p->rho, &p->Y_e, &p->entropy);
+    f->projected = p->entropy != f->target;
+    f->eos_error = ghl_tabulated_compute_P_eps_T_from_S(
+          eos, p->rho, p->Y_e, p->entropy, &p->press, &p->eps, &p->temperature);
+  }
+  else {
+    p->eps = f->target = ghl_palenzuela_eps(x, f->W, f->q, f->r, f->s, f->t);
+    if(!isfinite(p->eps)) {
+      f->eos_error = ghl_error_c2p_singular;
+      return;
+    }
+    ghl_tabulated_enforce_bounds_rho_Ye_eps(eos, &p->rho, &p->Y_e, &p->eps);
+    f->projected = p->eps != f->target;
+    f->eos_error = ghl_tabulated_compute_P_T_from_eps(
+          eos, p->rho, p->Y_e, p->eps, &p->press, &p->temperature);
+  }
+  f->projected |= p->rho != rho || p->Y_e != f->Y_e;
 }
 
-/**
- * @ingroup c2p_internal
- * @brief Recover tabulated primitives with a Palenzuela thermodynamic callback.
- * @author Leo Werneck
- *
- * @param[in] compute_rho_P_eps_T_W Internal energy/entropy callback for trial x
- * @param[in] params Recovery and velocity-limit parameters
- * @param[in] eos EOS parameters
- * @param[in] metric_adm ADM metric
- * @param[in] cons_undens Undensitized conservatives
- * @param[in,out] prims Supplies magnetic fields and receives recovered primitives
- * @param[in,out] diagnostics Initialized recovery diagnostics
- * @return ghl_success on recovery; otherwise a root-finding or EOS error.
- *
- * See Palenzuela et al. (2015), arXiv:1505.01607, and Siegel et al. (2018),
- * arXiv:1712.07538. This private callback interface is not an installed API.
- */
+// Re-evaluate all thermodynamics at the accepted, bounded point. Distinguish
+// an exact endpoint root from saturation below the cold end of the table.
+ghl_error_codes_t ghl_finish_tabulated_1D(
+      const ghl_eos_parameters *eos,
+      bool entropy,
+      bool fixed,
+      double target,
+      ghl_primitive_quantities *p,
+      bool *projected) {
+  const double T = p->temperature;
+  if(!isfinite(T) || T <= 0.0) {
+    return ghl_error_c2p_singular;
+  }
+  ghl_tabulated_enforce_bounds_rho_Ye_T(eos, &p->rho, &p->Y_e, &p->temperature);
+  *projected |= T != p->temperature;
+  ghl_error_codes_t error = ghl_tabulated_compute_P_eps_S_from_T(
+        eos, p->rho, p->Y_e, p->temperature, &p->press, &p->eps, &p->entropy);
+  if(error) {
+    return error;
+  }
+  if(!isfinite(p->press) || p->press < 0.0 || !isfinite(p->eps) || !isfinite(p->entropy)
+     || !isfinite(1.0 + p->eps + p->press / p->rho)
+     || 1.0 + p->eps + p->press / p->rho <= 0.0) {
+    return ghl_error_c2p_singular;
+  }
+  if(!fixed && !*projected) {
+    const double scale
+          = entropy ? fmax(1.0, fabs(target)) : fabs(target + eos->energy_shift);
+    const double tol = eos->root_finding_precision * scale
+                       + 64.0 * DBL_EPSILON * (fabs(target) + scale);
+    const double delta = (entropy ? p->entropy : p->eps) - target;
+    if(fabs(delta) > tol) {
+      if(delta > 0.0 && T <= eos->table_T_min * (1.0 + 32.0 * DBL_EPSILON)) {
+        *projected = true;
+      }
+      else {
+        return ghl_error_table_bisection;
+      }
+    }
+  }
+  return ghl_success;
+}
+
 ghl_error_codes_t ghl_tabulated_Palenzuela1D(
-      void compute_rho_P_eps_T_W(
-            const double x,
-            const ghl_parameters *restrict params,
-            const ghl_eos_parameters *restrict eos,
-            const ghl_conservative_quantities *restrict cons_undens,
-            fparams_struct *restrict fparams,
-            ghl_primitive_quantities *restrict prims,
-            double *restrict W_ptr),
+      ghl_palenzuela_closure closure,
       const ghl_parameters *restrict params,
       const ghl_eos_parameters *restrict eos,
-      const ghl_metric_quantities *restrict metric_adm,
-      const ghl_conservative_quantities *restrict cons_undens,
+      const ghl_metric_quantities *restrict metric,
+      const ghl_conservative_quantities *restrict cons,
       ghl_primitive_quantities *restrict prims,
       ghl_con2prim_diagnostics *restrict diagnostics) {
-
-  diagnostics->speed_limited = false;
-
-  double SU[3], B_squared, S_squared, BdotS;
-  ghl_compute_SU_Bsq_Ssq_BdotS(metric_adm, cons_undens, prims, SU, &B_squared, &S_squared, &BdotS);
-  const double tau = fmax(cons_undens->tau, eos->tau_atm);
-
-  // Set specific quantities for this routine (Eq. A7 of [1])
-  fparams_struct fparams;
-  const double invD             = 1.0/cons_undens->rho;
-  fparams.compute_rho_P_eps_T_W = compute_rho_P_eps_T_W;
-  fparams.evolve_T              = params->evolve_temp;
-  fparams.q                     = tau * invD;
-  fparams.r                     = S_squared * invD * invD;
-  fparams.s                     = B_squared * invD;
-  fparams.t                     = BdotS/pow(cons_undens->rho, 1.5);
-
-  // Bracket x (Eq. A8 of [1])
-  double xlow = 1 + fparams.q - fparams.s;
-  double xup  = 2*(1 + fparams.q) - fparams.s;
-
-  // Call the main function and perform the con2prim
-  roots_params rparams;
-  rparams.tol = 1e-15;
-  rparams.max_iters = 300;
-  ghl_error_codes_t error = ghl_brent(froot, params, eos, cons_undens, &fparams, prims, xlow, xup, &rparams);
+  if(!isfinite(cons->rho) || cons->rho <= 0.0) {
+    return ghl_error_neg_rho;
+  }
+  if(!isfinite(prims->Y_e)) {
+    return ghl_error_c2p_singular;
+  }
+  const double T = prims->temperature;
+  if(!params->evolve_temp) {
+    if(!isfinite(T) || T <= 0.0 || T < eos->T_min || T > eos->T_max) {
+      return ghl_error_invalid_eos_parameters;
+    }
+    closure = ghl_palenzuela_fixed_T;
+  }
+  fparams_struct f = { .closure = closure,
+                       .thermodynamics = tabulated_thermodynamics,
+                       .temperature_seed = isfinite(T) && T > 0.0 ? T : eos->T_max,
+                       .Y_e = prims->Y_e };
+  ghl_primitive_quantities p = *prims;
+  ghl_error_codes_t error
+        = ghl_solve_Palenzuela1D(&f, params, eos, metric, cons, &p, diagnostics);
   if(error) {
-    // Adjust the temperature guess and try again
-    prims->temperature = eos->T_min;
-    error = ghl_brent(froot, params, eos, cons_undens, &fparams, prims, xlow, xup, &rparams);
-    if(error)
-      return error;
+    return error;
   }
-  diagnostics->n_iter = rparams.n_iters;
-
-  // Set core primitives using the EOS and the root
-  double x = rparams.root;
-  double W;
-  compute_rho_P_eps_T_W(x, params, eos, cons_undens, &fparams, prims, &W);
-  // Brent may probe points where the table inversion fails; only the
-  // evaluation at the root sets the returned primitives
-  if(fparams.eos_error) {
-    return fparams.eos_error;
+  // A hot branch outside the permitted interval gives a different
+  // pressure after clipping and cannot solve the entropy equation.
+  if(closure == ghl_palenzuela_entropy
+     && p.temperature > eos->T_max * (1.0 + eos->root_finding_precision)) {
+    return ghl_error_table_max_T;
   }
-
-  // Set Z
-  const double Z = x*prims->rho*W;
-
-  // Compute utilde^{i}
-  double utildeU[3] = {
-    W*(SU[0] + BdotS*prims->BU[0]/Z)/(Z+B_squared),
-    W*(SU[1] + BdotS*prims->BU[1]/Z)/(Z+B_squared),
-    W*(SU[2] + BdotS*prims->BU[2]/Z)/(Z+B_squared)
-  };
-
-  // Set prims struct
-  ghl_tabulated_enforce_bounds_rho_Ye_T(eos, &prims->rho, &prims->Y_e, &prims->temperature);
-  diagnostics->speed_limited = ghl_limit_utilde_and_compute_v(params, metric_adm, utildeU, prims);
-  return ghl_tabulated_compute_P_eps_S_from_T(eos, prims->rho, prims->Y_e, prims->temperature,
-                                              &prims->press, &prims->eps, &prims->entropy);
+  error = ghl_finish_tabulated_1D(
+        eos, closure == ghl_palenzuela_entropy, closure == ghl_palenzuela_fixed_T,
+        f.target, &p, &f.projected);
+  if(error) {
+    return error;
+  }
+  diagnostics->thermodynamic_limited = f.projected;
+  *prims = p;
+  return ghl_success;
 }

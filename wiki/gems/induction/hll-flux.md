@@ -1,11 +1,11 @@
 # Induction HLL Flux
 
-> Cross-product `ghl_HLL_vars` packing, `ghl_HLL_flux_with_B` versus `ghl_HLL_flux_with_Btilde`, stencil sample offsets, and unguarded speed denominators. · Status: confirmed
+> Cross-product `ghl_HLL_vars` packing, `ghl_HLL_flux_with_B` versus `ghl_HLL_flux_with_Btilde`, stencil sample offsets, and directional speed sums. · Status: confirmed
 > Up: [Induction](index.md)
 
 ## Summary
 
-`GRHayL/Induction/HLL_flux_with_B.c` and `HLL_flux_with_Btilde.c` compute scalar electric-field HLL flux contributions for staggered vector-potential components `A_x`, `A_y`, `A_z` in both default and `--disable-hdf5` builds. Both take caller-packed `ghl_HLL_vars` (using cyclic cross-product labels `1` and `2`), perform no input validation or denominator guards, and differ strictly by whether `psi6 = sqrt(gamma)` densitization is applied internally (`with_B`) or already present in magnetic inputs (`with_Btilde`).
+`GRHayL/Induction/HLL_flux_with_B.c` and `HLL_flux_with_Btilde.c` compute scalar electric-field HLL flux contributions for staggered vector-potential components `A_x`, `A_y`, `A_z` in both default and `--disable-hdf5` builds. Both take caller-packed `ghl_HLL_vars` (using cyclic cross-product labels `1` and `2`), normalize each pair of speeds separately, and differ strictly by whether `psi6 = sqrt(gamma)` densitization is applied internally (`with_B`) or already present in magnetic inputs (`with_Btilde`).
 
 ## Detail
 
@@ -24,7 +24,7 @@ Evidence (scientific/interface requirement): `ghl_induction.h::ghl_HLL_vars`; co
 ### Caller Hazards And Test Boundaries
 
 - **Orientation & suffix order:** Swapping only `B1`/`B2` pairs each velocity with the wrong transverse field and generally changes the result rather than negating it; exchanging labels `1` and `2` consistently (velocities, fields, speeds, and suffixes `rl`/`lr`) negates it. On velocity suffixes `rr`, `rl`, `lr`, `ll`, the first letter corresponds to label `1` and the second to label `2`; `B1` is reconstructed along label `2`, and `B2` along label `1`.
-- **Unguarded denominators:** Both functions divide directly by `c1_min + c1_max` and `c2_min + c2_max` without checking for zero, flooring negative roundoff residues from `Flux_Source`, or guarding product overflow. Callers must ensure finite admissible bounds and usable denominators.
+- The common kernel rejects nonfinite or unusably small directional sums and nonfinite fluxes through `ghl_abort_if_error`. Separate normalization avoids underflow of the product of two small sums. The legacy replay includes signed speeds.
 - **Test boundaries:** `unit_test_HLL_flux.c` exercises both `B` and `Btilde` across `Ax_rhs`, `Ay_rhs`, `Az_rhs`, while `unit_test_ET_Legacy_HLL_flux.c` covers only `B` against external legacy data. Because `unit_test_data_HLL_flux.c` draws random signed speeds in `[-10, 10]` (rejecting only exact zero sums), it tests HLL algebra/packing rather than Flux_Source speed coupling or zero-denominator safety. No checked-in call site appears in `implementations/GRHayLib/`.
 
 ## Sources

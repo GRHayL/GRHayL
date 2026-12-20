@@ -30,7 +30,7 @@ KEYWORD con2prim_routine "What con2prim routine is used" STEERABLE=RECOVER
 #  "CerdaDuran3D"         :: "See https://arxiv.org/pdf/0804.4572.pdf"
   "Palenzuela1D"         :: "https://arxiv.org/pdf/1505.01607.pdf (see also https://arxiv.org/pdf/1712.07538.pdf)"
   "Newman1D"             :: "https://escholarship.org/content/qt0s53f84b/qt0s53f84b.pdf (see also https://arxiv.org/pdf/1712.07538.pdf)"
-  "Palenzuela1D_entropy" :: "https://arxiv.org/pdf/1505.01607.pdf (see also https://arxiv.org/pdf/1712.07538.pdf)"
+  "Palenzuela1D_entropy" :: "Hybrid requires one polytrope with Gamma_th = Gamma_ppoly[0]"
   "Newman1D_entropy"     :: "https://escholarship.org/content/qt0s53f84b/qt0s53f84b.pdf (see also https://arxiv.org/pdf/1712.07538.pdf)"
 } "Noble2D"
 
@@ -46,7 +46,7 @@ KEYWORD con2prim_backup_routines[3] "We allow up to 3 backup routines" STEERABLE
 #  "CerdaDuran3D"         :: "See https://arxiv.org/pdf/0804.4572.pdf"
   "Palenzuela1D"         :: "https://arxiv.org/pdf/1505.01607.pdf (see also https://arxiv.org/pdf/1712.07538.pdf)"
   "Newman1D"             :: "https://escholarship.org/content/qt0s53f84b/qt0s53f84b.pdf (see also https://arxiv.org/pdf/1712.07538.pdf)"
-  "Palenzuela1D_entropy" :: "https://arxiv.org/pdf/1505.01607.pdf (see also https://arxiv.org/pdf/1712.07538.pdf)"
+  "Palenzuela1D_entropy" :: "Hybrid requires one polytrope with Gamma_th = Gamma_ppoly[0]"
   "Newman1D_entropy"     :: "https://escholarship.org/content/qt0s53f84b/qt0s53f84b.pdf (see also https://arxiv.org/pdf/1712.07538.pdf)"
 } "None"
 
@@ -85,8 +85,8 @@ KEYWORD eos_table_type "The type of EOS table for the simulation"
 
 BOOLEAN eos_table_clean_sound_speed "Whether or not to clean the tabulated sound speed squared."
 {
-  "no"  :: "Do not clean/adjust the tabulated sound speed squared."
-  "yes" :: "Clean/adjust the tabulated sound speed squared (NAN/INF -> 1, cs2 > 1 -> 1, cs2 < 0 -> 0)."
+  "no"  :: "Keep tabulated cs2. Characteristic speeds reject values outside [0,1]."
+  "yes" :: "Map nonfinite cs2 to 1-1e-15 and clamp finite cs2 to [0,1]. Zero stays zero."
 } "no"
 
 CCTK_REAL rho_b_atm "Atmosphere value on the baryonic rest mass density rho_b (required). If this is unset, the run will die."

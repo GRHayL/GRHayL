@@ -276,6 +276,23 @@ int main(int argc, char **argv) {
         0.0, 0.0, 0.0,
         &prims);
 
+  for(int invalid = 0; invalid < 3; ++invalid) {
+    ghl_primitive_quantities bad = prims;
+    if(invalid == 0) {
+      bad.rho = 0.0;
+    }
+    if(invalid == 1) {
+      bad.rho = NAN;
+    }
+    if(invalid == 2) {
+      bad.press = NAN;
+    }
+    bool limited = false;
+    if(!ghl_enforce_primitive_limits_and_compute_u0(
+             &params, &eos, &metric_adm, &bad, &limited)) {
+      ghl_error("Hybrid primitive limiter accepted invalid input %d\\n", invalid);
+    }
+  }
   params.psi6threshold = 0;
   bool speed_limited = false;
   ghl_error_codes_t error = ghl_enforce_primitive_limits_and_compute_u0(&params, &eos, &metric_adm, &prims, &speed_limited);

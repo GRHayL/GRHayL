@@ -68,14 +68,8 @@ ghl_error_codes_t ghl_initialize_simple_eos(
   if(eos == NULL) {
     return ghl_error_eos_struct_is_null;
   }
-  if(!isfinite(rho_atm) || rho_atm <= 0.0) {
-    return ghl_error_invalid_rho_atm;
-  }
-  if(!isfinite(press_atm) || press_atm < 0.0) {
-    return ghl_error_invalid_press_atm;
-  }
   if(!isfinite(rho_min) || !isfinite(rho_max) || !isfinite(press_min)
-     || !isfinite(press_max) || !isfinite(Gamma) || Gamma == 0.0 || Gamma == 1.0) {
+     || !isfinite(press_max) || !isfinite(Gamma) || Gamma <= 1.0) {
     return ghl_error_invalid_eos_parameters;
   }
 
@@ -102,6 +96,12 @@ ghl_error_codes_t ghl_initialize_simple_eos(
     press_max = 1e300;
   }
   if(press_min > press_max) return ghl_error_press_min_gt_press_max;
+  if(!isfinite(rho_atm) || rho_atm <= 0.0 || rho_atm < rho_min || rho_atm > rho_max) {
+    return ghl_error_invalid_rho_atm;
+  }
+  if(!isfinite(press_atm) || press_atm < press_min || press_atm > press_max) {
+    return ghl_error_invalid_press_atm;
+  }
 
   ghl_eos_parameters candidate = { 0 };
   ghl_eos_parameters *const output = eos;
@@ -163,7 +163,11 @@ ghl_error_codes_t ghl_initialize_simple_eos(
      || !isfinite(eos->press_max) || !isfinite(eos->eps_atm) || !isfinite(eos->eps_min)
      || !isfinite(eos->eps_max) || !isfinite(eos->entropy_atm)
      || !isfinite(eos->entropy_min) || !isfinite(eos->entropy_max)
-     || !isfinite(eos->tau_atm)) {
+     || !isfinite(eos->tau_atm) || eos->eps_min > eos->eps_max
+     || eos->entropy_min > eos->entropy_max) {
+    return ghl_error_invalid_eos_parameters;
+  }
+  if(!isfinite(1.0 + Gamma * eos->eps_atm)) {
     return ghl_error_invalid_eos_parameters;
   }
   *output = candidate;
@@ -191,16 +195,14 @@ ghl_error_codes_t ghl_initialize_hybrid_eos(
   if(neos < 1 || neos > MAX_EOS_PARAMS) {
     return ghl_error_invalid_neos;
   }
-  if(!isfinite(rho_atm) || rho_atm <= 0.0) {
-    return ghl_error_invalid_rho_atm;
-  }
-  if(!isfinite(rho_min) || !isfinite(rho_max) || !isfinite(K_ppoly0)
-     || !isfinite(Gamma_th) || Gamma_th == 1.0 || Gamma_ppoly == NULL
+  if(!isfinite(rho_min) || !isfinite(rho_max) || !isfinite(K_ppoly0) || K_ppoly0 <= 0.0
+     || !isfinite(Gamma_th) || Gamma_th <= 1.0 || Gamma_ppoly == NULL
      || (neos > 1 && rho_ppoly == NULL)) {
     return ghl_error_invalid_eos_parameters;
   }
   for(int j = 0; j < neos; j++) {
-    if(!isfinite(Gamma_ppoly[j]) || Gamma_ppoly[j] == 0.0 || Gamma_ppoly[j] == 1.0) {
+    if(!isfinite(Gamma_ppoly[j]) || Gamma_ppoly[j] <= 0.0 || Gamma_ppoly[j] == 1.0
+       || (j == 0 && Gamma_ppoly[j] < 1.0)) {
       return ghl_error_invalid_eos_parameters;
     }
   }
@@ -224,6 +226,9 @@ ghl_error_codes_t ghl_initialize_hybrid_eos(
     return ghl_error_invalid_eos_parameters;
   }
   if(rho_min > rho_max) return ghl_error_rho_min_gt_rho_max;
+  if(!isfinite(rho_atm) || rho_atm <= 0.0 || rho_atm < rho_min || rho_atm > rho_max) {
+    return ghl_error_invalid_rho_atm;
+  }
 
   ghl_eos_parameters candidate = { 0 };
   ghl_eos_parameters *const output = eos;
@@ -249,7 +254,7 @@ ghl_error_codes_t ghl_initialize_hybrid_eos(
   // Step 4: Initialize {K_{j}}, j>=1, and {eps_integ_const_{j}}
   ghl_hybrid_set_K_ppoly_and_eps_integ_consts(eos);
   for(int j = 0; j < neos; j++) {
-    if(!isfinite(eos->K_ppoly[j]) || (K_ppoly0 != 0.0 && eos->K_ppoly[j] == 0.0)
+    if(!isfinite(eos->K_ppoly[j]) || eos->K_ppoly[j] <= 0.0
        || !isfinite(eos->eps_integ_const[j])) {
       return ghl_error_invalid_eos_parameters;
     }
@@ -257,10 +262,14 @@ ghl_error_codes_t ghl_initialize_hybrid_eos(
 
   // Initialize pressure breakpoints after the piece coefficients.
   for(int j = 0; j < eos->neos - 1; j++) {
-    double P, eps;
-    ghl_hybrid_compute_P_cold_and_eps_cold(eos, eos->rho_ppoly[j], &P, &eps);
+    // Evaluate at the true transition even outside the runtime density range.
+    const double rho = eos->rho_ppoly[j];
+    const double P = eos->K_ppoly[j] * pow(rho, eos->Gamma_ppoly[j]);
+    const double eps = eos->eps_integ_const[j] + P / rho / (eos->Gamma_ppoly[j] - 1.0);
+    const double h = 1.0 + eps + P / rho;
     eos->p_ppoly[j] = P;
-    if(!isfinite(eos->p_ppoly[j])) {
+    if(!isfinite(P) || P <= 0.0 || !isfinite(h) || h <= 0.0
+       || (j > 0 && P <= eos->p_ppoly[j - 1])) {
       return ghl_error_invalid_eos_parameters;
     }
   }
@@ -312,7 +321,14 @@ ghl_error_codes_t ghl_initialize_hybrid_eos(
      || !isfinite(eos->press_max) || !isfinite(eos->eps_atm) || !isfinite(eos->eps_min)
      || !isfinite(eos->eps_max) || !isfinite(eos->entropy_atm)
      || !isfinite(eos->entropy_min) || !isfinite(eos->entropy_max)
-     || !isfinite(eos->tau_atm)) {
+     || !isfinite(eos->tau_atm) || eos->eps_min > eos->eps_max
+     || eos->entropy_min > eos->entropy_max) {
+    return ghl_error_invalid_eos_parameters;
+  }
+  const double h_atm = 1.0 + eos->eps_atm + eos->press_atm / rho_atm;
+  if(!isfinite(h_atm) || h_atm <= 0.0 || eos->press_atm <= 0.0
+     || eos->press_min > eos->press_max || (rho_min > 0.0 && eos->press_min <= 0.0)
+     || (rho_max != 1e300 && !isfinite(1.0 + eos->eps_max + eos->press_max / rho_max))) {
     return ghl_error_invalid_eos_parameters;
   }
   *output = candidate;
@@ -359,9 +375,8 @@ ghl_error_codes_t ghl_initialize_tabulated_eos(
 
   ghl_error_codes_t err;
 
-  if(!isfinite(rho_atm) || !isfinite(rho_min) || !isfinite(rho_max) || !isfinite(Y_e_atm)
-     || !isfinite(Y_e_min) || !isfinite(Y_e_max) || !isfinite(T_atm) || !isfinite(T_min)
-     || !isfinite(T_max)) {
+  if(!isfinite(rho_min) || !isfinite(rho_max) || !isfinite(Y_e_min) || !isfinite(Y_e_max)
+     || !isfinite(T_min) || !isfinite(T_max)) {
     err = ghl_error_invalid_eos_parameters;
     goto cleanup;
   }
@@ -383,21 +398,7 @@ ghl_error_codes_t ghl_initialize_tabulated_eos(
   }
 
   // Step 3: Enforce default values for (rho, Y_e, T) min, max, and atm
-  // Step 3.a: Atmosphere values
-  if(rho_atm < 0) {
-    err = ghl_error_invalid_rho_atm;
-    goto cleanup;
-  }
-  if(Y_e_atm < 0) {
-    err = ghl_error_invalid_Y_e_atm;
-    goto cleanup;
-  }
-  if(T_atm < 0) {
-    err = ghl_error_invalid_T_atm;
-    goto cleanup;
-  }
-
-  // Step 3.b: Minimum values
+  // Intersect the runtime limits with the table before checking the atmosphere.
   if(rho_min < eos->table_rho_min) {
     ghl_warn("Minimum density is less than table bounds; using table bounds (%.15e)\n", eos->table_rho_min);
     rho_min = eos->table_rho_min;
@@ -436,6 +437,19 @@ ghl_error_codes_t ghl_initialize_tabulated_eos(
   }
   if(T_min > T_max) {
     err = ghl_error_T_min_gt_T_max;
+    goto cleanup;
+  }
+
+  if(!isfinite(rho_atm) || rho_atm <= 0.0 || rho_atm < rho_min || rho_atm > rho_max) {
+    err = ghl_error_invalid_rho_atm;
+    goto cleanup;
+  }
+  if(!isfinite(Y_e_atm) || Y_e_atm < 0.0 || Y_e_atm < Y_e_min || Y_e_atm > Y_e_max) {
+    err = ghl_error_invalid_Y_e_atm;
+    goto cleanup;
+  }
+  if(!isfinite(T_atm) || T_atm <= 0.0 || T_atm < T_min || T_atm > T_max) {
+    err = ghl_error_invalid_T_atm;
     goto cleanup;
   }
 

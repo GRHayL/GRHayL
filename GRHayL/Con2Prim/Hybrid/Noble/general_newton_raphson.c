@@ -64,43 +64,56 @@ ghl_error_codes_t ghl_general_newton_raphson(
       }
     }
 
-    /* Save old values and make the newton step: */
+    const bool two_d = validate_x == ghl_validate_2D && ndim == 2;
+    const double seed = two_d && funcd != ghl_func_2D ? harm_aux->temp_guess : 0.0;
+    double raw[ndim];
     for(int id = 0; id < ndim; id++) {
       if(!isfinite(dx[id])) {
         return ghl_error_c2p_singular;
       }
+      raw[id] = dx[id];
       x_old[id] = x[id];
-      x[id] += dx[id];
-      if(!isfinite(x[id])) {
-        return ghl_error_c2p_singular;
-      }
     }
 
-    /******************************************/
-    /* Make sure that the new x[] is physical */
-    /******************************************/
-    validate_x(harm_aux, dx, x_old, x);
-
-    /***************************************/
-    /* Calculate the convergence criterion */
-    /***************************************/
     double errx = 0.0;
-    for(int id = 0; id < ndim; id++) {
-      if(!isfinite(x[id])) {
+    for(int backstep = 0;; ++backstep) {
+      const double fraction = backstep ? 0.1 * (10 - backstep) : 1.0;
+      bool finite = true;
+      for(int id = 0; id < ndim; ++id) {
+        x[id] = x_old[id] + fraction * raw[id];
+        finite &= isfinite(x[id]);
+      }
+      if(!finite || (two_d && (x[0] <= 0.0 || x[0] > 1e20))) {
+        if(two_d && backstep < 9) {
+          continue;
+        }
+        if(finite) {
+          return ghl_error_c2p_max_iter;
+        }
         return ghl_error_c2p_singular;
       }
-      // Only hybrid Noble2D's bounded v^2 uses the applied step. Z, density,
-      // and tabulated recovery need the raw correction: validation can hide a
-      // large Newton update behind a small absolute residual.
-      const double abs_dx
-            = fabs((funcd == ghl_func_2D && id == 1) ? x[id] - x_old[id] : dx[id]);
-      const double x_scale = fabs(x[id]);
-      const double errx_id = (x_scale == 0.0) ? abs_dx : abs_dx / x_scale;
-      errx = fmax(errx, errx_id);
-    }
-    funcd(eos, harm_aux, indep_var_in, x, dx, &f, &df);
-    if(harm_aux->error != ghl_success) {
-      return harm_aux->error;
+      validate_x(harm_aux, raw, x_old, x);
+      errx = 0.0;
+      for(int id = 0; id < ndim; id++) {
+        if(!isfinite(x[id])) {
+          return ghl_error_c2p_singular;
+        }
+        // Only a stationary upper bound in Hybrid has a scaled residual.
+        const bool capped = funcd == ghl_func_2D && id == 1 && raw[id] > 0.0
+                            && x_old[id] == 1.0 - 1e-15 && x[id] == x_old[id];
+        const double step = capped ? 0.0 : fabs(raw[id]);
+        errx = fmax(errx, x[id] == 0.0 ? step : step / fabs(x[id]));
+      }
+      harm_aux->retryable = false;
+      funcd(eos, harm_aux, indep_var_in, x, dx, &f, &df);
+      if(harm_aux->error == ghl_success) {
+        break;
+      }
+      if(!two_d || !harm_aux->retryable || backstep == 9) {
+        return harm_aux->error;
+      }
+      harm_aux->error = ghl_success;
+      harm_aux->temp_guess = seed;
     }
     if(!isfinite(f) || !isfinite(df)) {
       return ghl_error_c2p_singular;

@@ -9,7 +9,7 @@ Search this table with `rg -n -i -F '<term>' wiki/catalog.md` when router titles
 | [Build And Configure](architecture/build-and-configure.md) | Configure flags, make.code.defn, HDF5 filter, style. | configure, make.code.defn, GHL_DISABLE_HDF5, parser, clang-format |
 | [CI Workflows](architecture/ci-workflows.md) | GitHub Actions matrix, actions, coverage, codecov. | github-actions, compile_GRHayL, codecov.yml, run_tests.sh, paths-ignore |
 | [Public API Map](architecture/public-api-map.md) | Public headers, install lists, conditional symbols. | ghl.h, ghl_con2prim.h, ghl_eos_functions.h, ghl_radiation.h, IHDS |
-| [Generated Boundaries](architecture/generated-boundaries.md) | Doxygen outputs, Flux_Source, NRPyLeakage, Makefile. | Doxyfile, DoxygenLayout.xml, generate_flux_source.py, generate_makefile.sh |
+| [Generated Boundaries](architecture/generated-boundaries.md) | Doxygen outputs, Flux_Source, NRPyLeakage, Makefile. | Doxyfile, DoxygenLayout.xml, generate_flux_source.py, configure |
 | [Change Impact](architecture/change-impact.md) | Subsystem dependency map for code, header, doc edits. | change impact, header edit, EOS change, GRHayLib, TestData |
 | [Variables And Conventions](physics/variables-and-conventions.md) | GRMHD primitives, conservatives, Btilde, 3+1 signs. | derivation.md, prims, cons, BU, Btilde, vU, ADM, Valencia |
 | [Evolution Equation Map](physics/evolution-equation-map.md) | Flux-conservative RHSs, induction, leakage closure. | flux, source terms, induction, Lorenz gauge, phitilde, leakage |
@@ -21,7 +21,7 @@ Search this table with `rg -n -i -F '<term>' wiki/catalog.md` when router titles
 | [EOS Dispatch](core/eos-dispatch.md) | Core EOS initialization and function-pointer dispatch. | ghl_initialize_eos_functions, ghl_eos_t, eos_type, initialize_eos.c |
 | [Errors, IO, And Debug Utilities](core/errors-io-debug-utilities.md) | Error codes, abort macros, debug prints, info output. | ghl_error, ghl_abort_if_error, ghl_info, ghl_error_codes_t |
 | [Core Tests And Reference Data](core/tests-and-reference-data.md) | Unit tests covering Core metric, u0, Tmunu, errors. | unit_test_grhayl_core_test_suite, unit_test_compute_conservs_and_Tmunu, unit_test_code_error |
-| [Atmosphere](gems/atmosphere.md) | Density/pressure/velocity atmosphere reset and falloff. | ghl_set_prims_to_constant_atm, rho_atm, radial_falloff |
+| [Atmosphere](gems/atmosphere.md) | Constant atmosphere reset and preserved magnetic field. | ghl_set_prims_to_constant_atm, rho_atm |
 | [Con2Prim Solver Matrix](gems/con2prim/solver-matrix.md) | Solver methods, EOS compatibility, backup chains. | Noble2D, Noble1D, Palenzuela1D, Newman1D, Font1D, CerdaDuran |
 | [Con2Prim Recovery Flow](gems/con2prim/recovery-flow.md) | Primary/backup dispatch, diagnostics, entropy fallback. | ghl_con2prim_multi_method, ghl_con2prim_diagnostics, backup_routine |
 | [Con2Prim Limits And Conversions](gems/con2prim/limits-and-conversions.md) | Prim2Con, undensitize, S/tau bounds, atm check. | ghl_compute_conservs, ghl_undensitize_conservatives, ghl_enforce_primitive_limits_and_compute_u0 |
@@ -32,7 +32,7 @@ Search this table with `rg -n -i -F '<term>' wiki/catalog.md` when router titles
 | [Hybrid Piecewise Polytrope](gems/eos/hybrid-piecewise-polytrope.md) | Piecewise-polytropic cold + thermal Gamma_th EOS. | neos, rho_ppoly, Gamma_ppoly, K_ppoly, Gamma_th, P_min, P_max |
 | [Tabulated Table Layout](gems/eos/tabulated-table-layout.md) | Tabulated EOS structs, HDF5 guards, memory cleanup. | ghl_tabulated_free_memory, GHL_DISABLE_HDF5, energy_shift |
 | [StellarCollapse Table Adapter](gems/eos/stellarcollapse-table-adapter.md) | 19-field HDF5 reader, cgs-to-code, energy conventions. | NRPyEOS_stellarcollapse_read_table, CGS_TO_CODE_DENSITY, SLy4, SRO-141 |
-| [Tabulated Interpolation And Bounds](gems/eos/tabulated-interpolation-and-bounds.md) | Trilinear log-grid lookup, T-inversion, domain errors. | NRPyEOS_get_interp_spots, T_from_eps, T_from_P, T_from_S, bounds |
+| [Tabulated Interpolation And Bounds](gems/eos/tabulated-interpolation-and-bounds.md) | Trilinear log-grid lookup, T-inversion, domain errors. | NRPyEOS_set_ray, T_from_eps, T_from_P, T_from_S, bounds |
 | [Tabulated Interpolator Catalog](gems/eos/tabulated-interpolator-catalog.md) | Complete map of NRPyEOS tabulated interpolator calls. | NRPyEOS_P_and_eps_from_rho_Ye_T, muhat, cs2, entropy, interpolators |
 | [EOS Tests And Reference Data](gems/eos/tests-and-reference-data.md) | Hybrid, Simple, Tabulated, CompOSE EOS unit tests. | unit_test_piecewise_polytrope, unit_test_tabulated_eos, unit_test_tabulated_eos_compose |
 | [Characteristic Speeds](gems/flux-source/characteristic-speeds.md) | Fast magnetosonic speeds cmin/cmax and dispersion. | ghl_calculate_characteristic_speed_dirn0, cmin, cmax, fast magnetosonic |

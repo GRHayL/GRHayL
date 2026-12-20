@@ -19,7 +19,7 @@ Reference generators live inside the test translation units (no matching `Unit_T
 - `nrpyleakage_constant_density_sphere_{unperturbed,perturbed}.bin`
 - `nrpyleakage_luminosities_{unperturbed,perturbed}.bin`
 
-`.github/run_tests.sh` fetches Neutrinos binaries using `.github/et-legacy-testdata-ref`, whereas compiler workflows fetch the Neutrinos directory from `GRHayL/TestData` `main`. Locally regenerated key-`0` binaries detect implementation drift against installed formulas rather than independently validating physics.
+Local and hosted tests select leakage data using `.github/neutrinos-testdata-ref`. Regenerating key-`0` binaries with the same implementation checks regression consistency only.
 
 Evidence (descriptive behavior): `nrpyleakage_main.h::main`; corroboration: `run_tests.sh::nrpyleakage_optically_thin_gas`.
 
@@ -54,9 +54,9 @@ Evidence (descriptive behavior): `unit_test_nrpyleakage_constant_density_sphere.
 
 ### CI Workflow Selection
 
-Every compiler/OS workflow under `.github/workflows/` (Ubuntu GCC, Ubuntu Clang, Ubuntu Intel, macOS GCC, macOS Clang) defines a `neutrinos` job executing the table-free tests and key-`1` replays directly rather than calling `.github/run_tests.sh`. Ubuntu GCC, Ubuntu Clang, and macOS GCC `neutrinos` jobs invoke `.github/actions/code-coverage` (while Intel and macOS Clang comment out the step); for compiler-specific `code-coverage/action.yml` collection behavior and caveats, see [CI Workflows](../../architecture/ci-workflows.md). `.github/run_tests.sh` tracks downloaded/unpacked files in its `EXIT` trap and skips downloads when regular files already exist (see [Runner And Build Outputs](../../tests/runner-and-build-outputs.md)).
+Every compiler workflow runs the table-free leakage checks and table-backed replays. Ubuntu GCC and Clang also collect coverage.
 
-Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::neutrinos`; corroboration: `et-legacy-testdata-ref`.
+Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::neutrinos`; corroboration: `github-actions-Ubuntu-clang.yml::neutrinos`.
 
 ## Sources
 
@@ -70,7 +70,7 @@ Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::neutrinos`; corroboratio
 - [GRHayL/GRHayL_Core/initialize_eos.c](../../../GRHayL/GRHayL_Core/initialize_eos.c) - `ghl_initialize_tabulated_eos_functions_and_params`
 - [configure](../../../configure) - `--disable-hdf5` test exclusions
 - [.github/run_tests.sh](../../../.github/run_tests.sh) - local aggregate SLy4/reference download and invocation
-- [.github/et-legacy-testdata-ref](../../../.github/et-legacy-testdata-ref) - pinned TestData reference for aggregate runner
+- [.github/neutrinos-testdata-ref](../../../.github/neutrinos-testdata-ref) - pinned TestData reference for aggregate runner
 - [.github/workflows/github-actions-Ubuntu-gcc.yml](../../../.github/workflows/github-actions-Ubuntu-gcc.yml) - `neutrinos` CI matrix job
 
 ## See Also

@@ -495,7 +495,13 @@ T^{\mu\nu} = \rho_b h u^\mu u^\nu + P g^{\mu\nu} + T_{EM}^{\mu\nu}
 \f]
 
 where \f$ h = 1 + \epsilon + P/\rho_b \f$ is the enthalpy and \f$ \epsilon \f$
-is the specific internal energy. Our next step is to derive the actual
+is the specific internal energy. Tabulated Noble2D solves for the temperature
+at fixed density and electron fraction using this same expression for
+specific enthalpy. It interpolates log pressure and log shifted energy,
+then removes the energy shift before forming \f$h\f$. Interpolating
+\f$\ln h\f$ independently can give a different result between grid points.
+
+Our next step is to derive the actual
 evolution equations for our evolution variables \f$ \mathbf{C} \f$. To this
 end, we will use the identity
 

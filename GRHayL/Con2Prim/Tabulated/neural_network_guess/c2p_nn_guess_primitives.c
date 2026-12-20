@@ -34,7 +34,7 @@ void ghl_c2p_nn_guess_primitives(
       // Enforce the NN training bracket before completing the primitive guess.
       const double x_lo = 1.0 + aux.q - aux.s;
       const double x_hi = 2.0 + 2.0 * aux.q - aux.s;
-      if(isfinite(x_lo) && isfinite(x_hi) && x_lo <= x_hi) {
+      if(isfinite(nn_guess.x) && isfinite(x_lo) && isfinite(x_hi) && x_lo <= x_hi) {
         const double x = ghl_clamp(nn_guess.x, x_lo, x_hi);
         ghl_tabulated_primitive_guess_from_x(
               params, eos, metric_adm, cons_undens, &aux, x, prims);

@@ -1,3 +1,4 @@
+#! INCS = characteristic_speeds.h
 # Primary make.code.defn for gem Flux_Source
 
 # Source files in this directory that need compiled:

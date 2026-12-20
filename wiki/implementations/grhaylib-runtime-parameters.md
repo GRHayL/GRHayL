@@ -33,7 +33,7 @@ Evidence (descriptive behavior): `initialize_and_shutdown.c::GRHayLib_paramcheck
 | `"Hybrid"` | `Gamma_th`, `Gamma_ppoly_in[0]`, `k_ppoly0`, `rho_b_atm`, plus `neos - 1` breakpoints and `neos` gammas; optional `rho_b_{min,max}` (disabled `P`/`eps`/`S` bounds map to `+/-DBL_MAX`). (Ev: `initialize_and_shutdown.c::ghl_initialize_hybrid_eos_functions_and_params`) | Sets `ghl_con2prim_multi_method = ghl_con2prim_hybrid_multi_method`; calls `ghl_initialize_hybrid_eos_functions_and_params` (installs `ghl_eos_hybrid` dispatch). |
 | `"Tabulated"` | `rho_b_atm`, `Y_e_atm`, `T_atm`, nonempty `EOS_tablepath`; optional `rho_b`/`Y_e`/`T` bounds clamped to table limits. (Ev: `initialize_and_shutdown.c::ghl_initialize_tabulated_eos`) | Sets `ghl_con2prim_tabulated_multi_method`, calls `ghl_initialize_eos_functions(ghl_eos_tabulated)`, then `ghl_initialize_tabulated_eos` with `parse_eos_table_type_keyword` (`"stellarcollapse"` -> `ghl_eos_table_stellarcollapse`, else `ghl_eos_table_unknown`), `eos_table_clean_sound_speed`, and `enable_backup_nn_primitive_guess` as `enable_neural_net_c2p`. |
 
-Empty or unrecognized `EOS_type` errors. Core still rejects several inputs that `param.ccl` / `GRHayLib_paramcheck` admit (`rho_b_atm = 0` for simple/hybrid, used `Gamma_ppoly_in` in `{0, 1}`, `Gamma_th = 1`, nonpositive/nonincreasing `rho_ppoly_in`), halting via `ghl_abort_if_error`. Simple/hybrid Core initialization also sets unused `Y_e_atm` and `T_atm` placeholders to zero before constant-atmosphere copies.
+The thorn rejects unrecognized EOS types, nonpositive atmospheric density and Lorentz factor limits below unity. Simple requires `Gamma > 1`. Hybrid requires positive initial polytropic constant, `Gamma_th > 1`, positive increasing break densities and a first exponent above unity. Subsequent exponents must be positive and different from unity, allowing soft crust segments. Simple/hybrid Core initialization also sets unused `Y_e_atm` and `T_atm` placeholders to zero before constant-atmosphere copies.
 
 ### Con2Prim Keyword Parsing And Tabulated NN Guess
 
@@ -42,7 +42,7 @@ Empty or unrecognized `EOS_type` errors. Core still rejects several inputs that 
 - rejects EOS-incompatible solver choices per EOS family (Simple rejects `Newman1D`/`Font1D`/`Newman1D_entropy`; Hybrid rejects `Newman1D`/`Newman1D_entropy`; Tabulated rejects `Noble1D`/`Noble1D_entropy`/`Noble1D_entropy2`/`Font1D`; see [Solver Matrix](../gems/con2prim/solver-matrix.md));
 - reports rejected backup choices with their exact slot number and value;
 - rejects all entropy methods (`Noble1D_entropy`, `Noble1D_entropy2`, `Palenzuela1D_entropy`, `Newman1D_entropy`) when `evolve_entropy` is false;
-- restricts `Noble1D_entropy` and `Noble1D_entropy2` to Simple EOS or equivalent one-piece Hybrid metadata (`Gamma_th == Gamma_ppoly_in[0]`).
+- restricts Hybrid `Palenzuela1D_entropy`, `Noble1D_entropy` and `Noble1D_entropy2` to Simple EOS or equivalent one-piece Hybrid metadata (`Gamma_th == Gamma_ppoly_in[0]`).
 
 Because ordinary hybrid Noble recovery can reject marginal cold-boundary states after velocity-limit finalization exposes nonpositive pressure, deployments needing those states should configure a robust backup such as `Font1D`. `enable_backup_nn_primitive_guess` is not a `ghl_con2prim_id_t` solver: it sets `enable_neural_net_c2p` on tabulated EOS initialization so `ghl_con2prim_tabulated_multi_method` can retry via `ghl_c2p_nn_guess_primitives` after main/backup failure ([Neural-Network Primitive Guess](../gems/con2prim/neural-network-primitive-guess.md)).
 

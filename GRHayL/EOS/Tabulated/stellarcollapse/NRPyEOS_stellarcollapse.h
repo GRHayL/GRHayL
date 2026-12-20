@@ -59,6 +59,7 @@ typedef struct {
 } NRPyEOS_stellarcollapse_t;
 
 #ifndef GHL_DISABLE_HDF5
+extern const char *const NRPyEOS_sc_dataset_names[NRPyEOS_sc_n_quantities];
 ghl_error_codes_t NRPyEOS_stellarcollapse_check_dimensions(
       int n_rho,
       int n_temperature,

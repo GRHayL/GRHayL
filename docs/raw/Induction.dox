@@ -10,7 +10,9 @@
  * those which are direction-independent (\f$ \tilde{\Phi}^\mathrm{RHS} \f$
  * and gauge contributions to \f$ A_i^\mathrm{RHS} \f$). The flux terms
  * require characteristic speeds, which can be computed using functions
- * from the @ref Flux_Source .
+ * from @ref Flux_Source. Each transverse pair of speeds is normalized
+ * separately. An invalid sum or nonfinite flux terminates the call through
+ * ghl_abort_if_error.
  *
  * Choosing the generalized Lorenz gauge, the induction equation is given
  * in terms of the vector and scalar potentials as

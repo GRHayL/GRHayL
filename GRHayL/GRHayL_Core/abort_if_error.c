@@ -1,10 +1,10 @@
 #include "ghl.h"
 
-#define GHL_CASE_ERROR(code, msg) case code: ghl_Error(code, msg); break;
+#define GHL_CASE_ERROR(code, msg) case code: ghl_Error(code, msg); return;
 
 void ghl_abort_if_error(const ghl_error_codes_t error) {
   switch(error) {
-    case ghl_success: break;
+    case ghl_success: return;
     GHL_CASE_ERROR(ghl_error_u0_singular,
                    "Velocity limiting could not produce a finite, subluminal, "
                    "within-cap result, or u^0 was non-finite.\n")
@@ -116,4 +116,5 @@ void ghl_abort_if_error(const ghl_error_codes_t error) {
           "EOS table dimensions, grid, or derived data are invalid.\n");
     GHL_CASE_ERROR(ghl_error_invalid_hlle_wavespeeds, "Invalid HLLE wave speeds.\n");
   }
+  ghl_error("Unrecognized GRHayL error code %d\n", (int)error);
 }

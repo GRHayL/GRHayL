@@ -1,4 +1,5 @@
 #include "ghl_induction.h"
+#include <float.h>
 
 /**
  * @ingroup mag_flux
@@ -28,6 +29,18 @@ double ghl_HLL_flux_with_B(
   const double c1_sum = vars->c1_min+vars->c1_max;
   const double c2_sum = vars->c2_min+vars->c2_max;
 
+  if(!isfinite(c1_sum) || !isfinite(c2_sum) || fabs(c1_sum) < 1.0 / DBL_MAX
+     || fabs(c2_sum) < 1.0 / DBL_MAX) {
+    ghl_abort_if_error(ghl_error_invalid_hlle_wavespeeds);
+    return NAN;
+  }
+  // Divide by each signed sum separately. Their product can underflow
+  // even when both sets of corner weights are well conditioned.
+  const double w1l = vars->c1_max / c1_sum;
+  const double w1r = vars->c1_min / c1_sum;
+  const double w2l = vars->c2_max / c2_sum;
+  const double w2r = vars->c2_min / c2_sum;
+
   /*
     To compute A_i_rhs, we use the HLL flux from Eq. 44 of
       Del Zanna, Bucciantini & Londrillo A&A 400, 397 (2003)
@@ -36,8 +49,8 @@ double ghl_HLL_flux_with_B(
     Bxterm = \psi^6 * cy_min * cy_max (Bx^R - Bx^L)/ (cy_min + cy_max)
     Byterm = \psi^6 * cx_min * cx_max (By^R - By^L)/ (cx_min + cx_max)
   */
-  const double B1term = vars->c2_min * vars->c2_max * (vars->B1r - vars->B1l) / c2_sum;
-  const double B2term = vars->c1_min * vars->c1_max * (vars->B2r - vars->B2l) / c1_sum;
+  const double B1term = vars->c2_min * w2l * (vars->B1r - vars->B1l);
+  const double B2term = vars->c1_min * w1l * (vars->B2r - vars->B2l);
 
   /*
      Additionally, we need the electric field contribution
@@ -50,10 +63,12 @@ double ghl_HLL_flux_with_B(
   const double A3_rhs_lr = vars->v1lr*vars->B2l - vars->v2lr*vars->B1r;
   const double A3_rhs_ll = vars->v1ll*vars->B2l - vars->v2ll*vars->B1l;
 
-  return psi6*(B1term - B2term
-              + ( vars->c2_max*vars->c1_max*A3_rhs_ll
-                + vars->c2_min*vars->c1_max*A3_rhs_lr
-                + vars->c2_max*vars->c1_min*A3_rhs_rl
-                + vars->c2_min*vars->c1_min*A3_rhs_rr)
-                /(c2_sum*c1_sum));
+  const double flux = psi6
+                      * (B1term - B2term
+                         + (w2l * w1l * A3_rhs_ll + w2r * w1l * A3_rhs_lr
+                            + w2l * w1r * A3_rhs_rl + w2r * w1r * A3_rhs_rr));
+  if(!isfinite(flux)) {
+    ghl_abort_if_error(ghl_error_invalid_hlle_wavespeeds);
+  }
+  return flux;
 }

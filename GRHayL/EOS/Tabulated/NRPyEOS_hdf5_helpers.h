@@ -28,6 +28,7 @@ typedef enum {
  * @param dtype The data type of the dataset (I32 or F64).
  * @param dataset_name The name of the dataset to read.
  * @param expected_size Expected dataset size.
+ * @param field_shape Expected (N_Ye,N_T,N_rho) or NULL for scalar/vector data.
  * @param data Pointer to the pointer that will hold the data.
  *
  * @return Return code, indicating success or failure.
@@ -45,6 +46,7 @@ ghl_error_codes_t NRPyEOS_hdf5_read_dataset(
       ghl_hdf5_t dtype,
       const char *dataset_name,
       const size_t expected_size,
+      const hsize_t *field_shape,
       void **data);
 
 ghl_error_codes_t NRPyEOS_hdf5_read_int_dataset(

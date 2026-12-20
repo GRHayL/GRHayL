@@ -152,13 +152,14 @@ int main(int argc, char **argv) {
     diagnostics.backup[1] = true;
     diagnostics.backup[2] = true;
     diagnostics.nn_guess_used = true;
+    diagnostics.thermodynamic_limited = true;
     diagnostics.which_routine = ghl_con2prim_id_Font1D;
     diagnostics.n_iter = -1;
     ghl_initialize_diagnostics(&diagnostics);
     if(diagnostics.tau_fix || diagnostics.Stilde_fix || diagnostics.speed_limited
        || diagnostics.backup[0] || diagnostics.backup[1] || diagnostics.backup[2]
-       || diagnostics.nn_guess_used || diagnostics.n_iter != 0
-       || diagnostics.which_routine != ghl_con2prim_id_None) {
+       || diagnostics.nn_guess_used || diagnostics.thermodynamic_limited
+       || diagnostics.n_iter != 0 || diagnostics.which_routine != ghl_con2prim_id_None) {
       ghl_error("ghl_initialize_diagnostics did not clear every field\n");
     }
     ghl_metric_quantities metric_adm;
@@ -318,6 +319,40 @@ int main(int argc, char **argv) {
   if(!psi6_diagnostics.tau_fix || psi6_diagnostics.Stilde_fix
      || psi6_cons.tau != corrected_psi6_tau) {
     ghl_error("isolated high-psi6 tau correction was not diagnosed\n");
+  }
+  // The tabulated lower bound uses densitized mass and magnetic energy.
+  // Check both sides of the horizon threshold without invoking a table.
+  const ghl_eos_parameters tab = { .eos_type = ghl_eos_tabulated, .eps_min = -0.125 };
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(0.2, 0, 0, 0, 4, 0, 0, 4, 0, 4, &metric);
+  const ghl_primitive_quantities field = { .BU = { 0, 0, 1e-4 } };
+  for(int inside = 0; inside < 2; ++inside) {
+    params.psi6threshold = inside ? 5.0 : 10.0;
+    for(int mask = 0; mask < 4; ++mask) {
+      const double floor = -0.125 + 8.0 * 0.5 * 4.0e-8;
+      ghl_conservative_quantities state = { .rho = 1.0,
+                                            .tau = mask & 1 ? -3.0 : 0.25,
+                                            .SD = { mask & 2 ? 4.0 : 0.1, 0, 0 } };
+      ghl_con2prim_diagnostics d;
+      ghl_initialize_diagnostics(&d);
+      ghl_abort_if_error(ghl_apply_conservative_limits_checked(
+            &params, &tab, &metric, &field, &state, &d));
+      const double expected_S
+            = mask & 2 ? 2.0 * sqrt(0.999999) * (1.0 + state.tau) : 0.1;
+      if(state.tau != (mask & 1 ? floor : 0.25) || d.tau_fix != !!(mask & 1)
+         || d.Stilde_fix != !!(mask & 2) || fabs(state.SD[0] - expected_S) > 1e-15) {
+        ghl_error("Tabulated limit mismatch for case %d, interior %d\n", mask, inside);
+      }
+      state.tau = NAN;
+      const double saved_S = state.SD[0];
+      if(ghl_apply_conservative_limits_checked(
+               &params, &tab, &metric, &field, &state, &d)
+               != ghl_error_c2p_singular
+         || !isnan(state.tau) || saved_S != state.SD[0] || d.tau_fix != !!(mask & 1)
+         || d.Stilde_fix != !!(mask & 2)) {
+        ghl_error("Invalid energy changed the conservative state or diagnostics\n");
+      }
+    }
   }
   ghl_info("ghl_apply_conservative_limits function test has passed!\n");
   free(lapse);

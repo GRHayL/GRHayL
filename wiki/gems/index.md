@@ -4,7 +4,7 @@
 
 | Page | Go here when... |
 | --- | --- |
-| [Atmosphere](atmosphere.md) | You need `ghl_set_prims_to_constant_atm`, EOS atmosphere field coupling, or the unbuilt `ghl_set_prims_to_radial_falloff_atm` status. |
+| [Atmosphere](atmosphere.md) | You need `ghl_set_prims_to_constant_atm` or EOS atmosphere field coupling. |
 | [Con2Prim](con2prim/index.md) | You need conservative-to-primitive solvers, multi-method recovery, primitive/conservative limits, neural-network guesses, or root-finding numerics. |
 | [EOS](eos/index.md) | You need simple, hybrid piecewise-polytrope, or tabulated StellarCollapse EOS initialization, interpolation, bounds, and tests. |
 | [Flux_Source](flux-source/index.md) | You need characteristic speeds, directional HLLE flux variants, geometric source terms, or the NRPy 2 code-generation boundary. |

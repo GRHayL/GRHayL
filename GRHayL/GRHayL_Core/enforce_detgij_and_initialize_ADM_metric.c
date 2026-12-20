@@ -40,8 +40,15 @@ void ghl_enforce_detgtij_and_initialize_ADM_metric(
         gyy, gyz, gzz,
         metric_adm);
 
-  ghl_ADM_aux_quantities metric_aux;
-  ghl_compute_ADM_auxiliaries(metric_adm, &metric_aux);
+  if(!isfinite(metric_adm->sqrt_detgamma)) {
+    ghl_warn(
+          "Invalid ADM data, lapse=%.15e, shift=(%.15e,%.15e,%.15e), "
+          "original gamma=(%.15e,%.15e,%.15e,%.15e,%.15e,%.15e), det=%.15e. "
+          "Skipping conformal rescaling.\n",
+          lapse, betax, betay, betaz, gxx, gxy, gxz, gyy, gyz, gzz,
+          metric_adm->detgamma);
+    return;
+  }
   const double phi = (1.0/12.0) * log(metric_adm->detgamma);
 
   const double psi2 = exp(2.0*phi);
@@ -70,7 +77,14 @@ void ghl_enforce_detgtij_and_initialize_ADM_metric(
                        - gtxy * gtxy * gtzz
                        - gtxx * gtyz * gtyz;
 
-  const double gtijdet_Fm1o3 = fabs(1.0/cbrt(gtijdet));
+  if(!isfinite(gtijdet) || gtijdet <= 0.0) {
+    ghl_warn(
+          "Invalid conformal determinant %.15e, ADM det=%.15e. "
+          "Keeping the original ADM metric.\n",
+          gtijdet, metric_adm->detgamma);
+    return;
+  }
+  const double gtijdet_Fm1o3 = 1.0 / cbrt(gtijdet);
 
   const double gxx_new = gtxx * gtijdet_Fm1o3 * psi4;
   const double gxy_new = gtxy * gtijdet_Fm1o3 * psi4;
@@ -79,15 +93,17 @@ void ghl_enforce_detgtij_and_initialize_ADM_metric(
   const double gyz_new = gtyz * gtijdet_Fm1o3 * psi4;
   const double gzz_new = gtzz * gtijdet_Fm1o3 * psi4;
 
-  ghl_initialize_metric(lapse,
-                    betax, betay, betaz,
-                    gxx_new, gxy_new, gxz_new,
-                    gyy_new, gyz_new, gzz_new,
-                    metric_adm);
-
-  if(gtijdet<0.0) {
-    ghl_warn("WARNING: det[3-metric]<0.0. Hopefully this is occurring in gz's! "
-             "gtij_phys = %.2e %.2e %.2e %.2e %.2e %.2e gtij_new = %.2e %.2e %.2e %.2e %.2e %.2e | gijdet = %.2e | gtijdet = %.2e\n",
-             gxx, gxy, gxz, gyy, gyz, gzz, gtxx, gtxy, gtxz, gtyy, gtyz, gtzz, metric_adm->detgamma, gtijdet);
+  ghl_metric_quantities rescaled;
+  ghl_initialize_metric(
+        lapse, betax, betay, betaz, gxx_new, gxy_new, gxz_new, gyy_new, gyz_new, gzz_new,
+        &rescaled);
+  if(!isfinite(rescaled.sqrt_detgamma)) {
+    ghl_warn(
+          "Invalid rescaled ADM metric. Original gamma=(%e,%e,%e,%e,%e,%e), det=%e, "
+          "rescaled gamma=(%e,%e,%e,%e,%e,%e), det=%e. Keeping original.\n",
+          gxx, gxy, gxz, gyy, gyz, gzz, metric_adm->detgamma, gxx_new, gxy_new, gxz_new,
+          gyy_new, gyz_new, gzz_new, rescaled.detgamma);
+    return;
   }
+  *metric_adm = rescaled;
 }

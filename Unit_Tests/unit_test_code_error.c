@@ -4,7 +4,16 @@
 
 #ifndef GHL_DISABLE_HDF5
 void read_table_error_test(int test_key);
+static ghl_eos_parameters tab_eos;
 #endif
+
+static void release_table(void) {
+#ifndef GHL_DISABLE_HDF5
+  if(tab_eos.table_all != NULL || tab_eos.c2p_nn != NULL) {
+    NRPyEOS_free_memory(&tab_eos);
+  }
+#endif
+}
 
 static ghl_error_codes_t expected_error_code(const int test_key);
 static void expect_error_code(ghl_error_codes_t error, int test_key, const char *call);
@@ -22,11 +31,13 @@ static bool hdf5_only_test(int test_key) {
 #endif
 
 static void pass_test(int test_key, const char *message) {
+  release_table();
   printf("Test %d passed: %s\n", test_key, message);
   exit(1);
 }
 
 static void fail_test(int test_key, const char *message) {
+  release_table();
   fprintf(stderr, "Test %d failed: %s\n", test_key, message);
   exit(0);
 }
@@ -34,6 +45,42 @@ static void fail_test(int test_key, const char *message) {
 int main(int argc, char **argv) {
 
   const int test_key = atoi(argv[1]);
+  // These legacy calls terminate directly. Flush the key before the call
+  // so the runner can distinguish the intended exit from an earlier error.
+  if(test_key >= 91 && test_key <= 105) {
+    printf("Calling terminating case %d\n", test_key);
+    fflush(stdout);
+    if(test_key == 91) {
+      ghl_abort_if_error((ghl_error_codes_t)999);
+    } else if(test_key <= 93) {
+      ghl_metric_quantities metric;
+      ghl_initialize_metric(1,0,0,0,1,0,0,1,0,1,&metric);
+      ghl_parameters params = { .max_Lorentz_factor = 10 };
+      ghl_primitive_quantities p = {0};
+      if(test_key == 92) {
+        double u[3] = {NAN, 0, 0};
+        (void)ghl_limit_utilde_and_compute_v(&params, &metric, u, &p);
+      } else {
+        ghl_conservative_quantities cons = { .rho = -1 };
+        ghl_con2prim_diagnostics diagnostics = {0};
+        ghl_eos_parameters eos = {0};
+        ghl_apply_conservative_limits(&params,&eos,&metric,&p,&cons,&diagnostics);
+      }
+    } else {
+      ghl_HLL_vars v = { .c1_min=1, .c1_max=1, .c2_min=1, .c2_max=1 };
+      switch((test_key - 94) % 6) {
+        case 0: v.c1_min = -1; break;
+        case 1: v.c2_min = -1; break;
+        case 2: v.c1_max = v.c1_min = DBL_MAX; break;
+        case 3: v.c2_max = v.c2_min = DBL_MAX; break;
+        case 4: v.v1ll = NAN; break;
+        case 5: v.v1ll = DBL_MAX; v.B2l = 2; break;
+      }
+      if(test_key < 100) (void)ghl_HLL_flux_with_B(1, &v);
+      else (void)ghl_HLL_flux_with_Btilde(&v);
+    }
+    fail_test(test_key, "invalid input returned to caller");
+  }
 #ifdef GHL_DISABLE_HDF5
   if(hdf5_only_test(test_key)) {
     pass_test(test_key, "requires HDF5; skipped in no-HDF5 build");
@@ -231,7 +278,6 @@ Y_e: 1.000000000000000e+00, 3.000000000000000e+00
          81: rho too small with ghl_tabulated_compute_dP_drho_from_rho
          82: rho too large with ghl_tabulated_compute_deps_dP_from_rho
    */
-  ghl_eos_parameters tab_eos = { 0 };
   tab_eos.clean_sound_speed = true;
   switch (test_key) {
     case 75:
@@ -272,18 +318,22 @@ Y_e: 1.000000000000000e+00, 3.000000000000000e+00
       break;
   }
 
-  tab_eos.table_type = ghl_eos_table_stellarcollapse;
-  error = ghl_initialize_tabulated_eos_functions_and_params(
-        tablepath,
-        rho_b_atm, rho_b_min, rho_b_max,
-        Y_e_atm, Y_e_min, Y_e_max,
-        T_atm, T_min, T_max, &tab_eos);
-  if(test_key >= 6 && test_key <= 11) {
-    expect_error_code(error, test_key, "ghl_initialize_tabulated_eos_functions_and_params");
-  }
-  else if(error != ghl_success) {
-    fprintf(stderr, "Unexpected tabulated EOS setup error %d before test %d\n", error, test_key);
-    return 0;
+  if((test_key >= 6 && test_key <= 32) || (test_key >= 78 && test_key <= 82)
+     || test_key == 89 || test_key == 90) {
+    tab_eos.table_type = ghl_eos_table_stellarcollapse;
+    error = ghl_initialize_tabulated_eos_functions_and_params(
+          tablepath,
+          rho_b_atm, rho_b_min, rho_b_max,
+          Y_e_atm, Y_e_min, Y_e_max,
+          T_atm, T_min, T_max, &tab_eos);
+    if(test_key >= 6 && test_key <= 11) {
+      expect_error_code(error, test_key, "ghl_initialize_tabulated_eos_functions_and_params");
+    }
+    else if(error != ghl_success) {
+      release_table();
+      fprintf(stderr, "Unexpected tabulated EOS setup error %d before test %d\n", error, test_key);
+      return 0;
+    }
   }
 
   /*
@@ -667,25 +717,76 @@ Y_e: 1.000000000000000e+00, 3.000000000000000e+00
 // clang-format on
 
 #ifndef GHL_DISABLE_HDF5
-void create_dataset(char *name, int dim, hid_t datatype_id, hid_t file_id) {
-  hsize_t dims[dim];
-  for(int i=0;i<dim;i++) {
-    dims[i] = 1;
+static void create_dataset(
+      const char *name,
+      int dim,
+      const hsize_t *dims,
+      hid_t type,
+      const void *data,
+      hid_t file) {
+  hid_t space = H5Screate_simple(dim, dims, NULL);
+  hid_t dataset
+        = H5Dcreate2(file, name, type, space, H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+  if(dataset < 0 || H5Dwrite(dataset, type, H5S_ALL, H5S_ALL, H5P_DEFAULT, data) < 0) {
+    fail_test(73, "Could not create EOS dataset");
   }
-  hid_t dataspace_id = H5Screate_simple(dim, dims, NULL);
-  hid_t dataset_id = H5Dcreate2(file_id, name, datatype_id, dataspace_id,
-                                H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+  H5Dclose(dataset);
+  H5Sclose(space);
+}
 
-  if( datatype_id == H5T_NATIVE_INT ) {
-    int data = 1;
-    H5Dwrite(dataset_id, datatype_id, H5S_ALL, H5S_ALL, H5P_DEFAULT, &data);
+// Write the prefix in reader order so every missing field is reached.
+// Density varies fastest. Swapping density and temperature preserves size.
+static void write_table_prefix(hid_t file, int count, int defect) {
+  const char *names[]
+        = { "pointsrho", "pointstemp", "pointsye", "energy_shift", "logrho",  "logtemp",
+            "ye",        "Abar",       "Xa",       "Xh",           "Xn",      "Xp",
+            "Zbar",      "cs2",        "dedt",     "dpderho",      "dpdrhoe", "entropy",
+            "gamma",     "logenergy",  "logpress", "mu_e",         "mu_n",    "mu_p",
+            "muhat",     "munu" };
+  const int lengths[] = { 3, 2, 2 };
+  const hsize_t one = 1, shape[] = { 2, 2, 3 }, transposed[] = { 2, 3, 2 };
+  const double axis[][3] = { { 11, 12, 13 }, { 0, 1 }, { 0.1, 0.2 } };
+  const double shift = defect == 3 ? 1.e22 : 0.0;
+  for(int n = 0; n < count; n++) {
+    if(n < 3) {
+      create_dataset(names[n], 1, &one, H5T_NATIVE_INT, &lengths[n], file);
+    }
+    else if(n == 3) {
+      create_dataset(names[n], 1, &one, H5T_NATIVE_DOUBLE, &shift, file);
+    }
+    else if(n < 7) {
+      const hsize_t len = lengths[n - 4];
+      create_dataset(names[n], 1, &len, H5T_NATIVE_DOUBLE, axis[n - 4], file);
+    }
+    else {
+      double values[12] = { 0 };
+      const bool pressure = strcmp(names[n], "logpress") == 0;
+      if(pressure && defect == 2) {
+        values[11] = NAN;
+      }
+      create_dataset(
+            names[n], 3, pressure && defect == 1 ? transposed : shape, H5T_NATIVE_DOUBLE,
+            values, file);
+    }
   }
-  else {
-    double data = 42;
-    H5Dwrite(dataset_id, datatype_id, H5S_ALL, H5S_ALL, H5P_DEFAULT, &data);
+}
+
+static void check_table_fields(int key) {
+  const ghl_error_codes_t expected[]
+        = { ghl_success, ghl_error_hdf5_dataset_size_mismatch,
+            ghl_error_invalid_eos_table, ghl_error_invalid_eos_table };
+  for(int defect = 0; defect < 4; defect++) {
+    hid_t file = H5Fcreate("test.h5", H5F_ACC_TRUNC, H5P_DEFAULT, H5P_DEFAULT);
+    write_table_prefix(file, 26, defect);
+    H5Fclose(file);
+    ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated,
+                               .table_type = ghl_eos_table_stellarcollapse };
+    const ghl_error_codes_t error = NRPyEOS_read_table_set_EOS_params("test.h5", &eos);
+    NRPyEOS_free_memory(&eos);
+    if(error != expected[defect]) {
+      fail_test(key, "Unexpected result reading EOS fields");
+    }
   }
-  H5Dclose(dataset_id);
-  H5Sclose(dataspace_id);
 }
 
 void create_scalar_dataset(char *name, hid_t datatype_id, hid_t file_id) {
@@ -813,6 +914,7 @@ static ghl_error_codes_t expected_error_code(const int test_key) {
 }
 
 static void expect_error_code(ghl_error_codes_t error, int test_key, const char *call) {
+  release_table();
   const ghl_error_codes_t expected = expected_error_code(test_key);
   if(error == ghl_success) {
     fprintf(stderr,
@@ -852,6 +954,7 @@ void read_table_error_test(int test_key) {
     eos.table_type = ghl_eos_table_stellarcollapse;
     eos.clean_sound_speed = true;
     ghl_error_codes_t error = NRPyEOS_read_table_set_EOS_params("test.h5", &eos);
+    NRPyEOS_free_memory(&eos);
     expect_error_code(error, original_test_key, "NRPyEOS_read_table_set_EOS_params");
   }
   test_key--;
@@ -864,35 +967,19 @@ void read_table_error_test(int test_key) {
     return;
   }
 
-  char *binnames[] = {"pointsrho", "pointstemp",  "pointsye", "logpress",
-                      "logenergy", "entropy",     "munu",     "cs2",
-                      "dedt",      "dpdrhoe",     "dpderho",  "muhat",
-                      "mu_e",      "mu_p",        "mu_n",     "Xa",
-                      "Xh",        "Xn",          "Xp",       "Abar",
-                      "Zbar",      "gamma",       "logrho",   "logtemp",
-                      "ye",        "energy_shift"};
-
+  if(test_key == 73) {
+    check_table_fields(original_test_key);
+  }
   hid_t file_id = H5Fcreate("test.h5", H5F_ACC_TRUNC, H5P_DEFAULT, H5P_DEFAULT);
   if(test_key < 73) {
-    int imax = test_key > 3 ? 3 : test_key;
-    for (int i = 0; i < imax; i++) {
-      create_dataset(binnames[i], 1, H5T_NATIVE_INT, file_id);
-    }
-    imax = test_key > 22 ? 22 : test_key;
-    for (int i = 3; i < imax; i++) {
-      create_dataset(binnames[i], 3, H5T_NATIVE_DOUBLE, file_id);
-    }
-    for(int i=22;i<test_key;i++) {
-      create_dataset(binnames[i], 1, H5T_NATIVE_DOUBLE, file_id);
-    }
+    write_table_prefix(file_id, test_key, 0);
   }
   else if(test_key == 73) {
-    // ndims failure test, line 21 of NRPyEOS_hdf5_helpers.c
-    create_scalar_dataset(binnames[0], H5T_NATIVE_INT, file_id);
+    // Scalar dimensions are valid. The next required field is missing.
+    create_scalar_dataset("pointsrho", H5T_NATIVE_INT, file_id);
   }
-  else if(test_key == 74) {
-    // status < 0 failure test, line 39 of current version of NRPyEOS_hdf5_helpers.c
-    create_opaque_dataset(binnames[0], file_id);
+  else {
+    create_opaque_dataset("pointsrho", file_id);
   }
   H5Fclose(file_id);
 
@@ -901,6 +988,7 @@ void read_table_error_test(int test_key) {
   eos.table_type = ghl_eos_table_stellarcollapse;
   eos.clean_sound_speed = true;
   ghl_error_codes_t error = NRPyEOS_read_table_set_EOS_params("test.h5", &eos);
+  NRPyEOS_free_memory(&eos);
   expect_error_code(error, original_test_key, "NRPyEOS_read_table_set_EOS_params");
 }
 

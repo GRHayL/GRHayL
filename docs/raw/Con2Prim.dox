@@ -4,6 +4,13 @@
  * @brief The @gc2p gem provides conservative-to-primitive variable solvers,
  *        auxiliary functions, a primitive-to-conservative function, etc.
  *
+ * Tabulated Noble2D inverts h = 1 + eps + P/rho at fixed density and
+ * electron fraction. Check thermodynamic_limited and speed_limited before
+ * interpreting a successful recovery as a conservative round trip.
+ * Palenzuela1D preserves the supplied temperature when evolve_temp is false.
+ * Hybrid entropy recovery requires a single polytrope with Gamma_th equal
+ * to its adiabatic index.
+ *
  * There is no (known) closed-form solution that allows for directly computing
  * the primitive variables from the conservative variables, so this inversion
  * must be done numerically using an iterative solver. This gem also provides some
@@ -27,9 +34,20 @@
  * it receives the recovered state on success and may be modified on failure.
  * With primitive guessing disabled or a direct solver call, the caller supplies
  * the required guess. In particular, tabulated Palenzuela uses incoming Y_e and
- * temperature, bounding composition rather than reconstructing it from the
- * conservatives. Its fixed-temperature mode uses the supplied temperature,
- * subject to EOS bounds and an internal retry that can reset it to T_min.
+ * temperature. With evolve_temp false both Palenzuela variants require a
+ * positive prescribed temperature inside the runtime bounds. They ignore
+ * energy and entropy and never retry at the cold endpoint. With evolve_temp
+ * true the entropy variant uses conserved entropy independently of energy.
+ * Newman always uses energy in its magnetic cubic and inverts temperature.
+ *
+ * Automatic tabulated entropy guesses start at T_max. Only energy-based
+ * guesses are eligible for NN retries.
+ * Multi-method drivers commit primitives only on successful recovery.
+ * thermodynamic_limited records EOS projections in the accepted state.
+ * Recompute conservatives after projection. A caller requiring an exact
+ * conservative solution must check this flag as well as the velocity,
+ * momentum and energy limits. Rebuild callers for the added fields in
+ * ghl_eos_parameters and ghl_con2prim_diagnostics.
  *
  * Recovery returns ghl_success or a numerical/EOS error. An unsupported method
  * selection returns ghl_error_invalid_c2p_key; tabulated selection without
@@ -61,10 +79,10 @@
  * Font limits its outer iterations and detects exact cycles in each inner
  * density solve, allowing slowly converging inner solves to continue beyond
  * the outer iteration budget. Only a completed inner solve supplies a new
- * density seed for a retry. Within a common EOS-clamped density branch,
- * geometric damping, applied only where it contracts faster than the undamped
- * map, suppresses nearly reciprocal oscillations while the undamped density
- * residual still determines convergence.
+ * density seed for a retry. Evaluate cold pressure, energy, and enthalpy
+ * at the same trial density, including outside runtime bounds. Apply
+ * primitive bounds after solving. Font requires a Hybrid EOS. Hybrid
+ * Palenzuela entropy requires one piece with matching thermal exponent.
  */
 
 /**
@@ -115,8 +133,8 @@
  * | Palenzuela1D with entropy | @ref ghl_tabulated_Palenzuela1D_entropy | [Werneck _et al._ (2023)](https://arxiv.org/abs/2208.14487) |
  *
  * These solvers require tabulated EOS support. Their declarations remain
- * visible in public headers when GHL_DISABLE_HDF5 is defined, but the solver
- * implementations are excluded from that build.
+ * visible when GHL_DISABLE_HDF5 is defined. The linked stubs return
+ * ghl_error_used_disabled_hdf5 without modifying the state or diagnostics.
  */
 
 /**
