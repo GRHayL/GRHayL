@@ -39,15 +39,18 @@ static void test_Noble_finalizer_speed_limit(void) {
   ghl_initialize_conservatives(1.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.0, &cons);
   harm_aux_vars_struct harm_aux = { 0 };
   harm_aux.D = cons.rho;
-  harm_aux.QU[1] = 10.0;
+  harm_aux.QtU[0] = 10.0;
+  bool limited = false;
 
   ghl_primitive_quantities prims = { 0 };
   const double Z = 2.0;
   const double input_W = 2.0;
   const double input_vsq = 1.0 - 1.0 / (input_W * input_W);
-  if(!ghl_finalize_Noble(
-           &params, &eos, &metric, &metric_aux, &cons, &harm_aux, Z, input_vsq,
-           &prims)) {
+  if(ghl_finalize_Noble(
+           &params, &eos, &metric, &metric_aux, &cons, &harm_aux, Z, input_vsq, &prims,
+           &limited)
+           != ghl_success
+     || !limited) {
     ghl_error("ordinary Noble finalizer did not trigger its speed limiter\n");
   }
   const double limited_W = metric.lapse * prims.u0;
@@ -66,8 +69,11 @@ static void test_Noble_finalizer_speed_limit(void) {
 
   prims = (ghl_primitive_quantities){ 0 };
   prims.rho = cons.rho / input_W;
-  if(!ghl_finalize_Noble_entropy(
-           &params, &eos, &metric, &metric_aux, &cons, &harm_aux, Z, input_W, &prims)) {
+  if(ghl_finalize_Noble_entropy(
+           &params, &eos, &metric, &metric_aux, &cons, &harm_aux, Z, input_W, &prims,
+           &limited)
+           != ghl_success
+     || !limited) {
     ghl_error("entropy Noble finalizer did not trigger its speed limiter\n");
   }
   const double limited_entropy_W = metric.lapse * prims.u0;
@@ -126,14 +132,13 @@ static double hybrid_pressure_at_Z_vsq(
       const double vsq,
       const double D) {
   const double rho = D * sqrt(1.0 - vsq);
-  const double cold_rho = fmin(eos->rho_max, fmax(eos->rho_min, rho));
   int j = 0;
-  while(j + 1 < eos->neos && cold_rho >= eos->rho_ppoly[j]) {
+  while(j + 1 < eos->neos && rho >= eos->rho_ppoly[j]) {
     j++;
   }
-  const double Pcold = eos->K_ppoly[j] * pow(cold_rho, eos->Gamma_ppoly[j]);
+  const double Pcold = eos->K_ppoly[j] * pow(rho, eos->Gamma_ppoly[j]);
   const double ecold
-        = Pcold / (cold_rho * (eos->Gamma_ppoly[j] - 1.0)) + eos->eps_integ_const[j];
+        = Pcold / (rho * (eos->Gamma_ppoly[j] - 1.0)) + eos->eps_integ_const[j];
   return (Pcold + (eos->Gamma_th - 1.0) * (Z * (1.0 - vsq) - rho * (1.0 + ecold)))
          / eos->Gamma_th;
 }
@@ -145,8 +150,8 @@ static void test_Noble_hybrid_derivatives(void) {
   ghl_initialize_hybrid_eos_functions_and_params(
         0.1, 0.1, 3.0, 2, breaks, gammas, 0.7, 1.6, &eos);
 
-  // Interior points in both pieces, both clamped regions, then one-sided
-  // derivatives at the density clamps and the piece boundary.
+  // Interior points in both pieces, both exterior regions, then one-sided
+  // derivatives at the runtime density limits and the piece boundary.
   const double densities[] = { 0.4, 1.5, 0.05, 5.0, 0.1, 3.0, 1.0 };
   const double Z = 30.0, vsq = 0.36, delta = 1e-6;
   for(int i = 0; i < 7; ++i) {
@@ -428,21 +433,24 @@ static void test_Noble_negative_velocity_roundoff(void) {
   ghl_initialize_metric(1, 0, 0, 0, 1, 0, 0, 1, 0, 1, &metric);
   ghl_ADM_aux_quantities metric_aux;
   ghl_compute_ADM_auxiliaries(&metric, &metric_aux);
-  const ghl_conservative_quantities cons = { .rho = 1.0, .tau = 1.0 };
-  for(int test = 0; test < 2; ++test) {
-    // Isolate cancellation in Q^2 + (Q.n)^2: one ulp of inverse-metric
-    // error is tolerated, while a larger inconsistency must be rejected.
+  ghl_conservative_quantities cons = { .rho = 1.0, .tau = 1.0 };
+  for(int test = 0; test < 3; ++test) {
+    // The spatial norm is independent of rounding in g^00.
     metric_aux.g4UU[0][0] = test == 0 ? -nextafter(1.0, 0.0) : -1.0 + 1e-6;
+    if(test == 2) {
+      metric.gammaUU[0][0] = -1.;
+      cons.SD[0] = 0.1;
+    }
     ghl_primitive_quantities prims = { .rho = 1.0, .press = 1.0, .eps = 1.0, .u0 = 1.0 };
     ghl_con2prim_diagnostics diagnostics;
     ghl_initialize_diagnostics(&diagnostics);
-    const ghl_error_codes_t expected = test == 0 ? ghl_success : ghl_error_neg_vsq;
+    const ghl_error_codes_t expected = test == 2 ? ghl_error_neg_vsq : ghl_success;
     if(ghl_hybrid_Noble1D(
              &params, &eos, &metric, &metric_aux, &cons, &prims, &diagnostics)
        != expected) {
-      ghl_error("Noble1D negative velocity handling failed case %d\n", test);
+      ghl_error("Noble1D spatial projection failed case %d\n", test);
     }
-    if(test == 0) {
+    if(test != 2) {
       check_close("Noble1D roundoff rho", 1.0, prims.rho, 1e-14);
       check_close("Noble1D roundoff pressure", 1.0, prims.press, 1e-14);
     }
@@ -670,6 +678,67 @@ static void test_Noble_EOS_domains(void) {
   }
 }
 
+static void test_Palenzuela_closures(void) {
+  const ghl_con2prim_id_t backups[]
+        = { ghl_con2prim_id_Palenzuela1D, ghl_con2prim_id_None, ghl_con2prim_id_None };
+  ghl_parameters params;
+  ghl_initialize_params(
+        ghl_con2prim_id_Font1D, backups, true, false, true, 1e100, 10.0, 0.0, &params);
+  ghl_eos_parameters eos = { 0 };
+  const double gamma = 5.0 / 3.0;
+  ghl_abort_if_error(ghl_initialize_simple_eos_functions_and_params(
+        1e-8, 0.0, 1e6, 0.0, 0.0, 1e6, gamma, &eos));
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1, 0, 0, 0, 1, 0, 0, 1, 0, 1, &metric);
+  ghl_ADM_aux_quantities aux;
+  ghl_compute_ADM_auxiliaries(&metric, &aux);
+  const double W = 1.0 / sqrt(1.0 - 0.9 * 0.9);
+  const double Z = (1.0 + gamma * 0.1 / (gamma - 1.0)) * W * W;
+  ghl_conservative_quantities cons = {
+    .rho = W, .tau = Z - 0.1 - W, .SD = { 0.9 * Z, 0.0, 0.0 }, .entropy = 0.1 * W
+  };
+  ghl_primitive_quantities p = { 0 };
+  ghl_con2prim_diagnostics d;
+  ghl_initialize_diagnostics(&d);
+  if(ghl_hybrid_Font1D(&params, &eos, &metric, &aux, &cons, &p, &d)
+           != ghl_error_invalid_eos_type
+     || d.which_routine != ghl_con2prim_id_None) {
+    ghl_error("Font must reject Simple before attempting the cold inverse\n");
+  }
+  ghl_abort_if_error(
+        ghl_con2prim_hybrid_multi_method(&params, &eos, &metric, &aux, &cons, &p, &d));
+  if(!d.backup[0] || d.which_routine != ghl_con2prim_id_Palenzuela1D) {
+    ghl_error("Simple fallback failed to select Palenzuela\n");
+  }
+  check_close("Simple pressure", 0.1, p.press, 1e-12);
+  check_close("Simple velocity", 0.9, p.vU[0], 1e-12);
+  cons.tau = NAN;
+  ghl_initialize_diagnostics(&d);
+  ghl_abort_if_error(
+        ghl_hybrid_Palenzuela1D_entropy(&params, &eos, &metric, &aux, &cons, &p, &d));
+  check_close("Simple entropy pressure", 0.1, p.press, 1e-12);
+  check_close("Simple entropy velocity", 0.9, p.vU[0], 1e-12);
+
+  const double breaks[] = { 0.0 }, gammas[] = { 2.0 };
+  ghl_abort_if_error(ghl_initialize_hybrid_eos_functions_and_params(
+        1e-8, 1e-8, 1e6, 1, breaks, gammas, 1.0, 2.0, &eos));
+  // At rest, B^2 = 4 and tau = rho*eps + B^2/2 put the old lower bound at zero.
+  cons = (ghl_conservative_quantities){ .rho = 1.0, .tau = 3.0 };
+  p.BU[2] = 2.0;
+  ghl_initialize_diagnostics(&d);
+  ghl_abort_if_error(
+        ghl_hybrid_Palenzuela1D_energy(&params, &eos, &metric, &aux, &cons, &p, &d));
+  check_close("Magnetized rest pressure", 1.0, p.press, 1e-14);
+  check_close("Magnetized rest W", 1.0, p.u0, 1e-14);
+  eos.Gamma_th = 1.5;
+  ghl_initialize_diagnostics(&d);
+  if(ghl_hybrid_Palenzuela1D_entropy(&params, &eos, &metric, &aux, &cons, &p, &d)
+           != ghl_error_invalid_eos_parameters
+     || d.which_routine != ghl_con2prim_id_None) {
+    ghl_error("Palenzuela accepted a mismatched entropy exponent\n");
+  }
+}
+
 static void test_Font1D_roundtrips(void) {
   const ghl_con2prim_id_t None = ghl_con2prim_id_None;
   const ghl_con2prim_id_t backups[3] = { None, None, None };
@@ -705,7 +774,13 @@ static void test_Font1D_roundtrips(void) {
     const ghl_eos_parameters *test_eos = test == 2 ? &piecewise_eos : &eos;
     const double rho = test == 0 ? 0.4 : (test == 4 ? 0.5 * eos.rho_min : 1.3);
     double press, eps;
-    ghl_hybrid_compute_P_cold_and_eps_cold(test_eos, rho, &press, &eps);
+    if(test == 4) {
+      press = eos.K_ppoly[0] * pow(rho, eos.Gamma_ppoly[0]);
+      eps = press / (rho * (eos.Gamma_ppoly[0] - 1.0));
+    }
+    else {
+      ghl_hybrid_compute_P_cold_and_eps_cold(test_eos, rho, &press, &eps);
+    }
     ghl_primitive_quantities source;
     ghl_initialize_primitives(
           rho, press, eps, test == 0 ? -metric.betaU[0] : 0.16,
@@ -885,7 +960,8 @@ static void test_Font1D_convergence_and_failures(void) {
   ghl_compute_ADM_auxiliaries(&metric, &metric_aux);
   const double breaks[] = { 1.0, 0.0 }, gammas[] = { 2.0, 2.5 };
   ghl_eos_parameters eos = { 0 };
-  // Slow convergence, retry-root preservation, then both clamped EOS sides.
+  // Slow convergence, retry-root preservation, then both sides of the EOS density
+  // interval.
   const ghl_primitive_quantities sources[]
         = { { .rho = 1.6471873100062842,
               .u0 = 6.2675255717245273,
@@ -905,7 +981,14 @@ static void test_Font1D_convergence_and_failures(void) {
     if(test >= 2) {
       source.u0 = 1.0 / sqrt(1.0 - SQR(source.vU[0]));
     }
-    ghl_hybrid_compute_P_cold_and_eps_cold(&eos, source.rho, &source.press, &source.eps);
+    if(test >= 2) {
+      source.press = 0.7 * SQR(source.rho);
+      source.eps = 0.7 * source.rho;
+    }
+    else {
+      ghl_hybrid_compute_P_cold_and_eps_cold(
+            &eos, source.rho, &source.press, &source.eps);
+    }
     ghl_conservative_quantities cons = { 0 }, recovered_cons = { 0 };
     Font_flat_conservatives(&source, &cons);
     ghl_primitive_quantities recovered = source;
@@ -920,15 +1003,15 @@ static void test_Font1D_convergence_and_failures(void) {
     Font_flat_conservatives(&recovered, &recovered_cons);
     // Slow contraction amplifies the inner 1e-15 step tolerance; require
     // 1e-10 relative density accuracy and tighter 1e-12 conservative closure.
-    check_close("Font slow/clamped rho ratio", 1.0, recovered.rho / source.rho, 1e-10);
-    check_close("Font slow/clamped D ratio", 1.0, recovered_cons.rho / cons.rho, 1e-12);
+    check_close("Font analytic cold rho ratio", 1.0, recovered.rho / source.rho, 1e-10);
+    check_close("Font analytic cold D ratio", 1.0, recovered_cons.rho / cons.rho, 1e-12);
     double error_sq = 0.0, momentum_sq = 0.0;
     for(int i = 0; i < 3; ++i) {
       error_sq += SQR(recovered_cons.SD[i] - cons.SD[i]);
       momentum_sq += SQR(cons.SD[i]);
     }
     check_close(
-          "Font slow/clamped momentum error", 0.0, sqrt(error_sq / momentum_sq), 1e-12);
+          "Font analytic cold momentum error", 0.0, sqrt(error_sq / momentum_sq), 1e-12);
   }
 
   ghl_conservative_quantities cons = { .rho = 1.0, .SD = { 1.0, 0.0, 0.0 } };
@@ -1140,7 +1223,9 @@ static void test_Noble1D_entropy2(void) {
     eos.rho_max = test == 2 ? 1.0 : 1e6;
     const double rho = test == 0 ? 0.8 : 3.0;
     double P_cold, eps_cold;
-    ghl_hybrid_compute_P_cold_and_eps_cold(&eos, rho, &P_cold, &eps_cold);
+    // The recovery uses the actual density, including above the runtime cap.
+    P_cold = eos.K_ppoly[0] * pow(rho, eos.Gamma_ppoly[0]);
+    eps_cold = P_cold / rho / (eos.Gamma_ppoly[0] - 1.0);
     const double press = (test == 0 ? 1.0 : 1.8) * P_cold;
     const double eps = eps_cold + (press - P_cold) / ((eos.Gamma_th - 1.0) * rho);
     const double entropy = ghl_hybrid_compute_entropy_function(&eos, rho, press);
@@ -1599,6 +1684,7 @@ int main(int argc, char **argv) {
       }
     }
   }
+  test_Palenzuela_closures();
   test_Font1D_roundtrips();
   test_Font1D_convergence_and_failures();
   test_Noble_pressure_validation();

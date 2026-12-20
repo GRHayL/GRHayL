@@ -81,6 +81,7 @@ void ghl_initialize_params(
   params->inv_sq_max_Lorentz_factor  = 1.0/SQR(max_Lorentz_factor);
   params->Lorenz_damping_factor     = Lorenz_damping_factor;
 
+
   // Initialize default Con2Prim values
   params->con2prim_max_iterations   = 30;
   params->con2prim_solver_tolerance = 1e-8;

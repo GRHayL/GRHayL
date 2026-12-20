@@ -113,9 +113,7 @@ static void check_Noble_and_fixed_temperature_Palenzuela(
     }
     if(test < 2) {
       const double expected_h = unlimited_Z / (D * W);
-      // The table interpolates h separately from log(P) and log(eps+shift),
-      // so recombining returned P/eps need not reproduce the inversion input.
-      // Capture the actual target without replacing the real EOS lookup.
+      // Capture the physical enthalpy target while forwarding to the built-in lookup.
       // Allow 100 times the 1e-12 Newton tolerance when deriving h via Z and W.
       if(!isfinite(final_Noble_enthalpy)
          || fabs(final_Noble_enthalpy - expected_h) > 1e-10 * fabs(expected_h)) {
@@ -416,9 +414,9 @@ static void check_tabulated_Noble_finalization_guards(
     bool final_called, runtime_called;
   } cases[] = {
     { "table coordinate outside bounds", ghl_error_table_bisection, false, false },
-    { "nonfinite table enthalpy", ghl_error_table_bisection, false, false },
-    { "overflowing table enthalpy", ghl_error_table_bisection, false, false },
-    { "underflowing table enthalpy", ghl_error_table_bisection, false, false },
+    { "unused nonfinite table enthalpy", ghl_success, true, false },
+    { "unused overflowing table enthalpy", ghl_success, true, false },
+    { "unused underflowing table enthalpy", ghl_success, true, false },
     { "zero runtime density bound", ghl_error_table_bisection, false, false },
     { "invalid inverse lapse", ghl_error_invalid_utsq, false, false },
     { "excessive Z", ghl_error_invalid_Z, false, false },
@@ -443,8 +441,8 @@ static void check_tabulated_Noble_finalization_guards(
     ghl_ADM_aux_quantities metric_aux;
     ghl_compute_ADM_auxiliaries(&metric, &metric_aux);
 
-    // A small, local constant-enthalpy table is sufficient for the final bound
-    // lookup. Inject errors here without modifying the loaded replay table.
+    // Substitute coordinate axes locally. The new inverse uses P and epsilon,
+    // so stored enthalpy must have no effect on callback dispatch.
     double logrho[2] = { log(D) - 1.0, log(D) + 1.0 };
     double Ye[2] = { 0.0, 1.0 };
     double logh[8] = { 0.0 };
@@ -474,6 +472,9 @@ static void check_tabulated_Noble_finalization_guards(
       case nonfinite_table_enthalpy:
       case overflowing_table_enthalpy:
       case underflowing_table_enthalpy:
+        Noble_guard_final = (ghl_primitive_quantities){
+          .temperature = 1.0, .press = 0.25, .eps = 0.5, .entropy = 0.75
+        };
         for(int i = 0; i < 8; ++i) {
           logh[i] = test == nonfinite_table_enthalpy     ? NAN
                     : test == overflowing_table_enthalpy ? 1000.0
@@ -572,6 +573,8 @@ static void check_tabulated_Noble_finalization_guards(
   }
 }
 
+static int Newman_entropy_calls;
+
 static ghl_error_codes_t Newman_entropy_EOS_failure(
       const ghl_eos_parameters *restrict eos,
       const double rho,
@@ -585,6 +588,7 @@ static ghl_error_codes_t Newman_entropy_EOS_failure(
   (void)entropy;
   (void)press;
   (void)T;
+  ++Newman_entropy_calls;
   return ghl_error_table_bisection;
 }
 
@@ -600,36 +604,71 @@ static void check_Newman_failures(
   ghl_error_codes_t (*saved_entropy)(
         const ghl_eos_parameters *, double, double, double, double *, double *)
         = ghl_tabulated_compute_P_T_from_S;
+  // A replacement callback may be stateful even when both seeds are cold.
+  prims.temperature = eos->T_min;
+  Newman_entropy_calls = 0;
   ghl_tabulated_compute_P_T_from_S = Newman_entropy_EOS_failure;
   ghl_con2prim_diagnostics diagnostics;
   ghl_initialize_diagnostics(&diagnostics);
   ghl_error_codes_t error = ghl_tabulated_Newman1D_entropy(
         params, eos, &metric, &metric_aux, &cons, &prims, &diagnostics);
   ghl_tabulated_compute_P_T_from_S = saved_entropy;
+  if(Newman_entropy_calls != 2) {
+    ghl_error("Expected both cold attempts with a replacement entropy callback\n");
+  }
+  prims.temperature = 1.0;
   if(error != ghl_error_table_bisection
      || diagnostics.which_routine != ghl_con2prim_id_None) {
     ghl_error("Newman entropy did not propagate its EOS failure (error=%d)\n", error);
   }
 
-  // Insufficient energy for transverse magnetic field and momentum must fail
-  // the cubic's physical-domain check, including after the temperature retry.
+  // Reject nonpositive total energy before clipping momentum or evaluating the cubic.
   cons.tau = -10.0;
   cons.SD[0] = 2.0;
   prims.BU[1] = 1.0;
   ghl_initialize_diagnostics(&diagnostics);
   error = ghl_tabulated_Newman1D_entropy(
         params, eos, &metric, &metric_aux, &cons, &prims, &diagnostics);
-  if(error != ghl_error_newman_invalid_discriminant
+  if(error != ghl_error_c2p_singular
      || diagnostics.which_routine != ghl_con2prim_id_None) {
-    ghl_error("Newman entropy accepted an invalid discriminant (error=%d)\n", error);
+    ghl_error("Newman entropy accepted nonpositive total energy (error=%d)\n", error);
   }
+  ghl_initialize_diagnostics(&diagnostics);
+  error = ghl_tabulated_Newman1D_energy(
+        params, eos, &metric, &metric_aux, &cons, &prims, &diagnostics);
+  if(error != ghl_error_c2p_singular
+     || diagnostics.which_routine != ghl_con2prim_id_None) {
+    ghl_error("Newman energy accepted nonpositive total energy (error=%d)\n", error);
+  }
+
+  // An inconsistent inverse metric makes the magnetic Gram determinant
+  // materially negative. This must fail before the EOS inversion.
+  cons.tau = 1.0;
+  cons.SD[0] = 0.0;
+  cons.SD[1] = 1.0;
+  metric.gammaUU[1][1] = 0.5;
   ghl_initialize_diagnostics(&diagnostics);
   error = ghl_tabulated_Newman1D_energy(
         params, eos, &metric, &metric_aux, &cons, &prims, &diagnostics);
   if(error != ghl_error_newman_invalid_discriminant
      || diagnostics.which_routine != ghl_con2prim_id_None) {
-    ghl_error("Newman energy accepted an invalid discriminant (error=%d)\n", error);
+    ghl_error("Newman accepted an invalid magnetic Gram determinant\\n");
   }
+  metric.gammaUU[1][1] = 1.0;
+  cons.SD[1] = 0.0;
+
+  // The large cubic root E can still give Z = E - B^2 < 0.
+  ghl_conservative_quantities trial = { .rho = 1e-6, .tau = 5e-5, .Y_e = 3e-7 };
+  trial.SD[0] = sqrt(0.95) * (trial.rho + trial.tau);
+  trial.SD[1] = 0.1 * (trial.rho + trial.tau);
+  prims.BU[1] = 0.01;
+  ghl_initialize_diagnostics(&diagnostics);
+  error = ghl_tabulated_Newman1D_energy(
+        params, eos, &metric, &metric_aux, &trial, &prims, &diagnostics);
+  if(error != ghl_error_invalid_Z || diagnostics.which_routine != ghl_con2prim_id_None) {
+    ghl_error("Newman failed to reject a negative Z trial (error=%d)\\n", error);
+  }
+  prims.BU[1] = 1.0;
 
   // Nonfinite momentum makes the cubic root invalid even if EOS bounding
   // supplies finite thermodynamics. Neither variant may publish success.
@@ -650,6 +689,93 @@ static void check_Newman_failures(
             "Newman variant %d accepted a nonfinite root (error=%d)\n", use_entropy,
             error);
     }
+  }
+}
+
+// Independent flat-space equations at low density. The oblique field makes
+// the transverse magnetic term significant despite a small dimensional d.
+static void
+check_1D_closures(const ghl_parameters *params, const ghl_eos_parameters *eos) {
+  ghl_metric_quantities metric;
+  ghl_initialize_metric(1, 0, 0, 0, 1, 0, 0, 1, 0, 1, &metric);
+  ghl_ADM_aux_quantities metric_aux;
+  ghl_compute_ADM_auxiliaries(&metric, &metric_aux);
+  const double rho = 1e-9, Ye = 0.3, T = 1.0;
+  const double B2 = 10.0 * rho, vx = 0.3, vy = 0.2;
+  const double W = 1.0 / sqrt(1.0 - vx * vx - vy * vy);
+  double P, eps, S;
+  ghl_abort_if_error(
+        ghl_tabulated_compute_P_eps_S_from_T(eos, rho, Ye, T, &P, &eps, &S));
+  const double D = rho * W, Z = (rho * (1.0 + eps) + P) * W * W;
+  ghl_conservative_quantities cons = { .rho = D,
+                                       .Y_e = D * Ye,
+                                       .entropy = W * S,
+                                       .tau = Z - P - D + 0.5 * B2 * (1.0 + vx * vx),
+                                       .SD = { (Z + B2) * vx, Z * vy, 0.0 } };
+  const ghl_con2prim_id_t methods[]
+        = { ghl_con2prim_id_Newman1D, ghl_con2prim_id_Newman1D_entropy,
+            ghl_con2prim_id_Palenzuela1D_entropy, ghl_con2prim_id_Palenzuela1D };
+  for(int n = 0; n < 4; ++n) {
+    ghl_parameters run = *params;
+    run.main_routine = methods[n];
+    run.evolve_temp = n != 3;
+    if(n >= 2) {
+      cons.tau = NAN;
+    }
+    if(n == 3) {
+      cons.entropy = NAN;
+    }
+    ghl_primitive_quantities p
+          = { .temperature = n == 2 ? NAN : T, .BU = { 0, sqrt(B2), 0 } };
+    ghl_con2prim_diagnostics diag;
+    ghl_initialize_diagnostics(&diag);
+    diag.thermodynamic_limited = true;
+    ghl_abort_if_error(ghl_con2prim_tabulated_multi_method(
+          &run, eos, &metric, &metric_aux, &cons, &p, &diag));
+    if(diag.which_routine != methods[n] || diag.thermodynamic_limited || diag.tau_fix
+       || diag.Stilde_fix || diag.speed_limited || diag.nn_guess_used
+       || diag.backup[0]) {
+      ghl_error("Unexpected correction or retry in oblique recovery %d\n", n);
+    }
+    check_thermodynamic_value("oblique vx", vx, p.vU[0]);
+    check_thermodynamic_value("oblique vy", vy, p.vU[1]);
+    check_thermodynamic_value("oblique vz", 0.0, p.vU[2]);
+    check_thermodynamic_value("oblique temperature", T, p.temperature);
+    const double recovered_Z = (p.rho * (1.0 + p.eps) + p.press) * SQR(p.u0);
+    check_thermodynamic_value("oblique Sx", cons.SD[0], (recovered_Z + B2) * p.vU[0]);
+    check_thermodynamic_value("oblique Sy", cons.SD[1], recovered_Z * p.vU[1]);
+  }
+
+  // The density floor must not enter Z = x D. Fixed temperature avoids
+  // coupling the kinematic check to any energy-based inversion.
+  ghl_parameters fixed = *params;
+  fixed.main_routine = ghl_con2prim_id_Palenzuela1D;
+  fixed.evolve_temp = false;
+  ghl_eos_parameters bounded = *eos;
+  bounded.rho_min = 2.0 * rho;
+  ghl_abort_if_error(ghl_tabulated_compute_P_eps_S_from_T(
+        &bounded, bounded.rho_min, Ye, T, &P, &eps, &S));
+  const double projected_Z = D * (1.0 + eps + P / bounded.rho_min) * W;
+  cons.SD[0] = projected_Z * vx;
+  cons.SD[1] = projected_Z * vy;
+  ghl_primitive_quantities p = { .temperature = T };
+  ghl_con2prim_diagnostics d;
+  ghl_initialize_diagnostics(&d);
+  ghl_abort_if_error(ghl_con2prim_tabulated_multi_method(
+        &fixed, &bounded, &metric, &metric_aux, &cons, &p, &d));
+  if(!d.thermodynamic_limited || d.Stilde_fix || p.rho != bounded.rho_min
+     || p.temperature != T) {
+    ghl_error(
+          "Density projection changed the prescribed temperature or momentum flag\n");
+  }
+  check_thermodynamic_value("projected vx", vx, p.vU[0]);
+  check_thermodynamic_value("projected vy", vy, p.vU[1]);
+  p.temperature = NAN;
+  if(ghl_con2prim_tabulated_multi_method(
+           &fixed, &bounded, &metric, &metric_aux, &cons, &p, &d)
+           != ghl_error_invalid_eos_parameters
+     || !isnan(p.temperature) || !d.thermodynamic_limited) {
+    ghl_error("Invalid prescribed temperature changed the accepted diagnostics\n");
   }
 }
 
@@ -966,41 +1092,69 @@ void run_unit_test(
             ghl_error("NN retry reported while neural-network guesses were disabled\n");
           }
 
-          ghl_primitive_quantities direct_initial = initial_prims;
-          if(params->calc_prim_guess) {
-            ghl_guess_primitives(
-                  params, eos, &metric_adm, &cons_undens, &direct_initial);
-          }
-          ghl_primitive_quantities direct_without_nn = direct_initial;
-          ghl_con2prim_diagnostics direct_diagnostics;
-          ghl_initialize_diagnostics(&direct_diagnostics);
-          const ghl_error_codes_t direct_initial_error
-                = ghl_con2prim_tabulated_select_method(
-                      params->main_routine, params, eos, &metric_adm, &metric_aux,
-                      &cons_undens, &direct_without_nn, &direct_diagnostics);
-          if(direct_initial_error == ghl_success) {
-            ghl_error(
-                  "NN retry was reported although the initial main solve succeeds\n");
-          }
-
-          ghl_primitive_quantities direct_with_nn = direct_initial;
-          ghl_c2p_nn_guess_primitives(
-                params, eos, &metric_adm, &cons_undens, &direct_with_nn);
-          ghl_initialize_diagnostics(&direct_diagnostics);
-          const ghl_error_codes_t direct_nn_error = ghl_con2prim_tabulated_select_method(
-                params->main_routine, params, eos, &metric_adm, &metric_aux,
-                &cons_undens, &direct_with_nn, &direct_diagnostics);
-          if(direct_nn_error == ghl_success) {
-            observed_nn_main_retry_successes++;
-            if(diagnostics.which_routine != params->main_routine || diagnostics.backup[0]
-               || diagnostics.backup[1] || diagnostics.backup[2]
-               || direct_with_nn.rho != prims.rho || direct_with_nn.press != prims.press
-               || direct_with_nn.eps != prims.eps || direct_with_nn.u0 != prims.u0
-               || direct_with_nn.vU[0] != prims.vU[0]
-               || direct_with_nn.vU[1] != prims.vU[1]
-               || direct_with_nn.vU[2] != prims.vU[2]) {
-              ghl_error("NN retry result disagrees with the direct NN-started solve\n");
+          // Reproduce the first successful attempt. An entropy main method can
+          // fail without an NN retry, leaving the first NN attempt to its backup.
+          bool tried_nn = false, success = false;
+          ghl_primitive_quantities direct;
+          for(int m = 0; m < 4 && !success; ++m) {
+            const ghl_con2prim_id_t method
+                  = m ? params->backup_routine[m - 1] : params->main_routine;
+            if(method == ghl_con2prim_id_None) {
+              break;
             }
+            if(m && !diagnostics.backup[m - 1]) {
+              ghl_error("Direct replay reached an unreported backup\n");
+            }
+            const bool entropy = method == ghl_con2prim_id_Palenzuela1D_entropy
+                                 || method == ghl_con2prim_id_Newman1D_entropy;
+            const bool fixed = !params->evolve_temp
+                               && (method == ghl_con2prim_id_Palenzuela1D
+                                   || method == ghl_con2prim_id_Palenzuela1D_entropy);
+            for(int retry = 0; retry <= (int)(!entropy && !fixed); ++retry) {
+              direct = initial_prims;
+              if(retry) {
+                tried_nn = true;
+                ghl_c2p_nn_guess_primitives(
+                      params, eos, &metric_adm, &cons_undens, &direct);
+              }
+              else if(params->calc_prim_guess && (entropy || fixed)) {
+                direct.Y_e = ghl_clamp(
+                      cons_undens.Y_e / cons_undens.rho, eos->Y_e_min, eos->Y_e_max);
+                if(!fixed) {
+                  direct.temperature = eos->T_max;
+                }
+              }
+              else if(params->calc_prim_guess) {
+                ghl_guess_primitives(params, eos, &metric_adm, &cons_undens, &direct);
+              }
+              ghl_con2prim_diagnostics direct_diagnostics;
+              ghl_initialize_diagnostics(&direct_diagnostics);
+              const ghl_error_codes_t direct_error
+                    = ghl_con2prim_tabulated_select_method(
+                          method, params, eos, &metric_adm, &metric_aux, &cons_undens,
+                          &direct, &direct_diagnostics);
+              if(direct_error == ghl_success) {
+                success = true;
+                if(retry && !m) {
+                  observed_nn_main_retry_successes++;
+                }
+                if(method != diagnostics.which_routine
+                   || direct_diagnostics.which_routine != method
+                   || (m < 3 && diagnostics.backup[m])) {
+                  ghl_error(
+                        "NN replay disagrees on the winning method or backup order\n");
+                }
+                break;
+              }
+            }
+          }
+          if(!success || !tried_nn || direct.rho != prims.rho
+             || direct.press != prims.press || direct.eps != prims.eps
+             || direct.u0 != prims.u0 || direct.Y_e != prims.Y_e
+             || direct.temperature != prims.temperature
+             || direct.entropy != prims.entropy || direct.vU[0] != prims.vU[0]
+             || direct.vU[1] != prims.vU[1] || direct.vU[2] != prims.vU[2]) {
+            ghl_error("NN retry result disagrees with the direct method sequence\n");
           }
         }
 
@@ -1011,6 +1165,52 @@ void run_unit_test(
         }
         if( fread(&prims_pert   , sizeof(ghl_primitive_quantities), 1, fp_pert) != 1 ) {
           ghl_error("Failed to read perturbed primitives from file\n");
+        }
+
+        // The saved Noble results inverted interpolated log(h). Test the
+        // corrected round trip against the known input, without an extra
+        // sensitivity allowance from the old inverse.
+        if(params->main_routine == ghl_con2prim_id_Noble2D) {
+          prims_trusted = initial_prims;
+          prims_pert = initial_prims;
+        }
+        // On the low-density entropy rays multiple primitive states solve
+        // the same mass, momentum, and entropy equations. The old bracket
+        // depended on tau. Verify those equations independently in flat
+        // space when the new bracket selects a different root.
+        if(diagnostics.which_routine == ghl_con2prim_id_Palenzuela1D_entropy
+           && !diagnostics.speed_limited && !diagnostics.thermodynamic_limited
+           && fabs(prims.temperature - prims_trusted.temperature) > 1e-4) {
+          double P, eps, S;
+          ghl_abort_if_error(ghl_tabulated_compute_P_eps_S_from_T(
+                eos, prims.rho, prims.Y_e, prims.temperature, &P, &eps, &S));
+          const double W = prims.u0;
+          const double D = prims.rho * W;
+          const double Z = (prims.rho * (1.0 + eps) + P) * W * W;
+          const double v2 = ghl_compute_vec2_from_vec3D(metric_adm.gammaDD, prims.vU);
+          const double B2 = ghl_compute_vec2_from_vec3D(metric_adm.gammaDD, prims.BU);
+          double BV = 0.0;
+          for(int k = 0; k < 3; k++) {
+            BV += prims.BU[k] * prims.vU[k];
+          }
+          const double tol
+                = 8.0 * eos->root_finding_precision + 128 * DBL_EPSILON * W * W;
+          if(!isfinite(Z) || !(W >= 1.0) || !isfinite(v2)
+             || fabs(v2 + 1.0 / (W * W) - 1.0) > tol
+             || fabs(D - cons_undens.rho) > tol * D
+             || fabs(D * prims.Y_e - cons_undens.Y_e) > tol * D
+             || fabs(W * S - cons_undens.entropy)
+                      > tol * fmax(W, fabs(cons_undens.entropy))
+             || P != prims.press || eps != prims.eps || S != prims.entropy) {
+            ghl_error("Inconsistent entropy branch at (%d,%d)\n", i, j);
+          }
+          for(int k = 0; k < 3; k++) {
+            const double Sk = (Z + B2) * prims.vU[k] - BV * prims.BU[k];
+            if(!isfinite(Sk) || fabs(Sk - cons_undens.SD[k]) > tol * (Z + B2)) {
+              ghl_error("Inconsistent entropy momentum at (%d,%d)\n", i, j);
+            }
+          }
+          continue;
         }
 
 #define CHECK_WITH_TOLS(q_)                                              \
@@ -1197,9 +1397,10 @@ int main(int argc, char **argv) {
 
   if( test_key ) {
     test_Newman_history_bounds();
+    check_Newman_failures(&params, &eos);
+    check_1D_closures(&params, &eos);
     check_tabulated_Noble_failure_guards(&params, &eos);
     check_tabulated_Noble_finalization_guards(&params, &eos);
-    check_Newman_failures(&params, &eos);
     check_Noble_and_fixed_temperature_Palenzuela(&params, &eos);
     check_failed_wrappers_leave_routine_unset(&params, &eos);
     for(int nn_guess_enabled = 0; nn_guess_enabled <= 1; nn_guess_enabled++) {

@@ -22,7 +22,9 @@ ghl_error_codes_t ghl_calculate_HLLE_fluxes_dirn1_tabulated_entropy_checked(ghl_
   }
   const double cmin_weight = cmin_floored / wavespeed_sum;
   const double cmax_weight = cmax_floored / wavespeed_sum;
-  const double dissipation_speed = cmin_floored * cmax_floored / wavespeed_sum;
+  const double dissipation_speed = cmin_floored < cmax_floored
+                                   ? cmin_floored * cmax_weight
+                                   : cmax_floored * cmin_weight;
   // The EOS may update both face states before the NRPy equations read them.
   double h_r, h_l, cs2_r, cs2_l;
   ghl_error_codes_t error = ghl_compute_h_and_cs2(eos, prims_r, &h_r, &cs2_r);
@@ -61,8 +63,8 @@ ghl_error_codes_t ghl_calculate_HLLE_fluxes_dirn1_tabulated_entropy_checked(ghl_
   const double gamma_faceDD11 = metric_face->gammaDD[1][1];
   const double gamma_faceDD12 = metric_face->gammaDD[1][2];
   const double gamma_faceDD22 = metric_face->gammaDD[2][2];
-  const double S_r = prims_r->entropy;
-  const double S_l = prims_l->entropy;
+  const double S_r = prims_r->entropy * (eos->use_mass_weighted_entropy ? prims_r->rho : 1.0);
+  const double S_l = prims_l->entropy * (eos->use_mass_weighted_entropy ? prims_l->rho : 1.0);
   const double Y_e_r = prims_r->Y_e;
   const double Y_e_l = prims_l->Y_e;
   static const double _Integer_2 = 2;

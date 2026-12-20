@@ -263,6 +263,26 @@ class FailureCoverageTest(unittest.TestCase):
 
         reject(invalid_present_mass)
 
+        def ambiguous_sentinel(values):
+            values["abar"][0, 0] = 1.0
+            values["zbar"][0, 0] = -1.0e-12
+            values["neutron_number"][0, 0] = 1.0
+            values["heavy_number_fraction"][0, 0] = 0.1
+
+        reject(ambiguous_sentinel)
+
+        absent = dict(raw)
+        for name in ("abar", "zbar", "neutron_number", "heavy_number_fraction"):
+            absent[name] = np.zeros_like(raw[name])
+        with mock.patch.object(compose, "_project_composition") as project:
+            fields, distortion = compose._regularize_plane(absent, rho, temperature, 0.2, shift, self.profile)
+            project.assert_not_called()
+        self.assertEqual(distortion["heavy_nucleus_absent_sentinels"], raw["abar"].size)
+        for name, value in (("Abar", 1.0), ("Zbar", 0.0), ("Xh", 0.0)):
+            np.testing.assert_array_equal(fields[name], value)
+        np.testing.assert_allclose(fields["Xn"] + fields["Xp"] + fields["Xa"], 1.0, atol=1e-14, rtol=0)
+        np.testing.assert_allclose(fields["Xp"] + 0.5 * fields["Xa"], 0.2, atol=1e-14, rtol=0)
+
         def invalid_charge(values):
             values["zbar"][0, 0] = values["abar"][0, 0] + 1.0
             values["neutron_number"][0, 0] = -1.0
@@ -275,7 +295,7 @@ class FailureCoverageTest(unittest.TestCase):
             with self.assertRaises(compose.ConversionError):
                 compose._regularize_plane(changed, rho, temperature, 0.2, shift + compose.C_SQUARED * 2.0, self.profile)
 
-        with mock.patch.object(compose, "_project_composition", return_value=np.full((4, 4, 5), np.nan)):
+        with mock.patch.object(compose, "_project_composition", side_effect=lambda fractions, *_: np.full_like(fractions, np.nan)):
             with self.assertRaises(compose.ConversionError):
                 compose._regularize_plane(raw, rho, temperature, 0.2, shift, self.profile)
 

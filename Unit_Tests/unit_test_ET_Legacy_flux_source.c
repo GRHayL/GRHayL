@@ -108,6 +108,43 @@ static inline void calculate_face_value(
   }
 }
 
+// IllinoisGRMHD used signed, unnormalized u^0 in these reference files.
+// Evaluate its quadratic directly for this algebraic comparison. Physical
+// characteristic speeds require a future-directed, normalized four-velocity.
+static void legacy_speeds(
+      int dir,
+      const ghl_metric_quantities *m,
+      const ghl_eos_parameters *eos,
+      ghl_primitive_quantities *right,
+      ghl_primitive_quantities *left,
+      double *cmin,
+      double *cmax) {
+  *cmin = *cmax = 0;
+  for(int side = 0; side < 2; ++side) {
+    ghl_primitive_quantities *p = side ? left : right;
+    double h = NAN, cs2 = NAN;
+    ghl_abort_if_error(compute_h_and_cs2(eos, p, &h, &cs2));
+    double u[3], uD[4], b[4], b2;
+    for(int j = 0; j < 3; ++j) {
+      u[j] = p->u0 * (p->vU[j] + m->betaU[j]);
+    }
+    ghl_raise_lower_vector_3D(m->gammaDD, u, uD + 1);
+    ghl_compute_smallb_and_b2(m, p, uD, b, &b2);
+    const double va = b2 / (p->rho * h + b2), fast = cs2 * (1 - va) + va;
+    const double q = (1 - fast) * SQR(p->u0), r = fast * m->lapseinv2;
+    const double v = p->vU[dir], shift = m->betaU[dir];
+    const double a = q + r, center = q * v - r * shift;
+    const double c = q * v * v + r * shift * shift - fast * m->gammaUU[dir][dir];
+    const double disc = center * center - a * c;
+    if(!isfinite(disc) || !isfinite(a) || a == 0) {
+      ghl_error("Undefined synthetic ET speeds at sample %d\n", current_sample);
+    }
+    const double width = sqrt(fmax(0.0, disc)) / fabs(a);
+    *cmin = fmax(*cmin, width - center / a);
+    *cmax = fmax(*cmax, width + center / a);
+  }
+}
+
 int main(int argc, char **argv) {
 
   // Set up test data
@@ -257,10 +294,6 @@ int main(int argc, char **argv) {
                               const ghl_eos_parameters *restrict, const ghl_metric_quantities *restrict,
                               const double, const double, ghl_conservative_quantities *restrict);
 
-  void (*calculate_characteristic_speed)(ghl_primitive_quantities *restrict, ghl_primitive_quantities *restrict,
-                              const ghl_eos_parameters *restrict, const ghl_metric_quantities *restrict, double *restrict, double *restrict);
-
-
   // Loop over flux directions (x,y,z)
   for(int flux_dirn=0; flux_dirn<3; flux_dirn++) {
     const int xdir = (flux_dirn == 0);
@@ -272,15 +305,12 @@ int main(int argc, char **argv) {
     switch(flux_dirn) {
       case 0:
         calculate_HLLE_fluxes          = &ghl_calculate_HLLE_fluxes_dirn0_hybrid;
-        calculate_characteristic_speed = &ghl_calculate_characteristic_speed_dirn0;
         break;
       case 1:
         calculate_HLLE_fluxes          = &ghl_calculate_HLLE_fluxes_dirn1_hybrid;
-        calculate_characteristic_speed = &ghl_calculate_characteristic_speed_dirn1;
         break;
       case 2:
         calculate_HLLE_fluxes          = &ghl_calculate_HLLE_fluxes_dirn2_hybrid;
-        calculate_characteristic_speed = &ghl_calculate_characteristic_speed_dirn2;
         break;
     }
 
@@ -358,9 +388,7 @@ int main(int argc, char **argv) {
                 rho_l[index], Bx_l[index], vy_l[index], "left u0", &prims_l.u0);
 
           double cmin, cmax;
-          calculate_characteristic_speed(
-                &prims_r, &prims_l, &eos,
-                &metric_face, &cmin, &cmax);
+          legacy_speeds(flux_dirn, &metric_face, &eos, &prims_r, &prims_l, &cmin, &cmax);
 
           ghl_conservative_quantities cons_fluxes;
           calculate_HLLE_fluxes(

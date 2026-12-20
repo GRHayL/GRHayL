@@ -23,34 +23,6 @@ static ghl_error_codes_t ghl_eos_read_stellarcollapse_table(
   return err;
 }
 
-static inline double
-get_EOS_table_max(const ghl_eos_parameters *restrict eos, const int var_key) {
-  const int totalsize = eos->N_rho * eos->N_Ye * eos->N_T;
-  double var_max_value = eos->table_all[var_key];
-
-  for(int i = 1; i < totalsize; i++) {
-    double var_value = eos->table_all[var_key + NRPyEOS_ntablekeys * i];
-    if(var_value > var_max_value) {
-      var_max_value = var_value;
-    }
-  }
-  return var_max_value;
-}
-
-static inline double
-get_EOS_table_min(const ghl_eos_parameters *restrict eos, const int var_key) {
-  const int totalsize = eos->N_rho * eos->N_Ye * eos->N_T;
-  double var_min_value = eos->table_all[var_key];
-
-  for(int i = 1; i < totalsize; i++) {
-    double var_value = eos->table_all[var_key + NRPyEOS_ntablekeys * i];
-    if(var_value < var_min_value) {
-      var_min_value = var_value;
-    }
-  }
-  return var_min_value;
-}
-
 static ghl_error_codes_t validate_biased_axis(
       const double *restrict axis,
       const int n,
@@ -142,41 +114,75 @@ ghl_error_codes_t NRPyEOS_read_table_set_EOS_params(
     goto cleanup;
   }
 
-  const int npoints = eos->N_rho * eos->N_T * eos->N_Ye;
-  for(int i = 0; i < npoints; i++) {
-    int idx = NRPyEOS_press_key + NRPyEOS_ntablekeys * i;
-    eos->table_all[idx] = eos->table_all[idx] * log(10.0) + log(CGS_TO_CODE_PRESSURE);
-
-    idx = NRPyEOS_eps_key + NRPyEOS_ntablekeys * i;
-    eos->table_all[idx] = eos->table_all[idx] * log(10.0) + log(CGS_TO_CODE_ENERGY);
-    eos->table_eps[i] = exp(eos->table_all[idx]);
-
-    idx = NRPyEOS_cs2_key + NRPyEOS_ntablekeys * i;
-    eos->table_all[idx] *= CGS_TO_CODE_LENGTH * CGS_TO_CODE_LENGTH / CGS_TO_CODE_TIME
-                           / CGS_TO_CODE_TIME;
-
-    idx = NRPyEOS_depsdT_key + NRPyEOS_ntablekeys * i;
-    eos->table_all[idx] *= CGS_TO_CODE_ENERGY;
-
-    idx = NRPyEOS_dPdrho_key + NRPyEOS_ntablekeys * i;
-    eos->table_all[idx] *= CGS_TO_CODE_PRESSURE / CGS_TO_CODE_DENSITY;
-
-    idx = NRPyEOS_dPdeps_key + NRPyEOS_ntablekeys * i;
-    eos->table_all[idx] *= CGS_TO_CODE_PRESSURE / CGS_TO_CODE_ENERGY;
+  if(!isfinite(eos->energy_shift)) {
+    ghl_warn("Nonfinite EOS energy_shift in code units\n");
+    err = ghl_error_invalid_eos_table;
+    goto cleanup;
   }
+  const int npoints = eos->N_rho * eos->N_T * eos->N_Ye;
+  double lp_min = INFINITY, lp_max = -INFINITY;
+  eos->table_eps_min = eos->table_ent_min = INFINITY;
+  eos->table_eps_max = eos->table_ent_max = -INFINITY;
+  for(int i = 0; i < npoints; i++) {
+    double *node = &eos->table_all[NRPyEOS_ntablekeys * i];
+    const double lp = node[NRPyEOS_press_key] * log(10.0) + log(CGS_TO_CODE_PRESSURE);
+    node[NRPyEOS_press_key] = lp;
+    node[NRPyEOS_eps_key] = node[NRPyEOS_eps_key] * log(10.0) + log(CGS_TO_CODE_ENERGY);
+    eos->table_eps[i] = exp(node[NRPyEOS_eps_key]);
+    const double eps = eos->table_eps[i] - eos->energy_shift;
+    const double entropy = node[NRPyEOS_entropy_key];
+    node[NRPyEOS_cs2_key] *= CGS_TO_CODE_LENGTH * CGS_TO_CODE_LENGTH / CGS_TO_CODE_TIME
+                             / CGS_TO_CODE_TIME;
+    node[NRPyEOS_depsdT_key] *= CGS_TO_CODE_ENERGY;
+    node[NRPyEOS_dPdrho_key] *= CGS_TO_CODE_PRESSURE / CGS_TO_CODE_DENSITY;
+    node[NRPyEOS_dPdeps_key] *= CGS_TO_CODE_PRESSURE / CGS_TO_CODE_ENERGY;
+
+    const char *invalid = NULL;
+    if(!isfinite(eps) || eos->table_eps[i] <= 0.0) {
+      invalid = "logenergy";
+    }
+    else if(!isfinite(node[NRPyEOS_depsdT_key])) {
+      invalid = "dedt";
+    }
+    else if(!isfinite(node[NRPyEOS_dPdrho_key])) {
+      invalid = "dpdrhoe";
+    }
+    else if(!isfinite(node[NRPyEOS_dPdeps_key])) {
+      invalid = "dpderho";
+    }
+    if(invalid) {
+      ghl_warn("Invalid EOS field %s in code units at node %d\n", invalid, i);
+      err = ghl_error_invalid_eos_table;
+      goto cleanup;
+    }
+
+    if(lp < lp_min) {
+      lp_min = lp;
+    }
+    if(lp > lp_max) {
+      lp_max = lp;
+    }
+    if(eps < eos->table_eps_min) {
+      eos->table_eps_min = eps;
+    }
+    if(eps > eos->table_eps_max) {
+      eos->table_eps_max = eps;
+    }
+    if(entropy < eos->table_ent_min) {
+      eos->table_ent_min = entropy;
+    }
+    if(entropy > eos->table_ent_max) {
+      eos->table_ent_max = entropy;
+    }
+  }
+  eos->table_P_min = exp(lp_min);
+  eos->table_P_max = exp(lp_max);
 
   err = NRPyEOS_tabulate_enthalpy_checked(eos);
   if(err != ghl_success) {
     goto cleanup;
   }
   NRPyEOS_tabulated_adjust_sound_speed(eos, cs2_is_relativistic);
-
-  eos->table_P_min = exp(get_EOS_table_min(eos, NRPyEOS_press_key));
-  eos->table_P_max = exp(get_EOS_table_max(eos, NRPyEOS_press_key));
-  eos->table_eps_min = exp(get_EOS_table_min(eos, NRPyEOS_eps_key)) - eos->energy_shift;
-  eos->table_eps_max = exp(get_EOS_table_max(eos, NRPyEOS_eps_key)) - eos->energy_shift;
-  eos->table_ent_min = get_EOS_table_min(eos, NRPyEOS_entropy_key);
-  eos->table_ent_max = get_EOS_table_max(eos, NRPyEOS_entropy_key);
 
   return ghl_success;
 

@@ -1,4 +1,4 @@
-#include "ghl_nrpyeos_hybrid.h"
+#include "NRPyEOS_cold.h"
 
 /**
  * @ingroup hyb_eos
@@ -21,7 +21,22 @@ double NRPyEOS_hybrid_compute_epsilon(
       const ghl_eos_parameters *restrict eos,
       const double rho,
       const double press) {
+  if(!isfinite(rho) || rho <= 0.0 || !isfinite(press)) {
+    return NAN;
+  }
+  if(eos->eos_type == ghl_eos_simple
+     || (eos->neos == 1 && eos->Gamma_ppoly[0] == eos->Gamma_th
+         && eos->eps_integ_const[0] == 0.0)) {
+    return press / rho / (eos->Gamma_th - 1.0);
+  }
+
   double P_cold, eps_cold;
-  ghl_hybrid_compute_P_cold_and_eps_cold(eos, rho, &P_cold, &eps_cold);
-  return eps_cold + (press-P_cold)/(eos->Gamma_th-1.0)/rho;
+  if(rho >= eos->rho_min && rho <= eos->rho_max) {
+    ghl_hybrid_compute_P_cold_and_eps_cold(eos, rho, &P_cold, &eps_cold);
+  }
+  else {
+    const int piece = ghl_hybrid_find_polytropic_index(eos, rho);
+    NRPyEOS_cold_at_density(eos, rho, piece, &P_cold, &eps_cold);
+  }
+  return eps_cold + (press - P_cold) / rho / (eos->Gamma_th - 1.0);
 }

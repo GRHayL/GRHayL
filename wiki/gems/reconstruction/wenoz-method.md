@@ -5,7 +5,7 @@
 
 ## Summary
 
-`GRHayL/Reconstruction/WENOZ/` provides the 6-point left-face wrapper `ghl_wenoz_reconstruction` backed by two shifted calls to the 5-point centered helper `ghl_wenoz_reconstruction_right_left_faces`. Weights and regularization are fixed in source, extreme smoothness contrasts can overflow weights, positivity is not guaranteed even for strictly positive stencils, and WENO-z replay runs in CI workflows rather than `.github/run_tests.sh`.
+`GRHayL/Reconstruction/WENOZ/` provides the 6-point left-face wrapper `ghl_wenoz_reconstruction` backed by two shifted calls to the 5-point centered helper `ghl_wenoz_reconstruction_right_left_faces`. Weights and regularization are fixed in source, extreme smoothness contrasts can overflow weights, positivity is not guaranteed even for strictly positive stencils, and WENO-z replay runs in CI workflows and `.github/run_tests.sh`.
 
 ## Detail
 
@@ -19,7 +19,7 @@ Evidence (descriptive behavior): `wenoz_reconstruction_right_left_faces.c::ghl_w
 
 ### Build Membership And Test Routing
 
-`GRHayL/Reconstruction/WENOZ/make.code.defn` builds both WENO-z C files. `Unit_Tests/unit_test_WENOZ_reconstruction.c` compares wrapper `Ur`/`Ul` against `WENOZ_reconstruction_{input,output,output_pert}.bin` (produced by `unit_test_data_WENOZ_reconstruction.c` over `3 <= index < arraylength - 2` with zero boundary placeholders) and does not call the 5-point helper directly. Every compiler workflow runs `WENOZ_reconstruction` in its `reconstruction` job matrix, whereas `.github/run_tests.sh` omits it.
+`GRHayL/Reconstruction/WENOZ/make.code.defn` builds both WENO-z C files. `Unit_Tests/unit_test_WENOZ_reconstruction.c` compares wrapper `Ur`/`Ul` against `WENOZ_reconstruction_{input,output,output_pert}.bin` (produced by `unit_test_data_WENOZ_reconstruction.c` over `3 <= index < arraylength - 2` with zero boundary placeholders) and does not call the 5-point helper directly. Every compiler workflow runs `WENOZ_reconstruction` in its `reconstruction` job matrix. The local replay also runs it.
 
 Evidence (descriptive behavior): `GRHayL/Reconstruction/WENOZ/make.code.defn`; corroboration: `unit_test_WENOZ_reconstruction.c`.
 

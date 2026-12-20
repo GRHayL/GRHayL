@@ -220,19 +220,13 @@ int main(int argc, char **argv) {
   int arraylength;
   int key = fread(&arraylength, sizeof(int), 1, infile);
   if(key != 1 || arraylength != 100) {
+    fclose(infile);
     ghl_error("Invalid grhayl_core_test_suite_input.bin length (expected 100)\n");
   }
 
-  double *lapse = (double*) malloc(sizeof(double)*arraylength);
-  double *betax = (double*) malloc(sizeof(double)*arraylength);
-  double *betay = (double*) malloc(sizeof(double)*arraylength);
-  double *betaz = (double*) malloc(sizeof(double)*arraylength);
-  double *gxx = (double*) malloc(sizeof(double)*arraylength);
-  double *gxy = (double*) malloc(sizeof(double)*arraylength);
-  double *gxz = (double*) malloc(sizeof(double)*arraylength);
-  double *gyy = (double*) malloc(sizeof(double)*arraylength);
-  double *gyz = (double*) malloc(sizeof(double)*arraylength);
-  double *gzz = (double*) malloc(sizeof(double)*arraylength);
+  // The input length is fixed and checked above.
+  double lapse[100], betax[100], betay[100], betaz[100];
+  double gxx[100], gxy[100], gxz[100], gyy[100], gyz[100], gzz[100];
 
   key  = fread(lapse, sizeof(double), arraylength, infile);
   key += fread(betax, sizeof(double), arraylength, infile);
@@ -256,6 +250,19 @@ int main(int argc, char **argv) {
         gxx[i], gxy[i], gxz[i],
         gyy[i], gyz[i], gzz[i],
         &new_metric);
+
+    for(int j = 0; j < 3; j++) {
+      for(int k = 0; k < 3; k++) {
+        double product = 0.0;
+        for(int m = 0; m < 3; m++) {
+          product += new_metric.gammaDD[j][m] * new_metric.gammaUU[m][k];
+        }
+        if(!isfinite(product) || fabs(product - (j == k)) > rel_tol) {
+          ghl_error(
+                "ADM metric inverse failed at point %d, component (%d,%d)\n", i, j, k);
+        }
+      }
+    }
 
     if(!isfinite(new_metric.lapse) || !isfinite(new_metric.betaU[0])
        || !isfinite(new_metric.betaU[1]) || !isfinite(new_metric.betaU[2])
@@ -285,14 +292,15 @@ int main(int argc, char **argv) {
     }
   }
 
-  // For a final test, we trigger the -detg warning
+  // A nonphysical spatial metric still triggers a warning without terminating.
   gxy[0] += 10.0;
 
   ghl_enforce_detgtij_and_initialize_ADM_metric(
         lapse[0], betax[0], betay[0], betaz[0], gxx[0], gxy[0], gxz[0], gyy[0], gyz[0],
         gzz[0], &new_metric);
 
-  if(!isfinite(new_metric.lapse) || !isfinite(new_metric.betaU[0])
+  if(!isnan(new_metric.sqrt_detgamma) || !(new_metric.detgamma < 0.0)
+     || !isfinite(new_metric.lapse) || !isfinite(new_metric.betaU[0])
      || !isfinite(new_metric.betaU[1]) || !isfinite(new_metric.betaU[2])
      || !isfinite(new_metric.gammaDD[0][0]) || !isfinite(new_metric.gammaDD[0][1])
      || !isfinite(new_metric.gammaDD[0][2]) || !isfinite(new_metric.gammaDD[1][1])
@@ -317,6 +325,22 @@ int main(int argc, char **argv) {
           new_metric.betaU[2], new_metric.gammaDD[0][0], new_metric.gammaDD[0][1],
           new_metric.gammaDD[0][2], new_metric.gammaDD[1][1], new_metric.gammaDD[1][2],
           new_metric.gammaDD[2][2]);
+  }
+
+  // Direct callers still receive the original fields, including for
+  // derivative data. Invalid geometry cannot supply a physical inverse.
+  const double invalid[][5] = {
+    // lapse, shift x, gamma_xx, gamma_yy, gamma_zz
+    { 0.0, 0, 1, 1, 1 },           { DBL_MIN, 0, 1, 1, 1 }, { 1, NAN, 1, 1, 1 },
+    { 1, 0, 1, 1, INFINITY },      { 1, 0, 1, 0, 1 },       { 1, 0, -1, -1, 1 },
+    { 1, 0, DBL_MAX, DBL_MAX, 1 },
+  };
+  for(size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
+    const double *v = invalid[i];
+    ghl_initialize_metric(v[0], v[1], 0, 0, v[2], 0, 0, v[3], 0, v[4], &new_metric);
+    if(!isnan(new_metric.sqrt_detgamma) || !isnan(new_metric.gammaUU[0][0])) {
+      ghl_error("Invalid ADM data produced a usable inverse in case %zu\n", i);
+    }
   }
 
   char *valid_char[12];

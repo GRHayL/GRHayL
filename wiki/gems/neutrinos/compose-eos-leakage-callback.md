@@ -49,7 +49,7 @@ Adding a native CompOSE backend inside GRHayL requires more than registering a c
 
 Grid rules: offline StellarCollapse conversions must supply at least two strictly increasing points per axis (positive uniform log $n_b$ and $T$, uniform linear $Y_q$, matching `NRPyEOS_tabulated_helpers.h`); native backends may keep CompOSE's grids and official interpolation order when verified against `compose`; neither route may extrapolate or serve $T = 0$; axis/flattening order must be verified with asymmetric indices; and higher-order CompOSE interpolation will differ off-grid from GRHayL trilinear interpolation.
 
-Evidence (descriptive behavior): `NRPyEOS_initialize_tabulated_functions.c::NRPyEOS_initialize_tabulated_functions`; corroboration: `NRPyEOS_tabulated_helpers.h::NRPyEOS_get_interp_spots`.
+Evidence (descriptive behavior): `NRPyEOS_initialize_tabulated_functions.c::NRPyEOS_initialize_tabulated_functions`; corroboration: `NRPyEOS_tabulated_helpers.h::NRPyEOS_set_ray`.
 
 ### Validation Steps And Unsupported Cases
 
@@ -76,7 +76,7 @@ Evidence (descriptive behavior): `test_compose_to_grhayl.py::test_conversion_wri
 - [GRHayL/EOS/Tabulated/NRPyEOS_initialize_tabulated_functions.c](../../../GRHayL/EOS/Tabulated/NRPyEOS_initialize_tabulated_functions.c) - `NRPyEOS_initialize_tabulated_functions`
 - [GRHayL/EOS/Tabulated/interpolators/NRPyEOS_muhat_mue_mup_mun_Xn_and_Xp_from_rho_Ye_T.c](../../../GRHayL/EOS/Tabulated/interpolators/NRPyEOS_muhat_mue_mup_mun_Xn_and_Xp_from_rho_Ye_T.c) - current six-field interpolator
 - [GRHayL/EOS/Tabulated/stellarcollapse/NRPyEOS_stellarcollapse_to_ghl.c](../../../GRHayL/EOS/Tabulated/stellarcollapse/NRPyEOS_stellarcollapse_to_ghl.c) - `CGS_TO_CODE_DENSITY`
-- [GRHayL/EOS/Tabulated/interpolators/NRPyEOS_tabulated_helpers.h](../../../GRHayL/EOS/Tabulated/interpolators/NRPyEOS_tabulated_helpers.h) - `NRPyEOS_get_interp_spots`
+- [GRHayL/EOS/Tabulated/interpolators/NRPyEOS_tabulated_helpers.h](../../../GRHayL/EOS/Tabulated/interpolators/NRPyEOS_tabulated_helpers.h) - `NRPyEOS_set_ray`
 - [tools/compose/compose_to_grhayl.py](../../../tools/compose/compose_to_grhayl.py) - CompOSE raw decoding and common-reference chemical-potential mapping
 - [Unit_Tests/compose/test_compose_to_grhayl.py](../../../Unit_Tests/compose/test_compose_to_grhayl.py) - offline converter verification
 - [Unit_Tests/compose/test_compose_failure_coverage.py](../../../Unit_Tests/compose/test_compose_failure_coverage.py) - converter failure-path verification

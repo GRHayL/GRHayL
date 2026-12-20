@@ -34,6 +34,14 @@ Dimensionless optical depth represents $\tau_j^{\nu_i} = \int ds\,\kappa_{t,j}^{
 
 Evidence (descriptive behavior): `NRPyLeakage_optical_depths_PathOfLeastResistance.c::NRPyLeakage_optical_depths_PathOfLeastResistance`; corroboration: `unit_test_nrpyleakage_constant_density_sphere.c::run_unit_test`.
 
+### Dilute Fermi Moments
+
+The scattering opacity weights number by $F_4/F_2$ and energy by $F_5/F_3$. For the low-degeneracy fit $F_k(z)=k!\exp(z)/(1+a_k\exp(b_k z))$, the correction to the denominator rounds away well before $F_2$ or $F_3$ becomes subnormal. When the normalizing moment falls below `DBL_MIN`, cancel the common exponential to obtain $12$ and $20$, respectively. Multiply by the scattering coefficient only after forming each ratio.
+
+The mean energy per neutrino from pair annihilation is $T[F_4(\eta_e)/F_3(\eta_e)+F_4(-\eta_e)/F_3(-\eta_e)]/2$, where $\eta_e=\mu_e/T$. The dilute ratio tends to $4$. The number rate retains both absolute moments in $T^8 F_3(\eta_e) F_3(-\eta_e)$. If either moment falls below `DBL_MIN`, multiply the dimensional coefficient and dense moment by $6$ and then by $\exp(-|\eta_e|/2)$ twice. This preserves representable rates after the dilute moment underflows and lets emission vanish at large $|\eta_e|$.
+
+Evidence (descriptive behavior): `NRPyLeakage_rate_helpers.h::nrpyl_moment_ratio`; corroboration: `NRPyLeakage_rate_helpers.h::nrpyl_pair_number_rate`, `NRPyLeakage_rate_helpers.h::nrpyl_pair_mean_energy_over_T`.
+
 ### Effective Rates And Heavy-Lepton Timescale
 
 For every species and transport moment, leakage suppresses the free rate by the local diffusion-to-loss-time ratio:
@@ -64,7 +72,9 @@ Evidence (scientific/interface requirement): `ghl_nrpyleakage.h::NRPyLeakage_com
 
 ### Units, Suppression-Ratio Scaling, And Model Limits
 
-Leakage constants assume geometrized units ($G = c = M_\odot = 1$) in `GRHayL/include/ghl_nrpyleakage.h`. These macros are not numerically identical to the `CODE_TO_CGS_*` / `CGS_TO_CODE_*` macros in `GRHayL/include/ghl_nrpyeos_tabulated.h`; ports must update density, length, number-rate, and energy-rate conversions as one coherent set rather than mixing EOS and leakage macros.
+Leakage constants assume geometrized units ($G = c = M_\odot = 1$) in `GRHayL/include/ghl_nrpyleakage.h`. These macros are not numerically identical to the `CODE_TO_CGS_*` / `CGS_TO_CODE_*` macros in `GRHayL/include/ghl_nrpyeos_tabulated.h`; ports must update density, length, number-rate, and energy-rate conversions as one coherent set without mixing EOS and leakage macros. For example, `CGS_TO_CODE_DENSITY * NRPyLeakage_units_geom_to_cgs_D` gives about $0.99978692$ and `CGS_TO_CODE_LENGTH * NRPyLeakage_units_geom_to_cgs_L` gives about $1.00007269$.
+
+Evidence (descriptive behavior): `ghl_nrpyeos_tabulated.h::CGS_TO_CODE_DENSITY`; corroboration: `ghl_nrpyeos_tabulated.h::CGS_TO_CODE_LENGTH`, `ghl_nrpyleakage.h::NRPyLeakage_units_geom_to_cgs_D`, `ghl_nrpyleakage.h::NRPyLeakage_units_geom_to_cgs_L`.
 
 The diffusion-to-loss-time ratio is built entirely in cgs using `6.0 / NRPyLeakage_c_light`, so $t^{\rm diff} = 6\tau^2 / (c\,\kappa_{\rm cgs})$ multiplies an inverse loss rate in $\mathrm{s}^{-1}$ to form a dimensionless ratio; opacity is converted to inverse geometric length only when writing `kappa`. A port must not additionally apply `NRPyLeakage_units_geom_to_cgs_T` or `NRPyLeakage_units_geom_to_cgs_L` to this diffusion prefactor: converting only its time unit misscales it by `NRPyLeakage_units_cgs_to_geom_T` ($\approx 2.03 \times 10^5$), and converting only its length unit misscales it by `NRPyLeakage_units_geom_to_cgs_L` ($\approx 1.48 \times 10^5$). Either express both times in cgs, as here, or convert both consistently to code time.
 
@@ -74,6 +84,7 @@ Evidence (descriptive behavior): `NRPyLeakage_rate_helpers.h::NRPyLeakage_c_ligh
 
 ## Sources
 
+- [GRHayL/include/ghl_nrpyeos_tabulated.h](../../../GRHayL/include/ghl_nrpyeos_tabulated.h) - EOS density and length conversions
 - [GRHayL/include/ghl_radiation.h](../../../GRHayL/include/ghl_radiation.h) - `ghl_neutrino_luminosities`, `ghl_neutrino_opacities`, `ghl_neutrino_optical_depths`
 - [GRHayL/include/ghl_nrpyleakage.h](../../../GRHayL/include/ghl_nrpyleakage.h) - `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms`, `NRPyLeakage_c_light`, `NRPyLeakage_units_cgs_to_geom_T`
 - [GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h) - `nrpyl_effective_emission_rate`, cgs diffusion-time prefactor

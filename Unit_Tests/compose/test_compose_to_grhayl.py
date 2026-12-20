@@ -220,6 +220,54 @@ class ComposeConverterTest(unittest.TestCase):
         with self.assertRaisesRegex(compose.ConversionError, "infeasible"):
             compose._project_composition(raw[:, :1], np.array([0.2]), np.array([1.1]))
 
+    def test_composition_boundaries(self):
+        q = 0.1666
+        near_one = 1.0 - 2.0**-27
+        raw = np.array([
+            [0.0038, 0.0805, 0.0553, 1.0216],
+        ] * 3 + [
+            [0.1, 0.0, 0.0, 0.9],
+            [0.0, 0.1, 0.0, 0.9],
+            [0.1 - 7e-13, 0.1 - 7e-13, 0.6 + 1.4e-12, 0.6],
+            [0.2 - 8e-13, 0.2 - 8e-13, 0.7 + 8e-13, 0.7 + 8e-13],
+        ]).T
+        heavy = np.array([q, q, q, 1e-8, near_one, 0.3, 0.25])
+        ye = np.array([np.nextafter(q, 0), q, np.nextafter(q, 1), 5e-9, (1 + near_one) / 2, 0.4, 0.375 - 2e-13])
+        result = compose._project_composition(raw, heavy, ye)
+        self.assertTrue(np.all((result >= 0.0) & (result <= 1.0)))
+        np.testing.assert_allclose(result.sum(axis=0), 1.0, atol=1e-12, rtol=0)
+        np.testing.assert_allclose(result[1] + 0.5 * result[2] + heavy * result[3], ye, atol=1e-12, rtol=0)
+        # The heavy vertex and the two near-degenerate pairs minimize distance.
+        expected = np.array([[0, 0, 0, 1]] * 3 + [[0.5, 0, 0, 0.5], [0, 0.5, 0, 0.5]]).T
+        np.testing.assert_allclose(result[:, :5], expected, atol=1e-14, rtol=0)
+        # Compare against feasible mixtures of alpha particles and heavy nuclei.
+        alpha = (ye[5:] - heavy[5:]) / (0.5 - heavy[5:])
+        feasible = np.array([np.zeros(2), np.zeros(2), alpha, 1 - alpha])
+        cost = np.sum((result[:, 5:] - raw[:, 5:])**2, axis=0)
+        self.assertTrue(np.all(cost <= np.sum((feasible - raw[:, 5:])**2, axis=0) + 1e-14))
+
+    def test_equal_charges_and_endpoints(self):
+        rng = np.random.default_rng(1)
+        for ye in (0.5, 0.0, 1.0):
+            if ye == 0.5:
+                raw = rng.uniform(0, 1.1, (2000, 4)).T
+                raw[3] += 0.5
+                heavy = np.full(2000, 0.5)
+                vertices = [(0.5, 0.5, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)]
+            else:
+                draws = rng.uniform(0, [1.1, 1.1, 1.1, 1.1, 0.55], (2000, 5)).T
+                raw, heavy = draws[:4], draws[4] + 0.05
+                vertices = [(1 - ye, ye, 0, 0)]
+            result = compose._project_composition(raw, heavy, np.full_like(heavy, ye))
+            self.assertTrue(np.all((result >= 0.0) & (result <= 1.0)))
+            np.testing.assert_allclose(result.sum(axis=0), 1.0, atol=1e-12, rtol=0)
+            np.testing.assert_allclose(result[1] + 0.5 * result[2] + heavy * result[3], ye, atol=1e-12, rtol=0)
+            # For these simplexes, nonnegative directional derivatives toward
+            # every vertex establish optimality over the entire feasible set.
+            for vertex in vertices:
+                direction = np.array(vertex)[:, None] - result
+                self.assertTrue(np.all(np.sum((result - raw) * direction, axis=0) >= -1e-12))
+
     def test_conversion_writes_regularized_stellarcollapse_schema(self):
         report = compose.convert(self.input_dir, "test-analytic", self.output)
         self.assertEqual(report["profile"], "test-analytic")

@@ -1,312 +1,144 @@
 #include "ghl_nrpyeos_tabulated.h"
+#include <float.h>
 
-#define munu_index(ir, it, iy) \
-  (NRPyEOS_munu_key            \
-   + NRPyEOS_ntablekeys * ((ir) + eos->N_rho * ((it) + eos->N_T * (iy))))
+// Both directions interpolate on increasing log coordinates. Only log density
+// is uniform. A pressure inverse requires strict ordering checked at rebuild.
+static ghl_error_codes_t interpolate(
+      const ghl_eos_parameters *restrict eos,
+      const double *restrict values,
+      const double input,
+      const bool inverse,
+      double *restrict result,
+      double *restrict slope) {
 
-static double find_Ye_st_munu_is_zero(
-      const int n,
-      const double *restrict Ye,
-      const double *restrict munu) {
+  const int last = eos->N_rho - 1;
+  const double *x = inverse ? eos->lp_of_lr : eos->table_logrho;
+  if(last < 1 || x == NULL || values == NULL) {
+    return ghl_error_invalid_eos_table;
+  }
+  if(!isfinite(input) || input <= 0.0) {
+    return ghl_error_invalid_eos_parameters;
+  }
 
-  int i0 = -1;
-  for(int i = 0; i < n - 1; i++) {
-    if(munu[i] * munu[i + 1] < 0) {
-      i0 = i;
-      break;
+  double q = log(input);
+  // log(exp(x)) can move an endpoint by a rounding error.
+  if(q <= x[0]) {
+    if(input < exp(x[0])) {
+      return ghl_error_root_not_bracketed;
+    }
+    q = x[0];
+  }
+  if(q >= x[last]) {
+    if(input > exp(x[last])) {
+      return ghl_error_root_not_bracketed;
+    }
+    q = x[last];
+  }
+
+  int i = 0;
+  if(inverse) {
+    if(!eos->beq_pressure_increasing) {
+      return ghl_error_table_bisection;
+    }
+    int hi = last;
+    while(hi - i > 1) {
+      const int mid = i + (hi - i) / 2;
+      if(x[mid] > q) {
+        hi = mid;
+      }
+      else {
+        i = mid;
+      }
+    }
+  }
+  else {
+    const double estimate = (q - x[0]) * eos->drhoi;
+    if(!isfinite(estimate)) {
+      return ghl_error_invalid_eos_table;
+    }
+    i = (int)fmin(fmax(estimate, 0.0), last - 1);
+    while(i > 0 && q < x[i]) {
+      i--;
+    }
+    while(i < last - 1 && q >= x[i + 1]) {
+      i++;
     }
   }
 
-  // If munu does not cross zero, return the minimum Ye
-  if(i0 == -1) {
-    return Ye[0];
+  const double dx = x[i + 1] - x[i];
+  if(!isfinite(dx) || dx <= 0.0 || q < x[i] || q > x[i + 1]) {
+    return ghl_error_invalid_eos_table;
   }
-
-  const int i1 = i0 + 1;
-  const double x0 = Ye[i0];
-  const double x1 = Ye[i1];
-  const double y0 = munu[i0];
-  const double y1 = munu[i1];
-
-  return (y0 * x1 - y1 * x0) / (y0 - y1);
-}
-
-static int find_left_index_uniform_array(
-      const int nx,
-      const double *restrict x_arr,
-      const double x,
-      int *restrict ix) {
-
-  const double dx = x_arr[1] - x_arr[0];
-  int idx = (int)((x - x_arr[0]) / dx);
-
-  if(idx < 0) {
-    idx = 0;
+  const double weight = (q - x[i]) / dx;
+  const double value = (1.0 - weight) * values[i] + weight * values[i + 1];
+  if(!isfinite(value)) {
+    return ghl_error_invalid_eos_table;
   }
-  else if(idx > nx - 1) {
-    idx = nx - 1;
-  }
-
-  *ix = idx;
-  return ghl_success;
-}
-
-static int find_left_index_bisection(
-      const int nx,
-      const double *restrict x_arr,
-      const double x,
-      int *restrict ix) {
-
-  *ix = -1;
-
-  int ia = 0;
-  double a = x_arr[ia] - x;
-  if(a == 0) {
-    *ix = ia;
-    return ghl_success;
-  }
-
-  int ib = nx - 1;
-  double b = x_arr[ib] - x;
-  if(b == 0) {
-    *ix = ib;
-    return ghl_success;
-  }
-
-  if(a * b >= 0) {
-    return ghl_error_root_not_bracketed;
-  }
-
-  do {
-    int ic = (ia + ib) / 2;
-    double c = x_arr[ic] - x;
-
-    if(c == 0) {
-      *ix = ic;
-      return ghl_success;
+  if(slope != NULL) {
+    *slope = (values[i + 1] - values[i]) / dx;
+    if(!isfinite(*slope)) {
+      return ghl_error_invalid_eos_table;
     }
-    else if(b * c < 0) {
-      ia = ic;
-      a = c;
-    }
-    else {
-      ib = ic;
-      b = c;
-    }
-  } while(ib - ia > 1);
-
-  if(a > 0 || b < 0) {
-    return ghl_error_table_bisection;
   }
-
-  *ix = ia;
+  *result = value;
   return ghl_success;
 }
 
-// This is a simple linear interpolation (linterp) function.
-static ghl_error_codes_t linterp(
-      const int nx,
-      const double *restrict x_arr,
-      const double *restrict y_arr,
-      const double x,
-      double *restrict y,
-      int (*find_left_index)(const int, const double *restrict, const double, int *restrict)) {
-
-  if(x < x_arr[0] || x > x_arr[nx - 1]) {
-    return ghl_error_root_not_bracketed;
-  }
-
-  // Set up basic quantities for the interpolation
-  int i0 = -1;
-  ghl_error_codes_t err = find_left_index(nx, x_arr, x, &i0);
-  if(err != ghl_success) {
-    return err;
-  }
-  if(i0 == nx - 1) {
-    i0--;
-  }
-  const int i1 = i0 + 1;
-  const double x0 = x_arr[i0];
-  const double x1 = x_arr[i1];
-  const double y0 = y_arr[i0];
-  const double y1 = y_arr[i1];
-
-  // Perform the linear interpolation
-  *y = (y0 * (x1 - x) + y1 * (x - x0)) / (x1 - x0);
-  return ghl_success;
-}
-
-// This is a simple discrete derivative.
-static ghl_error_codes_t discrete_derivative(
-      const int nx,
-      const double *restrict x_arr,
-      const double *restrict y_arr,
-      const double x,
-      double *restrict dydx,
-      int (*find_left_index)(const int, const double *restrict, const double, int *restrict)) {
-
-  if(x < x_arr[0] || x > x_arr[nx - 1]) {
-    return ghl_error_root_not_bracketed;
-  }
-
-  // Set up basic quantities for the interpolation
-  int i0 = -1;
-  ghl_error_codes_t err = find_left_index(nx, x_arr, x, &i0);
-  if(err != ghl_success) {
-    return err;
-  }
-  if(i0 == nx - 1) {
-    i0--;
-  }
-  const int i1 = i0 + 1;
-  const double x0 = x_arr[i0];
-  const double x1 = x_arr[i1];
-  const double y0 = y_arr[i0];
-  const double y1 = y_arr[i1];
-
-  // Perform the derivative
-  *dydx = (y1 - y0) / (x1 - x0);
-  return ghl_success;
-}
-
-// Compute Ye(logrho) using linear interpolation
 ghl_error_codes_t NRPyEOS_tabulated_compute_Ye_from_rho(
       const ghl_eos_parameters *restrict eos,
       const double rho,
       double *restrict Ye) {
-
   *Ye = NAN;
-  ghl_error_codes_t err = linterp(
-                          eos->N_rho, eos->table_logrho, eos->Ye_of_lr, log(rho),
-                          Ye, find_left_index_uniform_array);
-
-  return err;
+  return interpolate(eos, eos->Ye_of_lr, rho, false, Ye, NULL);
 }
 
-// Interpolate logP(logrho) using linear interpolation
+static ghl_error_codes_t interpolate_log(
+      const ghl_eos_parameters *restrict eos,
+      const double *restrict values,
+      const double input,
+      const bool inverse,
+      double *restrict result,
+      double *restrict slope) {
+  *result = NAN;
+  double log_value;
+  const ghl_error_codes_t err
+        = interpolate(eos, values, input, inverse, &log_value, slope);
+  if(err != ghl_success) {
+    return err;
+  }
+  const double value = exp(log_value);
+  if(!isfinite(value) || value <= 0.0) {
+    return ghl_error_invalid_eos_table;
+  }
+  *result = value;
+  return ghl_success;
+}
+
 ghl_error_codes_t NRPyEOS_tabulated_compute_P_from_rho(
       const ghl_eos_parameters *restrict eos,
       const double rho,
       double *restrict P) {
-
-  *P = NAN;
-  double logP = NAN;
-  ghl_error_codes_t err = linterp(
-                          eos->N_rho, eos->table_logrho, eos->lp_of_lr, log(rho),
-                          &logP, find_left_index_uniform_array);
-  *P = exp(logP);
-  return err;
+  return interpolate_log(eos, eos->lp_of_lr, rho, false, P, NULL);
 }
 
-// Interpolate logrho(logP) using linear interpolation
 ghl_error_codes_t NRPyEOS_tabulated_compute_rho_from_P(
       const ghl_eos_parameters *restrict eos,
       const double P,
       double *restrict rho) {
-
-  *rho = NAN;
-  double logrho = NAN;
-  ghl_error_codes_t err = linterp(
-                          eos->N_rho, eos->lp_of_lr, eos->table_logrho, log(P),
-                          &logrho, find_left_index_bisection);
-  *rho = exp(logrho);
-  return err;
+  return interpolate_log(eos, eos->table_logrho, P, true, rho, NULL);
 }
 
-// Interpolate logeps(logrho) using linear interpolation
 ghl_error_codes_t NRPyEOS_tabulated_compute_eps_from_rho(
       const ghl_eos_parameters *restrict eos,
       const double rho,
       double *restrict eps) {
-
-  *eps = NAN;
-  double logeps_shifted = NAN;
-  ghl_error_codes_t err = linterp(
-                          eos->N_rho, eos->table_logrho, eos->le_of_lr, log(rho),
-                          &logeps_shifted, find_left_index_bisection);
-  *eps = exp(logeps_shifted) - eos->energy_shift;
-  return err;
-}
-
-ghl_error_codes_t NRPyEOS_tabulated_compute_Ye_of_rho_beq_constant_T(
-      const double T,
-      ghl_eos_parameters *restrict eos) {
-
-  const int it = ghl_tabulated_get_index_T(eos, T);
-  if(it < 0) {
-    return T < eos->table_T_min ? ghl_error_table_min_T : ghl_error_table_max_T;
-  }
-  const int nr = eos->N_rho;
-  const int ny = eos->N_Ye;
-
-  if(eos->Ye_of_lr == NULL) {
-    eos->Ye_of_lr = (double *)malloc(sizeof(double) * nr);
-    if(eos->Ye_of_lr == NULL) {
-      return ghl_error_out_of_memory;
-    }
-  }
-  double *munu_of_Ye = (double *)malloc(sizeof(double) * ny);
-  if(munu_of_Ye == NULL) {
-    return ghl_error_out_of_memory;
-  }
-
-  for(int ir = 0; ir < nr; ir++) {
-    for(int iy = 0; iy < ny; iy++) {
-      munu_of_Ye[iy] = eos->table_all[munu_index(ir, it, iy)];
-    }
-    eos->Ye_of_lr[ir] = find_Ye_st_munu_is_zero(ny, eos->table_Y_e, munu_of_Ye);
-  }
-  free(munu_of_Ye);
-
-  return ghl_success;
-}
-
-ghl_error_codes_t NRPyEOS_tabulated_compute_Ye_P_eps_of_rho_beq_constant_T(
-      const double T,
-      ghl_eos_parameters *restrict eos) {
-
-  // Start by obtaining Ye(logrho)
-  ghl_error_codes_t err = NRPyEOS_tabulated_compute_Ye_of_rho_beq_constant_T(T, eos);
+  const ghl_error_codes_t err
+        = interpolate_log(eos, eos->le_of_lr, rho, false, eps, NULL);
   if(err != ghl_success) {
     return err;
   }
-
-  // Now allocate memory for logP(logrho) and logeps(logrho)
-  double *lp_of_lr = (double *)malloc(sizeof(double) * eos->N_rho);
-  double *le_of_lr = (double *)malloc(sizeof(double) * eos->N_rho);
-  double *lh_of_lr = (double *)malloc(sizeof(double) * eos->N_rho);
-  if(lp_of_lr == NULL || le_of_lr == NULL || lh_of_lr == NULL) {
-    free(lp_of_lr);
-    free(le_of_lr);
-    free(lh_of_lr);
-    return ghl_error_out_of_memory;
-  }
-
-  // Compute logP(logrho) and logeps(logrho) and logh(logrho)
-  for(int ir = 0; ir < eos->N_rho; ir++) {
-    const double rho = exp(eos->table_logrho[ir]);
-    const double Y_e = eos->Ye_of_lr[ir];
-    double P, eps;
-    err = ghl_tabulated_compute_P_eps_from_T(eos, rho, Y_e, T, &P, &eps);
-    if(err != ghl_success) {
-      free(lp_of_lr);
-      free(le_of_lr);
-      free(lh_of_lr);
-      return err;
-    }
-    lp_of_lr[ir] = log(P);
-    le_of_lr[ir] = log(eps + eos->energy_shift);
-    lh_of_lr[ir] = log(1.0 + eps + P / rho);
-  }
-
-  free(eos->lp_of_lr);
-  free(eos->le_of_lr);
-  free(eos->lh_of_lr);
-  eos->lp_of_lr = lp_of_lr;
-  eos->le_of_lr = le_of_lr;
-  eos->lh_of_lr = lh_of_lr;
-
-  return ghl_success;
+  *eps -= eos->energy_shift;
+  return isfinite(*eps) ? ghl_success : ghl_error_invalid_eos_table;
 }
 
 void NRPyEOS_tabulated_free_beq_quantities(ghl_eos_parameters *restrict eos) {
@@ -314,63 +146,213 @@ void NRPyEOS_tabulated_free_beq_quantities(ghl_eos_parameters *restrict eos) {
   free(eos->lp_of_lr);
   free(eos->le_of_lr);
   free(eos->lh_of_lr);
-
   eos->Ye_of_lr = NULL;
   eos->lp_of_lr = NULL;
   eos->le_of_lr = NULL;
   eos->lh_of_lr = NULL;
+  eos->beq_pressure_increasing = false;
+}
+
+static ghl_error_codes_t build_equilibrium(
+      const double T,
+      const bool thermodynamics,
+      ghl_eos_parameters *restrict eos) {
+
+  if(!isfinite(T) || T <= 0.0) {
+    return ghl_error_invalid_eos_parameters;
+  }
+  const int nr = eos->N_rho;
+  if(nr < 2 || eos->N_T < 2 || eos->N_Ye < 2 || eos->table_all == NULL
+     || eos->table_Y_e == NULL || eos->table_logrho == NULL || eos->table_logT == NULL) {
+    return ghl_error_invalid_eos_table;
+  }
+  if(T < eos->table_T_min) {
+    return ghl_error_table_min_T;
+  }
+  if(T > eos->table_T_max) {
+    return ghl_error_table_max_T;
+  }
+  int it = ghl_tabulated_get_index_T(eos, T);
+  if(it < 0 || it >= eos->N_T) {
+    return ghl_error_invalid_eos_table;
+  }
+  if(it == eos->N_T - 1) {
+    it--;
+  }
+  const double dlt = eos->table_logT[it + 1] - eos->table_logT[it];
+  if(!isfinite(dlt) || dlt <= 0.0) {
+    return ghl_error_invalid_eos_table;
+  }
+  const double lt = log(T);
+  double weight = (lt - eos->table_logT[it]) / dlt;
+  // Conversion from log10(T) can move an exact grid plane by a few ulps.
+  // Snap only at the scale of that conversion, never across a narrow cell.
+  const double tol = fmin(4.0 * DBL_EPSILON * fabs(lt), 0.25 * dlt);
+  if(T == eos->table_T_min || fabs(lt - eos->table_logT[it]) <= tol) {
+    weight = 0.0;
+  }
+  if(T == eos->table_T_max || fabs(lt - eos->table_logT[it + 1]) <= tol) {
+    weight = 1.0;
+  }
+  if(!isfinite(weight) || weight < 0.0 || weight > 1.0) {
+    return ghl_error_invalid_eos_table;
+  }
+
+  const size_t size = sizeof(double) * nr;
+  double *ye = malloc(size);
+  double *lp = thermodynamics ? malloc(size) : NULL;
+  double *le = thermodynamics ? malloc(size) : NULL;
+  double *lh = thermodynamics ? malloc(size) : NULL;
+  ghl_error_codes_t err = ghl_error_out_of_memory;
+  if(ye == NULL || (thermodynamics && (lp == NULL || le == NULL || lh == NULL))) {
+    goto cleanup;
+  }
+
+  int missing = 0, first = 0, last = 0;
+  double largest = 0.0;
+  bool increasing = thermodynamics;
+  for(int ir = 0; ir < nr; ir++) {
+    err = ghl_error_invalid_eos_table;
+    double previous = 0.0, residual = INFINITY;
+    const double *Y = eos->table_Y_e;
+    // Scan in increasing Y_e. A strict improvement preserves the lower
+    // Y_e on ties when the column contains no root.
+    for(int iy = 0; iy < eos->N_Ye; iy++) {
+      const double a = eos->table_all[NRPYEOS_IDX3D(eos, ir, it, iy, NRPyEOS_munu_key)];
+      const double b
+            = eos->table_all[NRPYEOS_IDX3D(eos, ir, it + 1, iy, NRPyEOS_munu_key)];
+      const double mu = (1.0 - weight) * a + weight * b;
+      if(!isfinite(mu)) {
+        goto cleanup;
+      }
+      if(fabs(mu) < residual) {
+        residual = fabs(mu);
+        ye[ir] = Y[iy];
+        if(mu == 0.0) {
+          break;
+        }
+      }
+      if(iy > 0 && (previous < 0.0) != (mu < 0.0)) {
+        // Scale before summing the two magnitudes to avoid overflow.
+        const double scale = fmax(fabs(previous), fabs(mu));
+        const double w
+              = (fabs(previous) / scale) / (fabs(previous) / scale + fabs(mu) / scale);
+        ye[ir] = Y[iy - 1] + w * (Y[iy] - Y[iy - 1]);
+        residual = 0.0;
+        break;
+      }
+      previous = mu;
+    }
+    if(!isfinite(ye[ir])) {
+      goto cleanup;
+    }
+    if(residual > 0.0) {
+      if(missing++ == 0) {
+        first = ir;
+      }
+      last = ir;
+      largest = fmax(residual, largest);
+    }
+    if(thermodynamics) {
+      const double rho = exp(eos->table_logrho[ir]);
+      if(!isfinite(rho) || rho <= 0.0) {
+        goto cleanup;
+      }
+      double P, eps;
+      err = ghl_tabulated_compute_P_eps_from_T(eos, rho, ye[ir], T, &P, &eps);
+      if(err != ghl_success) {
+        goto cleanup;
+      }
+      err = ghl_error_invalid_eos_table;
+      const double shifted = eps + eos->energy_shift;
+      const double h = 1.0 + eps + P / rho;
+      if(!isfinite(P) || P <= 0.0 || !isfinite(shifted) || shifted <= 0.0 || !isfinite(h)
+         || h <= 0.0) {
+        goto cleanup;
+      }
+      lp[ir] = log(P);
+      le[ir] = log(shifted);
+      lh[ir] = log(h);
+      if(ir > 0 && lp[ir] <= lp[ir - 1]) {
+        increasing = false;
+      }
+    }
+  }
+
+  if(missing > 0) {
+    ghl_warn(
+          "No beta-equilibrium root at T=%.15e in %d density columns spanning "
+          "rho=[%.15e, %.15e]. Using nearest samples, max |munu|=%.15e\n",
+          T, missing, exp(eos->table_logrho[first]), exp(eos->table_logrho[last]),
+          largest);
+  }
+  NRPyEOS_tabulated_free_beq_quantities(eos);
+  eos->Ye_of_lr = ye;
+  eos->lp_of_lr = lp;
+  eos->le_of_lr = le;
+  eos->lh_of_lr = lh;
+  eos->beq_pressure_increasing = increasing;
+  return ghl_success;
+
+cleanup:
+  free(ye);
+  free(lp);
+  free(le);
+  free(lh);
+  return err;
+}
+
+ghl_error_codes_t NRPyEOS_tabulated_compute_Ye_of_rho_beq_constant_T(
+      const double T,
+      ghl_eos_parameters *restrict eos) {
+  return build_equilibrium(T, false, eos);
+}
+
+ghl_error_codes_t NRPyEOS_tabulated_compute_Ye_P_eps_of_rho_beq_constant_T(
+      const double T,
+      ghl_eos_parameters *restrict eos) {
+  return build_equilibrium(T, true, eos);
+}
+
+static ghl_error_codes_t pressure_and_derivative(
+      const ghl_eos_parameters *restrict eos,
+      const double rho,
+      double *restrict P,
+      double *restrict dP_drho) {
+  double slope;
+  const ghl_error_codes_t err
+        = interpolate_log(eos, eos->lp_of_lr, rho, false, P, &slope);
+  if(err != ghl_success) {
+    return err;
+  }
+  *dP_drho = slope * (*P / rho);
+  return isfinite(*dP_drho) ? ghl_success : ghl_error_invalid_eos_table;
 }
 
 ghl_error_codes_t NRPyEOS_tabulated_compute_dP_drho_from_rho(
       const ghl_eos_parameters *restrict eos,
       const double rho,
       double *restrict dP_drho) {
-
-  double P = NAN;
-  double dlogP_dlogrho = NAN;
-
-  ghl_error_codes_t err = ghl_success;
-
-  err = NRPyEOS_tabulated_compute_P_from_rho(eos, rho, &P);
-  if(err != ghl_success) {
-    return err;
-  }
-  err = discrete_derivative(eos->N_rho, eos->table_logrho, eos->lp_of_lr, log(rho),
-                            &dlogP_dlogrho, find_left_index_uniform_array);
-  if(err != ghl_success) {
-    return err;
-  }
-
-  *dP_drho = dlogP_dlogrho * P / rho;
-  return ghl_success;
+  double P;
+  return pressure_and_derivative(eos, rho, &P, dP_drho);
 }
 
 ghl_error_codes_t NRPyEOS_tabulated_compute_deps_dP_from_rho(
       const ghl_eos_parameters *restrict eos,
       const double rho,
       double *restrict deps_dP) {
-
-  double P = NAN;
-  double eps = NAN;
-  double dP_drho = NAN;
-  ghl_error_codes_t err = ghl_success;
-
-  err = NRPyEOS_tabulated_compute_P_from_rho(eos, rho, &P);
+  double P, eps, dP_drho;
+  ghl_error_codes_t err = pressure_and_derivative(eos, rho, &P, &dP_drho);
   if(err != ghl_success) {
     return err;
+  }
+  if(dP_drho == 0.0) {
+    return ghl_error_invalid_eos_table;
   }
   err = NRPyEOS_tabulated_compute_eps_from_rho(eos, rho, &eps);
   if(err != ghl_success) {
     return err;
   }
-  err = NRPyEOS_tabulated_compute_dP_drho_from_rho(eos, rho, &dP_drho);
-  if(err != ghl_success) {
-    return err;
-  }
-
-  const double energy = rho*(1.+eps);
-  const double rhoh = energy + P;
-
-  *deps_dP = rhoh / (dP_drho*rho);
-  return ghl_success;
+  *deps_dP = (1.0 + eps + P / rho) / dP_drho;
+  return isfinite(*deps_dP) ? ghl_success : ghl_error_invalid_eos_table;
 }

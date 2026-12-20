@@ -27,5 +27,5 @@ double NRPyEOS_compute_entropy_function(
   const int index    = NRPyEOS_find_polytropic_index(eos, rho);
   const double Gamma = eos->Gamma_ppoly[index];
 
-  return P / pow(rho,Gamma-1.0);
+  return P / (Gamma == 2.0 ? rho : pow(rho, Gamma - 1.0));
 }

@@ -1,73 +1,10 @@
 #include "../../utils_Noble.h"
+#include "../../recovery.h"
 #include "ghl_nrpyeos_tabulated.h"
 
 #include <float.h>
 
-/**
- * @ingroup c2p_internal
- * @brief Finds enthalpy bounds over temperature at fixed table coordinates.
- */
-static ghl_error_codes_t get_min_max(
-      const int nx,
-      const int ny,
-      const int nz,
-      const double *restrict x_arr,
-      const double *restrict y_arr,
-      const double *restrict f_arr,
-      const double x,
-      const double y,
-      double *restrict f_min,
-      double *restrict f_max) {
-
-  if(!isfinite(x) || !isfinite(y) || x < x_arr[0] || x > x_arr[nx - 1] || y < y_arr[0]
-     || y > y_arr[ny - 1]) {
-    return ghl_error_table_bisection;
-  }
-
-  const double dx = x_arr[1] - x_arr[0];
-  const double dy = y_arr[1] - y_arr[0];
-
-  const int ix = ghl_iclamp((x - x_arr[0]) / dx, 0, nx - 2);
-  const int iy = ghl_iclamp((y - y_arr[0]) / dy, 0, ny - 2);
-
-  const double tx = (x - x_arr[ix]) / dx;
-  const double ty = (y - y_arr[iy]) / dy;
-
-  const double w00 = (1.0 - tx) * (1.0 - ty);
-  const double w10 = tx * (1.0 - ty);
-  const double w01 = (1.0 - tx) * ty;
-  const double w11 = tx * ty;
-
-  double min = +DBL_MAX;
-  double max = -DBL_MAX;
-
-  for(int iz = 0; iz < nz; iz++) {
-#define GHL_IDX3D(ix, iy, iz) ((ix) + nx * ((iz) + nz * (iy)))
-    const int i00 = GHL_IDX3D(ix + 0, iy + 0, iz);
-    const int i01 = GHL_IDX3D(ix + 0, iy + 1, iz);
-    const int i10 = GHL_IDX3D(ix + 1, iy + 0, iz);
-    const int i11 = GHL_IDX3D(ix + 1, iy + 1, iz);
-#undef GHL_IDX3D
-
-    const double f
-          = w00 * f_arr[i00] + w10 * f_arr[i10] + w01 * f_arr[i01] + w11 * f_arr[i11];
-
-    if(!isfinite(f)) {
-      return ghl_error_table_bisection;
-    }
-    if(f < min) {
-      min = f;
-    }
-    if(f > max) {
-      max = f;
-    }
-  }
-
-  *f_min = min;
-  *f_max = max;
-
-  return ghl_success;
-}
+#include "../../../EOS/Tabulated/interpolators/NRPyEOS_tabulated_helpers.h"
 
 /**
  * @ingroup c2p_internal
@@ -80,36 +17,23 @@ static ghl_error_codes_t enforce_bounds_rho_Ye_h(
       double *restrict Y_e,
       double *restrict h) {
 
-  if(!isfinite(*rho) || !isfinite(*Y_e) || !isfinite(*h)) {
+  if(!isfinite(*rho) || !isfinite(*Y_e) || !isfinite(*h) || *h <= 0.0) {
     return ghl_error_table_bisection;
   }
 
   *rho = ghl_clamp(*rho, eos->rho_min, eos->rho_max);
   *Y_e = ghl_clamp(*Y_e, eos->Y_e_min, eos->Y_e_max);
 
-  // Runtime density bounds lie inside the table. Correct log(exp(endpoint))
-  // roundoff in table coordinates before the strict interpolation range check.
-  const double logrho = log(*rho);
-  if(!isfinite(logrho)) {
+  if(*rho <= 0.0 || *rho < eos->table_rho_min || *rho > eos->table_rho_max
+     || *Y_e < eos->table_Y_e[0] || *Y_e > eos->table_Y_e[eos->N_Ye - 1]) {
     return ghl_error_table_bisection;
   }
-  const double bounded_logrho
-        = ghl_clamp(logrho, eos->table_logrho[0], eos->table_logrho[eos->N_rho - 1]);
-  double logh_min = 0.0;
-  double logh_max = 0.0;
-  const ghl_error_codes_t error = get_min_max(
-        eos->N_rho, eos->N_Ye, eos->N_T, eos->table_logrho, eos->table_Y_e,
-        eos->table_logh, bounded_logrho, *Y_e, &logh_min, &logh_max);
-  if(error != ghl_success) {
-    return error;
-  }
-
-  const double h_min = exp(logh_min);
-  const double h_max = exp(logh_max);
-  if(!isfinite(h_min) || !isfinite(h_max) || h_min <= 0.0) {
+  // A physical table endpoint may round just outside the log axis.
+  const double lr = log(*rho);
+  if(!isfinite(lr) || (lr < eos->table_logrho[0] && *rho != eos->table_rho_min)
+     || (lr > eos->table_logrho[eos->N_rho - 1] && *rho != eos->table_rho_max)) {
     return ghl_error_table_bisection;
   }
-  *h = ghl_clamp(*h, h_min, h_max);
   return ghl_success;
 }
 
@@ -130,7 +54,7 @@ static ghl_error_codes_t tabulated_initialize_Noble(
 
   // Shared initialization validates conservative density before using it.
   ghl_error_codes_t error = ghl_initialize_Noble(
-        params, eos, metric_adm, metric_aux, cons_undens, prims, harm_aux, Z_ptr);
+        params, eos, metric_adm, metric_aux, cons_undens, prims, harm_aux, NULL);
   if(error) {
     return error;
   }
@@ -144,7 +68,7 @@ static ghl_error_codes_t tabulated_initialize_Noble(
   if(!isfinite(vsq)) {
     return ghl_error_invalid_utsq;
   }
-  vsq = ghl_clamp(vsq, 0.0, 1.0 - 1e-15);
+  vsq = ghl_clamp(vsq, 0.0, GHL_NOBLE_VSQ_MAX);
   const double Wsq = 1.0 / (1.0 - vsq);
   const double W = sqrt(Wsq);
 
@@ -171,7 +95,7 @@ static ghl_error_codes_t tabulated_initialize_Noble(
   const double w = rho * (1.0 + eps) + press;
   *Z_ptr = w * Wsq;
   *vsq_ptr = vsq;
-  if(!isfinite(*Z_ptr) || *Z_ptr <= 0.0) {
+  if(!isfinite(*Z_ptr) || *Z_ptr <= 0.0 || *Z_ptr > 1e20) {
     return ghl_error_invalid_Z;
   }
 
@@ -205,7 +129,12 @@ static void tabulated_func_2D(
   const double W = sqrt(Wsq);
   const double rho = harm_aux->D / W;
   const double Y_e = harm_aux->Y_e;
-  const double h = fabs(Z / (rho * Wsq));
+  const double DW = harm_aux->D * W;
+  if(!isfinite(DW) || DW <= 0.0) {
+    harm_aux->error = ghl_error_c2p_singular;
+    return;
+  }
+  const double h = Z / DW;
 
   if(!isfinite(rho) || rho <= 0.0 || !isfinite(Y_e) || !isfinite(h) || h <= 0.0
      || !isfinite(harm_aux->temp_guess)) {
@@ -222,6 +151,11 @@ static void tabulated_func_2D(
         eos, rho, Y_e, h, &press, &eps, &dPdrho, &dPdeps, &T);
 
   if(error != ghl_success) {
+    harm_aux->retryable
+          = ghl_tabulated_compute_P_eps_dPdrho_dPdeps_T_from_h
+                  == NRPyEOS_P_eps_dPdrho_dPdeps_and_T_from_rho_Ye_h
+            && (error == ghl_error_table_min_rho || error == ghl_error_table_max_rho
+                || error == ghl_error_table_bisection);
     harm_aux->error = error;
     return;
   }
@@ -233,6 +167,11 @@ static void tabulated_func_2D(
   harm_aux->temp_guess = T;
   const double dPdeps_over_rho = dPdeps / rho;
 
+  if((harm_aux->Qdotn >= 0.0 && press == 0.0) || !isfinite(dPdeps_over_rho)
+     || 1.0 + dPdeps_over_rho == 0.0) {
+    harm_aux->error = ghl_error_c2p_singular;
+    return;
+  }
   const double dPdZ = (dPdeps_over_rho / (1.0 + dPdeps_over_rho)) / Wsq;
 
   const double dPdvsq_1 = -0.5 * harm_aux->D * W * dPdrho;
@@ -242,7 +181,12 @@ static void tabulated_func_2D(
   const double t2 = -0.5 * harm_aux->Bsq + dPdvsq;
   const double t3 = harm_aux->Bsq + Z;
   const double t4 = t3 * t3;
-  const double t9 = 1.0 / (Z * Z);
+  const double Z2 = Z * Z;
+  if(!isfinite(t4) || t4 <= 0.0 || !isfinite(Z2) || Z2 < 1.0 / DBL_MAX) {
+    harm_aux->error = ghl_error_c2p_singular;
+    return;
+  }
+  const double t9 = 1.0 / Z2;
   const double t11
         = harm_aux->Qtsq - vsq * t4 + harm_aux->QdotBsq * (harm_aux->Bsq + 2.0 * Z) * t9;
   const double t16 = harm_aux->QdotBsq * t9;
@@ -255,6 +199,10 @@ static void tabulated_func_2D(
   const double t35 = t25 * t3
                      + (harm_aux->Bsq - 2.0 * dPdvsq)
                              * (harm_aux->QdotBsq + vsq * Z * Z * Z) * t9 * t23;
+  if(!isfinite(t35) || fabs(t35) < 1.0 / DBL_MAX) {
+    harm_aux->error = ghl_error_c2p_singular;
+    return;
+  }
   const double t36 = 1.0 / t35;
   const double t40 = (vsq + t24) * t3;
 
@@ -284,47 +232,23 @@ static ghl_error_codes_t tabulated_finalize_Noble(
 
   const double gtmp = sqrt(1.0 - vsq);
   double W = 1.0 / gtmp;
-  double w = Z * (1.0 - vsq);
 
-  const double nU[4] = {
-    metric_adm->lapseinv,
-    -metric_adm->lapseinv * metric_adm->betaU[0],
-    -metric_adm->lapseinv * metric_adm->betaU[1],
-    -metric_adm->lapseinv * metric_adm->betaU[2],
-  };
-
-  const double g_o_ZBsq = W / (Z + harm_aux->Bsq);
-  const double QdB_o_Z = harm_aux->QdotB / Z;
-  const double Qtcon[4] = {
-    harm_aux->QU[0] + nU[0] * harm_aux->Qdotn,
-    harm_aux->QU[1] + nU[1] * harm_aux->Qdotn,
-    harm_aux->QU[2] + nU[2] * harm_aux->Qdotn,
-    harm_aux->QU[3] + nU[3] * harm_aux->Qdotn,
-  };
-  double utU[3] = {
-    g_o_ZBsq * (Qtcon[1] + QdB_o_Z * prims->BU[0]),
-    g_o_ZBsq * (Qtcon[2] + QdB_o_Z * prims->BU[1]),
-    g_o_ZBsq * (Qtcon[3] + QdB_o_Z * prims->BU[2]),
-  };
-
-  const bool speed_limited
-        = ghl_limit_utilde_and_compute_v(params, metric_adm, utU, prims);
-  diagnostics->speed_limited = speed_limited;
-
-  if(speed_limited) {
-    // Recompute W so it's compatible with new velocity
-    W = metric_adm->lapse * prims->u0;
-    w = Z / (W * W);
-  }
-  if(!isfinite(W) || W <= 0.0 || !isfinite(prims->u0) || prims->u0 <= 0.0
-     || !isfinite(prims->vU[0]) || !isfinite(prims->vU[1]) || !isfinite(prims->vU[2])) {
+  const ghl_error_codes_t velocity_error = ghl_Noble_velocity(
+        params, metric_adm, harm_aux, Z, W, prims, &diagnostics->speed_limited);
+  if(velocity_error) {
     return ghl_error_invalid_utsq;
+  }
+  W = metric_adm->lapse * prims->u0;
+  const double DW = harm_aux->D * W;
+  if(!isfinite(DW) || DW <= 0.0) {
+    return ghl_error_table_bisection;
   }
 
   prims->rho = harm_aux->D / W;
   prims->Y_e = cons_undens->Y_e / cons_undens->rho;
 
-  double h = w / prims->rho;
+  const double rho = prims->rho, ye = prims->Y_e;
+  double h = Z / DW;
   double press = 0.0;
   double eps = 0.0;
   double S = 0.0;
@@ -335,29 +259,81 @@ static ghl_error_codes_t tabulated_finalize_Noble(
   }
   error = ghl_tabulated_compute_P_eps_S_T_from_h(
         eos, prims->rho, prims->Y_e, h, &press, &eps, &S, &T);
-  if(error != ghl_success || !isfinite(press) || !isfinite(eps) || !isfinite(S)
-     || !isfinite(T)) {
+
+  bool limited = rho != prims->rho || ye != prims->Y_e;
+  const bool builtin
+        = ghl_tabulated_compute_P_eps_S_T_from_h == NRPyEOS_P_eps_S_and_T_from_rho_Ye_h;
+  if(error == ghl_success
+     && (!isfinite(press) || !isfinite(eps) || !isfinite(S) || !isfinite(T))) {
     return ghl_error_table_bisection;
   }
-
-  // The enthalpy inversion above is only restricted by the *table* bounds, so
-  // it may return a temperature outside the *runtime* bounds [T_min, T_max]
-  // (e.g., the table minimum temperature when h is below the tabulated value
-  // at T_min). Enforce the runtime bounds and, if the temperature changed,
-  // recompute the thermodynamic quantities so they remain consistent with the
-  // bounded temperature. This mirrors the finalization of the Palenzuela and
-  // Newman routines, which call ghl_tabulated_enforce_bounds_rho_Ye_T before
-  // computing the final pressure and specific internal energy.
-  const double T_bounded = ghl_clamp(T, eos->T_min, eos->T_max);
-  if(T_bounded != T) {
-    T = T_bounded;
+  if(error && (!builtin || error != ghl_error_table_bisection)) {
+    return ghl_error_table_bisection;
+  }
+  const bool initial_root = !error;
+  if(error || T < eos->T_min || T > eos->T_max) {
+    bool projected = true;
+    if(builtin) {
+      T = harm_aux->temp_guess;
+      error = NRPyEOS_bounded_enthalpy_temperature(
+            eos, prims->rho, prims->Y_e, h, &T, &projected);
+      if(error) {
+        return ghl_error_table_bisection;
+      }
+    }
+    else {
+      T = ghl_clamp(T, eos->T_min, eos->T_max);
+    }
+    // A different root can give the same h but a different energy.
+    const double previous_press = press;
+    const bool switched = initial_root && !projected;
+    limited |= projected;
     const ghl_error_codes_t T_error = ghl_tabulated_compute_P_eps_S_from_T(
           eos, prims->rho, prims->Y_e, T, &press, &eps, &S);
+    if(switched && !T_error
+       && fabs(press - previous_press)
+                > (eos->root_finding_precision + 64 * DBL_EPSILON) * Z) {
+      limited = true;
+    }
     if(T_error != ghl_success || !isfinite(press) || !isfinite(eps) || !isfinite(S)) {
       return ghl_error_table_bisection;
     }
   }
 
+  if(!ghl_Noble_pressure_is_valid(press)) {
+    return ghl_error_neg_pressure;
+  }
+  if(builtin && !limited) {
+    const double recovered = 1.0 + eps + press / prims->rho;
+    if(!isfinite(recovered)
+       || fabs(recovered - h) > (eos->root_finding_precision + 64.0 * DBL_EPSILON) * h) {
+      return ghl_error_table_bisection;
+    }
+  }
+  if(builtin && !limited && !diagnostics->speed_limited) {
+    // Two roots can have the same enthalpy but different pressure. Check
+    // both Noble equations at the returned state in dimensionless units.
+    const double z = (prims->rho * (1.0 + eps) + press) * W * W;
+    const double B2 = harm_aux->Bsq;
+    const double scale = z + B2;
+    if(!(z > 0.0) || !isfinite(scale) || scale <= 0.0) {
+      return ghl_error_c2p_singular;
+    }
+    const double bs = harm_aux->QdotB / z;
+    const double v2 = 1.0 - 1.0 / (W * W);
+    const double momentum
+          = (harm_aux->Qtsq / scale + bs * bs * (1.0 + z / scale)) / scale - v2;
+    const double energy
+          = -harm_aux->Qdotn - 0.5 * B2 * (1.0 + v2) + 0.5 * bs * bs - z + press;
+    const double tolerance = params->con2prim_solver_tolerance
+                             + eos->root_finding_precision + 256.0 * DBL_EPSILON * W * W;
+    if(!isfinite(momentum) || !isfinite(energy) || !isfinite(tolerance)
+       || fabs(momentum) > tolerance
+       || fabs(energy) > tolerance * fmax(scale, fabs(harm_aux->Qdotn))) {
+      return ghl_error_c2p_singular;
+    }
+  }
+  diagnostics->thermodynamic_limited = limited;
   prims->press = press;
   prims->eps = eps;
   prims->entropy = S;
@@ -416,9 +392,6 @@ ghl_error_codes_t ghl_tabulated_Noble2D(
   // The final residual evaluation already checked finite Z > 0 and 0 <= vsq < 1.
   const double Z = gnr_out[0];
   const double vsq = gnr_out[1];
-  if(Z > 1e20) {
-    return ghl_error_invalid_Z;
-  }
 
   error = tabulated_finalize_Noble(
         params, eos, metric_adm, metric_aux, cons_undens, &harm_aux, Z, vsq, prims,
@@ -426,10 +399,6 @@ ghl_error_codes_t ghl_tabulated_Noble2D(
   if(error) {
     return error;
   }
-  if(!ghl_Noble_pressure_is_valid(prims->press)) {
-    return ghl_error_neg_pressure;
-  }
-
   diagnostics->n_iter = harm_aux.n_iter;
   diagnostics->which_routine = ghl_con2prim_id_Noble2D;
 

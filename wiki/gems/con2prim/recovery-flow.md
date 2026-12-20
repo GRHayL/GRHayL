@@ -5,17 +5,17 @@
 
 ## Summary
 
-A logical Con2Prim recovery proceeds from diagnostics initialization and optional conservative limiting on densitized variables, through undensitization, optional primitive guessing, main/backup (and optional tabulated NN) solver retries on undensitized conservatives, to post-recovery primitive limiting/`u0` and conservative/stress-energy recomputation. Failed recoveries may leave partial primitive mutations and do not automatically reset to atmosphere.
+A logical Con2Prim recovery proceeds from diagnostics initialization and optional conservative limiting on densitized variables, through undensitization, optional primitive guessing, main/backup (and optional tabulated NN) solver retries on undensitized conservatives, to post-recovery primitive limiting/`u0` and conservative/stress-energy recomputation. A failed multi-method recovery leaves the original primitives unchanged.
 
 ## Detail
 
 ### Ordered Recovery Sequence And Densitized Boundary
 
-1. **Initialize diagnostics:** `ghl_initialize_diagnostics` (`initialize_diagnostics.c`) zeroes `n_iter`, clears `tau_fix`, `Stilde_fix`, `speed_limited`, `nn_guess_used`, and `backup[0..2]`, and sets `which_routine = ghl_con2prim_id_None`.
+1. **Initialize diagnostics:** `ghl_initialize_diagnostics` (`initialize_diagnostics.c`) zeroes `n_iter`, clears `tau_fix`, `Stilde_fix`, `speed_limited`, `thermodynamic_limited`, `nn_guess_used`, and `backup[0..2]`, and sets `which_routine = ghl_con2prim_id_None`.
 2. **Apply conservative limits (densitized):** `ghl_apply_conservative_limits` (`apply_conservative_limits.c`) mutates densitized `tau` and `SD` using `prims->BU` and updates `tau_fix` / `Stilde_fix`.
 3. **Undensitize conservatives:** `ghl_undensitize_conservatives(metric_adm.sqrt_detgamma, &cons, &cons_undens)` (`undensitize_conservatives.c`); all selectors, drivers, and `ghl_guess_primitives` expect `cons_undens`.
-4. **Optional primitive guess:** when `params->calc_prim_guess` is true, multi-method drivers invoke `ghl_guess_primitives` before the main solver (hybrid/simple cold pressure; tabulated Palenzuela-style estimate). When skipped, callers must supply solver-required inputs including `Y_e` and `temperature` for tabulated Palenzuela.
-5. **Main solve & up to three backups:** single-shot selectors (`ghl_con2prim_{hybrid,tabulated}_select_method`) run one `c2p_key`. Multi-method drivers save the initial guess, run `params->main_routine`, and on failure iterate `params->backup_routine[0..2]`, stopping at success, slot exhaustion, or `ghl_con2prim_id_None`. Before each backup, the driver sets `diagnostics->backup[n] = true` and restores `*prims` to the saved guess. Attempt flags (`speed_limited`, `backup[]`, `nn_guess_used`) stay sticky across failed attempts; on final failure `which_routine` stays `None`, `n_iter` is unspecified, and `*prims` is not rolled back.
+4. With `calc_prim_guess`, construct a tabulated energy guess on first use. Automatic entropy attempts start from the conserved composition and `T_max`. Prescribed-temperature Palenzuela always requires the original temperature inside runtime bounds.
+5. Try `main_routine`, then `backup_routine` in order until success or the first `None`. Restore the appropriate seed on every attempt. The multi-method drivers publish only a successful candidate. Attempt flags accumulate across failures. `thermodynamic_limited` records projections or accepted saturation in the successful candidate.
 6. **Post-recovery limits & `u0`:** `ghl_enforce_primitive_limits_and_compute_u0` clamps EOS-specific thermodynamic bounds and runs `ghl_limit_v_and_compute_u0` only if thermodynamic updates succeed.
 7. **Recompute densitized conservatives (and `Tmunu`):** `ghl_compute_conservs` or `ghl_compute_conservs_and_Tmunu` consumes valid `prims->eps` and `prims->u0` to produce consistent densitized `cons` (and `Tmunu`).
 
@@ -29,7 +29,7 @@ A logical Con2Prim recovery proceeds from diagnostics initialization and optiona
 
 ### Tabulated NN Retry Hook And `GHL_DISABLE_HDF5` Stubs
 
-- **Tabulated NN retry:** Separate from `params->calc_prim_guess`, when `eos->enable_neural_net_c2p` is true and the first tabulated main attempt fails, `ghl_con2prim_tabulated_multi_method` builds `prims_guess_nn` via `ghl_c2p_nn_guess_primitives`, sets `diagnostics->nn_guess_used = true`, and retries the main routine; if later backup slots fail with the ordinary guess, the driver reuses `prims_guess_nn` to retry each failed backup. `nn_guess_used` records an attempted NN retry, not success ([Neural-Network Primitive Guess](neural-network-primitive-guess.md)).
+- When `enable_neural_net_c2p` is true, the first failed eligible method can build a [neural-network guess](neural-network-primitive-guess.md), even in a backup slot. The driver reuses it after later eligible failures. Entropy methods, prescribed-temperature Palenzuela and energies requiring a local floor skip NN retries. `nn_guess_used` records an actual attempt.
 - **`GHL_DISABLE_HDF5`:** Tabulated select/multi-method, the tabulated branch of `ghl_enforce_primitive_limits_and_compute_u0`, and the link-visible non-mutating direct tabulated solver stubs in `GRHayL/Con2Prim/hdf5_disabled_stubs.c` all return `ghl_error_used_disabled_hdf5` before dispatching.
 
 Evidence (descriptive behavior): `con2prim_multi_method.c::ghl_con2prim_tabulated_multi_method`; corroboration: `hdf5_disabled_stubs.c`.

@@ -95,6 +95,34 @@ The tabulated HLLE symbols are retained for link compatibility, not supported
 no-HDF5 execution: they require an initialized compatible tabulated EOS
 dispatch and must not be called in a no-HDF5 build.
 
+### Static library
+
+From the repository root, run
+
+```shell
+$ ./generate_makefile.sh
+$ make
+```
+
+This builds `lib/libgrhayl.a` with the same sources, headers and compiler
+checks as `./configure`. You can still pass an HDF5 installation prefix as
+the sole argument, for example `./generate_makefile.sh /usr/local/opt/hdf5`.
+Alternatively, pass configure options such as `--disable-hdf5`. Set `CC` when
+running the script to select the compiler. To change an existing configuration,
+repeat the desired options with `-r`, for example
+`./generate_makefile.sh -r --hdf5dir=/usr/local/opt/hdf5`.
+
+If you already ran `./configure`, use `make libgrhayl` to build the archive
+directly. The script calls `./configure --static-default`, which changes what
+`make` and `make all` build. The `grhayl`, `tests`, `datagen` and `install`
+targets still use the shared library. Both `make clean` and `make veryclean`
+remove the archive and compiled outputs while keeping the configuration.
+
+When linking an application, put `lib/libgrhayl.a` after its object files,
+followed by the HDF5 libraries (for example `$(pkg-config --libs hdf5)`) and
+`-lm`. For a build without HDF5, compile the application with
+`-DGHL_DISABLE_HDF5` and omit the HDF5 libraries.
+
 ### System-wide Installation (default)
 
 As an example, suppose you wish to install `GRHayL` on your system using
@@ -117,20 +145,93 @@ $ make
 $ make install
 ```
 
+Both `--buildtype=nocflags` and `--buildtype=plain` omit preset compiler flags.
+Repeated `--cflags` and `--clibs` append in command-line order. Use either
+`--cflags=-DONE` or `--cflags -DONE`. Floating-point checks apply to the full set.
+When HDF5 discovery finds several installations, select one with `--hdf5dir`
+or set both `--hdf5inc` and `--hdf5lib` to unambiguous directories.
+
+Repeating an identical configuration preserves the Makefile timestamp. Rebuild
+from clean objects if a compiler or dependency was replaced in place.
+
+## Recovery and reconstructed faces
+
+Hybrid face reconstruction can give a pressure below the cold curve even
+when every cell center is cold. The built-in enthalpy and sound-speed routine
+bounds positive density, chooses the corresponding polytropic piece and
+raises nonnegative pressure to the cold value if needed. A projection also
+updates specific energy and the Hybrid entropy proxy. Pass the same mutable
+states to wave speeds and HLLE. Negative pressure, nonpositive density and
+acausal sound speeds still fail. Simple uses its ideal-fluid bounds.
+
+Simple Palenzuela and Noble reject recovered densities outside either runtime
+bound. Tabulated Palenzuela with prescribed temperature requires an in-range
+temperature. Its entropy solve rejects a density outside the runtime interval
+when an admissible density is kinematically possible. Other bounded tabulated
+solutions can set `thermodynamic_limited`. Recompute conservatives after
+projection or speed limiting, or try a backup if the original conservatives
+must be preserved. A successful projected state can change mass and energy.
+
+## Tabulated entropy transport
+
+For source-free advection of specific entropy `s`, evolve
+`sqrt(gamma) rho W s`. After EOS initialization set
+`eos.use_mass_weighted_entropy = true` and use
+`ghl_compute_conservs_for_eos` and `ghl_compute_conservs_and_Tmunu_for_eos`.
+Both take the EOS pointer first. The generated tabulated entropy fluxes
+weight both the advective and jump terms by density. Entropy recovery
+divides the undensitized variable by `D = rho W`. Reconstruct specific
+entropy at faces.
+
+The default and the original converters retain `sqrt(gamma) W s` for
+compatibility. Hybrid and Simple always retain their entropy proxy.
+Rebuild callers and use the same convention for initial data, evolution,
+boundaries and every checkpoint level. Set `GRHayLib::use_mass_weighted_entropy`
+only with migrated thorns. Reject legacy restarts or convert each old
+entropy field using the contemporaneous primitive density before restarting.
+Do not switch conventions during evolution.
+
 ## CI Testing
 
-`GRHayL` uses Github Actions to perform continuous integration (CI) testing for validating the code.
-The Unit_Tests directory contains the unit tests which are used for the CI. The subdirectory
-"data_gen" contains the functions for generating the test data. The actual test data is kept in
-the [Test_Data](https://github.com/GRHayL/Test_Data) repository. Tests with "ET_Legacy" in the name
-only generate input data, as the output is generated from the `GRHayLTestPatch` branch of `IllinoisGRMHD`
-in the `Einstein Toolkit` for validation with the old code. All the tests function by generating
-output data and perturbed output data. The perturbed data is generated by perturbing the input data by
+GitHub Actions runs the programs in `Unit_Tests/`. The local script
+`.github/run_tests.sh` includes WENO-Z and the CompOSE Python and C checks.
+Install the Python dependencies from `tools/compose/requirements.txt`.
+It requires `pyghl==0.4.0` for neural-network replay. Keep the original SLy4
+table free of neural-network data for the error and leakage tests. The scripts
+append the network to a temporary copy.
 
-perturbed input = input X (1 + 1e-14).
+The local script and workflows select [TestData](https://github.com/GRHayL/TestData)
+revisions in `.github/*-testdata-ref` and check each downloaded or reused
+TestData file against `.github/testdata.sha256`. When changing a reference,
+verify the equations, field ordering, units and binary layout before updating
+the revision and file list. The StellarCollapse archives come from a separate
+source. The reduced SFHo sample in `Unit_Tests/sample_table/` has an anomalous
+integer energy shift and superluminal nodes. Use it only as a numerical example.
 
-This output serves as error bars for the functions, and the tests validate that the computed output falls
-within this range.
+Generators in `Unit_Tests/data_gen/` commonly perturb inputs with
+`input * (1 + randf(-1,1) * epsilon)`. The scale and allowed sign depend on
+the field. ET_Legacy conservs and reconstruction use `1e-14`, while ET_Legacy
+primitives and tabulated flux inputs use `1e-12`. Some limits use one-sided
+perturbations. Perturbed outputs estimate sensitivity to the input change.
+
+The two SLy4 luminosity references in `Unit_Tests/Neutrinos/` use the
+finite dilute limits of the Fermi moment ratios. In a disposable build
+directory, run `./test/unit_test_nrpyleakage_luminosities SLy4_3335_rho391_temp163_ye66.h5 0`
+to generate the pair. The binaries contain the original metric, fluid and
+optical depth inputs and revised luminosities. The replay uses key `1`.
+Move stale root-level copies aside before replay. Both the local driver
+and CI check the saved files against the same checksum list.
+
+For ET_Legacy, preserve the original and perturbed inputs. Run each through
+the `GRHayLTestPatch` branch of `IllinoisGRMHD` in the Einstein Toolkit at a
+recorded revision. Standalone replay reads the original inputs and both
+external outputs.
+
+Ubuntu GCC and Clang collect C coverage. The CompOSE Python branch check
+runs separately on Ubuntu GCC. Intel and macOS run tests only. The final
+notification depends on tests and uploads from the applicable Ubuntu GCC
+and Clang jobs for the same event. Intel and macOS report independently. GitHub Actions records Codecov client success, while service-side
+receipt requires separate confirmation.
 
 ## Implementations
 

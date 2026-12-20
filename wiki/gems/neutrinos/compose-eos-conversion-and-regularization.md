@@ -31,6 +31,10 @@ This profile intentionally produces a physics-changing regularized surrogate: st
 
 Evidence (descriptive behavior): `tools/compose/README.md::sro-sly4-sna-141-regularized-v1`; corroboration: `unit_test_tabulated_eos_compose.c::main`.
 
+The converter solves distinct-charge pairs directly and compares squared distances only for bounded, mass- and charge-conserving candidates. It solves the three-species problem separately at nodes without heavy nuclei. A present nucleus that would use the inert `Abar=1,Zbar=0` pair after charge correction stops conversion.
+
+Evidence (descriptive behavior): `compose_to_grhayl.py::_project_composition`; corroboration: `compose_to_grhayl.py::_regularize_plane`.
+
 ### Prerequisites And Table Preflight Checklist
 
 Every route requires the table's web page, data sheet, parameter/thermodynamic files, and individual free-nucleon composition data. Generating or validating against official `compose` output requires a matching `compose` release and its documented HDF5 toolchain (build defaults can differ between the manual and current source). Current EOS-dependent GRHayL leakage calls require an HDF5-enabled build. Preflight every candidate CompOSE table before coding:

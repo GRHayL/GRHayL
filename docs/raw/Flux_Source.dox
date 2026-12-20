@@ -22,7 +22,7 @@
  * \mathcal{B} = 2v_0^2 g^{i0} - 2u^i u^0 (1 - v_0^2),\quad
  * \mathcal{C} = (1 - v_0^2)(u^i)^2 - v_0^2 g^{ii},
  * \f]
- * where a negative discriminant is replaced by zero. Here \f$g^{\mu\nu}\f$ is
+ * where only roundoff-sized negative discriminants are set to zero. Here \f$g^{\mu\nu}\f$ is
  * the inverse face 4-metric, \f$u^\mu\f$ the 4-velocity,
  * \f$b^2 = b^\mu b_\mu\f$ in GRHayL's rescaled magnetic units, the spatial
  * index is \f$i = \mathrm{dirn}+1\f$, and \f$c = dx^i/dt\f$ is a coordinate
@@ -31,8 +31,8 @@
  * \f$c_{\max} = \max(0, c_+^R, c_+^L)\f$ and
  * \f$c_{\min} = -\min(0, c_-^R, c_-^L)\f$: `cmax` bounds right-going signal
  * speeds and `cmin` bounds the magnitude of left-going signal speeds. Both are
- * nonnegative up to roundoff; branch-free min/max evaluation can leave small
- * negative residues, which the HLLE routines floor at zero. The direct HLLE
+ * nonnegative. A stationary face with a vanishing wave-speed sum uses
+ * coordinate light speeds. Invalid roots return ghl_error_invalid_hlle_wavespeeds. The direct HLLE
  * routines use
  * \f[
  * F_{\mathrm{HLLE}} =
@@ -67,8 +67,12 @@
  * - @ref ghl_calculate_HLLE_fluxes_dirn0_tabulated_entropy
  *
  * Directions one and two follow the same naming pattern. Primitive inputs are
- * mutable because tabulated thermodynamic callbacks can limit them to table
- * bounds; callers that need the original values must provide copies. EOS
+ * mutable. Hybrid can project a face onto the cold curve, and tabulated
+ * callbacks can enforce table bounds. Use the same states for speeds and
+ * fluxes. Tabulated entropy variants take specific entropy at each face.
+ * With use_mass_weighted_entropy, both transport and dissipation use
+ * density times specific entropy. Callers needing original values must
+ * provide copies. EOS
  * global callbacks must be initialized before calling a direct kernel. The
  * unsuffixed `ghl_calculate_HLLE_fluxes_dirn0/1/2` globals remain only for
  * source and binary compatibility. GRHayL never initializes them, and their `const`

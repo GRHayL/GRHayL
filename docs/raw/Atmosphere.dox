@@ -4,7 +4,11 @@
  * @brief The @gatm gem provides atmosphere prescriptions for setting
  *        primitives to atmosphere.
  *
- * Currently, only a single prescription is provided.
+ * The constant reset sets velocity to zero and restores the EOS atmosphere.
+ * It leaves the magnetic field and u0 unchanged. Recompute u0 for the local
+ * metric. Source clients must remove references to the former
+ * `ghl_set_prims_to_radial_falloff_atm` declaration, which had no linked
+ * implementation.
  *
  * # Available prescriptions
  *

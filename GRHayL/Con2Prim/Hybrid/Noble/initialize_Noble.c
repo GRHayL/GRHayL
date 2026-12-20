@@ -2,6 +2,33 @@
 
 #include "../../utils_Noble.h"
 
+// The spatial projection is independent of the energy equation, including
+// in shifted coordinates. Subtracting two large time components loses S^2.
+static ghl_error_codes_t project_momentum(
+      const ghl_metric_quantities *metric,
+      const ghl_conservative_quantities *cons,
+      const ghl_primitive_quantities *prims,
+      harm_aux_vars_struct *aux) {
+  if(!isfinite(cons->rho) || cons->rho <= 0.0) {
+    return ghl_error_neg_rho;
+  }
+  aux->D = cons->rho;
+  aux->Bsq = ghl_compute_vec2_from_vec3D(metric->gammaDD, prims->BU);
+  ghl_raise_lower_vector_3D(metric->gammaUU, cons->SD, aux->QtU);
+  aux->QdotB = 0.0;
+  aux->Qtsq = 0.0;
+  for(int i = 0; i < 3; i++) {
+    aux->QdotB += prims->BU[i] * cons->SD[i];
+    aux->Qtsq += aux->QtU[i] * cons->SD[i];
+  }
+  aux->QdotBsq = aux->QdotB * aux->QdotB;
+  if(!isfinite(aux->Qtsq) || !isfinite(aux->QdotBsq) || !isfinite(aux->Bsq)
+     || aux->Bsq < 0.0) {
+    return ghl_error_c2p_singular;
+  }
+  return aux->Qtsq < 0.0 ? ghl_error_neg_vsq : ghl_success;
+}
+
 ghl_error_codes_t ghl_initialize_Noble(
       const ghl_parameters *restrict params,
       const ghl_eos_parameters *restrict eos,
@@ -16,43 +43,16 @@ ghl_error_codes_t ghl_initialize_Noble(
   harm_aux->max_iterations = params->con2prim_max_iterations;
   harm_aux->solver_tolerance = params->con2prim_solver_tolerance;
 
-  // Noble recovery requires finite positive conserved density. Report the
-  // shared density error before cold-EOS clamping can hide the invalid input.
-  if(!isfinite(cons_undens->rho) || cons_undens->rho <= 0.0) {
-    return ghl_error_neg_rho;
+  (void)metric_aux;
+  const ghl_error_codes_t error
+        = project_momentum(metric_adm, cons_undens, prims, harm_aux);
+  if(error) {
+    return error;
   }
-
-  harm_aux->Bsq = ghl_compute_vec2_from_vec3D(metric_adm->gammaDD, prims->BU);
-
-  const double uu = - cons_undens->tau*metric_adm->lapse
-                    - metric_adm->lapse*cons_undens->rho
-                    + metric_adm->betaU[0]*cons_undens->SD[0]
-                    + metric_adm->betaU[1]*cons_undens->SD[1]
-                    + metric_adm->betaU[2]*cons_undens->SD[2];
-
-  const double QD[4] = {uu,
-                        cons_undens->SD[0],
-                        cons_undens->SD[1],
-                        cons_undens->SD[2]};
-
-  ghl_raise_lower_vector_4D(metric_aux->g4UU, QD, harm_aux->QU);
-  const double Qsq = QD[0]*harm_aux->QU[0]
-                   + QD[1]*harm_aux->QU[1]
-                   + QD[2]*harm_aux->QU[2]
-                   + QD[3]*harm_aux->QU[3];
-
-  harm_aux->QdotB = QD[1]*prims->BU[0]
-                  + QD[2]*prims->BU[1]
-                  + QD[3]*prims->BU[2];
-
-  harm_aux->QdotBsq = harm_aux->QdotB*harm_aux->QdotB;
-
-  // n_{\mu}Q^{\mu} = -alpha Q^{0}, since n_{\mu} = (-alpha,0,0,0)
-  harm_aux->Qdotn = -metric_adm->lapse*harm_aux->QU[0];
-
-  harm_aux->Qtsq = Qsq + harm_aux->Qdotn*harm_aux->Qdotn;
-
-  harm_aux->D    = cons_undens->rho;
+  harm_aux->Qdotn = -(cons_undens->rho + cons_undens->tau);
+  if(!isfinite(harm_aux->Qdotn)) {
+    return ghl_error_c2p_singular;
+  }
 
   /* calculate Z from last timestep and use for guess */
   const double utU_guess[3] = {prims->u0*(prims->vU[0] + metric_adm->betaU[0]),
@@ -60,8 +60,13 @@ ghl_error_codes_t ghl_initialize_Noble(
                                prims->u0*(prims->vU[2] + metric_adm->betaU[2])};
   const double utsq = ghl_compute_vec2_from_vec3D(metric_adm->gammaDD, utU_guess);
 
-  if(utsq < 0.0) {
+  if(!isfinite(utsq) || utsq < 0.0) {
     return ghl_error_invalid_utsq;
+  }
+
+  if(!Z_ptr) {
+    // Tabulated Noble computes Z from its own temperature lookup.
+    return ghl_success;
   }
 
   const double Wsq = 1.0 + utsq;   // Lorentz factor squared
@@ -105,39 +110,16 @@ ghl_error_codes_t ghl_initialize_Noble_entropy(
   harm_aux->max_iterations = params->con2prim_max_iterations;
   harm_aux->solver_tolerance = params->con2prim_solver_tolerance;
 
-  harm_aux->Bsq = ghl_compute_vec2_from_vec3D(metric_adm->gammaDD, prims->BU);
-
+  (void)metric_aux;
+  const ghl_error_codes_t error
+        = project_momentum(metric_adm, cons_undens, prims, harm_aux);
+  if(error) {
+    return error;
+  }
   harm_aux->W_times_S = cons_undens->entropy;
-
-  const double uu = - cons_undens->tau*metric_adm->lapse
-                    - metric_adm->lapse*cons_undens->rho
-                    + metric_adm->betaU[0]*cons_undens->SD[0]
-                    + metric_adm->betaU[1]*cons_undens->SD[1]
-                    + metric_adm->betaU[2]*cons_undens->SD[2];
-
-  const double QD[4] = {uu,
-                        cons_undens->SD[0],
-                        cons_undens->SD[1],
-                        cons_undens->SD[2]};
-
-  ghl_raise_lower_vector_4D(metric_aux->g4UU, QD, harm_aux->QU);
-  const double Qsq = QD[0]*harm_aux->QU[0]
-                   + QD[1]*harm_aux->QU[1]
-                   + QD[2]*harm_aux->QU[2]
-                   + QD[3]*harm_aux->QU[3];
-
-  harm_aux->QdotB = QD[1]*prims->BU[0]
-                  + QD[2]*prims->BU[1]
-                  + QD[3]*prims->BU[2];
-
-  harm_aux->QdotBsq = harm_aux->QdotB*harm_aux->QdotB;
-
-  // n_{\mu}Q^{\mu} = -alpha Q^{0}, since n_{\mu} = (-alpha,0,0,0)
-  harm_aux->Qdotn = -metric_adm->lapse*harm_aux->QU[0];
-
-  harm_aux->Qtsq = Qsq + harm_aux->Qdotn*harm_aux->Qdotn;
-
-  harm_aux->D    = cons_undens->rho;
+  if(!isfinite(harm_aux->W_times_S)) {
+    return ghl_error_c2p_singular;
+  }
 
   /* calculate Z from last timestep and use for guess */
   const double utU_guess[3] = {prims->u0*(prims->vU[0] + metric_adm->betaU[0]),

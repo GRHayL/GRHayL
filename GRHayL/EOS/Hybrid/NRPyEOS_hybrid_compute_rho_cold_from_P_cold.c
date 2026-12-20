@@ -13,6 +13,9 @@ double NRPyEOS_hybrid_compute_rho_cold_from_P_cold(
       const ghl_eos_parameters *restrict eos,
       const double P_in) {
 
+  if(eos->eos_type != ghl_eos_hybrid || !isfinite(P_in) || P_in < 0.0) {
+    return NAN;
+  }
   // This code handles equations of state of the form defined
   // in Eqs 13-16 in http://arxiv.org/pdf/0802.0200.pdf
   //

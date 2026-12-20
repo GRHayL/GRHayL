@@ -11,9 +11,9 @@
 
 ### HDF5 Helper Layer And Temporary Adapter Conversion
 
-- **Generic HDF5 helpers (`NRPyEOS_hdf5_helpers.c`, `.h`):** open named datasets on an open HDF5 handle, verify exact element counts, allocate buffers, read integer or double arrays, and close handles without knowing StellarCollapse semantics.
+- **Generic HDF5 helpers (`NRPyEOS_hdf5_helpers.c`, `.h`):** open named datasets on an open HDF5 handle, verify scalar or vector sizes and ordered field extents, allocate buffers, read integer or double arrays, and close handles without knowing StellarCollapse semantics.
 - **Reader & cleanup (`stellarcollapse/NRPyEOS_stellarcollapse.c`, `.h`):** defines the dataset-name list, initializes output to `NULL`, frees partial reads on error, reads scalar dims, `energy_shift`, optional 1-element `have_rel_cs2`, uniform increasing grid axes, and table quantities into a temporary struct freed by `NRPyEOS_stellarcollapse_free_table`.
-- **Conversion (`stellarcollapse/NRPyEOS_stellarcollapse_to_ghl.c`):** rechecks dimension/count representability, allocates the six GRHayL arrays (freeing and nulling all six on allocation failure), converts density-grid and `energy_shift` units, and maps StellarCollapse slots into `NRPyEOS_keys`. Remaining unit conversions, enthalpy tabulation, and sound-speed adjustment run in `NRPyEOS_read_table_set_EOS_params.c`. Excluded under `configure --disable-hdf5`.
+- **Conversion (`stellarcollapse/NRPyEOS_stellarcollapse_to_ghl.c`):** rechecks dimension/count representability, allocates the six GRHayL arrays (freeing and nulling all six on allocation failure), converts density-grid and `energy_shift` units, and maps StellarCollapse slots into `NRPyEOS_keys`. The derivative datasets `dedt`, `dpderho` and `dpdrhoe` supply the temperature derivative of specific energy, the pressure derivative at fixed density with respect to specific energy, and the pressure derivative at fixed specific energy with respect to density, respectively. Remaining unit conversions, enthalpy tabulation, and sound-speed adjustment run in `NRPyEOS_read_table_set_EOS_params.c`. Excluded under `configure --disable-hdf5`.
 
 Evidence (descriptive behavior): `NRPyEOS_stellarcollapse.c::NRPyEOS_stellarcollapse_read_table`; corroboration: `NRPyEOS_stellarcollapse_to_ghl.c` and `NRPyEOS_hdf5_helpers.c`.
 
@@ -54,7 +54,9 @@ Evidence (descriptive behavior): `adjust_and_clean_table.py::_repair_pressure`; 
 Evidence (descriptive behavior): `adjust_and_clean_table.py::_derivatives`.
 
 - **`munu`:** replaced by `mu_e - muhat` where the two differ by more than the producers' rounding (the LS220 shift, and at branch-switch nodes).
-- **Rest-mass reference:** with `--energy-reference remove-shift` (default), `k = 1 - energy_shift/c^2`, `rho' = k rho`, `E' = E/k`, `dedt` and `dpdrhoe` divided by `k`, `dpderho` multiplied by `k`, and `energy_shift = 0`, so `eps' > 0` and `h' > 1`; `keep-shift` uses `k = 1`. The baryon mass `m_ref` (`m_u` or `m_n`) is detected from the Euler relation with the `Y_e m_e c^2` term and written as `mass_factor = k m_ref`.
+- **Rest-mass reference:** with `--energy-reference remove-shift` (default), `k = 1 - energy_shift/c^2`, `rho' = k rho`, `E' = E/k`, `dedt` and `dpdrhoe` divided by `k`, `dpderho` multiplied by `k`, and `energy_shift = 0`, so `eps' > 0` and `h' > 1`; `keep-shift` uses `k = 1`. The baryon mass `m_ref` (`m_u` or `m_n`) is detected from the Euler relation with the `Y_e m_e c^2` term and written as `mass_factor = k m_ref`. An optional input `mass_factor` must be a hard-linked local numeric dataset with finite values and at least one entry. An unavailable least-squares slope gives JSON null and a reason. Selection still uses the median Euler spreads.
+
+Evidence (descriptive behavior): `adjust_and_clean_table.py::_baryon_mass`; corroboration: `adjust_and_clean_table.py::_read_input`.
 - **Sound speed:** `cs2 = B_p/rho'` and `gamma = B_p/P`, with bulk modulus `B = rho' dpdrhoe + (P/rho') dpderho` clipped to `[1e-14 w, (1 - 1e-12) w]` for enthalpy density `w`. The output is always Newtonian, `have_rel_cs2 = 0`, unlike the `have_rel_cs2 = 1` tables of the CompOSE converter.
 
 Evidence (descriptive behavior): `adjust_and_clean_table.py::clean`; corroboration: `tools/stellarcollapse/README.md`.

@@ -1,5 +1,5 @@
 #include "ghl_atmosphere.h"
-#include "ghl_con2prim.h"
+#include "../recovery.h"
 
 static void set_tabulated_atmosphere_guess(
       const ghl_eos_parameters *restrict eos,
@@ -110,7 +110,7 @@ void ghl_tabulated_primitive_guess_from_x(
     prims->temperature = eos->T_max;
   }
 
-  const double z = x * prims->rho * W;
+  const double z = x * cons_undens->rho;
   const double velocity_denominator = z + aux->B_squared;
   if(!isfinite(prims->rho) || !isfinite(prims->Y_e) || !isfinite(prims->eps)
      || !isfinite(prims->press) || !isfinite(prims->entropy)
@@ -128,9 +128,9 @@ void ghl_tabulated_primitive_guess_from_x(
     set_tabulated_atmosphere_guess(eos, metric_adm, cons_undens, prims);
     return;
   }
-  ghl_limit_utilde_and_compute_v(params, metric_adm, utildeU, prims);
-  if(!isfinite(prims->u0) || !isfinite(prims->vU[0]) || !isfinite(prims->vU[1])
-     || !isfinite(prims->vU[2])) {
+  bool limited;
+  if(ghl_limit_utilde_and_compute_v_checked(
+           params, metric_adm, utildeU, prims, &limited)) {
     set_tabulated_atmosphere_guess(eos, metric_adm, cons_undens, prims);
   }
 }

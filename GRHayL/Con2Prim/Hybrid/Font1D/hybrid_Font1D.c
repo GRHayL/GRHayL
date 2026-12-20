@@ -1,4 +1,4 @@
-#include "ghl_con2prim.h"
+#include "../../recovery.h"
 
 ghl_error_codes_t ghl_hybrid_Font1D_loop(
       const ghl_eos_parameters *restrict eos,
@@ -48,7 +48,7 @@ ghl_error_codes_t ghl_hybrid_Font1D_loop(
  *                 the input conservative variables; public dispatchers pass
  *                 their `cons_undens` argument here
  *
- * @param[in,out] prims pointer to ghl_primitive_quantities struct;
+ * @param[in,out] output pointer to ghl_primitive_quantities struct;
  *                      input is the initial guess for the iterative solver;
  *                      output is the primitives consistent with the
  *                      input conservatives
@@ -64,12 +64,17 @@ ghl_error_codes_t ghl_hybrid_Font1D(
       const ghl_metric_quantities *restrict metric_adm,
       const ghl_ADM_aux_quantities *restrict metric_aux,
       const ghl_conservative_quantities *restrict cons_undens,
-      ghl_primitive_quantities *restrict prims,
+      ghl_primitive_quantities *restrict output,
       ghl_con2prim_diagnostics *restrict diagnostics) {
 
   diagnostics->speed_limited = false;
 
   diagnostics->n_iter = 0;
+  if(eos->eos_type != ghl_eos_hybrid) {
+    return ghl_error_invalid_eos_type;
+  }
+  ghl_primitive_quantities candidate = *output;
+  ghl_primitive_quantities *prims = &candidate;
   if(!isfinite(cons_undens->rho) || cons_undens->rho <= 0.0) {
     return ghl_error_neg_rho;
   }
@@ -108,10 +113,6 @@ ghl_error_codes_t ghl_hybrid_Font1D(
     utU[0] = 0.0;
     utU[1] = 0.0;
     utU[2] = 0.0;
-    prims->u0 = metric_adm->lapseinv;
-    prims->vU[0] = -metric_adm->betaU[0];
-    prims->vU[1] = -metric_adm->betaU[1];
-    prims->vU[2] = -metric_adm->betaU[2];
   }
   else {
     double W0 = sqrt(SQR(hatBdotS) + SQR(cons_undens->rho));
@@ -156,20 +157,9 @@ ghl_error_codes_t ghl_hybrid_Font1D(
       return error;
     }
 
-    /**
-     * If @ref ghl_hybrid_Font1D_loop succeeds, then we compute the other
-     * primitive variables. First we compute \f$ P_\mathrm{cold} \f$,
-     * \f$ \epsilon_\mathrm{cold} \f$, and
-     *
-     * \f[
-     * \rho_\mathrm{EOS} = \mathrm{clamp}(\rho,\rho_\mathrm{min},\rho_\mathrm{max}),
-     * \qquad
-     * h_\mathrm{cold} = 1 + \epsilon_\mathrm{cold}(\rho_\mathrm{EOS})
-     * + \frac{P_\mathrm{cold}(\rho_\mathrm{EOS})}{\rho}
-     * \f]
-     */
+    // Evaluate h at the actual root, including outside runtime density bounds.
     double P_cold, eps_cold;
-    ghl_hybrid_compute_P_cold_and_eps_cold(eos, rhob, &P_cold, &eps_cold);
+    ghl_recovery_cold_curve(eos, rhob, &P_cold, &eps_cold);
     double h = 1.0 + eps_cold + P_cold / rhob;
 
     /**
@@ -209,32 +199,28 @@ ghl_error_codes_t ghl_hybrid_Font1D(
     utU[0] = fac2 * (SU[0] + fac1 * prims->BU[0]);
     utU[1] = fac2 * (SU[1] + fac1 * prims->BU[1]);
     utU[2] = fac2 * (SU[2] + fac1 * prims->BU[2]);
-    diagnostics->speed_limited
-          = ghl_limit_utilde_and_compute_v(params, metric_adm, utU, prims);
   }
-
+  ghl_error_codes_t error = ghl_limit_utilde_and_compute_v_checked(
+        params, metric_adm, utU, prims, &diagnostics->speed_limited);
+  if(error) {
+    return error;
+  }
   prims->rho = cons_undens->rho / (metric_adm->lapse * prims->u0);
-  /**
-   * The Font fix only sets the velocities. We set the remaining primitives using
-   * @ref ghl_hybrid_compute_P_cold_and_eps_cold and
-   * @ref ghl_hybrid_compute_entropy_function. The cold-EOS helper evaluates
-   * pressure and specific internal energy at the bounded EOS density while the
-   * returned density remains fixed by conservative closure:
-   *
-   * \f[
-   * \begin{aligned}
-   * \rho &= \frac{D}{\alpha u^0} \\
-   * \rho_\mathrm{EOS} &= \mathrm{clamp}(\rho,\rho_\mathrm{min},\rho_\mathrm{max}) \\
-   * (P,\epsilon) &= (P_\mathrm{cold},\epsilon_\mathrm{cold})(\rho_\mathrm{EOS})
-   * \end{aligned}
-   * \f]
-   */
-
-  ghl_hybrid_compute_P_cold_and_eps_cold(eos, prims->rho, &prims->press, &prims->eps);
+  if(!isfinite(prims->rho) || prims->rho <= 0.0) {
+    return ghl_error_neg_rho;
+  }
+  ghl_recovery_cold_curve(eos, prims->rho, &prims->press, &prims->eps);
+  if(!isfinite(prims->press) || !isfinite(prims->eps)) {
+    return ghl_error_c2p_singular;
+  }
   if(params->evolve_entropy) {
     prims->entropy = ghl_hybrid_compute_entropy_function(eos, prims->rho, prims->press);
+    if(!isfinite(prims->entropy)) {
+      return ghl_error_c2p_singular;
+    }
   }
-
+  *output = *prims;
+  diagnostics->thermodynamic_limited = false;
   diagnostics->which_routine = ghl_con2prim_id_Font1D;
   return ghl_success;
 }

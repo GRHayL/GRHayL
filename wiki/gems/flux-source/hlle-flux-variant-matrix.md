@@ -18,7 +18,7 @@ GRHayL exposes directional HLLE flux families (`hybrid`, `hybrid_entropy`, `tabu
 | `tabulated` | `ghl_calculate_HLLE_fluxes_dirn{0,1,2}_tabulated[_checked]` | `rho`, `tau`, `SD[0..2]`, `Y_e` | `Flux_Source/tabulated/make.code.defn`; `unit_test_tabulated_flux.c` (Ev: `GRHayL/Flux_Source/tabulated/make.code.defn`) |
 | `tabulated_entropy` | `ghl_calculate_HLLE_fluxes_dirn{0,1,2}_tabulated_entropy[_checked]` | `rho`, `tau`, `SD[0..2]`, `Y_e`, `entropy` | `Flux_Source/tabulated_entropy/make.code.defn`; `unit_test_tabulated_flux.c` (Ev: `GRHayL/Flux_Source/tabulated_entropy/make.code.defn`) |
 
-Only the listed fields of `cons` are written; unwritten fields retain prior values. Entropy variants read `prims_r->entropy` and `prims_l->entropy` directly.
+Only the listed fields of `cons` are written; unwritten fields retain prior values. Tabulated entropy fluxes multiply specific entropy by the face density in both transport and dissipation when `use_mass_weighted_entropy` is enabled. Hybrid uses the entropy proxy directly.
 
 ### Wave-Speed Validation, EOS Callback, And `--disable-hdf5`
 

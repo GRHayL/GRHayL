@@ -19,8 +19,9 @@ void GRHayLib_paramcheck() {
     CCTK_ERROR("Parameter max_Lorentz_factor must be finite and at least 1.");
   }
 
-  if(rho_b_atm < 0)
-    CCTK_ERROR("Parameter rho_b_atm must be set in the parameter file and be non-negative.");
+  if(!isfinite(rho_b_atm) || rho_b_atm <= 0) {
+    CCTK_ERROR("Parameter rho_b_atm must be finite and positive.");
+  }
 
   if(rho_b_min < 0 && rho_b_min != -1)
     CCTK_ERROR("Parameter rho_b_min must be non-negative.");
@@ -60,39 +61,38 @@ void GRHayLib_paramcheck() {
       }
     }
   } else if( CCTK_EQUALS(EOS_type, "Hybrid") ) {
-    if(Gamma_th < 0)
-      CCTK_ERROR("Parameter Gamma_th must be set in the parameter file and be non-negative.");
-
-    if(Gamma_ppoly_in[0] < 0)
-      CCTK_ERROR("Parameter Gamma_ppoly_in[0] must be set in the parameter file and be non-negative.");
-
-    if(k_ppoly0 < 0)
-      CCTK_ERROR("Parameter k_ppoly0 must be set in the parameter file and be non-negative.");
-
-    if(neos > 1) {
-      if(rho_ppoly_in[0] < 0)
-        CCTK_ERROR("Parameter rho_ppoly_in[0] must be set in the parameter file and be non-negative.");
-
-      for(int i=1; i<neos-1; i++) {
-        if(Gamma_ppoly_in[i] < 0)
-          CCTK_VERROR("Parameter Gamma_ppoly_in[%d] must be set in the parameter file and be non-negative.", i);
-
-        if(rho_ppoly_in[i] < 0)
-          CCTK_VERROR("Parameter rho_ppoly_in[%d] must be set in the parameter file and be non-negative.", i);
+    if(neos < 1 || neos > MAX_EOS_PARAMS) {
+      CCTK_ERROR("Invalid number of polytropic pieces.");
+    }
+    if(!isfinite(Gamma_th) || Gamma_th <= 1) {
+      CCTK_ERROR("Gamma_th must be finite and greater than one.");
+    }
+    if(!isfinite(k_ppoly0) || k_ppoly0 <= 0) {
+      CCTK_ERROR("k_ppoly0 must be finite and positive.");
+    }
+    for(int i = 0; i < neos; i++) {
+      const double gamma = Gamma_ppoly_in[i];
+      if(!isfinite(gamma) || gamma <= 0 || gamma == 1 || (i == 0 && gamma < 1)) {
+        CCTK_VERROR("Invalid cold exponent Gamma_ppoly_in[%d].", i);
       }
-      if(Gamma_ppoly_in[neos-1] < 0)
-        CCTK_VERROR("Parameter Gamma_ppoly_in[%d] must be set in the parameter file and be non-negative.", neos-1);
+      if(i < neos - 1
+         && (!isfinite(rho_ppoly_in[i]) || rho_ppoly_in[i] <= 0
+             || (i > 0 && rho_ppoly_in[i] <= rho_ppoly_in[i - 1]))) {
+        CCTK_VERROR("Invalid density breakpoint rho_ppoly_in[%d].", i);
+      }
     }
 
     if((CCTK_EQUALS(con2prim_routine, "Noble1D_entropy")
-        || CCTK_EQUALS(con2prim_routine, "Noble1D_entropy2"))
+        || CCTK_EQUALS(con2prim_routine, "Noble1D_entropy2")
+        || CCTK_EQUALS(con2prim_routine, "Palenzuela1D_entropy"))
        && (neos != 1 || Gamma_th != Gamma_ppoly_in[0])) {
       CCTK_VERROR("%s requires neos=1 and Gamma_th=Gamma_ppoly_in[0].",
                   con2prim_routine);
     }
     for(int i = 0; i < 3; i++) {
       if((CCTK_EQUALS(con2prim_backup_routines[i], "Noble1D_entropy")
-          || CCTK_EQUALS(con2prim_backup_routines[i], "Noble1D_entropy2"))
+          || CCTK_EQUALS(con2prim_backup_routines[i], "Noble1D_entropy2")
+          || CCTK_EQUALS(con2prim_backup_routines[i], "Palenzuela1D_entropy"))
          && (neos != 1 || Gamma_th != Gamma_ppoly_in[0])) {
         CCTK_VERROR(
               "con2prim_backup_routines[%d] = %s requires "
@@ -130,8 +130,8 @@ void GRHayLib_paramcheck() {
 
     if(T_atm == -1)
       CCTK_ERROR("Parameter T_atm must be set in the parameter file");
-    else if(T_atm < 0)
-      CCTK_ERROR("Parameter T_atm must be non-negative.");
+    else if(!(T_atm > 0))
+      CCTK_ERROR("Parameter T_atm must be positive.");
 
     if(T_min < 0 && T_min != -1)
       CCTK_ERROR("Parameter T_min must be non-negative.");
@@ -251,6 +251,7 @@ void GRHayLib_initialize(CCTK_ARGUMENTS) {
           Y_e_atm, Y_e_min, Y_e_max,
           T_atm, T_min, T_max,
           ghl_eos));
+    ghl_eos->use_mass_weighted_entropy = use_mass_weighted_entropy;
   } else if (CCTK_EQUALS(EOS_type, "")) {
     CCTK_VERROR("GRHayLib parameter EOS_type is unset. Please set an EOS type.");
   } else {

@@ -123,7 +123,7 @@ def _validate_dataset(group, name, shapes, kinds):
     if not isinstance(value, h5py.Dataset):
         raise CleaningError(f"HDF5 object /{name} is not a dataset")
     _require_local_storage(value)
-    if value.shape not in shapes:
+    if shapes is not None and value.shape not in shapes:
         raise CleaningError(f"HDF5 dataset /{name} has shape {value.shape}, expected one of {shapes}")
     if value.dtype.kind not in kinds:
         raise CleaningError(f"HDF5 dataset /{name} has unsupported type {value.dtype}")
@@ -214,9 +214,14 @@ def _read_input(h5):
             raise CleaningError("have_rel_cs2 must be 0 or 1")
     mass_factor_in = None
     if "mass_factor" in h5:
-        _require_hard_link(h5, "mass_factor")
-        if isinstance(h5["mass_factor"], h5py.Dataset) and h5["mass_factor"].dtype.kind in "iuf":
-            mass_factor_in = np.asarray(h5["mass_factor"][()], dtype=np.float64).ravel().tolist()
+        mass = _validate_dataset(h5, "mass_factor", None, "iuf")
+        if not mass.size:
+            raise CleaningError("HDF5 dataset /mass_factor must be nonempty")
+        with np.errstate(over="ignore", invalid="ignore"):
+            values = np.asarray(mass[()], dtype=np.float64).ravel()
+        if not np.all(np.isfinite(values)):
+            raise CleaningError("HDF5 dataset /mass_factor must contain finite values")
+        mass_factor_in = values.tolist()
 
     shape = (n_ye, n_t, n_rho)
     fields = {}
@@ -920,13 +925,26 @@ def _baryon_mass(table):
     for name, mass in (("m_u", M_U_MEV), ("m_n", M_N_MEV)):
         residual = _euler_residual(terms, mass)
         scale = mass * np.abs(eps_over_c2) + mass * p_over_rhoc2 + np.abs(ts) + np.abs(chemical) + ye * M_E_MEV
+        if not np.all(np.isfinite(scale) & (scale > 0.0)) or not np.all(np.isfinite(residual)):
+            raise CleaningError(f"Cannot determine baryon mass from the Euler residual for {name}")
         spreads[name] = float(np.median(np.abs(residual - np.median(residual)) / scale))
+        if not math.isfinite(spreads[name]):
+            raise CleaningError(f"Euler spread for {name} is undefined")
     detected = "m_u" if spreads["m_u"] <= spreads["m_n"] else "m_n"
     x = np.broadcast_to(eps_over_c2 + p_over_rhoc2, ts.shape).ravel()
-    y = np.broadcast_to(ts + chemical - ye * M_E_MEV, ts.shape).ravel()
-    xc = x - np.mean(x)
-    least_squares = float(np.dot(xc, y - np.mean(y)) / np.dot(xc, xc))
-    return detected, spreads, least_squares
+    # A rounded mean can differ from every copy of a constant value.
+    if np.min(x) == np.max(x):
+        return detected, spreads, None, "constant Euler predictor"
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore", under="ignore"):
+        xc = x - np.mean(x)
+        norm = np.dot(xc, xc)
+        if not np.isfinite(norm) or norm <= 0.0:
+            return detected, spreads, None, "invalid centered sum of squares"
+        y = np.broadcast_to(ts + chemical - ye * M_E_MEV, ts.shape).ravel()
+        least_squares = float(np.dot(xc, y - np.mean(y)) / norm)
+    if not math.isfinite(least_squares):
+        return detected, spreads, None, "nonfinite least-squares slope"
+    return detected, spreads, least_squares, None
 
 
 # ---------------------------------------------------------------------------
@@ -1325,6 +1343,10 @@ def _reference_checks(view, reference, report, clamp_counts):
     )
     if diagnostics != record["recorded_only"]["output"]:
         mismatches["recorded_only_output"] = "differs from the written table"
+    if record["mass_factor_input"] != source["mass_factor_in"]:
+        mismatches["mass_factor_input"] = "differs from the input table"
+    if record["baryon_mass"] != reference["baryon_mass"]:
+        mismatches["baryon_mass"] = "differs from the input Euler analysis"
     mass_ok = abs(view["mass_factor"][0] - k * reference["m_ref"]) <= 2.0 * EPS * k * reference["m_ref"]
     if not mass_ok:
         mismatches["mass_factor"] = [float(view["mass_factor"][0]), k * reference["m_ref"]]
@@ -1447,7 +1469,7 @@ def _input_view(table):
 
 def _input_record(table, m_ref_override, energy_reference):
     fields = table["fields"]
-    detected, spreads, least_squares = _baryon_mass(table)
+    detected, spreads, least_squares, reason = _baryon_mass(table)
     detected_mev = M_U_MEV if detected == "m_u" else M_N_MEV
     m_ref = detected_mev if m_ref_override is None else m_ref_override
     keep_shift = energy_reference == "keep-shift"
@@ -1463,6 +1485,7 @@ def _input_record(table, m_ref_override, energy_reference):
             "euler_spread_m_u": spreads["m_u"],
             "euler_spread_m_n": spreads["m_n"],
             "least_squares_mev": least_squares,
+            "least_squares_unavailable_reason": reason,
         },
         "relations_input": _relation_residuals(
             table, table["logrho"], fields["logenergy"], table["energy_shift"],
@@ -1742,6 +1765,7 @@ def clean(input_path, output_path=None, energy_reference="remove-shift", baryon_
                 **{name: branch for name in BRANCH_FIELDS},
             },
             "record": stored_manifest,
+            "baryon_mass": record["baryon_mass"],
             "copied_mismatch": copied_mismatch,
             "copied_names": copied_names,
         }

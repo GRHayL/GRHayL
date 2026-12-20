@@ -75,7 +75,7 @@ ghl_error_codes_t ghl_hybrid_Noble2D(
   }
 
   gnr_out[1] = fabs(ghl_vsq_calc(&harm_aux, gnr_out[0]));
-  gnr_out[1] = (gnr_out[1] > 1.0) ? (1.0 - 1.e-15) : gnr_out[1];
+  gnr_out[1] = (gnr_out[1] > GHL_NOBLE_VSQ_MAX) ? (GHL_NOBLE_VSQ_MAX) : gnr_out[1];
 
   // To be consistent with entropy variants, unused argument 0.0 is needed
   const ghl_error_codes_t retval = ghl_general_newton_raphson(
@@ -87,23 +87,23 @@ ghl_error_codes_t ghl_hybrid_Noble2D(
   if(retval != 0) {
     return retval;
   }
-  else if(Z <= 0. || Z > 1e20) {
-    return ghl_error_invalid_Z;
-  }
 
-  // Validation bounds v^2 to [0,1]; the final residual rejects the singular
-  // derivative at exactly 1, so successful recovery already has 0 <= v^2 < 1.
   const double vsq = gnr_out[1];
 
   // Recover the primitive variables from the scalars and conserved variables:
-  diagnostics->speed_limited = ghl_finalize_Noble(
-        params, eos, metric_adm, metric_aux, cons_undens, &harm_aux, Z, vsq, prims);
+  const ghl_error_codes_t final_error = ghl_finalize_Noble(
+        params, eos, metric_adm, metric_aux, cons_undens, &harm_aux, Z, vsq, prims,
+        &diagnostics->speed_limited);
+  if(final_error) {
+    return final_error;
+  }
   if(!ghl_Noble_pressure_is_valid(prims->press)) {
     return ghl_error_neg_pressure;
   }
 
   /* Done! */
   diagnostics->n_iter = harm_aux.n_iter;
+  diagnostics->thermodynamic_limited = false;
   diagnostics->which_routine = ghl_con2prim_id_Noble2D;
   return ghl_success;
 }

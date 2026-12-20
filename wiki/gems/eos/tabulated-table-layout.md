@@ -5,7 +5,7 @@
 
 ## Summary
 
-GRHayL loads HDF5 nuclear EOS tables via `ghl_eos_table_stellarcollapse`, validating grid dimensions, dataset element counts, uniform strictly increasing axes, and index representability before converting to code units, tabulating derived enthalpy (`table_logh`), and adjusting relativistic sound speed. Live tabulated `ghl_eos_parameters` objects must be freed via `NRPyEOS_free_memory` before reinitialization.
+GRHayL loads HDF5 nuclear EOS tables via `ghl_eos_table_stellarcollapse`, validating grid dimensions, dataset shapes and field values, uniform strictly increasing axes, and index representability before converting to code units, tabulating derived enthalpy (`table_logh`), and adjusting relativistic sound speed. Live tabulated `ghl_eos_parameters` objects must be freed via `NRPyEOS_free_memory` before reinitialization.
 
 ## Detail
 
@@ -16,7 +16,8 @@ GRHayL loads HDF5 nuclear EOS tables via `ghl_eos_table_stellarcollapse`, valida
 1. **Dispatch & read:** `NRPyEOS_read_table_set_EOS_params` (`NRPyEOS_read_table_set_EOS_params.c`) verifies `ghl_eos_tabulated`, dispatches `ghl_eos_table_stellarcollapse` to `NRPyEOS_stellarcollapse_read_table`, converts via `NRPyEOS_stellarcollapse_to_ghl`, and frees the temporary adapter struct.
 2. **Loader acceptance checks:**
    - Every grid dimension is `>= 2`; total point product fits both `INT_MAX / NRPyEOS_ntablekeys` and `SIZE_MAX / sizeof(double) / NRPyEOS_ntablekeys`.
-   - Every HDF5 read matches its exact element count (`1` for scalar dims, `energy_shift`, and optional `have_rel_cs2`; nonempty for axis and table arrays).
+   - Scalar metadata may use a length-one vector. Axes are vectors. Fields require shape `(N_Ye,N_T,N_rho)` with density varying fastest. Equal extents cannot distinguish an axis permutation.
+   - The adapter requires finite `energy_shift` and finite input fields except for `cs2` and diagnostic `gamma`. It counts and warns about nonfinite `gamma`. Pressure, shifted energy and enthalpy must be finite and positive in code units. The converted derivatives must be finite, with no sign condition.
    - Stored axes and code-unit transforms are finite, strictly increasing, and uniform within `1e-8` cell-index units of the first interval (`check_axis`).
    - Derived physical endpoints, inverse spacings, and their products remain finite and positive (checked inline in `NRPyEOS_read_table_set_EOS_params`), and biased integer index expressions at the first and last nodes stay representable (`validate_biased_axis`), before publication.
 3. **Post-read processing:** converts pressure, specific energy, sound speed, and derivatives to code units; populates `table_eps` by exponentiating the shifted code-unit `NRPyEOS_eps_key` entries of `table_all` (`NRPyEOS_eps_key + NRPyEOS_ntablekeys * i`, retaining `energy_shift`); computes derived enthalpy via `NRPyEOS_tabulate_enthalpy_checked` (`NRPyEOS_tabulate_enthalpy.c`, subtracting `energy_shift` and rejecting nonpositive/nonfinite `h`); runs `NRPyEOS_tabulated_adjust_sound_speed` (converting non-relativistic `cs2` using enthalpy when `have_rel_cs2` is absent/0, counting nonfinite/superluminal/negative values, and clamping only when `clean_sound_speed` is true); and stores table min/max bounds (subtracting `energy_shift` for `table_eps_min` and `table_eps_max`).
@@ -26,8 +27,6 @@ Evidence (descriptive behavior): `NRPyEOS_read_table_set_EOS_params.c::NRPyEOS_r
 Evidence (descriptive behavior): `NRPyEOS_stellarcollapse.c::check_axis`; corroboration: `NRPyEOS_read_table_set_EOS_params.c::validate_biased_axis`.
 
 ### Memory Allocation, Cleanup, And `GHL_DISABLE_HDF5`
-
-Claim status: contested; contradiction: CONTR-0010. See [CONTR-0010](../../contradictions.md#contr-0010).
 
 - **Fresh-destination precondition & transactional failure:** `ghl_initialize_tabulated_eos` (also reached through `ghl_initialize_tabulated_eos_functions_and_params`) requires a destination with no live table/NN allocations (bytes need not be pre-zeroed). Success transfers all six table arrays (`table_logrho`, `table_logT`, `table_Y_e`, `table_all`, `table_eps`, `table_logh`) and optional `c2p_nn`; failure frees the candidate and publishes an empty `ghl_eos_tabulated` aggregate with null pointers and zero dimensions.
 - **`NRPyEOS_free_memory` (`NRPyEOS_free_memory.c`):** frees and nulls all six table arrays, cached beta-equilibrium arrays (via `NRPyEOS_tabulated_free_beq_quantities`), and `eos->c2p_nn` (via `ghl_c2p_nn_free`). Repeatable on successful, failed-empty, cleaned, or zero-initialized structs; does not free the outer struct or make uninitialized garbage safe. Call before reinitializing or switching EOS families.
@@ -51,4 +50,3 @@ Evidence (descriptive behavior): `NRPyEOS_free_memory.c::NRPyEOS_free_memory`; c
 - Depends on: [EOS Initialization And Dispatch](initialization-and-dispatch.md)
 - Implements: [StellarCollapse Table Adapter](stellarcollapse-table-adapter.md)
 - See also: [Tabulated Interpolation And Bounds](tabulated-interpolation-and-bounds.md)
-- See also: [Contradictions](../../contradictions.md#contr-0010)

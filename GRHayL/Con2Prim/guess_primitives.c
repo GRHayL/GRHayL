@@ -1,4 +1,4 @@
-#include "ghl_con2prim.h"
+#include "recovery.h"
 
 /**
  * @ingroup c2p_guess
@@ -53,7 +53,17 @@ static void ghl_guess_primitives_hybrid_simple(
   prims->vU[2] = -metric_adm->betaU[2];
 
   // Compute remaining primitives
-  ghl_hybrid_compute_P_cold_and_eps_cold(eos, prims->rho, &prims->press, &prims->eps);
+  if(!isfinite(prims->rho) || prims->rho <= 0.0) {
+    prims->rho = eos->rho_atm;
+  }
+  if(eos->eos_type == ghl_eos_simple) {
+    prims->rho = ghl_clamp(prims->rho, eos->rho_min, eos->rho_max);
+    prims->press = ghl_clamp(eos->press_atm, eos->press_min, eos->press_max);
+    prims->eps = prims->press / ((eos->Gamma_th - 1.0) * prims->rho);
+  }
+  else {
+    ghl_recovery_cold_curve(eos, prims->rho, &prims->press, &prims->eps);
+  }
 }
 
 /**
@@ -94,9 +104,10 @@ static void ghl_guess_primitives_tabulated(
 
   ghl_tabulated_primitive_guess_aux aux = { 0 };
   double x = NAN;
-  if(isfinite(cons_undens->rho) && cons_undens->rho > 0.0) {
-    ghl_tabulated_compute_primitive_guess_auxiliaries(
-          metric_adm, cons_undens, prims, &aux);
+  ghl_conservative_quantities local = *cons_undens;
+  ghl_con2prim_diagnostics ignored = { 0 };
+  if(!ghl_prepare_1D_conservatives(
+           eos, metric_adm, prims, true, &local, &aux, &ignored)) {
 
     // Compute the lower bound of the x variable, Eq. (35) of 1712.07538
     x = 1.0 + aux.q - aux.s;

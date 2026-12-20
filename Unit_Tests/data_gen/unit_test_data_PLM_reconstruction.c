@@ -60,4 +60,9 @@ int main(int argc, char **argv) {
   }
   fclose(outfile);
   fclose(outpert);
+
+  free(var);
+  free(var_r);
+  free(var_l);
+  free(varpert);
 }

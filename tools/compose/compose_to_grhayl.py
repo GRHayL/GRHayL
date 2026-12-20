@@ -305,37 +305,36 @@ def _project_composition(raw, heavy_charge_fraction, ye):
         np.full(point_count, 0.5), q_flat,
     )
 
+    roundoff = 64.0 * np.finfo(np.float64).eps
     for support_size in range(2, 5):
         for support in itertools.combinations(range(4), support_size):
-            sum_charge = sum(charge_coefficients[index] for index in support)
-            sum_charge_squared = sum(charge_coefficients[index] ** 2 for index in support)
-            determinant = support_size * sum_charge_squared - sum_charge ** 2
-            nonsingular = determinant > 64.0 * np.finfo(np.float64).eps
-            if not np.any(nonsingular):
-                continue
-
-            raw_mass = sum(raw_flat[index] for index in support)
-            raw_charge = sum(charge_coefficients[index] * raw_flat[index] for index in support)
-            mass_residual = raw_mass - 1.0
-            charge_residual = raw_charge - ye_flat
-            lambda_mass = np.zeros(point_count)
-            lambda_charge = np.zeros(point_count)
-            lambda_mass[nonsingular] = (
-                mass_residual[nonsingular] * sum_charge_squared[nonsingular]
-                - charge_residual[nonsingular] * sum_charge[nonsingular]
-            ) / determinant[nonsingular]
-            lambda_charge[nonsingular] = (
-                support_size * charge_residual[nonsingular]
-                - sum_charge[nonsingular] * mass_residual[nonsingular]
-            ) / determinant[nonsingular]
-
             candidate = np.zeros_like(raw_flat)
-            feasible = nonsingular.copy()
-            for index in support:
-                values = raw_flat[index] - lambda_mass - charge_coefficients[index] * lambda_charge
-                candidate[index] = values
-                feasible &= values >= 0.0
-            candidate[candidate < 0.0] = 0.0
+            if len(support) == 2:
+                # Direct solution avoids squaring a small charge difference.
+                # Equal charges are covered by the larger supports below.
+                i, j = support
+                a, b = charge_coefficients[i], charge_coefficients[j]
+                feasible = (a != b) & (np.minimum(a, b) <= ye_flat) & (ye_flat <= np.maximum(a, b))
+                np.divide(ye_flat - b, a - b, out=candidate[i], where=feasible)
+                candidate[j] = 1.0 - candidate[i]
+                feasible &= (candidate[i] >= 0.0) & (candidate[i] <= 1.0)
+            else:
+                # Any three species span at least half a unit of charge.
+                sum_charge = sum(charge_coefficients[index] for index in support)
+                sum_charge_squared = sum(charge_coefficients[index] ** 2 for index in support)
+                determinant = support_size * sum_charge_squared - sum_charge ** 2
+                mass_residual = sum(raw_flat[index] for index in support) - 1.0
+                charge_residual = sum(charge_coefficients[index] * raw_flat[index] for index in support) - ye_flat
+                lambda_mass = (mass_residual * sum_charge_squared - charge_residual * sum_charge) / determinant
+                lambda_charge = (support_size * charge_residual - sum_charge * mass_residual) / determinant
+                for index in support:
+                    candidate[index] = raw_flat[index] - lambda_mass - charge_coefficients[index] * lambda_charge
+                feasible = np.all((candidate >= -roundoff) & (candidate <= 1.0 + roundoff), axis=0)
+                np.clip(candidate, 0.0, 1.0, out=candidate)
+
+            feasible &= np.abs(np.sum(candidate, axis=0) - 1.0) <= NODE_CLOSURE_TOLERANCE
+            charge = candidate[1] + 0.5 * candidate[2] + q_flat * candidate[3]
+            feasible &= np.abs(charge - ye_flat) <= NODE_CLOSURE_TOLERANCE
             cost = np.sum((candidate - raw_flat) ** 2, axis=0)
             update = feasible & (cost < best_cost)
             best[:, update] = candidate[:, update]
@@ -697,23 +696,22 @@ def _regularize_plane(raw, rho, temperature, ye_value, energy_shift, profile):
     zbar = np.where(absent, 0.0, zbar_clipped)
     xh = abar_raw * heavy_number_fraction
     composition_raw = np.stack((raw["xn"], raw["xp"], 4.0 * raw["alpha_number_fraction"], xh), axis=0)
-    projected = _project_composition(
-        composition_raw,
-        zbar / abar,
-        np.full(shape, ye_value, dtype=np.float64),
-    )
+    present = ~absent
+    if np.any(present & (abar == 1.0) & (zbar == 0.0)):
+        raise ConversionError("present heavy nucleus would use the absent-heavy sentinel")
+    projected = np.empty_like(composition_raw)
+    if np.any(present):
+        q = zbar[present] / abar[present]
+        projected[:, present] = _project_composition(composition_raw[:, present], q, np.full_like(q, ye_value))
     if np.any(absent):
         alpha_absent = np.clip(
-            (
-                1.0 - composition_raw[0] - composition_raw[1]
-                + 2.0 * composition_raw[2]
-            ) / 3.0,
+            (1.0 - composition_raw[0, absent] - composition_raw[1, absent] + 2.0 * composition_raw[2, absent]) / 3.0,
             0.0,
-            2.0 * np.minimum(ye_value, 1.0 - ye_value),
+            2.0 * min(ye_value, 1.0 - ye_value),
         )
-        projected[2, absent] = alpha_absent[absent]
-        projected[1, absent] = ye_value - 0.5 * alpha_absent[absent]
-        projected[0, absent] = 1.0 - ye_value - 0.5 * alpha_absent[absent]
+        projected[2, absent] = alpha_absent
+        projected[1, absent] = ye_value - 0.5 * alpha_absent
+        projected[0, absent] = 1.0 - ye_value - 0.5 * alpha_absent
         projected[3, absent] = 0.0
 
     mu_n = raw["mu_b"] + profile.m_n_mev - profile.m_ref_mu_mev

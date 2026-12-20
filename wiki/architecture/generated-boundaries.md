@@ -34,11 +34,9 @@ Evidence (descriptive behavior): `Doxyfile::OUTPUT_DIRECTORY`; corroboration: `D
 
 | Generator / path | Output paths | Cleanup & safety boundary |
 | --- | --- | --- |
-| `configure`, then `make` | `configure` writes `Makefile`, `<builddir>/` (default `build/`; `.check`, header symlinks), `test/`, and `test/data_gen/`; `make` adds objects and `<builddir>/lib/libghl*` | `make clean` deletes library objects/libs and normal test binaries/helper objects while keeping `TEXEOBJS` and `data_gen` files; `make realclean` removes `<builddir>/` (default `build/`), `test/`, and `Makefile`; neither removes downloaded root data files. (Ev: `configure::realclean`) |
-| `generate_makefile.sh` | `Makefile` only (broken); its recipes target `build/` object directories and `lib/libgrhayl.a` | Emits GRHayLib source and invalid `-I./include`; reproduce only in a disposable checkout and never run `make`. (Ev: `generate_makefile.sh::libgrhayl.a`) |
+| `configure`, then `make` | `configure` writes `Makefile`, `<builddir>/` (default `build/`; `.check`, header symlinks), `test/`, and `test/data_gen/`; `make` adds objects and `<builddir>/lib/libghl*` | `make clean` removes the configured library, test and generator binaries and their objects; `make realclean` removes `<builddir>/` (default `build/`), `test/`, and `Makefile`; neither removes downloaded root data files. (Ev: `configure::realclean`) |
+| `generate_makefile.sh` then `make`, or `make libgrhayl` after `configure` | Same configuration files and object paths as above. The archive is `lib/libgrhayl.a` even with a custom build directory. | `make clean` also removes the archive and its temporary file. `make veryclean` is an alias for `clean`. Both keep `lib/` and the configuration. (Ev: `configure::veryclean`) |
 | `implementations/GRHayLib/src/` | Tracked `make.code.defn` + symlinks to `GRHayL/` modules and `GRHayL/include` | Repository inputs, not generated copies; see [GRHayLib Cactus Build](../implementations/grhaylib-cactus-build.md). (Ev: `implementations/GRHayLib/src/make.code.defn::SUBDIRS`) |
-
-Claim status: contested; contradiction: CONTR-0002. See [CONTR-0002](../contradictions.md#contr-0002).
 
 ### Test Binaries, Downloaded Data, And Sample Tables
 
@@ -53,8 +51,8 @@ Claim status: contested; contradiction: CONTR-0002. See [CONTR-0002](../contradi
 
 - [Doxyfile](../../Doxyfile) - `INPUT`, `EXCLUDE`, `EXCLUDE_PATTERNS`, `USE_MDFILE_AS_MAINPAGE`, `OUTPUT_DIRECTORY`
 - [DoxygenLayout.xml](../../DoxygenLayout.xml) - auto-parsed Doxygen layout file
+- [generate_makefile.sh](../../generate_makefile.sh) - static build entry point
 - [configure](../../configure) - generated build tree, `clean`, and `realclean` targets
-- [generate_makefile.sh](../../generate_makefile.sh) - broken legacy static `Makefile` generator
 - [implementations/GRHayLib/src/make.code.defn](../../implementations/GRHayLib/src/make.code.defn) - Cactus thorn `SUBDIRS` manifest
 
 ## See Also

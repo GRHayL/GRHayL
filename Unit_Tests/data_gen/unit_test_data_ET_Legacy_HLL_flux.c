@@ -123,4 +123,17 @@ int main(int argc, char **argv) {
     fwrite(cmax[coord], sizeof(double), arraylength, outfile);
   }
   fclose(outfile);
+
+  free(phi_bssn);
+  for(int i = 0; i < 3; i++) {
+    free(cmin[i]);
+    free(cmax[i]);
+    free(vrr[i]);
+    free(vrl[i]);
+    free(vlr[i]);
+    free(vll[i]);
+    free(Br[i]);
+    free(Bl[i]);
+    free(A_rhs[i]);
+  }
 }

@@ -528,6 +528,17 @@ input was already relabeled by the first version of this script; replace it by
 the producer's raw table (see Input). Give `--baryon-mass-mev` only for a
 producer whose baryon mass is neither `m_u` nor `m_n`.
 
+The optional fit uses the centered predictor, omitting the constant one.
+For a constant predictor, an unusable centered sum of squares or a nonfinite
+slope, `baryon_mass.least_squares_mev` is JSON null and
+`least_squares_unavailable_reason` explains why. The reason is null for a
+finite fit. The median Euler spreads determine the mass independently.
+An undefined spread stops cleaning.
+
+Both `--check` and cleaning require any input `mass_factor` to be a hard-linked,
+nonempty real numeric dataset stored locally with finite float64 values.
+The report records its flattened values or null when absent.
+
 The output gets a root dataset `mass_factor = k * m_ref` (MeV, float64, shape
 `(1,)`) as provenance; no reader of this table layout uses it. NRPyLeakage
 computes the baryon number density as `N_A * rho_cgs`, that is with `m_u`. On a
@@ -635,7 +646,7 @@ passes (G12 only reports):
 | G8 | every transformed field equals its closed form to `4 eps_mach` relative (one multiply or divide, the rounding of `k`, and the `log10 k` addition, doubled for the library `log10`) |
 | G9 | every field outside its change set, and every copied object, bitwise equal to the transformed input (`cs2`, `gamma` exempt) |
 | G10 | `h > 1` (`remove-shift`) or `h > 0` (`keep-shift`) |
-| G11 | every count in the record (change sets, blocks, per-row counts, clamps, branch switches) and both halves of the recorded-only diagnostics equal those recomputed from the input and the written table; the derivative defect sets and the top-row test equal those recomputed from the input, and every changed derivative lies inside them (a recomputed value may equal the stored one bitwise); the branch-switch fields equal the branch switches recomputed from the input, the filled energy before the rest-mass transform (tied to the written energy by G8) and the written entropy; `mass_factor = k m_ref` to `2 eps_mach`; the copied-object list matches the file |
+| G11 | every count in the record (change sets, blocks, per-row counts, clamps, branch switches) and both halves of the recorded-only diagnostics equal those recomputed from the input and the written table; the derivative defect sets and the top-row test equal those recomputed from the input, and every changed derivative lies inside them (a recomputed value may equal the stored one bitwise); the branch-switch fields equal the branch switches recomputed from the input, the filled energy before the rest-mass transform (tied to the written energy by G8) and the written entropy; `mass_factor = k m_ref` to `2 eps_mach`; the input mass factor and baryon-mass analysis match the stored report, and the copied-object list matches the file |
 | G12 | reports non-increasing loaded `ln P` and decreasing or tied loaded `ln h` intervals. Rounding can leave `ln h` ties even with `--repair-pressure`. These ties do not fail validation. |
 
 With `--repair-pressure`, G11 repeats the temperature fit and density

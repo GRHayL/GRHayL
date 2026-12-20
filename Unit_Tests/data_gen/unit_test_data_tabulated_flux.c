@@ -20,7 +20,6 @@ int main(int argc, char **argv) {
   ghl_eos_parameters eos = { 0 };
   eos.eos_type = ghl_eos_tabulated;
   eos.table_type = ghl_eos_table_stellarcollapse;
-  eos.clean_sound_speed = true;
   ghl_error_codes_t error = ghl_initialize_tabulated_eos_functions_and_params(
         tablepath,
         rho_b_min, rho_b_min, rho_b_max,
@@ -440,4 +439,5 @@ int main(int argc, char **argv) {
   free(rho_star_flux); free(tau_flux); free(Y_e_flux);
   free(S_x_flux); free(S_y_flux); free(S_z_flux);
   free(ent_flux);
+  ghl_tabulated_free_memory(&eos);
 }

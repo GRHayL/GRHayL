@@ -12,9 +12,9 @@
 ### Public API, Sign Convention, And EOS Callback Mutation
 
 `GRHayL/include/ghl_flux_source.h` declares legacy and `_checked` pairs for `dirn0`, `dirn1`, and `dirn2` (built by `GRHayL/Flux_Source/make.code.defn`, generated from `generate_flux_source.py`). Each takes reconstructed face states `prims_r` and `prims_l`, `eos`, `metric_face`, and output pointers `cmin_dirn*`, `cmax_dirn*`:
-- **Sign convention:** `cmin` is a **non-negative** left-going speed magnitude (the negated minimum of `0` and the left-going roots), not a signed minimum eigenvalue. Branch-free expressions can leave tiny negative roundoff residues that HLLE kernels floor to `0` within tolerance. A negative characteristic discriminant is clipped to `0` without returning an error (`docs/raw/Flux_Source.dox`).
-- **Preconditions:** Supply finite ADM geometry with positive lapse, finite physical primitives with rescaled `BU` and initialized positive `u0`, and usable EOS enthalpy/sound speed. `_checked` propagates EOS errors only; it does not validate input physics or output finiteness.
-- **Mutable primitive arguments:** Both states call global `ghl_compute_h_and_cs2`. Production tabulated dispatch clamps `rho`, `Y_e`, and `temperature` to configured EOS bounds and recomputes `press` and `eps` in place ([Tabulated Interpolation And Bounds](../eos/tabulated-interpolation-and-bounds.md)). On error, `_checked` leaves `cmin`/`cmax` unchanged while retaining any primitive mutation from the first or failing callback—pass copies if face states must remain immutable.
+- The returned magnitudes bound left-going and right-going waves. The solver evaluates the fast-wave quadratic in the normal frame and transforms the roots to coordinate speeds. Only a negative discriminant consistent with roundoff can be set to zero.
+- Supply a positive definite spatial metric, positive lapse, normalized future-directed velocity, rescaled `BU`, positive enthalpy density and causal squared sound speed. The checked routine rejects invalid wave speeds. If the sum cannot be inverted, the coordinate light cone provides bounds for a stationary pressureless face.
+- **Mutable primitive arguments:** Both states call global `ghl_compute_h_and_cs2`. Hybrid can [project the face onto the cold curve](../eos/hybrid-piecewise-polytrope.md). Production tabulated dispatch clamps `rho`, `Y_e`, and `temperature` to configured EOS bounds and recomputes `press` and `eps` in place ([Tabulated Interpolation And Bounds](../eos/tabulated-interpolation-and-bounds.md)). On error, `_checked` leaves `cmin`/`cmax` unchanged while retaining any primitive mutation from the first or failing callback—pass copies if face states must remain immutable.
 
 Evidence (descriptive behavior): `ghl_flux_source.h::ghl_calculate_characteristic_speed_dirn0_checked`; corroboration: `ghl_calculate_characteristic_speed_dirn0.c`.
 
@@ -22,7 +22,7 @@ Evidence (descriptive behavior): `ghl_flux_source.h::ghl_calculate_characteristi
 
 `ghl_HLL_vars` in `GRHayL/include/ghl_induction.h` expects `c1_min`, `c1_max`, `c2_min`, `c2_max` under this direction/sign convention, but no repository test feeds Flux_Source characteristic-speed outputs into Induction HLL routines (Induction HLL generators fill random signed speeds).
 
-- `unit_test_ET_Legacy_flux_source.c` calls all three legacy speed wrappers with a test-local `compute_h_and_cs2` callback.
+- The ET-Legacy replay reconstructs the original characteristic speeds locally because its synthetic four-velocities can violate normalization. The Hybrid test exercises the production routines at rest, including both limits of the sound speed.
 - `unit_test_hybrid_flux.c` and `unit_test_tabulated_flux.c` replay precomputed speed arrays from generators, while `unit_test_hybrid_flux.c` additionally injects first- and second-callback failures into every `_checked` speed direction to verify unchanged outputs.
 - `unit_test_tabulated_eos_compose.c` validates analytic magnetized speed bounds in all three directions and, in direction 0 only, table-bound clamping of `rho`, `Y_e`, and `temperature` with finite `press` and `eps`.
 
@@ -32,7 +32,8 @@ Evidence (descriptive behavior): `unit_test_hybrid_flux.c`; corroboration: `unit
 
 - [GRHayL/include/ghl_flux_source.h](../../../GRHayL/include/ghl_flux_source.h) - legacy and `_checked` speed declarations
 - [GRHayL/Flux_Source/make.code.defn](../../../GRHayL/Flux_Source/make.code.defn) - built `dirn{0,1,2}` sources
-- [GRHayL/Flux_Source/ghl_calculate_characteristic_speed_dirn0.c](../../../GRHayL/Flux_Source/ghl_calculate_characteristic_speed_dirn0.c) - `dirn0` speed kernel
+- [GRHayL/Flux_Source/characteristic_speeds.h](../../../GRHayL/Flux_Source/characteristic_speeds.h) - fast-wave quadratic and light-cone bounds
+- [GRHayL/Flux_Source/ghl_calculate_characteristic_speed_dirn0.c](../../../GRHayL/Flux_Source/ghl_calculate_characteristic_speed_dirn0.c) - checked and legacy entry points
 - [GRHayL/Flux_Source/generate_flux_source.py](../../../GRHayL/Flux_Source/generate_flux_source.py) - `generate_speeds()`
 - [GRHayL/include/ghl_induction.h](../../../GRHayL/include/ghl_induction.h) - `ghl_HLL_vars` speed coupling
 - [docs/raw/Flux_Source.dox](../../../docs/raw/Flux_Source.dox) - discriminant clipping and speed definitions

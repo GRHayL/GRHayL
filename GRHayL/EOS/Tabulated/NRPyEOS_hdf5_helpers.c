@@ -8,6 +8,7 @@ ghl_error_codes_t NRPyEOS_hdf5_read_dataset(
       ghl_hdf5_t dtype,
       const char *dataset_name,
       const size_t expected_size,
+      const hsize_t *field_shape,
       void **data) {
   ghl_error_codes_t error = ghl_success;
 
@@ -38,15 +39,40 @@ ghl_error_codes_t NRPyEOS_hdf5_read_dataset(
     goto cleanup_and_return;
   }
 
-  size_t total_size = H5Sget_simple_extent_type(dataspace_id) == H5S_NULL ? 0 : 1;
-  if(total_size != 0 && ndims > 0) {
-    hsize_t dims[ndims];
-
-    if(H5Sget_simple_extent_dims(dataspace_id, dims, NULL) < 0) {
-      error = ghl_error_hdf5_dataset_invalid_ndims;
+  hsize_t dims[H5S_MAX_RANK];
+  if(H5Sget_simple_extent_dims(dataspace_id, dims, NULL) < 0) {
+    error = ghl_error_hdf5_dataset_invalid_ndims;
+    goto cleanup_and_return;
+  }
+  if(field_shape != NULL) {
+    if(ndims != 3 || dims[0] != field_shape[0] || dims[1] != field_shape[1]
+       || dims[2] != field_shape[2]) {
+      char actual[H5S_MAX_RANK * 24 + 1] = "";
+      size_t len = 0;
+      for(int i = 0; i < ndims; i++) {
+        len += snprintf(
+              actual + len, sizeof(actual) - len, "%s%llu", i ? "," : "",
+              (unsigned long long)dims[i]);
+      }
+      ghl_warn(
+            "Dataset %s expected shape (%llu,%llu,%llu), found (%s)\n", dataset_name,
+            (unsigned long long)field_shape[0], (unsigned long long)field_shape[1],
+            (unsigned long long)field_shape[2], actual);
+      error = ndims == 3 ? ghl_error_hdf5_dataset_size_mismatch
+                         : ghl_error_hdf5_dataset_invalid_ndims;
       goto cleanup_and_return;
     }
+  }
+  else if(ndims > 1 || (ndims == 0 && expected_size != 1)) {
+    ghl_warn(
+          "Dataset %s expected a scalar or vector, found rank %d\n", dataset_name,
+          ndims);
+    error = ghl_error_hdf5_dataset_invalid_ndims;
+    goto cleanup_and_return;
+  }
 
+  size_t total_size = H5Sget_simple_extent_type(dataspace_id) == H5S_NULL ? 0 : 1;
+  if(total_size != 0 && ndims > 0) {
     for(int i = 0; i < ndims; i++) {
       if(dims[i] == 0 || expected_size == 0 || dims[i] > (hsize_t)SIZE_MAX
          || total_size > expected_size / (size_t)dims[i]) {
@@ -102,7 +128,7 @@ ghl_error_codes_t NRPyEOS_hdf5_read_int_dataset(
       const size_t expected_size,
       void **data) {
   return NRPyEOS_hdf5_read_dataset(
-    file_id, GHL_HDF5_INT, dataset_name, expected_size, data);
+        file_id, GHL_HDF5_INT, dataset_name, expected_size, NULL, data);
 }
 
 ghl_error_codes_t NRPyEOS_hdf5_read_double_dataset(
@@ -111,7 +137,7 @@ ghl_error_codes_t NRPyEOS_hdf5_read_double_dataset(
       const size_t expected_size,
       void **data) {
   return NRPyEOS_hdf5_read_dataset(
-    file_id, GHL_HDF5_DOUBLE, dataset_name, expected_size, data);
+        file_id, GHL_HDF5_DOUBLE, dataset_name, expected_size, NULL, data);
 }
 
 #endif

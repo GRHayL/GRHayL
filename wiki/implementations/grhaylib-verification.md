@@ -11,8 +11,6 @@ This repository supports static source, CCL, header-aggregation, symlink, and pa
 
 ### CI Coverage And Proof Boundaries
 
-Claim status: contested; contradiction: CONTR-0005. See [CONTR-0005](../contradictions.md#contr-0005).
-
 For compiler-workflow `paths-ignore` selection on `implementations/**`, see [CI Workflows](../architecture/ci-workflows.md#compiler-and-os-workflow-matrix); those standalone library jobs and `.github/run_tests.sh` neither inspect GRHayLib symlinks nor compile the Cactus thorn.
 
 | Claim | Verification boundary in this repository |
@@ -52,4 +50,3 @@ Evidence (descriptive behavior): `initialize_and_shutdown.c::GRHayLib_paramcheck
 - Depends on: [GRHayLib Runtime Parameters](grhaylib-runtime-parameters.md)
 - See also: [CI Workflows](../architecture/ci-workflows.md)
 - See also: [Change Impact](../architecture/change-impact.md)
-- See also: [Contradictions](../contradictions.md#contr-0005)

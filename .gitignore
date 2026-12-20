@@ -1,8 +1,12 @@
 # Ignore all of these files
 Makefile
+/lib/libgrhayl.a
+/lib/libgrhayl.a.tmp
 *.asc
 *.txt
 *.bin
+!Unit_Tests/Neutrinos/nrpyleakage_luminosities_unperturbed.bin
+!Unit_Tests/Neutrinos/nrpyleakage_luminosities_perturbed.bin
 *.h5
 *.o
 

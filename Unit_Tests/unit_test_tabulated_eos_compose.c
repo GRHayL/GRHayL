@@ -214,15 +214,14 @@ static void check_inverses(
       const ghl_eos_parameters *restrict eos,
       const double rho,
       const double Y_e,
-      const double T,
-      const double stored_h) {
+      const double T) {
   double P = NAN, eps = NAN, S = NAN, cs2 = NAN;
   ghl_error_codes_t err
         = ghl_tabulated_compute_P_eps_S_cs2_from_T(eos, rho, Y_e, T, &P, &eps, &S, &cs2);
   ghl_abort_if_error(err);
   const double physical_h = 1.0 + eps + P / rho;
   if(!(P > 0.0) || !(eps + eos->energy_shift > 0.0) || !(physical_h > 0.0)
-     || !isfinite(physical_h) || !(stored_h > 0.0) || !(cs2 > 0.0 && cs2 < 1.0)) {
+     || !isfinite(physical_h) || !(cs2 > 0.0 && cs2 < 1.0)) {
     ghl_error("Forward EOS returned inadmissible state\n");
   }
 
@@ -241,21 +240,24 @@ static void check_inverses(
   err = NRPyEOS_from_rho_Ye_T_interpolate_n_quantities(
         eos, 4, rho, Y_e, initial_T, inverse_keys, initial_auxiliary);
   ghl_abort_if_error(err);
+  check_close(
+        "forward enthalpy", 1.0 + initial_auxiliary[0] + initial_auxiliary[1] / rho,
+        initial_auxiliary[3], 4.0e-13, 2.0e-13);
   const double target_search_values[4] = {
     log(eps + eos->energy_shift),
     log(P),
     S,
-    log(stored_h),
+    physical_h,
   };
   const double initial_search_values[4] = {
     log(initial_auxiliary[0] + eos->energy_shift),
     log(initial_auxiliary[1]),
     initial_auxiliary[2],
-    log(initial_auxiliary[3]),
+    initial_auxiliary[3],
   };
   for(int i = 0; i < 4; i++) {
     if(fabs(initial_search_values[i] - target_search_values[i])
-       <= eos->root_finding_precision * fabs(target_search_values[i])) {
+       <= eos->root_finding_precision * fmax(1.0, fabs(target_search_values[i]))) {
       ghl_error("Inverse search %d would take the initial-match shortcut\n", i);
     }
   }
@@ -289,7 +291,7 @@ static void check_inverses(
   recovered_T = initial_T;
   recovered_P = recovered_eps = recovered_S = NAN;
   err = ghl_tabulated_compute_P_eps_S_T_from_h(
-        eos, rho, Y_e, stored_h, &recovered_P, &recovered_eps, &recovered_S,
+        eos, rho, Y_e, physical_h, &recovered_P, &recovered_eps, &recovered_S,
         &recovered_T);
   ghl_abort_if_error(err);
   check_close("enthalpy inverse temperature", T, recovered_T, 2.0e-9, 2.0e-12);
@@ -509,6 +511,31 @@ static void check_downstream_consumers(
   ghl_abort_if_error(flux_error);
   check_close("entropy flux", S * W * velocity, flux.entropy, 2.0e-12, 2.0e-13);
 
+  // In mass-weighted mode a uniform s must give s times the mass flux,
+  // including the jump term for different left and right densities.
+  ghl_eos_parameters weighted = *eos;
+  weighted.use_mass_weighted_entropy = true;
+  ghl_stress_energy stress;
+  ghl_compute_conservs_and_Tmunu_for_eos(
+        &weighted, &metric, &metric_aux, &original, &conservative, &stress);
+  check_close("stress conversion Ds", D * S, conservative.entropy, 2e-12, 0.0);
+  ghl_compute_conservs_for_eos(&weighted, &metric, &metric_aux, &original, &conservative);
+  check_close("conservative Ds", D * S, conservative.entropy, 2e-12, 0.0);
+  for(int method = 0; method < 2; ++method) {
+    recovered = original;
+    recovered.temperature *= 1.05;
+    ghl_initialize_diagnostics(&diagnostics);
+    ghl_abort_if_error((method ? ghl_tabulated_Newman1D_entropy
+                               : ghl_tabulated_Palenzuela1D_entropy)(
+          &params, &weighted, &metric, &metric_aux, &conservative, &recovered, &diagnostics));
+    check_close("Ds recovered temperature", T, recovered.temperature, 2e-8, 2e-12);
+    check_close("Ds recovered entropy", S, recovered.entropy, 2e-8, 2e-13);
+  }
+  right.rho = eos->rho_min;
+  ghl_abort_if_error(ghl_calculate_HLLE_fluxes_dirn0_tabulated_entropy_checked(
+        &right, &left, &weighted, &metric, 0.5, 0.5, &flux));
+  check_close("Ds flux", S * flux.rho, flux.entropy, 2e-12, 0.0);
+
   ghl_metric_quantities derivative_x = { 0 };
   ghl_metric_quantities derivative_y = { 0 };
   ghl_metric_quantities derivative_z = { 0 };
@@ -573,6 +600,113 @@ static void check_downstream_consumers(
   };
   for(int i = 0; i < 8; i++) {
     check_close(names[i], expected[i], leakage_values[i], 6.0e-4, DBL_MIN);
+  }
+}
+
+// At rho=1 the interpolated P=T and eps=1/T give h=1+T+1/T.
+static void check_two_enthalpy_roots(void) {
+  double lr[] = { 0, 1 }, lt[] = { log(0.25), log(4.0) }, ye[] = { 0, 1 };
+  double fields_1d[8 * NRPyEOS_ntablekeys] = { 0 };
+  ghl_eos_parameters eos = { .N_rho = 2,
+                             .N_T = 2,
+                             .N_Ye = 2,
+                             .table_logrho = lr,
+                             .table_logT = lt,
+                             .table_Y_e = ye,
+                             .drhoi = 1,
+                             .dtempi = 1 / (lt[1] - lt[0]),
+                             .dyei = 1,
+                             .table_rho_min = 1,
+                             .table_rho_max = exp(1.0),
+                             .table_T_min = 0.25,
+                             .table_T_max = 4,
+                             .table_Y_e_max = 1,
+                             .table_all = fields_1d };
+  for(int j = 0; j < 8; j++) {
+    const double u = lt[(j / 2) % 2];
+    fields_1d[j * NRPyEOS_ntablekeys + NRPyEOS_press_key] = u;
+    fields_1d[j * NRPyEOS_ntablekeys + NRPyEOS_eps_key] = -u;
+  }
+  const struct {
+    int key;
+    double seed, target, expected;
+    ghl_error_codes_t status;
+  } cases[] = { { NRPyEOS_enthalpy_key, 0.75, 3.5, 0.5, ghl_success },
+                { NRPyEOS_enthalpy_key, 1.5, 3.5, 2.0, ghl_success },
+                { NRPyEOS_enthalpy_key, 0.5, 3.0, 1.0, ghl_success },
+                { NRPyEOS_enthalpy_key, 0.5, 2.5, 0.5, ghl_error_table_bisection },
+                { NRPyEOS_entropy_key, 1.5, 0.0, 1.5, ghl_success },
+                { NRPyEOS_eps_key, 1.5, 0.0, 1.5, ghl_error_table_neg_energy },
+                { NRPyEOS_press_key, 1.5, NAN, 1.5, ghl_error_invalid_eos_parameters } };
+  for(size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+    double T = cases[i].seed;
+    const ghl_error_codes_t status
+          = NRPyEOS_from_rho_Ye_aux_find_T_and_interpolate_n_quantities(
+                &eos, 0, 1e-12, 1, 0.5, cases[i].target, cases[i].key, NULL, NULL, &T);
+    if(status != cases[i].status || !isfinite(T)
+       || fabs(T - cases[i].expected) > 1.e-11) {
+      ghl_error("Inverse case %zu returned status %d and T=%g\n", i, status, T);
+    }
+  }
+  // A cold entropy plateau must saturate at the same endpoint from either seed.
+  double u[3] = { log(0.25), 0, log(4.0) };
+  double data[12 * NRPyEOS_ntablekeys] = { 0 };
+  eos.table_logT = u;
+  eos.N_T = 3;
+  eos.dtempi = 1.0 / u[2];
+  eos.table_all = data;
+  for(int j = 0; j < 12; j++) {
+    data[j * NRPyEOS_ntablekeys + NRPyEOS_entropy_key] = (j / 2) % 3 == 2;
+  }
+  for(int j = 0; j < 2; j++) {
+    double T = j ? 4.0 : 0.25;
+    ghl_abort_if_error(NRPyEOS_from_rho_Ye_aux_find_T_and_interpolate_n_quantities(
+          &eos, 0, 1.e-12, 1, 0.5, -1, NRPyEOS_entropy_key, NULL, NULL, &T));
+    if(T != 0.25) {
+      ghl_error("Seed-dependent cold saturation\n");
+    }
+  }
+
+  // A tiny Newton step can switch roots at the cold boundary. Matching
+  // enthalpy then leaves a finite error in tau = D eps at rest.
+  const double D = 1.e-6;
+  const double e[3] = { 0.1, 0.11, 0.15 }, p[3] = { 0.2, 0.2, 0.05 };
+  lr[0] = log(D);
+  lr[1] = lr[0] + 1.0;
+  eos.eos_type = ghl_eos_tabulated;
+  eos.root_finding_precision = 1.e-10;
+  eos.rho_min = eos.table_rho_min = D;
+  eos.rho_max = eos.table_rho_max = exp(lr[1]);
+  eos.Y_e_max = 1;
+  eos.T_min = 0.25;
+  eos.T_max = 4.0;
+  for(int j = 0; j < 12; j++) {
+    int k = (j / 2) % 3;
+    data[j * NRPyEOS_ntablekeys + NRPyEOS_eps_key] = log(e[k]);
+    data[j * NRPyEOS_ntablekeys + NRPyEOS_press_key] = log(D * p[k]);
+  }
+  ghl_metric_quantities m;
+  ghl_initialize_metric(1, 0, 0, 0, 1, 0, 0, 1, 0, 1, &m);
+  ghl_ADM_aux_quantities aux;
+  ghl_compute_ADM_auxiliaries(&m, &aux);
+  ghl_parameters params;
+  const ghl_con2prim_id_t backups[3]
+        = { ghl_con2prim_id_None, ghl_con2prim_id_None, ghl_con2prim_id_None };
+  ghl_initialize_params(
+        ghl_con2prim_id_Noble2D, backups, false, true, true, 60, 10, 0, &params);
+  params.con2prim_solver_tolerance = 1.e-8;
+  ghl_conservative_quantities cons
+        = { .rho = D, .tau = D * (0.1 - 1.e-9), .Y_e = 0.5 * D };
+  ghl_primitive_quantities prims = {
+    .rho = D, .eps = 0.1, .press = 0.2 * D, .temperature = 0.25, .Y_e = 0.5, .u0 = 1
+  };
+  ghl_con2prim_diagnostics diag;
+  ghl_initialize_diagnostics(&diag);
+  const ghl_error_codes_t err
+        = ghl_tabulated_Noble2D(&params, &eos, &m, &aux, &cons, &prims, &diag);
+  if(err != ghl_error_c2p_singular || diag.which_routine != ghl_con2prim_id_None) {
+    ghl_error(
+          "Noble accepted inconsistent energy or returned unexpected status %d\n", err);
   }
 }
 
@@ -708,20 +842,11 @@ int main(int argc, char **argv) {
   check_six_value_interpolator(&eos, rho, ye, T, ir, it, iy);
   check_downstream_consumers(&eos, rho, ye, T, P, eps, S, cs2);
 
-  double logh_min = 0.0, logh_max = 0.0;
-  for(int dy = 0; dy < 2; dy++) {
-    for(int dr = 0; dr < 2; dr++) {
-      logh_min += eos.table_all[NRPYEOS_IDX3D(
-            eos_ptr, ir + dr, 0, iy + dy, NRPyEOS_enthalpy_key)];
-      logh_max += eos.table_all[NRPYEOS_IDX3D(
-            eos_ptr, ir + dr, n_T - 1, iy + dy, NRPyEOS_enthalpy_key)];
-    }
-  }
-  check_inverses(&eos, rho, ye, eos.table_T_min, exp(logh_min / 4.0));
-  check_inverses(
-        &eos, rho, ye, T, exp(midpoint_value(&eos, NRPyEOS_enthalpy_key, ir, it, iy)));
-  check_inverses(&eos, rho, ye, eos.table_T_max, exp(logh_max / 4.0));
+  check_inverses(&eos, rho, ye, eos.table_T_min);
+  check_inverses(&eos, rho, ye, T);
+  check_inverses(&eos, rho, ye, eos.table_T_max);
   check_synthetic_pressure_pava_inverse(&eos);
+  check_two_enthalpy_roots();
 
   free(raw);
   free(logrho);

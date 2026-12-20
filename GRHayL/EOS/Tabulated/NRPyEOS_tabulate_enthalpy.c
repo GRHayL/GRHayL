@@ -13,7 +13,14 @@ ghl_error_codes_t NRPyEOS_tabulate_enthalpy_checked(ghl_eos_parameters *restrict
 
         const double rho = exp(eos->table_logrho[ir]);
         const double P = exp(eos->table_all[iprs]);
-        const double eps = exp(eos->table_all[ieps]) - eps0;
+        const double shifted = exp(eos->table_all[ieps]);
+        if(!isfinite(P) || P <= 0.0 || !isfinite(shifted) || shifted <= 0.0) {
+          ghl_warn(
+                "Invalid EOS %s at (%d, %d, %d) in code units\n",
+                !isfinite(P) || P <= 0.0 ? "logpress" : "logenergy", ir, it, iy);
+          return ghl_error_invalid_eos_table;
+        }
+        const double eps = shifted - eps0;
         const double h = 1.0 + eps + P / rho;
         if(h <= 0.0 || !isfinite(h)) {
           ghl_warn(

@@ -1,10 +1,10 @@
 #include "ghl.h"
 
-#define GHL_CASE_ERROR(code, msg) case code: ghl_Error(code, msg); break;
+#define GHL_CASE_ERROR(code, msg) case code: ghl_Error(code, msg); return;
 
 void ghl_abort_if_error(const ghl_error_codes_t error) {
   switch(error) {
-    case ghl_success: break;
+    case ghl_success: return;
     GHL_CASE_ERROR(ghl_error_u0_singular,
                    "Velocity limiting could not produce a finite, subluminal, "
                    "within-cap result, or u^0 was non-finite.\n")
@@ -41,7 +41,7 @@ void ghl_abort_if_error(const ghl_error_codes_t error) {
     GHL_CASE_ERROR(ghl_error_exceed_table_vars,
                    "The number of requested quantities for interpolation is greater than the number of table quantities.\n");
     GHL_CASE_ERROR(ghl_error_table_neg_energy,
-                   "While interpolating temperature, found eps+energy_shift < 0.0. Interpolation cannot be performed.\n");
+                   "While interpolating temperature, found eps+energy_shift <= 0.0. Interpolation cannot be performed.\n");
     GHL_CASE_ERROR(ghl_error_invalid_utsq,
                    "While computing u^0 squared in Con2Prim, found an invalid value (<0 or >>1)\n");
     GHL_CASE_ERROR(ghl_error_invalid_Z,
@@ -116,4 +116,5 @@ void ghl_abort_if_error(const ghl_error_codes_t error) {
           "EOS table dimensions, grid, or derived data are invalid.\n");
     GHL_CASE_ERROR(ghl_error_invalid_hlle_wavespeeds, "Invalid HLLE wave speeds.\n");
   }
+  ghl_error("Unrecognized GRHayL error code %d\n", (int)error);
 }

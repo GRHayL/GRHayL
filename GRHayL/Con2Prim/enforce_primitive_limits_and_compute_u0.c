@@ -19,7 +19,13 @@ ghl_error_codes_t ghl_enforce_primitive_limits_and_compute_u0(
     case ghl_eos_hybrid:
     {
       // Apply floors and ceilings to rho
+      if(!isfinite(prims->rho) || !isfinite(prims->press)) {
+        return ghl_error_c2p_singular;
+      }
       prims->rho = ghl_clamp(prims->rho, eos->rho_min, eos->rho_max);
+      if(prims->rho <= 0.0) {
+        return ghl_error_neg_rho;
+      }
 
       // Pressure and epsilon must be recomputed
       // Compute P and eps
@@ -56,8 +62,15 @@ ghl_error_codes_t ghl_enforce_primitive_limits_and_compute_u0(
       return ghl_error_used_disabled_hdf5;
 #else
       // Apply floors and ceilings to rho, Y_e and T
+      if(!isfinite(prims->rho) || !isfinite(prims->Y_e)
+         || !isfinite(prims->temperature)) {
+        return ghl_error_c2p_singular;
+      }
       ghl_tabulated_enforce_bounds_rho_Ye_T(
             eos, &prims->rho, &prims->Y_e, &prims->temperature);
+      if(prims->rho <= 0.0) {
+        return ghl_error_neg_rho;
+      }
 
       // Additional variables used for the EOS call
       {
@@ -81,7 +94,13 @@ ghl_error_codes_t ghl_enforce_primitive_limits_and_compute_u0(
 
     case ghl_eos_simple:
       // Apply floors and ceilings to rho
+      if(!isfinite(prims->rho) || !isfinite(prims->press)) {
+        return ghl_error_c2p_singular;
+      }
       prims->rho = ghl_clamp(prims->rho, eos->rho_min, eos->rho_max);
+      if(prims->rho <= 0.0) {
+        return ghl_error_neg_rho;
+      }
 
       // Apply floors and ceilings to P
       prims->press = ghl_clamp(prims->press, eos->press_min, eos->press_max);
@@ -97,5 +116,14 @@ ghl_error_codes_t ghl_enforce_primitive_limits_and_compute_u0(
   }
 
   // Finally, apply speed limit to v and compute u^0
+  if(!isfinite(prims->eps) || !isfinite(prims->press)
+     || (params->evolve_entropy && !isfinite(prims->entropy))) {
+    return ghl_error_c2p_singular;
+  }
+  for(int i = 0; i < 3; ++i) {
+    if(!isfinite(prims->vU[i])) {
+      return ghl_error_u0_singular;
+    }
+  }
   return ghl_limit_v_and_compute_u0(params, metric_adm, prims, speed_limited);
 }

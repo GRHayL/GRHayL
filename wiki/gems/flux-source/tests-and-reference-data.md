@@ -21,7 +21,7 @@ Flux_Source validation spans `unit_test_hybrid_flux.c`, `unit_test_tabulated_flu
 ### Induction Exclusion, Runner Selection, And Coverage Gaps
 
 - **Not Flux_Source coverage:** `unit_test_HLL_flux.c`, `unit_test_ET_Legacy_HLL_flux.c`, and `unit_test_data_HLL_flux.c` belong to [Induction Tests And Reference Data](../induction/tests-and-reference-data.md).
-- **Runner & CI:** `.github/run_tests.sh` downloads Flux data via `.github/et-legacy-testdata-ref` plus `LS220` and runs ET_Legacy, hybrid, and tabulated flux tests; compiler workflows run `flux` (`hybrid_flux`, `tabulated_flux`—downloading LS220 only on the tabulated leg) and `ET-Legacy` (`flux_source`). `--disable-hdf5` excludes `unit_test_tabulated_flux` and its generator.
+- **Runner & CI:** `.github/run_tests.sh` downloads Flux data via `.github/flux-testdata-ref` plus `LS220` and runs ET_Legacy, hybrid, and tabulated flux tests; compiler workflows run `flux` (`hybrid_flux`, `tabulated_flux`—downloading LS220 only on the tabulated leg) and `ET-Legacy` (`flux_source`). `--disable-hdf5` excludes `unit_test_tabulated_flux` and its generator.
 - **Coverage gaps:** No independent analytic oracle for magnetized HLLE terms; ET_Legacy uses isotropic spacings `dx = dy = dz = 0.1`; production tabulated callback mutation is checked for speeds, not HLLE; no test injects failure into the production tabulated speed callback; no test verifies unwritten `cons` fields stay untouched on success; deprecated generic HLLE pointers are untested; no test connects Flux_Source speed output to Induction HLL input.
 
 Evidence (descriptive behavior): `test_compute_h_and_cs2.c`; corroboration: `run_tests.sh::unit_test_tabulated_flux`.

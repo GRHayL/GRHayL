@@ -1,3 +1,4 @@
+#! INCS = NRPyEOS_hdf5_helpers.h
 # Main make.code.defn file for thorn Baikal
 
 # Source files in this directory that need compiled:

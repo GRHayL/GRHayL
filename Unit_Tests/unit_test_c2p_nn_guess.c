@@ -540,7 +540,8 @@ static bool diagnostics_equal(
       const ghl_con2prim_diagnostics *restrict b) {
   if(a->tau_fix != b->tau_fix || a->Stilde_fix != b->Stilde_fix
      || a->speed_limited != b->speed_limited || a->which_routine != b->which_routine
-     || a->n_iter != b->n_iter || a->nn_guess_used != b->nn_guess_used) {
+     || a->thermodynamic_limited != b->thermodynamic_limited || a->n_iter != b->n_iter
+     || a->nn_guess_used != b->nn_guess_used) {
     return false;
   }
   for(int i = 0; i < 3; ++i) {

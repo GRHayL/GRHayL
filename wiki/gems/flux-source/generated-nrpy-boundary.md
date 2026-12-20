@@ -17,7 +17,7 @@ From repository root (with NRPy 2 Python dependencies installed):
 GRHayL/Flux_Source/generate_flux_source.sh /tmp/grhayl-flux-stage
 ```
 
-The Python driver rejects output paths inside `GRHayL/Flux_Source` and nonempty directories, and checks its emitted file list against root and variant `make.code.defn` manifests. It uses NRPy 2's ADM metric conversions, comoving magnetic norm, magnetic fast-wave estimate, GRHD characteristic roots, and C code generator, grouping `rho_b * h + b^2` before multiplying by `u^\mu u^\nu` to preserve precision in small momentum fluxes under GRHayL's `1 / sqrt(4*pi)` magnetic normalization, while emitting both `_checked` and legacy aborting wrappers.
+The Python driver rejects output paths inside `GRHayL/Flux_Source` and nonempty directories, and checks its emitted file list against root and variant `make.code.defn` manifests. Generated speed wrappers call the hand-written fast-wave quadratic in `characteristic_speeds.h`. Flux and source generation uses NRPy 2's ADM metric conversions, magnetic field expressions and C code generator, grouping `rho_b * h + b^2` before multiplying by `u^\mu u^\nu` to preserve precision in small momentum fluxes under GRHayL's `1 / sqrt(4*pi)` magnetic normalization, while emitting both `_checked` and legacy aborting wrappers.
 
 | Generated C file(s) | Python entry point | Build manifest |
 | --- | --- | --- |

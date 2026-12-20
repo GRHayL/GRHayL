@@ -9,51 +9,26 @@
 #define DBL_EPSILON 2.220446049250313e-16
 #endif
 
-/**
- * @ingroup c2p_internal
- * @brief Structure containing parameters used by f(x)
- *
- * @details
- * This struct contains several values needed by the function for which we
- * wish to find the root when using the Palenzuela et al. con2prim.
- *
- * @todo
- * I think most functions should have ghl_parameters, so I would remove evolve_T from
- * here. Also, I would like to see us move away from function pointers as much as
- * possible to move towards GPU support. Reworking so we don't need to carry around
- * these fpointers would be great.
- */
+typedef enum {
+  ghl_palenzuela_energy,
+  ghl_palenzuela_entropy,
+  ghl_palenzuela_fixed_T
+} ghl_palenzuela_closure;
+
 typedef struct fparams_struct {
-  /** Whether or not to evolve the temperature. */
-  bool evolve_T;
-  /** Auxiliary quantity \f$ \frac{\tau}{D} \f$ */
-  double q;
-  /** Auxiliary quantity \f$ \frac{S^2}{D^2} \f$ */
-  double r;
-  /** Auxiliary quantity \f$ \frac{B^2}{D} \f$ */
-  double s;
-  /** Auxiliary quantity \f$ \frac{B \cdot S}{D^{3/2}} \f$ */
-  double t;
-  /** EOS error code from the most recent evaluation of f(x) */
+  ghl_palenzuela_closure closure;
+  double q, r, s, t;
+  double W, temperature_seed, Y_e;
+  // Retain only the projection and target of the last evaluated trial.
+  bool projected;
+  double target;
   ghl_error_codes_t eos_error;
-  /** Function pointer provided by the surrounding functions */
-  void (*compute_rho_P_eps_T_W)(
-        const double x,
-        const ghl_parameters *restrict params,
-        const ghl_eos_parameters *restrict eos,
-        const ghl_conservative_quantities *restrict cons_undens,
-        struct fparams_struct *restrict fparams,
-        ghl_primitive_quantities *restrict prims,
-        double *restrict W_ptr);
-  /** Function pointer provided by surrounding functions */
-  void (*compute_rho_P_eps_W)(
-        const double x,
-        const ghl_parameters *restrict params,
-        const ghl_eos_parameters *restrict eos,
-        const ghl_conservative_quantities *restrict cons_undens,
-        struct fparams_struct *restrict fparams,
-        ghl_primitive_quantities *restrict prims,
-        double *restrict W_ptr);
+  void (*thermodynamics)(
+        double,
+        const ghl_eos_parameters *,
+        const ghl_conservative_quantities *,
+        struct fparams_struct *,
+        ghl_primitive_quantities *);
 } fparams_struct;
 
 /**

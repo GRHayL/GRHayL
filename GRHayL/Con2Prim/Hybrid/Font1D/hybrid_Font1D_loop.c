@@ -1,4 +1,4 @@
-#include "ghl_con2prim.h"
+#include "../../recovery.h"
 
 /**
  * @ingroup c2p_internal
@@ -95,10 +95,7 @@ ghl_error_codes_t ghl_hybrid_Font1D_loop(
      * where
      *
      * \f[
-     * \rho_\mathrm{EOS} = \mathrm{clamp}(\rho,\rho_\mathrm{min},\rho_\mathrm{max}),
-     * \qquad
-     * h = 1 + \epsilon_\mathrm{cold}(\rho_\mathrm{EOS})
-     * + \frac{P_\mathrm{cold}(\rho_\mathrm{EOS})}{\rho}
+     * h = 1 + \epsilon_\mathrm{cold}(\rho) + \frac{P_\mathrm{cold}(\rho)}{\rho}
      * \f]
      *
      * The subloop continues until the density is in the same polytropic piece
@@ -128,7 +125,7 @@ ghl_error_codes_t ghl_hybrid_Font1D_loop(
       rhob0 = rhob1;
       j0 = j1;
 
-      ghl_hybrid_compute_P_cold_and_eps_cold(eos, rhob0, &P_cold, &eps_cold);
+      ghl_recovery_cold_curve(eos, rhob0, &P_cold, &eps_cold);
       h = 1.0 + eps_cold + P_cold / rhob0;
       if(!isfinite(h) || h <= 0.0) {
         return ghl_error_c2p_singular;
@@ -142,23 +139,6 @@ ghl_error_codes_t ghl_hybrid_Font1D_loop(
 
       if(fabs(rhob1 - rhob0) <= rhob1 * tol && j1 == j0) {
         break;
-      }
-
-      // Within either clamped EOS branch h = a + P/rho, with constant
-      // a = 1 + eps_cold and P. For a, P >= 0, the logarithmic derivative
-      // of the density map, L = -(1 - (rhob1/D)^2) P/(rhob0 h), lies in
-      // (-1, 0]. Near -1 the map is almost reciprocal and an oscillation can
-      // drift for arbitrarily many steps. Geometric damping preserves its fixed
-      // point and puts that derivative at (1 + L)/2, which is smaller in
-      // magnitude than |L| exactly when L < -1/3, so damp only there. Both
-      // endpoints must be in the same clamped branch, so the damped iterate
-      // stays there. Test the undamped residual above.
-      if(P_cold >= 0.0 && eps_cold >= -1.0
-         && ((rhob0 < eos->rho_min && rhob1 < eos->rho_min)
-             || (rhob0 > eos->rho_max && rhob1 > eos->rho_max))
-         && 3.0 * (1.0 - SQR(rhob1 / cons_undens->rho)) * P_cold > rhob0 * h) {
-        rhob1 = sqrt(rhob0) * sqrt(rhob1);
-        j1 = ghl_hybrid_find_polytropic_index(eos, rhob1);
       }
 
       if(rhob1 == cycle_rhob) {
@@ -205,7 +185,7 @@ ghl_error_codes_t ghl_hybrid_Font1D_loop(
      * \f$ t \f$ is the input tolerance and the (0,1) subscripts represent the
      * previous and current iterations, respectively.
      */
-    ghl_hybrid_compute_P_cold_and_eps_cold(eos, rhob_out, &P_cold, &eps_cold);
+    ghl_recovery_cold_curve(eos, rhob_out, &P_cold, &eps_cold);
     h = 1.0 + eps_cold + P_cold / rhob_out;
     if(!isfinite(h) || h <= 0.0) {
       return ghl_error_c2p_singular;

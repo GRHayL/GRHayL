@@ -54,7 +54,7 @@ void ghl_func_2D(
   // large relative error. Where validation clips v^2 to the ceiling, also bound
   // the residuals scaled by (Bsq + Z)^2 and by the energy scale. The ceiling must
   // equal the clip in ghl_validate_2D and ghl_hybrid_Noble2D.
-  if(vsq >= 1.0 - 1.e-15) {
+  if(vsq >= GHL_NOBLE_VSQ_MAX) {
     const double momentum_err = t11 / t4;
     const double energy_err
           = t18 / fmax(fmax(fabs(harm_aux->Qdotn), fabs(Z)), harm_aux->Bsq);

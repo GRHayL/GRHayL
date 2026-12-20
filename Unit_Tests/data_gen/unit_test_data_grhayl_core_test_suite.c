@@ -46,4 +46,15 @@ int main(int argc, char **argv) {
   fwrite(gzz,   sizeof(double), arraylength, infile);
 
   fclose(infile);
+
+  free(gxx);
+  free(gxy);
+  free(gxz);
+  free(gyy);
+  free(gyz);
+  free(gzz);
+  free(lapse);
+  free(betax);
+  free(betay);
+  free(betaz);
 }

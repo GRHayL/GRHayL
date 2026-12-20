@@ -22,8 +22,11 @@
 #define CGS_TO_CODE_PRESSURE 1.80123683248503e-39 // 1/[Pressure] = (L T^2) / M_sun
 #define CGS_TO_CODE_ENERGY   1.11265005605362e-21 // 1/[Energy]   = 1 / c^2
 
-#define NRPYEOS_IDX1D(eos_, ir_, it_, iy_)      ((ir_) + eos_->N_rho * (it_ + eos_->N_T * (iy_)))
-#define NRPYEOS_IDX3D(eos_, ir_, it_, iy_, iv_) ((iv_) + NRPyEOS_ntablekeys * NRPYEOS_IDX1D(eos_, ir_, it_, iy_))
+// Density varies fastest. Pass side-effect-free arguments (eos_ is reused).
+#define NRPYEOS_IDX1D(eos_, ir_, it_, iy_) \
+  ((ir_) + (eos_)->N_rho * ((it_) + (eos_)->N_T * (iy_)))
+#define NRPYEOS_IDX3D(eos_, ir_, it_, iy_, iv_) \
+  ((iv_) + NRPyEOS_ntablekeys * NRPYEOS_IDX1D((eos_), (ir_), (it_), (iy_)))
 
 // Table keys
 typedef enum {

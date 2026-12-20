@@ -317,6 +317,10 @@ typedef struct ghl_eos_parameters {
   double *lp_of_lr, *le_of_lr, *Ye_of_lr, *lh_of_lr;
 
   bool enable_neural_net_c2p;
+  // A joint beta-equilibrium rebuild checks strict pressure ordering once.
+  bool beq_pressure_increasing;
+  // Tabulated entropy density is rho*s when enabled. Use the EOS-aware converters.
+  bool use_mass_weighted_entropy;
   /** Owned NN model, or NULL; successful loaders replace and free the old
    *  model, and tabulated EOS cleanup frees the attached model. */
   ghl_c2p_nn_model *restrict c2p_nn;

@@ -1,6 +1,6 @@
 # Reference Data And Test Drivers
 
-> Perturbation-bar comparison rules (`ghl_pert_test_fail`), reference-data provenance classes, and binary data families across `Unit_Tests/`. · Status: contested
+> Perturbation-bar comparison rules (`ghl_pert_test_fail`), reference-data provenance classes, and binary data families across `Unit_Tests/`. · Status: confirmed
 > Up: [Tests](index.md)
 
 ## Summary
@@ -18,10 +18,6 @@ Most `Unit_Tests/` replay drivers compare computed outputs against downloaded or
 Evidence (descriptive behavior): `ghl_unit_tests.h::ghl_pert_test_fail`; corroboration: `pert_test_fail_primitives.c::ghl_pert_test_fail_primitives_with_cutoffs`.
 
 ### Reference-Data Source Classes And Module Families
-
-Claim status: contested; contradiction: CONTR-0003. See [CONTR-0003](../contradictions.md#contr-0003).
-
-Claim status: contested; contradiction: CONTR-0004. See [CONTR-0004](../contradictions.md#contr-0004).
 
 Reference data arrives via these routes: local `Unit_Tests/data_gen/unit_test_data_*.c` binaries (compiled by `make datagen`, run manually), generation modes inside tests (`nrpyleakage_main.h` key `0`, `unit_test_con2prim_tabulated.c` key `0`), downloaded `GRHayL/TestData` `.bin` files and `EOS/simple_table.h5`, downloaded `stellarcollapse.org/EOS` `.h5.bz2` tables, and checked-in `Unit_Tests/sample_table/` files. Local PLM, WENO-z, Flux_Source, and Induction generators invoke the same library routines as replay, providing regression rather than independent-oracle checks.
 
@@ -51,4 +47,3 @@ Evidence (descriptive behavior): `pert_test_fail_conservatives.c`; corroboration
 - Depends on: [Data Generators And Helpers](data-generators-and-helpers.md)
 - Depends on: [Runner And Build Outputs](runner-and-build-outputs.md)
 - See also: [ET Legacy Comparison](et-legacy-comparison.md)
-- See also: [Contradictions](../contradictions.md#contr-0004)

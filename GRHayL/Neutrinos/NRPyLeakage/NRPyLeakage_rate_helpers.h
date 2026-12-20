@@ -1,6 +1,7 @@
 #ifndef NRPYLEAKAGE_RATE_HELPERS_H_
 #define NRPYLEAKAGE_RATE_HELPERS_H_
 
+#include <float.h>
 #include <math.h>
 
 #include "ghl_nrpyleakage.h"
@@ -16,6 +17,48 @@ static inline double nrpyl_finite_cgs_or_floor(const double value) {
 /** Convert the cgs inverse-length floor to the public geometrized unit. */
 static inline double nrpyl_opacity_floor_geom(void) {
   return NRPyLeakage_units_geom_to_cgs_L * nrpyl_cgs_numerical_floor;
+}
+
+/**
+ * The low-degeneracy fit is F_k = k! exp(z) / (1 + a_k exp(b_k z)).
+ * By the time F2 or F3 is subnormal, the denominator of each fit rounds
+ * to one. Cancel exp(z) before dividing, even when both moments are zero.
+ */
+static inline double nrpyl_moment_ratio(
+      const double numerator,
+      const double denominator,
+      const double dilute_ratio) {
+  return denominator < DBL_MIN ? dilute_ratio : numerator / denominator;
+}
+
+/** Mean energy in units of T for either neutrino from pair annihilation. */
+static inline double nrpyl_pair_mean_energy_over_T(
+      const double electron_F3,
+      const double electron_F4,
+      const double positron_F3,
+      const double positron_F4) {
+  return 0.5
+         * (nrpyl_moment_ratio(electron_F4, electron_F3, 4.0)
+            + nrpyl_moment_ratio(positron_F4, positron_F3, 4.0));
+}
+
+/** Pair number rate before flavor couplings and final-state blocking. */
+static inline double nrpyl_pair_number_rate(
+      const double T8,
+      const double eta_e,
+      const double electron_F3,
+      const double positron_F3) {
+  const double coefficient = (16.0 / 9.0) * NRPyLeakage_beta * M_PI * M_PI
+                             / (NRPyLeakage_hc3 * NRPyLeakage_hc3);
+  const double scale = coefficient * T8;
+  if(electron_F3 < DBL_MIN || positron_F3 < DBL_MIN) {
+    // The dilute F3 = 6 exp(-|eta_e|) can vanish before the dimensional
+    // rate does. Apply the fugacity in two factors after the dense moment.
+    const double dense_F3 = eta_e > 0.0 ? electron_F3 : positron_F3;
+    const double half = exp(-0.5 * fabs(eta_e));
+    return scale * dense_F3 * 6.0 * half * half;
+  }
+  return scale * electron_F3 * positron_F3;
 }
 
 /**

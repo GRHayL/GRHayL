@@ -24,24 +24,12 @@ void ghl_func_rho2(
       double *restrict df) {
 
   const double rho = x[0];
-  const int index = ghl_hybrid_find_polytropic_index(eos, rho);
-  const double Gamma = eos->Gamma_ppoly[index];
-  const double Gamma_th = eos->Gamma_th;
-  double P_cold, eps_cold;
-  ghl_hybrid_compute_P_cold_and_eps_cold(eos, rho, &P_cold, &eps_cold);
-  const double press = harm_aux->W_times_S * pow(rho, Gamma) / harm_aux->D;
-
-  // Enthalpy density and its derivative for the bounded cold-EOS closure.
-  const double w
-        = rho * (1.0 + eps_cold) + (Gamma_th * press - P_cold) / (Gamma_th - 1.0);
-  double dwdrho;
-  if(rho < eos->rho_min || rho > eos->rho_max) {
-    dwdrho = 1.0 + eps_cold + Gamma_th * Gamma * press / ((Gamma_th - 1.0) * rho);
-  }
-  else {
-    dwdrho = 1.0 + eps_cold + P_cold / rho
-             + Gamma * (Gamma_th * press - P_cold) / ((Gamma_th - 1.0) * rho);
-  }
+  // The entropy solver requires one constant Gamma = Gamma_th.
+  const double gamma = eos->Gamma_th;
+  const double press = harm_aux->W_times_S * pow(rho, gamma) / harm_aux->D;
+  const double thermal = gamma * press / (gamma - 1.0);
+  const double w = rho + thermal;
+  const double dwdrho = 1.0 + gamma * thermal / rho;
 
   const double rhosq = rho * rho;
   const double Dsq = harm_aux->D * harm_aux->D;

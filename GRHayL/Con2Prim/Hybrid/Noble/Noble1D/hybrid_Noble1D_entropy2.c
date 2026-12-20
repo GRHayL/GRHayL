@@ -86,14 +86,19 @@ ghl_error_codes_t ghl_hybrid_Noble1D_entropy2(
 
   prims->rho = rho0;
 
-  diagnostics->speed_limited = ghl_finalize_Noble_entropy(
-        params, eos, metric_adm, metric_aux, cons_undens, &harm_aux, Z, W, prims);
+  const ghl_error_codes_t final_error = ghl_finalize_Noble_entropy(
+        params, eos, metric_adm, metric_aux, cons_undens, &harm_aux, Z, W, prims,
+        &diagnostics->speed_limited);
+  if(final_error) {
+    return final_error;
+  }
   if(!ghl_Noble_pressure_is_valid(prims->press)) {
     return ghl_error_neg_pressure;
   }
 
   /* Done! */
   diagnostics->n_iter = harm_aux.n_iter;
+  diagnostics->thermodynamic_limited = false;
   diagnostics->which_routine = ghl_con2prim_id_Noble1D_entropy2;
   return ghl_success;
 }

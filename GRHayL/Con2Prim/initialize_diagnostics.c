@@ -18,4 +18,5 @@ void ghl_initialize_diagnostics(ghl_con2prim_diagnostics *restrict diagnostics) 
   diagnostics->which_routine = ghl_con2prim_id_None;
   diagnostics->n_iter = 0;
   diagnostics->nn_guess_used = false;
+  diagnostics->thermodynamic_limited = false;
 }

@@ -18,6 +18,21 @@
  * indexed the same as the @grhayl metric array). Other functions are primarily
  * for convenience and to show how to get the associated variable out of the
  * struct.
+ *
+ * # Physical metric inputs
+ *
+ * Use a finite positive lapse with a representable inverse square, finite
+ * shift and a positive-definite spatial metric with a resolved positive
+ * determinant and finite inverse. In collapse calculations the host must
+ * keep the lapse inside this domain. Store derivatives directly, since a
+ * zero lapse gradient and a singular matrix of derivatives are valid.
+ *
+ * Invalid ADM inputs preserve the original fields and mark the volume
+ * factor and inverse quantities with `NAN`. The conformal wrapper warns
+ * and skips rescaling. If only rescaling fails it keeps the original valid
+ * ADM metric. Both functions return `void`. Refill invalid boundary data,
+ * reject invalid face geometry and restore valid interior data or stop
+ * with the grid location before computing physical quantities.
  */
 
 /**

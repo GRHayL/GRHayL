@@ -75,6 +75,12 @@ int main(int argc, char **argv) {
       for(int k=0; k<eos.N_Ye; k++) {
         const double Y_e = eos.table_Y_e[k];
         const int index = i + eos.N_rho*( j + eos.N_T*k );
+        if(NRPYEOS_IDX1D(&eos, i, j == 0 ? 0 : j, k) != index
+           || NRPYEOS_IDX3D(&eos, i, j << 1, k, NRPyEOS_entropy_key)
+                    != NRPyEOS_entropy_key
+                             + NRPyEOS_ntablekeys * (index + j * eos.N_rho)) {
+          ghl_error("Invalid EOS table offset at (%d,%d,%d)\n", i, j, k);
+        }
         for(int var_key=0; var_key<NRPyEOS_ntablekeys; var_key++) {
           if(var_key > NRPyEOS_Gamma_key) {
             continue;
@@ -437,7 +443,7 @@ int main(int argc, char **argv) {
         prims.temperature = T;
         const double h = 1.0 + eps + P/rho;
         double h_test, cs2_test;
-        ghl_compute_h_and_cs2(&eos, &prims, &h_test, &cs2_test);
+        ghl_abort_if_error(ghl_compute_h_and_cs2(&eos, &prims, &h_test, &cs2_test));
         if((relative_error(h  , h_test  ) > rtol && fabs(h   - h_test  ) > atol) ||
            (relative_error(cs2, cs2_test) > rtol && fabs(cs2 - cs2_test) > atol)) {
           ghl_error("Function ghl_compute_h_and_cs2 failed: %e %e, %e %e\n", h, h_test, cs2, cs2_test);
@@ -562,34 +568,15 @@ int main(int argc, char **argv) {
   {
     ghl_error_codes_t err = ghl_tabulated_compute_Ye_P_eps_of_rho_beq_constant_T(exp(4), &eos);
     ghl_abort_if_error(err);
-    const double Y_e_expected[7] = {
-      1.000000000000000e+00,
-      1.000000000000000e+00,
-      1.000000000000000e+00,
-      1.000000000000000e+00,
-      1.000000000000000e+00,
-      1.000000000000000e+00,
-      1.000000000000000e+00,
-    };
-    const double eps_expected[7] = {
-      -2.000000000000000e+00,
-      -9.999999999999933e-01,
-      -4.440892098500627e-16,
-      9.999999999999997e-01,
-      2.000000000000000e+00,
-      3.000000000000000e+00,
-      4.000000000000006e+00,
-    };
-    const double P_expected[7] = {
-      5.999999999999986e+00,
-      7.000000000000014e+00,
-      8.000000000000000e+00,
-      9.000000000000000e+00,
-      1.000000000000000e+01,
-      1.100000000000000e+01,
-      1.200000000000000e+01,
-    };
+    // munu = ln(rho) - Y_e - 4. The first four columns lack a root.
+    const double Y_e_expected[7] = { 1, 1, 1, 1, 1, 2, 3 };
+    const double eps_expected[7] = { -2, -1, 0, 1, 2, 4, 6 };
+    const double P_expected[7] = { 6, 7, 8, 9, 10, 12, 14 };
     for(int i=0;i<eos.N_rho;i++) {
+      if(!isfinite(eos.Ye_of_lr[i]) || !isfinite(eos.le_of_lr[i])
+         || !isfinite(eos.lp_of_lr[i]) || !isfinite(eos.lh_of_lr[i])) {
+        ghl_error("Nonfinite beta-equilibrium column %d\n", i);
+      }
       if(fabs(eos.Ye_of_lr[i]) < 1e-14 || fabs(Y_e_expected[i]) < 1e-14) {
         if( fabs(eos.Ye_of_lr[i] - Y_e_expected[i]) > 1e-14 ) {
           ghl_error("Failed to impose beta equilibrium correctly: %d %.15e %.15e\n", i, eos.Ye_of_lr[i], Y_e_expected[i]);
@@ -697,9 +684,13 @@ int main(int argc, char **argv) {
     double dP_drho = NAN;
     err = ghl_tabulated_compute_dP_drho_from_rho(&eos, eos.rho_max, &dP_drho);
     ghl_abort_if_error(err);
-    if(relative_error(dP_drho, exp(P_expected[eos.N_rho - 1] - eos.table_logrho[eos.N_rho - 1])) > 1e-14) {
-      ghl_error("Failed to compute dP/drho(rho_max): %.15e %.15e\n",
-                dP_drho, exp(P_expected[eos.N_rho - 1] - eos.table_logrho[eos.N_rho - 1]));
+    if(relative_error(
+             dP_drho,
+             2.0 * exp(P_expected[eos.N_rho - 1] - eos.table_logrho[eos.N_rho - 1]))
+       > 1e-14) {
+      ghl_error(
+            "Failed to compute dP/drho(rho_max): %.15e %.15e\n", dP_drho,
+            2.0 * exp(P_expected[eos.N_rho - 1] - eos.table_logrho[eos.N_rho - 1]));
     }
 
     double deps_dP = NAN;
@@ -714,8 +705,62 @@ int main(int argc, char **argv) {
     }
   }
 
-  // Step 4: Free memory
+  // Failed rebuilds retain the entire curve. A successful composition-only
+  // rebuild must invalidate all pressure, energy and enthalpy data.
+  double *saved_Ye = eos.Ye_of_lr;
+  double *saved_P = eos.lp_of_lr;
+  double value;
+  if(ghl_tabulated_compute_Ye_of_rho_beq_constant_T(NAN, &eos) == ghl_success
+     || ghl_tabulated_compute_Ye_P_eps_of_rho_beq_constant_T(0.0, &eos) == ghl_success
+     || eos.Ye_of_lr != saved_Ye || eos.lp_of_lr != saved_P
+     || ghl_tabulated_compute_rho_from_P(&eos, NAN, &value) == ghl_success
+     || ghl_tabulated_compute_dP_drho_from_rho(&eos, 0.0, &value) == ghl_success) {
+    ghl_error("Invalid beta-equilibrium inputs or failed rebuild mishandled\n");
+  }
+  const double temperatures[] = { eos.table_T_min, exp(2.5), eos.table_T_max };
+  for(int j = 0; j < 3; j++) {
+    const double T = temperatures[j];
+    ghl_abort_if_error(ghl_tabulated_compute_Ye_of_rho_beq_constant_T(T, &eos));
+    if(eos.lp_of_lr || eos.le_of_lr || eos.lh_of_lr
+       || ghl_tabulated_compute_P_from_rho(&eos, eos.rho_min, &value) == ghl_success) {
+      ghl_error("Composition-only rebuild retained stale pressure data\n");
+    }
+    for(int i = 0; i < eos.N_rho; i++) {
+      const double expected = fmin(3.0, fmax(1.0, i + 1.0 - log(T)));
+      if(!isfinite(eos.Ye_of_lr[i]) || fabs(eos.Ye_of_lr[i] - expected) > 1e-14) {
+        ghl_error("Incorrect beta-equilibrium Y_e at T=%e, column %d\n", T, i);
+      }
+    }
+  }
+
   ghl_tabulated_free_memory(&eos);
+
+  // The atmosphere must survive a reset within the requested table subset.
+  const double lo = exp(2), hi = exp(3);
+  ghl_abort_if_error(ghl_initialize_tabulated_eos_functions_and_params(
+        argv[1], lo, lo, hi, 2.5, 1.5, 2.5, hi, lo, hi, &eos));
+  ghl_primitive_quantities atmosphere = { 0 };
+  ghl_set_prims_to_constant_atm(&eos, &atmosphere);
+  ghl_tabulated_enforce_bounds_rho_Ye_T(
+        &eos, &atmosphere.rho, &atmosphere.Y_e, &atmosphere.temperature);
+  if(atmosphere.rho != lo || atmosphere.Y_e != 2.5 || atmosphere.temperature != hi) {
+    ghl_error("Tabulated atmosphere changed at inclusive runtime bounds\n");
+  }
+  ghl_tabulated_free_memory(&eos);
+  for(int i = 0; i < 3; i++) {
+    const ghl_error_codes_t expected[]
+          = { ghl_error_invalid_rho_atm, ghl_error_invalid_Y_e_atm,
+              ghl_error_invalid_T_atm };
+    err = ghl_initialize_tabulated_eos_functions_and_params(
+          argv[1], i == 0 ? nextafter(lo, 0) : lo, lo, hi,
+          i == 1 ? nextafter(2.5, 3) : 2.5, 1.5, 2.5,
+          i == 2 ? nextafter(hi, INFINITY) : hi, lo, hi, &eos);
+    if(err != expected[i] || eos.table_all || eos.table_eps || eos.table_logh
+       || eos.table_logrho || eos.table_logT || eos.table_Y_e || eos.c2p_nn) {
+      ghl_error("Failed to reject or clean up out-of-range atmosphere %d\n", i);
+    }
+    ghl_tabulated_free_memory(&eos);
+  }
 
   ghl_info("Test finished with no errors!\n");
 

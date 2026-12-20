@@ -188,4 +188,32 @@ int main(int argc, char **argv) {
   fwrite(Az,       sizeof(double), arraylength, outfile);
 
   fclose(outfile);
+
+  free(gupxx);
+  free(gupxy);
+  free(gupxz);
+  free(gupyy);
+  free(gupyz);
+  free(gupzz);
+  free(psi);
+  free(lapse);
+  free(betax);
+  free(betay);
+  free(betaz);
+  free(phitilde);
+  free(Ax);
+  free(Ay);
+  free(Az);
+  free(alpha_interp);
+  free(betax_interp);
+  free(betay_interp);
+  free(betaz_interp);
+  free(alpha_Phi_minus_betaj_A_j_interp);
+  free(alpha_sqrtg_Ax_interp);
+  free(alpha_sqrtg_Ay_interp);
+  free(alpha_sqrtg_Az_interp);
+  free(phitilde_rhs);
+  free(Ax_rhs);
+  free(Ay_rhs);
+  free(Az_rhs);
 }
