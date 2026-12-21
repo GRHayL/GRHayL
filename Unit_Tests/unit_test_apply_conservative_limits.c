@@ -319,6 +319,126 @@ int main(int argc, char **argv) {
      || psi6_cons.tau != corrected_psi6_tau) {
     ghl_error("isolated high-psi6 tau correction was not diagnosed\n");
   }
+
+  // In gamma_ij = 4 delta_ij, J = 8. For D = 4 and B^x = 1/8 the
+  // binding and magnetic terms give tau_min = -1 + 1/4 and |S| = S_x/2.
+  ghl_metric_quantities curved;
+  ghl_initialize_metric(1, 0, 0, 0, 4, 0, 0, 4, 0, 4, &curved);
+  ghl_eos_parameters table = { .eos_type = ghl_eos_tabulated, .eps_min = -0.25 };
+  ghl_primitive_quantities field = { .BU = { 0.125 } };
+  ghl_conservative_quantities bound = { .rho = 4, .tau = -1, .SD = { 13 } };
+  for(int pass = 0; pass < 2; ++pass) {
+    ghl_initialize_diagnostics(&sticky_diagnostics);
+    ghl_abort_if_error(ghl_apply_conservative_limits_checked(
+          &params, &table, &curved, &field, &bound, &sticky_diagnostics));
+    if(bound.tau != -0.75 || bound.SD[0] != 6.5 * sqrt(0.999999)
+       || sticky_diagnostics.tau_fix != (pass == 0)
+       || sticky_diagnostics.Stilde_fix != (pass == 0)) {
+      ghl_error("Tabulated energy or momentum limit failed on pass %d\n", pass);
+    }
+  }
+
+  // B^2 is representable but J B^2/2 and S^2 both round to zero.
+  field.BU[0] = 0x1p-537;
+  bound = (ghl_conservative_quantities){ .rho = 4, .tau = -2, .SD = { 1e-170 } };
+  ghl_initialize_diagnostics(&sticky_diagnostics);
+  ghl_abort_if_error(ghl_apply_conservative_limits_checked(
+        &params, &table, &sticky_metric, &field, &bound, &sticky_diagnostics));
+  if(bound.tau != -1 || !sticky_diagnostics.tau_fix || sticky_diagnostics.Stilde_fix) {
+    ghl_error("Underflow suppressed the tabulated energy repair\n");
+  }
+
+  // Separately rounded products can give a negative subnormal even
+  // though this positive-definite metric gives B^2 = 19/64 * 2^-1074.
+  ghl_initialize_metric(1, 0, 0, 0, 1, -0.875, 0, 1, 0, 1, &curved);
+  field.BU[0] = 0.625 * 0x1p-537;
+  field.BU[1] = 0x1p-537;
+  bound.SD[0] = 3; // |S| > D + tau = 3 in this metric.
+  ghl_tabulated_primitive_guess_aux aux;
+  ghl_tabulated_compute_primitive_guess_auxiliaries(&curved, &bound, &field, &aux);
+  // Allow five ulps for raising and rescaling S_i and recomputing S^2 near 9.
+  if(aux.B_squared != 0 || aux.BdotS != 0 || aux.t != 0 || bound.SD[0] != 3
+     || !(fabs(aux.S_squared - 0.9999 * 9) <= 5 * 0x1p-49)) {
+    ghl_error("Inconsistent local momentum or magnetic projection after underflow\n");
+  }
+
+  // In gamma_ij = delta_ij + 10 n_i n_j, n = (1,2,3), S_i = 1000 B_i.
+  // Inversion can make the Gram determinant negative. Exact alignment and
+  // tau = J B^2/2 leave no fluid energy to support momentum.
+  ghl_initialize_metric(1, 0, 0, 0, 11, 20, 30, 41, 60, 91, &curved);
+  params.psi6threshold = 0;
+  eos.tau_atm = eos.press_atm = 0;
+  const double aligned_tau = 0.5 * sqrt(141.0) * 11;
+  high_psi_cons = (ghl_conservative_quantities){ .rho = 1,
+                                                 .tau = aligned_tau,
+                                                 .SD = { 11000, 20000, 30000 } };
+  ghl_initialize_diagnostics(&high_psi_diagnostics);
+  ghl_abort_if_error(ghl_apply_conservative_limits_checked(
+        &params, &eos, &curved, &high_psi_prims, &high_psi_cons, &high_psi_diagnostics));
+  if(high_psi_cons.tau != aligned_tau || !high_psi_diagnostics.Stilde_fix
+     || high_psi_cons.SD[0] != 0 || high_psi_cons.SD[1] != 0
+     || high_psi_cons.SD[2] != 0) {
+    ghl_error("Aligned field left nonzero momentum at zero fluid energy\n");
+  }
+
+  // With negligible field and D = 1, the squared ratio of the fluid
+  // momentum bound to the incoming momentum underflows despite a finite scale.
+  field = (ghl_primitive_quantities){ .BU = { 1e-80 } };
+  momentum_cons
+        = (ghl_conservative_quantities){ .rho = 1, .tau = 0x1p-201, .SD = { 0x1p500 } };
+  ghl_initialize_diagnostics(&momentum_diagnostics);
+  ghl_abort_if_error(ghl_apply_conservative_limits_checked(
+        &params, &eos, &sticky_metric, &field, &momentum_cons, &momentum_diagnostics));
+  if(!momentum_diagnostics.Stilde_fix || momentum_diagnostics.tau_fix
+     || momentum_cons.SD[0] != sqrt(0.999999) * 0x1p-100) {
+    ghl_error("Incorrect fluid momentum limit at low energy\n");
+  }
+
+  // Reject invalid inputs and intermediate overflows without committing
+  // even an energy repair made before a later momentum failure.
+  const struct {
+    ghl_eos_t type;
+    double D, tau, S, B, J, threshold, floor;
+    ghl_error_codes_t error;
+  } failures[] = {
+    { ghl_eos_simple, 0, 1, 0, 0, 1, 0, 0, ghl_error_neg_rho },
+    { (ghl_eos_t)-1, 1, 1, 0, 0, 1, 0, 0, ghl_error_unknown_eos_type },
+    { ghl_eos_hybrid, 1, 1, 0, NAN, 1, 0, 0, ghl_error_c2p_singular },
+    { ghl_eos_hybrid, 1, 1, 0, 1, 1, NAN, 0, ghl_error_c2p_singular },
+    { ghl_eos_hybrid, 1, 1, 0, 0, 1, 0, -1, ghl_error_c2p_singular },
+    { ghl_eos_hybrid, 1, 1, 1e100, 1e100, 1, 0, 0, ghl_error_c2p_singular },
+    { ghl_eos_hybrid, 1, 1, 0, 1e100, 1, 0, 0, ghl_error_c2p_singular },
+    { ghl_eos_hybrid, 1, 1, 1e100, 1, 1, 0, 0, ghl_error_c2p_singular },
+    { ghl_eos_hybrid, 1, -1, 1, 0, 1, 0, 1e200, ghl_error_c2p_singular },
+    { ghl_eos_hybrid, 1.5e308, 0, 0, 1e154, 1, 2, 0, ghl_error_c2p_singular },
+    { ghl_eos_tabulated, 1, 1, 0, 1e154, 8, 0, 0, ghl_error_c2p_singular },
+    { ghl_eos_tabulated, 1, 1, 0, 0, 1, 0, NAN, ghl_error_c2p_singular },
+    { ghl_eos_tabulated, 1e-200, 0, 1e150, 0, 1, 0, 0, ghl_error_c2p_singular },
+  };
+  for(size_t i = 0; i < sizeof(failures) / sizeof(failures[0]); ++i) {
+    eos.eos_type = failures[i].type;
+    eos.tau_atm = eos.eps_min = failures[i].floor;
+    params.psi6threshold = failures[i].threshold;
+    sticky_metric.sqrt_detgamma = failures[i].J;
+    sticky_prims.BU[0] = failures[i].B;
+    sticky_cons.rho = failures[i].D;
+    sticky_cons.tau = failures[i].tau;
+    sticky_cons.SD[0] = failures[i].S;
+    ghl_initialize_diagnostics(&sticky_diagnostics);
+    const ghl_error_codes_t error = ghl_apply_conservative_limits_checked(
+          &params, &eos, &sticky_metric, &sticky_prims, &sticky_cons,
+          &sticky_diagnostics);
+    if(i == 0) {
+      ghl_apply_conservative_limits(
+            &params, &eos, &sticky_metric, &sticky_prims, &sticky_cons,
+            &sticky_diagnostics);
+    }
+    if(error != failures[i].error || sticky_cons.tau != failures[i].tau
+       || sticky_cons.SD[0] != failures[i].S || sticky_diagnostics.tau_fix
+       || sticky_diagnostics.Stilde_fix) {
+      ghl_error("Limiter failure %zu returned %d or changed the state\n", i, error);
+    }
+  }
   ghl_info("ghl_apply_conservative_limits function test has passed!\n");
   free(lapse);
   free(betax); free(betay); free(betaz);

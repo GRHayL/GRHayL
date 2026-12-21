@@ -1589,6 +1589,10 @@ int main(int argc, char **argv) {
     }
 
     if(i == 1) {
+      ghl_guess_primitives(&params, &eos, &metric_adm, &cons_undens, &prims);
+      if(prims.rho != 1.0 || prims.press != 1.0 || prims.eps != 1.0) {
+        ghl_error("Invalid density replaced the hybrid primitive guess\n");
+      }
       ghl_initialize_diagnostics(&diagnostics);
       check = ghl_hybrid_Palenzuela1D_entropy(
             &params, &eos, &metric_adm, &metric_aux, &cons_undens, &prims, &diagnostics);
@@ -1597,6 +1601,57 @@ int main(int argc, char **argv) {
               "hybrid Palenzuela1D entropy failure set routine %d (error=%d)",
               diagnostics.which_routine, check);
       }
+    }
+  }
+
+  // Check singular Palenzuela trials and finalization before backup.
+  enum {
+    large_x,
+    large_x_entropy,
+    bad_lapse,
+    overflow_velocity,
+    negative_Z,
+    overflow_energy
+  };
+  for(int fault = large_x; fault <= overflow_energy; ++fault) {
+    ghl_metric_quantities metric;
+    ghl_initialize_metric(1, 0, 0, 0, 1, 0, 0, 1, 0, 1, &metric);
+    ghl_ADM_aux_quantities aux;
+    ghl_compute_ADM_auxiliaries(&metric, &aux);
+    ghl_parameters trial = params;
+    ghl_eos_parameters trial_eos = eos;
+    ghl_primitive_quantities p = { 0 };
+    ghl_conservative_quantities c = { .rho = 1, .tau = 1, .entropy = 1 };
+    if(fault == large_x || fault == large_x_entropy) {
+      c.tau = 1e100; // The x^4 denominator overflows in both callbacks.
+    }
+    else if(fault == bad_lapse) {
+      metric.lapseinv = NAN;
+    }
+    else if(fault == overflow_velocity) {
+      // S^2 stays unity while W S^x overflows during finalization.
+      c.SD[1] = 1;
+      metric.gammaUU[0][1] = metric.gammaUU[1][0] = DBL_MAX;
+    }
+    else if(fault == negative_Z) {
+      // The entropy EOS gives h = -1 at xlow = -1. Reject the root.
+      trial_eos.eps_integ_const[0] = -4;
+      p.BU[0] = c.tau = 2;
+    }
+    else {
+      // At the luminal endpoint W is finite but W^2 overflows.
+      c.SD[0] = 2;
+      trial.inv_sq_max_Lorentz_factor = 0x1p-1030;
+    }
+    ghl_con2prim_diagnostics d;
+    ghl_initialize_diagnostics(&d);
+    const ghl_con2prim_id_t method = fault == large_x_entropy || fault == negative_Z
+                                           ? ghl_con2prim_id_Palenzuela1D_entropy
+                                           : ghl_con2prim_id_Palenzuela1D;
+    const ghl_error_codes_t error = ghl_con2prim_hybrid_select_method(
+          method, &trial, &trial_eos, &metric, &aux, &c, &p, &d);
+    if(error != ghl_error_c2p_singular || d.which_routine != ghl_con2prim_id_None) {
+      ghl_error("Hybrid Palenzuela fault %d returned %d\n", fault, error);
     }
   }
   test_Font1D_roundtrips();
