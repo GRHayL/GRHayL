@@ -60,8 +60,13 @@
  * Palenzuela uses finite incoming Y_e within EOS bounds. In manual mode its
  * NN retries retain the supplied composition and any prescribed temperature,
  * subject to EOS bounds. Automatic guesses supply their own temperature.
- * A failed EOS inversion stops the current Brent attempt. Only evolved
- * temperature permits a second attempt from T_min.
+ * During Brent iteration an energy or entropy trial above the local
+ * table ceiling can guide the search. The energy residual uses the
+ * trial energy with the pressure at table_T_max. An entropy overshoot
+ * uses the residual bound from h >= 1 + eps_min for nonnegative
+ * pressure and requires a residual check at the root.
+ * Other EOS failures stop the attempt. The final inversion
+ * must succeed. Only evolved temperature permits a retry from T_min.
  *
  * Multi-method drivers try configured backups after recoverable errors.
  * Unsupported selection returns ghl_error_invalid_c2p_key. Without HDF5

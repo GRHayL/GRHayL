@@ -12,7 +12,7 @@
  * @param[in] cons_undens Undensitized conservatives
  * @param[in,out] fparams Normalized contractions and thermodynamic callback
  * @param[in,out] prims Primitive state evaluated at x
- * @return Residual x - (1 + eps + P/rho) W
+ * @return Residual x - hW or its continuation above the table ceiling
  */
 static inline double
 froot(
@@ -28,8 +28,35 @@ froot(
   fparams->compute_rho_P_eps_T_W(
     x, params, eos, cons_undens, fparams, prims, &W);
 
-  if(!isfinite(W) || fparams->eos_error) {
+  if(!isfinite(W)) {
     return NAN;
+  }
+  if(fparams->eos_error) {
+    if(!fparams->evolve_T || fparams->eos_error != ghl_error_table_bisection) {
+      return NAN;
+    }
+    // A Brent trial can exceed the local table ceiling even for an in-table
+    // root. Extend only the residual. The root must pass its own inversion.
+    double Pmax, eps_max, Smax;
+    const ghl_error_codes_t error = ghl_tabulated_compute_P_eps_S_from_T(
+          eos, prims->rho, prims->Y_e, eos->table_T_max, &Pmax, &eps_max, &Smax);
+    if(error) {
+      fparams->eos_error = error;
+      return NAN;
+    }
+    if(!isfinite(Pmax) || !isfinite(eps_max) || !isfinite(Smax)
+       || !(fparams->use_entropy ? prims->entropy > Smax : prims->eps > eps_max)) {
+      return NAN;
+    }
+
+    if(fparams->use_entropy) {
+      fparams->entropy_above_table = true;
+      // For P >= 0, h >= 1 + eps_min bounds the residual from above.
+      // Using h(T_max) can introduce an extra zero outside the table.
+      return x - (1.0 + eos->eps_min) * W;
+    }
+    // The energy equation supplies eps(x) independently of the EOS.
+    return x - (1.0 + prims->eps + Pmax / prims->rho) * W;
   }
   // Eq: (33) of https://arxiv.org/pdf/1712.07538.pdf
   return x - (1.0 + prims->eps + prims->press/prims->rho)*W;
@@ -80,11 +107,14 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
     return error;
   }
 
-  fparams_struct fparams = {
-    .q = aux.q, .r = aux.r, .s = aux.s, .t = aux.t,
-    .evolve_T = params->evolve_temp,
-    .compute_rho_P_eps_T_W = compute_rho_P_eps_T_W
-  };
+  fparams_struct fparams
+        = { .q = aux.q,
+            .r = aux.r,
+            .s = aux.s,
+            .t = aux.t,
+            .evolve_T = params->evolve_temp,
+            .use_entropy = method == ghl_con2prim_id_Palenzuela1D_entropy,
+            .compute_rho_P_eps_T_W = compute_rho_P_eps_T_W };
 
   // Bracket x (Eq. A8 of [1])
   double xlow = 1 + fparams.q - fparams.s;
@@ -110,10 +140,12 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
   if(error && fparams.evolve_T) {
     // Adjust the temperature guess and try again
     prims->temperature = eos->T_min;
+    fparams.entropy_above_table = false;
     error = ghl_brent(froot, params, eos, &local, &fparams, prims, xlow, xup, &rparams);
   }
   if(error) {
-    return fparams.eos_error ? fparams.eos_error : error;
+    return error == ghl_error_c2p_singular && fparams.eos_error ? fparams.eos_error
+                                                                : error;
   }
   diagnostics->n_iter = rparams.n_iters;
 
@@ -130,8 +162,17 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
   }
 
   if(!isfinite(prims->rho) || prims->rho <= 0.0 || !isfinite(prims->press)
-     || !isfinite(prims->eps) || !isfinite(prims->temperature) || !isfinite(prims->Y_e)) {
+     || !isfinite(prims->eps) || !isfinite(prims->temperature)
+     || !isfinite(prims->Y_e)) {
     return ghl_error_c2p_singular;
+  }
+
+  // A narrow interval can straddle the entropy ceiling without a root.
+  // Check x = hW at the table inversion precision in that case.
+  if(fparams.entropy_above_table
+     && fabs(x - (1.0 + prims->eps + prims->press / prims->rho) * W)
+              > eos->root_finding_precision * fabs(x)) {
+    return ghl_error_table_bisection;
   }
 
   const double Z = x*prims->rho*W;
@@ -156,8 +197,8 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
     return ghl_error_c2p_singular;
   }
   error = ghl_tabulated_compute_P_eps_S_from_T(
-        eos, prims->rho, prims->Y_e, prims->temperature,
-        &prims->press, &prims->eps, &prims->entropy);
+        eos, prims->rho, prims->Y_e, prims->temperature, &prims->press, &prims->eps,
+        &prims->entropy);
   if(error) {
     return error;
   }

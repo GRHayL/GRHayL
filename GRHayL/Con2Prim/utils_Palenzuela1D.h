@@ -20,14 +20,13 @@
  * @param[out] W_ptr Lorentz factor, limited to [1, max_Lorentz_factor]
  * @return false for a singular trial
  */
-static inline bool
-compute_rho_W_from_x_and_conservatives(
-  const double x,
-  const ghl_parameters *restrict params,
-  const ghl_conservative_quantities *restrict cons_undens,
-  const fparams_struct *restrict fparams,
-  double *restrict rho_ptr,
-  double *restrict W_ptr) {
+static inline bool compute_rho_W_from_x_and_conservatives(
+      const double x,
+      const ghl_parameters *restrict params,
+      const ghl_conservative_quantities *restrict cons_undens,
+      const fparams_struct *restrict fparams,
+      double *restrict rho_ptr,
+      double *restrict W_ptr) {
 
   // Step 1: Unpack the fparams struct
   const double r = fparams->r;
@@ -35,11 +34,11 @@ compute_rho_W_from_x_and_conservatives(
   const double t = fparams->t;
 
   // Step 2: Compute W
-  const double denominator = x*x*(x+s)*(x+s);
+  const double denominator = x * x * (x + s) * (x + s);
   if(!isfinite(denominator) || denominator <= 0.0) {
     return false;
   }
-  double Wminus2 = 1.0 - (x*x*r + (2*x+s)*t*t) / denominator;
+  double Wminus2 = 1.0 - (x * x * r + (2 * x + s) * t * t) / denominator;
   if(!isfinite(Wminus2)) {
     return false;
   }

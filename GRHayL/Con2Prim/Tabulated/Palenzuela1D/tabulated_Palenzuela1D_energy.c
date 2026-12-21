@@ -33,7 +33,8 @@ compute_rho_P_eps_T_W_energy(
 
   // Step 1: First compute rho and W
   double W;
-  if(!compute_rho_W_from_x_and_conservatives(x, params, cons_undens, fparams, &prims->rho, &W)) {
+  if(!compute_rho_W_from_x_and_conservatives(
+           x, params, cons_undens, fparams, &prims->rho, &W)) {
     *W_ptr = NAN;
     return;
   }
@@ -45,12 +46,13 @@ compute_rho_P_eps_T_W_energy(
     const double s = fparams->s;
     const double t = fparams->t;
     // Eq. (43) of https://arxiv.org/pdf/1712.07538.pdf
-    if(!isfinite(2*x*x) || 2*x*x == 0.0) {
+    if(!isfinite(2 * x * x) || 2 * x * x == 0.0) {
       *W_ptr = NAN;
       return;
     }
     prims->eps = W - 1.0 + (1.0-W*W)*x/W + W*(q - s + t*t/(2*x*x) + s/(2*W*W) );
-    if(!isfinite(prims->eps) || !isfinite(prims->temperature) || prims->temperature <= 0.0) {
+    if(!isfinite(prims->eps) || !isfinite(prims->temperature)
+       || prims->temperature <= 0.0) {
       *W_ptr = NAN;
       return;
     }

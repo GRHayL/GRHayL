@@ -21,12 +21,10 @@ static double magnetic_correction(
   if(!isfinite(B2S2) || !isfinite(BdotS2) || !isfinite(gram)) {
     return NAN;
   }
-  // Parallel B and S can leave roundoff of either sign.
-  if(fabs(gram) <= 32.0 * DBL_EPSILON * fmax(B2S2, BdotS2)) {
+  // Cauchy-Schwarz gives gram >= 0. Metric inversion can magnify
+  // cancellation for aligned vectors beyond the positive roundoff cutoff.
+  if(gram <= 32.0 * DBL_EPSILON * fmax(B2S2, BdotS2)) {
     gram = 0.0;
-  }
-  if(gram < 0.0) {
-    return NAN;
   }
 
   const double Wm = sqrt(SQR(BdotS / sqrt(B2)) + SQR(D)) / J;
@@ -71,7 +69,7 @@ static bool limit_fluid_momentum(
     SD[i] *= factor;
   }
   const double limited = recovery_norm_squared(metric->gammaUU, SD);
-  return limited > 0.0 && 0.999999 * limited <= target;
+  return limited >= 0.0 && 0.999999 * limited <= target;
 }
 
 /**
@@ -119,7 +117,7 @@ ghl_error_codes_t ghl_apply_conservative_limits_checked(
 
   const bool include_field = tabulated ? B2 > 0.0 : B2 >= 1e-150;
   const double magnetic = include_field ? 0.5 * J * B2 : 0.0;
-  if(!isfinite(magnetic) || (include_field && magnetic == 0.0)) {
+  if(!isfinite(magnetic)) {
     return ghl_error_c2p_singular;
   }
   if(tabulated) {

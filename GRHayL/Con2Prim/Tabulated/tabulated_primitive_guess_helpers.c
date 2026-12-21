@@ -1,5 +1,5 @@
-#include "ghl_atmosphere.h"
 #include "../recovery.h"
+#include "ghl_atmosphere.h"
 
 static void set_tabulated_atmosphere_guess(
       const ghl_eos_parameters *restrict eos,

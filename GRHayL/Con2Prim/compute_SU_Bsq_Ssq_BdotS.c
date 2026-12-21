@@ -18,7 +18,10 @@ static bool compute_contractions(
      || !limit_total_momentum(metric, E, 0.9999, SD, &aux->S_squared)) {
     return false;
   }
-  aux->BdotS = BU[0] * SD[0] + BU[1] * SD[1] + BU[2] * SD[2];
+  // Preserve Cauchy-Schwarz when either squared norm rounds to zero.
+  aux->BdotS = aux->B_squared == 0.0 || aux->S_squared == 0.0
+                     ? 0.0
+                     : BU[0] * SD[0] + BU[1] * SD[1] + BU[2] * SD[2];
   ghl_raise_lower_vector_3D(metric->gammaUU, SD, aux->SU);
   return isfinite(aux->BdotS) && isfinite(aux->SU[0]) && isfinite(aux->SU[1])
          && isfinite(aux->SU[2]);
@@ -118,8 +121,9 @@ ghl_error_codes_t ghl_prepare_1D_recovery(
  * If S_i gamma^ij S_j > (tau + D)^2, rescale a local copy of S_i to give
  * S^2 = 0.9999 (tau + D)^2. SU, Ssq, and BdotS all use that local momentum;
  * cons_undens is unchanged. Use finite positive D and D + tau with finite
- * momenta and rescaled magnetic field. Invalid inputs or unrepresentable
- * contractions produce NaN in every output. No EOS floor is applied.
+ * momenta and rescaled magnetic field. If a squared norm underflows to zero,
+ * set BdotS to zero. Invalid norms or nonfinite contractions produce NaN in
+ * every output. No EOS floor is applied.
  *
  * @param[in] metric_adm ADM metric, including inverse spatial metric
  * @param[in] cons_undens Undensitized conservatives (D, tau, S_i)

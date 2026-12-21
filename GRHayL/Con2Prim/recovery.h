@@ -2,17 +2,22 @@
 #define GHL_RECOVERY_H
 
 #include "ghl_con2prim.h"
+#include <float.h>
 
-// Only the zero vector can have zero norm in a positive definite metric.
+// Underflow of individual products can give either sign for a tiny squared norm.
 static inline double recovery_norm_squared(const double gamma[][3], const double v[3]) {
   if(!isfinite(v[0]) || !isfinite(v[1]) || !isfinite(v[2])) {
     return NAN;
   }
   const double m = ghl_compute_vec2_from_vec3D(gamma, v);
-  if(m < 0.0 || (m == 0.0 && (v[0] != 0.0 || v[1] != 0.0 || v[2] != 0.0))) {
-    return NAN;
+  if(fabs(m) < DBL_MIN && (v[0] != 0.0 || v[1] != 0.0 || v[2] != 0.0)) {
+    // Rescale by a power of two to distinguish underflow from a null direction.
+    const int e = ilogb(fmax(fabs(v[0]), fmax(fabs(v[1]), fabs(v[2]))));
+    const double u[3] = { scalbn(v[0], -e), scalbn(v[1], -e), scalbn(v[2], -e) };
+    const double norm2 = ghl_compute_vec2_from_vec3D(gamma, u);
+    return norm2 > 0.0 && isfinite(norm2) ? scalbn(norm2, 2 * e) : NAN;
   }
-  return m;
+  return m < 0.0 ? NAN : m;
 }
 
 // Compare lengths before applying the safety factor. Equality is admissible.
@@ -35,7 +40,7 @@ static inline bool limit_total_momentum(
     SD[i] *= factor;
   }
   *S2 = recovery_norm_squared(metric->gammaUU, SD);
-  return *S2 > 0.0 && sqrt(*S2) <= E;
+  return sqrt(*S2) <= E;
 }
 
 // The entropy form of Newman needs none of these normalizations.
@@ -51,15 +56,14 @@ static inline bool normalize_recovery(
   }
   aux->q = cons->tau * invD;
   aux->s = aux->B_squared * invD;
-  aux->t = aux->BdotS / D32;
   if(palenzuela) {
     aux->r = aux->S_squared * invD * invD;
-    if(!isfinite(aux->r) || (aux->S_squared > 0.0 && aux->r == 0.0)) {
+    if(!isfinite(aux->r)) {
       return false;
     }
   }
-  return isfinite(aux->q) && isfinite(aux->s) && isfinite(aux->t)
-         && (aux->B_squared == 0.0 || aux->s > 0.0);
+  aux->t = aux->s == 0.0 || (palenzuela && aux->r == 0.0) ? 0.0 : aux->BdotS / D32;
+  return isfinite(aux->q) && isfinite(aux->s) && isfinite(aux->t);
 }
 
 ghl_error_codes_t ghl_prepare_1D_recovery(

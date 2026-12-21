@@ -125,8 +125,8 @@ static ghl_error_codes_t ghl_newman_entropy(
  * @brief Recovers tabulated primitives with the Newman1D entropy method.
  *
  * Uses the conservative entropy to recover temperature. After preparing
- * the local energy and momentum once, a failed pressure solve is retried with the EOS minimum temperature
- * as the initial guess.
+ * the local energy and momentum once, a failed pressure solve is retried with the EOS
+ * minimum temperature as the initial guess.
  *
  * @param[in] params recovery parameters
  * @param[in] eos initialized tabulated EOS parameters

@@ -79,10 +79,11 @@ ghl_error_codes_t ghl_hybrid_Palenzuela1D(
     return error;
   }
 
-  fparams_struct fparams = {
-    .q = aux.q, .r = aux.r, .s = aux.s, .t = aux.t,
-    .compute_rho_P_eps_W = compute_rho_P_eps_W
-  };
+  fparams_struct fparams = { .q = aux.q,
+                             .r = aux.r,
+                             .s = aux.s,
+                             .t = aux.t,
+                             .compute_rho_P_eps_W = compute_rho_P_eps_W };
 
   // Bracket x (Eq. A8 of [1])
   double xlow = 1 + fparams.q - fparams.s;

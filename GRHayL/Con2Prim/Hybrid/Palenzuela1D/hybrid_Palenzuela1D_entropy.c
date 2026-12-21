@@ -31,7 +31,8 @@ compute_rho_P_eps_W_entropy(
 
   // Step 1: First compute rho and W
   double W;
-  if(!compute_rho_W_from_x_and_conservatives(x, params, cons_undens, fparams, &prims->rho, &W)) {
+  if(!compute_rho_W_from_x_and_conservatives(
+           x, params, cons_undens, fparams, &prims->rho, &W)) {
     *W_ptr = NAN;
     return;
   }

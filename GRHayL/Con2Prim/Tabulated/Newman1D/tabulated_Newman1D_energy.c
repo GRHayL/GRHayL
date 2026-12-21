@@ -58,7 +58,7 @@ static ghl_error_codes_t ghl_newman_energy(
     // See e.g., Eq. (44) of https://arxiv.org/pdf/1712.07538.pdf
     double x = z * invD;
     double xrho = cons_undens->rho * invW;
-    if(!isfinite(x*x) || x*x == 0.0) {
+    if(!isfinite(x * x) || x * x == 0.0) {
       return ghl_error_c2p_singular;
     }
     double xeps = -1.0 + (1.0 - W * W) * x * invW
@@ -133,8 +133,8 @@ static ghl_error_codes_t ghl_newman_energy(
  * @brief Recovers tabulated primitives with the Newman1D energy method.
  *
  * Uses the specific internal energy to recover temperature. After preparing
- * the local energy and momentum once, a failed pressure solve is retried with the EOS minimum temperature
- * as the initial guess.
+ * the local energy and momentum once, a failed pressure solve is retried with the EOS
+ * minimum temperature as the initial guess.
  *
  * @param[in] params recovery parameters
  * @param[in] eos initialized tabulated EOS parameters
@@ -164,8 +164,8 @@ ghl_error_codes_t ghl_tabulated_Newman1D_energy(
   ghl_conservative_quantities local;
   ghl_tabulated_primitive_guess_aux aux;
   ghl_error_codes_t error = ghl_prepare_1D_recovery(
-        ghl_con2prim_id_Newman1D, params, eos, metric_adm, cons_undens, prims,
-        &local, &aux, diagnostics);
+        ghl_con2prim_id_Newman1D, params, eos, metric_adm, cons_undens, prims, &local,
+        &aux, diagnostics);
   if(error) {
     return error;
   }

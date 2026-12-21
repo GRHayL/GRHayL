@@ -26,6 +26,10 @@
 typedef struct fparams_struct {
   /** Whether or not to evolve the temperature. */
   bool evolve_T;
+  /** Invert entropy instead of specific energy in tabulated Palenzuela. */
+  bool use_entropy;
+  /** A Brent trial exceeded the local entropy at the table maximum temperature. */
+  bool entropy_above_table;
   /** Auxiliary quantity \f$ \frac{\tau}{D} \f$ */
   double q;
   /** Auxiliary quantity \f$ \frac{S^2}{D^2} \f$ */
