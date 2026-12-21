@@ -12,12 +12,19 @@ Con2Prim solvers rely on distinct internal numerical engines: `ghl_brent` for Pa
 ### Brent Root-Finder (`ghl_brent`) And Palenzuela Internal Route
 
 - **`ghl_brent` (`roots.h`, `brent.c`):** records `routine_name` and caller bounds `a`, `b` in `roots_params` before any swap (preserving metadata on early returns), checks endpoint roots, rejects unbracketed intervals (`ghl_error_root_not_bracketed`), and rejects nonfinite bounds, residuals, or iterates (`ghl_error_c2p_singular`; width-based termination still requires a finite residual). Resets `rparams.n_iters = 0` per invocation; retries report only their own count.
+
+Evidence (descriptive behavior): `brent.c::ghl_brent`.
+
 - **Palenzuela (`utils_Palenzuela1D.h`, `Hybrid/Palenzuela1D/`, `Tabulated/Palenzuela1D/`):** uses the [local energy and momentum limits](limits-and-conversions.md), root bracketing, `ghl_brent`, `utilde` limiting, and success-only `which_routine` writes.
-- **Tabulated Brent trials:** After a bisection failure, `tabulated_Palenzuela1D.c` checks the local EOS at `table_T_max`. Above the local energy ceiling it uses that pressure with the trial energy. Above the local entropy ceiling it uses the upper bound `x - (1 + eps_min) W` for nonnegative pressure and checks the final `x = hW` residual at the EOS inversion precision. Other EOS failures stop the attempt. Only evolved temperature permits a retry from `T_min`. The final EOS evaluation must succeed.
-- **Magnetic lower bound:** For positive `s = B²/D` and `h₀ = 1 + eps_min`, tabulated Palenzuela raises the lower endpoint to `min(h₀/√d, hypot(h₀, min(√r, |t|/√s)))` only inside the original interval. Here `d` is the lower bound on inverse squared Lorentz factor. At positive `x`, `x² v²` before speed limiting is a weighted mean of `r` and `t²/s`. For `h ≥ h₀`, this bounds a positive root `x = hW` from below even when the Lorentz cap binds.
+- **Tabulated Brent trials:** After a bisection failure, `tabulated_Palenzuela1D.c` checks the local EOS at `table_T_max`. Above the local energy ceiling it uses that pressure with the trial energy. Above the local entropy ceiling it uses the upper bound `x - (1 + eps_min) W` for nonnegative pressure. If the converged attempt used this entropy bound, the root must have `1 − v² > 0` before Lorentz limiting and satisfy `x = hW` to the EOS inversion precision. A speed at or above light speed then returns `ghl_error_c2p_singular` so a backup can run. Other EOS failures stop the attempt. Only evolved temperature permits a retry from `T_min`. The final EOS evaluation must succeed.
+- **Magnetic lower bound:** For positive `s = B²/D` and `h₀ = 1 + eps_min`, tabulated Palenzuela energy and both fixed-temperature methods raise the lower endpoint to `min(h₀/√d, hypot(h₀, min(√r, |t|/√s)))` only inside the original interval. Here `d` is the lower bound on inverse squared Lorentz factor. At positive `x`, `x² v²` before speed limiting is a weighted mean of `r` and `t²/s`. For `h ≥ h₀`, this bounds a positive root `x = hW` from below even when the Lorentz cap binds.
+- Evolved entropy keeps the original lower endpoint. Raising it can steer Brent toward another root because `h` is constant where the Lorentz cap fixes both density and entropy. At exactly zero the solver starts at `-DBL_EPSILON * xup` to avoid division by `x²`.
+
+Evidence (descriptive behavior): `tabulated_Palenzuela1D.c::ghl_tabulated_Palenzuela1D`; corroboration: `tabulated_Palenzuela1D.c::froot` and `utils_Palenzuela1D.h::palenzuela_Wminus2`.
+
 - **Tabulated Palenzuela `Y_e` and `evolve_temp` rules:** `tabulated_Palenzuela1D_energy.c` and `tabulated_Palenzuela1D_entropy.c` consume incoming `prims->Y_e` (never deriving `Y_e` from conserved `Y_e`; callers bypassing guesses must supply `Y_e`). When `params->evolve_temp` is true, callbacks invert energy/entropy for temperature; when false, both use bounded incoming temperature and the entropy callback ignores conserved entropy. Neither Newman nor Noble shares this `evolve_temp` branch.
 
-Evidence (descriptive behavior): `brent.c::ghl_brent`; corroboration: `tabulated_Palenzuela1D.c`.
+Evidence (descriptive behavior): `tabulated_Palenzuela1D_energy.c::compute_rho_P_eps_T_W_energy`; corroboration: `tabulated_Palenzuela1D_entropy.c::compute_rho_P_eps_T_W_entropy`.
 
 ### Noble Newton Loop, Validation, And Stagnation Guards
 
@@ -55,6 +62,8 @@ Evidence (descriptive behavior): `hybrid_Font1D_loop.c`; corroboration: `tabulat
 - [GRHayL/Con2Prim/Tabulated/Noble2D/tabulated_Noble2D.c](../../../GRHayL/Con2Prim/Tabulated/Noble2D/tabulated_Noble2D.c) - tabulated Noble2D solver
 - [GRHayL/Con2Prim/utils_Palenzuela1D.h](../../../GRHayL/Con2Prim/utils_Palenzuela1D.h) - shared Palenzuela helper declarations
 - [GRHayL/Con2Prim/Tabulated/Palenzuela1D/tabulated_Palenzuela1D.c](../../../GRHayL/Con2Prim/Tabulated/Palenzuela1D/tabulated_Palenzuela1D.c) - tabulated Palenzuela Brent driver and `T_min` retry
+- [GRHayL/Con2Prim/Tabulated/Palenzuela1D/tabulated_Palenzuela1D_energy.c](../../../GRHayL/Con2Prim/Tabulated/Palenzuela1D/tabulated_Palenzuela1D_energy.c) - energy callback
+- [GRHayL/Con2Prim/Tabulated/Palenzuela1D/tabulated_Palenzuela1D_entropy.c](../../../GRHayL/Con2Prim/Tabulated/Palenzuela1D/tabulated_Palenzuela1D_entropy.c) - entropy callback
 - [GRHayL/Con2Prim/Hybrid/Font1D/hybrid_Font1D_loop.c](../../../GRHayL/Con2Prim/Hybrid/Font1D/hybrid_Font1D_loop.c) - Font1D inner density loop, cycle detection, and damping
 - [GRHayL/Con2Prim/Tabulated/Newman1D/tabulated_Newman1D_energy.c](../../../GRHayL/Con2Prim/Tabulated/Newman1D/tabulated_Newman1D_energy.c) - Newman1D pressure iteration and `n_iter`
 - [GRHayL/Con2Prim/Tabulated/con2prim_CerdaDuran3D.cc](../../../GRHayL/Con2Prim/Tabulated/con2prim_CerdaDuran3D.cc) - unbuilt archival reference

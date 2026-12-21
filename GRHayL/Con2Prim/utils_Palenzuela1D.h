@@ -4,6 +4,20 @@
 #include "recovery.h"
 #include "roots.h"
 
+// Eq. (42) of Siegel et al. (2018) before imposing the Lorentz factor limit.
+static inline double
+palenzuela_Wminus2(const double x, const fparams_struct *restrict fparams) {
+  const double r = fparams->r;
+  const double s = fparams->s;
+  const double t = fparams->t;
+
+  const double denominator = x * x * (x + s) * (x + s);
+  if(!isfinite(denominator) || denominator <= 0.0) {
+    return NAN;
+  }
+  return 1.0 - (x * x * r + (2 * x + s) * t * t) / denominator;
+}
+
 /**
  * @ingroup c2p_internal
  * @brief Compute rest-mass density and Lorentz factor from a Palenzuela iterate.
@@ -28,27 +42,15 @@ static inline bool compute_rho_W_from_x_and_conservatives(
       double *restrict rho_ptr,
       double *restrict W_ptr) {
 
-  // Step 1: Unpack the fparams struct
-  const double r = fparams->r;
-  const double s = fparams->s;
-  const double t = fparams->t;
-
-  // Step 2: Compute W
-  const double denominator = x * x * (x + s) * (x + s);
-  if(!isfinite(denominator) || denominator <= 0.0) {
-    return false;
-  }
-  double Wminus2 = 1.0 - (x * x * r + (2 * x + s) * t * t) / denominator;
+  double Wminus2 = palenzuela_Wminus2(x, fparams);
   if(!isfinite(Wminus2)) {
     return false;
   }
   Wminus2        = ghl_clamp(Wminus2, params->inv_sq_max_Lorentz_factor, 1.0);
   const double W = pow(Wminus2, -0.5);
 
-  // Step 3: Compute rho
   const double rho = cons_undens->rho/W;
 
-  // Step 4: Set the output
   *rho_ptr = rho;
   *W_ptr   = W;
   return isfinite(W) && W > 0.0 && isfinite(rho) && rho > 0.0;

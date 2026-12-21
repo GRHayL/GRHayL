@@ -124,7 +124,14 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
   // Account for the Lorentz cap in the trial velocity before raising xlow.
   const double h0 = 1.0 + eos->eps_min;
   const double d = params->inv_sq_max_Lorentz_factor;
-  if(fparams.s > 0.0 && h0 > 0.0 && d > 0.0 && d <= 1.0) {
+  if(fparams.use_entropy && fparams.evolve_T) {
+    // Raising xlow can select a different entropy root where W is capped.
+    // At zero, step left on the scale of xup to avoid division by x².
+    if(xlow == 0.0) {
+      xlow = -DBL_EPSILON * xup;
+    }
+  }
+  else if(fparams.s > 0.0 && h0 > 0.0 && d > 0.0 && d <= 1.0) {
     const double parallel = fmin(sqrt(fparams.r), fabs(fparams.t) / sqrt(fparams.s));
     const double lower = fmin(h0 / sqrt(d), hypot(h0, parallel));
     if(xlow < lower && lower < xup) {
@@ -167,12 +174,16 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
     return ghl_error_c2p_singular;
   }
 
-  // A narrow interval can straddle the entropy ceiling without a root.
-  // Check x = hW at the table inversion precision in that case.
-  if(fparams.entropy_above_table
-     && fabs(x - (1.0 + prims->eps + prims->press / prims->rho) * W)
-              > eos->root_finding_precision * fabs(x)) {
-    return ghl_error_table_bisection;
+  if(fparams.entropy_above_table) {
+    // A capped W can satisfy x = hW even when the momentum implies v² >= 1.
+    if(!(palenzuela_Wminus2(x, &fparams) > 0.0)) {
+      return ghl_error_c2p_singular;
+    }
+    // A narrow interval can straddle the entropy ceiling without a root.
+    if(fabs(x - (1.0 + prims->eps + prims->press / prims->rho) * W)
+       > eos->root_finding_precision * fabs(x)) {
+      return ghl_error_table_bisection;
+    }
   }
 
   const double Z = x*prims->rho*W;

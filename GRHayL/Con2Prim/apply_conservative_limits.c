@@ -62,9 +62,6 @@ static bool limit_fluid_momentum(
   // A subnormal squared ratio can lose precision even for a normal scale.
   const double ratio = target / S2;
   const double factor = ratio >= DBL_MIN ? sqrt(ratio) : sqrt(target) / sqrt(S2);
-  if(!(factor > 0.0 && factor <= 1.0)) {
-    return false;
-  }
   for(int i = 0; i < 3; ++i) {
     SD[i] *= factor;
   }

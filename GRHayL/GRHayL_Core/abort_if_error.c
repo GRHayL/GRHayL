@@ -46,8 +46,10 @@ void ghl_abort_if_error(const ghl_error_codes_t error) {
                    "While computing u^0 squared in Con2Prim, found an invalid value (<0 or >>1)\n");
     GHL_CASE_ERROR(ghl_error_invalid_Z,
                    "While computing Z in Con2Prim, found an invalid value (<0 or >>1)\n");
-    GHL_CASE_ERROR(ghl_error_newman_invalid_discriminant,
-                   "Nonpositive total energy or invalid cubic discriminant in Newman1D recovery.\n");
+    GHL_CASE_ERROR(
+          ghl_error_newman_invalid_discriminant,
+          "Nonpositive total energy or invalid cubic discriminant in Newman1D "
+          "recovery.\n");
     GHL_CASE_ERROR(ghl_error_used_disabled_hdf5,
                    "Tried to use HDF5 function, but HDF5 is disabled\n");
     GHL_CASE_ERROR(ghl_error_out_of_memory,

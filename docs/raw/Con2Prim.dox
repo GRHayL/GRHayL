@@ -64,7 +64,12 @@
  * table ceiling can guide the search. The energy residual uses the
  * trial energy with the pressure at table_T_max. An entropy overshoot
  * uses the residual bound from h >= 1 + eps_min for nonnegative
- * pressure and requires a residual check at the root.
+ * pressure. After such a trial, the root must give a subluminal
+ * velocity before Lorentz limiting and satisfy x = hW to the EOS
+ * inversion precision. Evolved entropy retains the original lower
+ * endpoint except at zero, where the velocity formula is singular.
+ * Energy and fixed-temperature recovery use the magnetic lower
+ * bound when it lies inside the bracket.
  * Other EOS failures stop the attempt. The final inversion
  * must succeed. Only evolved temperature permits a retry from T_min.
  *

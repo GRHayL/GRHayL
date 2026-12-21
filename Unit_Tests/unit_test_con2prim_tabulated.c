@@ -1,8 +1,8 @@
+#include "../GRHayL/Con2Prim/Tabulated/Newman1D/newman_cubic.h"
+#include "con2prim_newman_history.h"
+#include "ghl_unit_tests.h"
 #include <assert.h>
 #include <float.h>
-#include "ghl_unit_tests.h"
-#include "con2prim_newman_history.h"
-#include "../GRHayL/Con2Prim/Tabulated/Newman1D/newman_cubic.h"
 
 static int observed_nn_retries;
 static int observed_nn_main_retry_successes;
@@ -180,6 +180,41 @@ static void check_Noble_and_fixed_temperature_Palenzuela(
         params, eos, &metric, &metric_aux, &cons, &trial, &d);
   if(error != ghl_error_table_bisection || d.which_routine != ghl_con2prim_id_None) {
     ghl_error("Palenzuela accepted a false entropy root (error %d)\n", error);
+  }
+
+  // At rest B² = 2 rho (1 + eps) gives xlow = 0. For moving matter
+  // with B parallel to v, raising xlow can select a capped entropy root.
+  source.rho = 1e-10;
+  source.Y_e = 0.2;
+  const double W[] = { 1.0, 1.2, 6.0 };
+  for(int i = 0; i < 3; ++i) {
+    source.u0 = W[i];
+    source.vU[0] = sqrt(1.0 - 1.0 / SQR(source.u0));
+    source.temperature = i == 2 ? 100 : 20;
+    ghl_abort_if_error(ghl_tabulated_compute_P_eps_S_from_T(
+          eos, source.rho, source.Y_e, source.temperature, &source.press, &source.eps,
+          &source.entropy));
+    const double e = source.rho * (1.0 + source.eps);
+    source.BU[0] = i == 0 ? sqrt(2 * e) : sqrt(100 * (e + source.press));
+    ghl_compute_conservs(&metric, &metric_aux, &source, &cons);
+    trial = source;
+    ghl_guess_primitives(params, eos, &metric, &cons, &trial);
+    ghl_initialize_diagnostics(&d);
+    const ghl_error_codes_t status = ghl_tabulated_Palenzuela1D_entropy(
+          params, eos, &metric, &metric_aux, &cons, &trial, &d);
+    if(i == 2) {
+      // On SLy4 the upper trial exceeds the entropy ceiling and the
+      // apparent root has v² > 1 before limiting. Allow a backup solver.
+      if(status != ghl_error_c2p_singular || d.which_routine != ghl_con2prim_id_None) {
+        ghl_error("Unexpected status %d for a superluminal entropy root\n", status);
+      }
+    }
+    else {
+      ghl_abort_if_error(status);
+      check_thermodynamic_value("Palenzuela W", source.u0, trial.u0);
+      check_thermodynamic_value(
+            "Palenzuela temperature", source.temperature, trial.temperature);
+    }
   }
 }
 
