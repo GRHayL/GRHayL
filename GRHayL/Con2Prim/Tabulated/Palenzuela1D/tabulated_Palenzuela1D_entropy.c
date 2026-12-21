@@ -49,6 +49,17 @@ compute_rho_P_eps_T_W_entropy(
       return;
     }
     ghl_tabulated_enforce_bounds_rho_Ye_S(eos, &prims->rho, &prims->Y_e, &prims->entropy);
+    // A failed inversion costs far more than one evaluation at the ceiling.
+    if(fparams->entropy_above_table > 1) {
+      double Pmax, eps_max, Smax;
+      error = ghl_tabulated_compute_P_eps_S_from_T(
+            eos, prims->rho, prims->Y_e, eos->table_T_max, &Pmax, &eps_max, &Smax);
+      if(!error && prims->entropy > Smax) {
+        fparams->eos_error = ghl_error_table_bisection;
+        *W_ptr = W;
+        return;
+      }
+    }
     error = ghl_tabulated_compute_P_eps_T_from_S(eos, prims->rho, prims->Y_e, prims->entropy, &prims->press, &prims->eps, &prims->temperature);
   }
   else {

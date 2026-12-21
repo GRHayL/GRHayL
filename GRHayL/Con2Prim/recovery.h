@@ -5,10 +5,8 @@
 #include <float.h>
 
 // Underflow of individual products can give either sign for a tiny squared norm.
+// Callers must reject a nonfinite result, which any nonfinite component gives.
 static inline double recovery_norm_squared(const double gamma[][3], const double v[3]) {
-  if(!isfinite(v[0]) || !isfinite(v[1]) || !isfinite(v[2])) {
-    return NAN;
-  }
   const double m = ghl_compute_vec2_from_vec3D(gamma, v);
   if(fabs(m) < DBL_MIN && (v[0] != 0.0 || v[1] != 0.0 || v[2] != 0.0)) {
     // Rescale by a power of two to distinguish underflow from a null direction.
@@ -50,7 +48,7 @@ static inline bool normalize_recovery(
       ghl_tabulated_primitive_guess_aux *aux) {
 
   const double invD = 1.0 / cons->rho;
-  const double D32 = pow(cons->rho, 1.5);
+  const double D32 = cons->rho * sqrt(cons->rho);
   if(!isfinite(invD) || invD <= 0.0 || !isfinite(D32) || D32 <= 0.0) {
     return false;
   }

@@ -47,7 +47,7 @@ static inline bool compute_rho_W_from_x_and_conservatives(
     return false;
   }
   Wminus2        = ghl_clamp(Wminus2, params->inv_sq_max_Lorentz_factor, 1.0);
-  const double W = pow(Wminus2, -0.5);
+  const double W = 1.0 / sqrt(Wminus2);
 
   const double rho = cons_undens->rho/W;
 
@@ -59,6 +59,15 @@ static inline bool compute_rho_W_from_x_and_conservatives(
 /*
  * Function prototypes
  */
+void ghl_tabulated_Palenzuela1D_energy_trial(
+      const double x,
+      const ghl_parameters *restrict params,
+      const ghl_eos_parameters *restrict eos,
+      const ghl_conservative_quantities *restrict cons_undens,
+      fparams_struct *restrict fparams,
+      ghl_primitive_quantities *restrict prims,
+      double *restrict W_ptr);
+
 ghl_error_codes_t ghl_tabulated_Palenzuela1D(
       void compute_rho_P_eps_T_W(
             const double x,

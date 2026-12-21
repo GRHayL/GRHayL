@@ -18,22 +18,23 @@ static double magnetic_correction(
   const double BdotS2 = SQR(BdotS);
   const double B2S2 = B2 * S2;
   double gram = B2S2 - BdotS2;
-  if(!isfinite(B2S2) || !isfinite(BdotS2) || !isfinite(gram)) {
+  if(!isfinite(gram)) {
     return NAN;
   }
   // Cauchy-Schwarz gives gram >= 0. Metric inversion can magnify
   // cancellation for aligned vectors beyond the positive roundoff cutoff.
-  if(gram <= 32.0 * DBL_EPSILON * fmax(B2S2, BdotS2)) {
+  if(gram <= 32.0 * DBL_EPSILON * B2S2) {
     gram = 0.0;
   }
 
-  const double Wm = sqrt(SQR(BdotS / sqrt(B2)) + SQR(D)) / J;
+  const double invJ = 1.0 / J;
+  const double Wm = sqrt(BdotS2 / B2 + SQR(D)) * invJ;
   const double denom = SQR(Wm + B2);
   if(!isfinite(denom) || denom <= 0.0 || Wm <= 0.0) {
     return NAN;
   }
   const double Sm2 = (SQR(Wm) * S2 + BdotS2 * (B2 + 2.0 * Wm)) / denom;
-  const double Wmin = sqrt(Sm2 + SQR(D)) / J;
+  const double Wmin = sqrt(Sm2 + SQR(D)) * invJ;
   const double divisor = J * SQR(Wmin + B2);
   if(!isfinite(divisor) || divisor <= 0.0 || Wmin <= 0.0) {
     return NAN;

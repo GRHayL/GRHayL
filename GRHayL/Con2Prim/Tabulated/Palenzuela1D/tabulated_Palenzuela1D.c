@@ -50,7 +50,7 @@ froot(
     }
 
     if(fparams->use_entropy) {
-      fparams->entropy_above_table = true;
+      fparams->entropy_above_table++;
       // For P >= 0, h >= 1 + eps_min bounds the residual from above.
       // Using h(T_max) can introduce an extra zero outside the table.
       return x - (1.0 + eos->eps_min) * W;
@@ -60,6 +60,110 @@ froot(
   }
   // Eq: (33) of https://arxiv.org/pdf/1712.07538.pdf
   return x - (1.0 + prims->eps + prims->press/prims->rho)*W;
+}
+
+/**
+ * @ingroup c2p_internal
+ * @brief Trial entropy minus the EOS entropy at the table maximum temperature.
+ *
+ * Takes the arguments of froot and sets rho, P, eps and S in prims at that
+ * temperature.
+ * @return The entropy difference, or NaN for a singular trial or EOS failure
+ */
+static double entropy_ceiling(
+      const double x,
+      const ghl_parameters *restrict params,
+      const ghl_eos_parameters *restrict eos,
+      const ghl_conservative_quantities *restrict cons_undens,
+      fparams_struct *restrict fparams,
+      ghl_primitive_quantities *restrict prims) {
+
+  double W;
+  if(!compute_rho_W_from_x_and_conservatives(
+           x, params, cons_undens, fparams, &prims->rho, &W)) {
+    return NAN;
+  }
+  prims->temperature = eos->table_T_max;
+  ghl_tabulated_enforce_bounds_rho_Ye_T(
+        eos, &prims->rho, &prims->Y_e, &prims->temperature);
+  if(ghl_tabulated_compute_P_eps_S_from_T(
+           eos, prims->rho, prims->Y_e, eos->table_T_max, &prims->press, &prims->eps,
+           &prims->entropy)) {
+    return NAN;
+  }
+  return cons_undens->entropy / W - prims->entropy;
+}
+
+// Raw W^-2 minus its value 5% below the Lorentz cap, with the arguments of froot
+static double below_lorentz_cap(
+      const double x,
+      const ghl_parameters *restrict params,
+      const ghl_eos_parameters *restrict eos,
+      const ghl_conservative_quantities *restrict cons_undens,
+      fparams_struct *restrict fparams,
+      ghl_primitive_quantities *restrict prims) {
+  return palenzuela_Wminus2(x, fparams) - params->inv_sq_max_Lorentz_factor / SQR(0.95);
+}
+
+/**
+ * @ingroup c2p_internal
+ * @brief Test whether a capped entropy root belongs to a slower flow.
+ *
+ * Where the Lorentz cap binds, W and h are constant, so x = hW can have a root
+ * there even if a slower flow also solves it. Let xb be the x where raw W is 5%
+ * below the cap. A negative energy residual at xb puts the energy root at a
+ * smaller W. An entropy residual that is positive at xb and negative where the
+ * entropy reaches the table ceiling puts another entropy root at a smaller W.
+ * The 5% keeps flows at the speed limit if an error in tau lowers W at the energy
+ * root by less than 5%. A relative error e lowers W by a fraction of about e W^2
+ * in weak fields and by more in strong fields.
+ * @param[in] x Entropy root where the cap binds
+ * @param[in] xup Upper endpoint of the root search
+ * @param[in] params Recovery and velocity-limit parameters
+ * @param[in] eos EOS parameters
+ * @param[in] cons_undens Undensitized conservatives
+ * @param[in] fparams Normalized contractions
+ * @param[in] prims Primitive state at x
+ * @return true if both equations have a root with W more than 5% below the cap
+ */
+static bool slower_flow_exists(
+      const double x,
+      const double xup,
+      const ghl_parameters *restrict params,
+      const ghl_eos_parameters *restrict eos,
+      const ghl_conservative_quantities *restrict cons_undens,
+      const fparams_struct *restrict fparams,
+      const ghl_primitive_quantities *restrict prims) {
+
+  fparams_struct local = *fparams;
+  ghl_primitive_quantities trial = *prims;
+  roots_params rparams = { .tol = 1e-15, .max_iters = 300 };
+  if(ghl_brent(
+           below_lorentz_cap, params, eos, cons_undens, &local, &trial, x, xup,
+           &rparams)) {
+    return false;
+  }
+  const double xb = rparams.root;
+
+  local.use_entropy = false;
+  local.compute_rho_P_eps_T_W = ghl_tabulated_Palenzuela1D_energy_trial;
+  if(!(froot(xb, params, eos, cons_undens, &local, &trial) < 0.0)) {
+    return false;
+  }
+
+  if(ghl_brent(
+           entropy_ceiling, params, eos, cons_undens, &local, &trial, xb, xup,
+           &rparams)) {
+    return false;
+  }
+  const double W = cons_undens->entropy / trial.entropy;
+  if(!(rparams.root < (1.0 + trial.eps + trial.press / trial.rho) * W)) {
+    return false;
+  }
+
+  local = *fparams;
+  trial = *prims;
+  return froot(xb, params, eos, cons_undens, &local, &trial) > 0.0;
 }
 
 /**
@@ -119,24 +223,9 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
   // Bracket x (Eq. A8 of [1])
   double xlow = 1 + fparams.q - fparams.s;
   double xup  = 2*(1 + fparams.q) - fparams.s;
-
-  // At a positive root x=hW, h >= h0 and x^2 v^2 >= min(r,t^2/s).
-  // Account for the Lorentz cap in the trial velocity before raising xlow.
-  const double h0 = 1.0 + eos->eps_min;
-  const double d = params->inv_sq_max_Lorentz_factor;
-  if(fparams.use_entropy && fparams.evolve_T) {
-    // Raising xlow can select a different entropy root where W is capped.
-    // At zero, step left on the scale of xup to avoid division by x².
-    if(xlow == 0.0) {
-      xlow = -DBL_EPSILON * xup;
-    }
-  }
-  else if(fparams.s > 0.0 && h0 > 0.0 && d > 0.0 && d <= 1.0) {
-    const double parallel = fmin(sqrt(fparams.r), fabs(fparams.t) / sqrt(fparams.s));
-    const double lower = fmin(h0 / sqrt(d), hypot(h0, parallel));
-    if(xlow < lower && lower < xup) {
-      xlow = lower;
-    }
+  // At equipartition the lower endpoint can hit the pole in Eq. (42).
+  if(xlow == 0.0) {
+    xlow = -DBL_EPSILON * xup;
   }
 
   // Call the main function and perform the con2prim
@@ -147,7 +236,7 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
   if(error && fparams.evolve_T) {
     // Adjust the temperature guess and try again
     prims->temperature = eos->T_min;
-    fparams.entropy_above_table = false;
+    fparams.entropy_above_table = 0;
     error = ghl_brent(froot, params, eos, &local, &fparams, prims, xlow, xup, &rparams);
   }
   if(error) {
@@ -181,18 +270,10 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
     return ghl_error_table_bisection;
   }
 
-  // On the capped entropy branch x = hW can give v² >= 1 both for a
-  // genuine outflow and for a spurious low-x root. Require the independent
-  // energy solve to reach the speed limit too. Only entropy takes this path.
-  if(fparams.use_entropy && fparams.evolve_T && palenzuela_Wminus2(x, &fparams) <= 0.0) {
-    ghl_primitive_quantities energy = *prims;
-    ghl_con2prim_diagnostics check;
-    ghl_initialize_diagnostics(&check);
-    if(ghl_tabulated_Palenzuela1D_energy(
-             params, eos, metric_adm, NULL, cons_undens, &energy, &check)
-       || !check.speed_limited) {
-      return ghl_error_c2p_singular;
-    }
+  if(fparams.entropy_above_table
+     && palenzuela_Wminus2(x, &fparams) < params->inv_sq_max_Lorentz_factor
+     && slower_flow_exists(x, xup, params, eos, &local, &fparams, prims)) {
+    return ghl_error_c2p_singular;
   }
 
   const double Z = x*prims->rho*W;

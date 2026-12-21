@@ -21,8 +21,7 @@
  * See Palenzuela et al. (2015), arXiv:1505.01607, and Siegel et al. (2018),
  * arXiv:1712.07538.
  */
-static void
-compute_rho_P_eps_T_W_energy(
+void ghl_tabulated_Palenzuela1D_energy_trial(
       const double x,
       const ghl_parameters *restrict params,
       const ghl_eos_parameters *restrict eos,
@@ -85,8 +84,8 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D_energy(
       ghl_con2prim_diagnostics *restrict diagnostics) {
 
   const ghl_error_codes_t error = ghl_tabulated_Palenzuela1D(
-        compute_rho_P_eps_T_W_energy, ghl_con2prim_id_Palenzuela1D, params, eos,
-        metric_adm, cons_undens, prims, diagnostics);
+        ghl_tabulated_Palenzuela1D_energy_trial, ghl_con2prim_id_Palenzuela1D, params,
+        eos, metric_adm, cons_undens, prims, diagnostics);
   if(error == ghl_success) {
     diagnostics->which_routine = ghl_con2prim_id_Palenzuela1D;
   }
