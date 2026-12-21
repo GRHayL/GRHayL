@@ -88,6 +88,10 @@ ghl_error_codes_t ghl_hybrid_Palenzuela1D(
   // Bracket x (Eq. A8 of [1])
   double xlow = 1 + fparams.q - fparams.s;
   double xup  = 2*(1 + fparams.q) - fparams.s;
+  // At equipartition the lower endpoint can hit the pole in Eq. (42).
+  if(xlow == 0.0) {
+    xlow = -DBL_EPSILON * xup;
+  }
 
   // Call the main function and perform the con2prim
   roots_params rparams;

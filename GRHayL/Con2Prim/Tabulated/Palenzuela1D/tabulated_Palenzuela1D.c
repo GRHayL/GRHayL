@@ -174,15 +174,24 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
     return ghl_error_c2p_singular;
   }
 
-  if(fparams.entropy_above_table) {
-    // A capped W can satisfy x = hW even when the momentum implies v² >= 1.
-    if(!(palenzuela_Wminus2(x, &fparams) > 0.0)) {
+  // A narrow interval can straddle the entropy ceiling without a root.
+  if(fparams.entropy_above_table
+     && fabs(x - (1.0 + prims->eps + prims->press / prims->rho) * W)
+              > eos->root_finding_precision * fabs(x)) {
+    return ghl_error_table_bisection;
+  }
+
+  // On the capped entropy branch x = hW can give v² >= 1 both for a
+  // genuine outflow and for a spurious low-x root. Require the independent
+  // energy solve to reach the speed limit too. Only entropy takes this path.
+  if(fparams.use_entropy && fparams.evolve_T && palenzuela_Wminus2(x, &fparams) <= 0.0) {
+    ghl_primitive_quantities energy = *prims;
+    ghl_con2prim_diagnostics check;
+    ghl_initialize_diagnostics(&check);
+    if(ghl_tabulated_Palenzuela1D_energy(
+             params, eos, metric_adm, NULL, cons_undens, &energy, &check)
+       || !check.speed_limited) {
       return ghl_error_c2p_singular;
-    }
-    // A narrow interval can straddle the entropy ceiling without a root.
-    if(fabs(x - (1.0 + prims->eps + prims->press / prims->rho) * W)
-       > eos->root_finding_precision * fabs(x)) {
-      return ghl_error_table_bisection;
     }
   }
 

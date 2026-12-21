@@ -64,12 +64,19 @@
  * table ceiling can guide the search. The energy residual uses the
  * trial energy with the pressure at table_T_max. An entropy overshoot
  * uses the residual bound from h >= 1 + eps_min for nonnegative
- * pressure. After such a trial, the root must give a subluminal
- * velocity before Lorentz limiting and satisfy x = hW to the EOS
- * inversion precision. Evolved entropy retains the original lower
- * endpoint except at zero, where the velocity formula is singular.
- * Energy and fixed-temperature recovery use the magnetic lower
- * bound when it lies inside the bracket.
+ * pressure. After such a trial the root must satisfy x = hW to the
+ * EOS inversion precision. In evolved entropy recovery, a root with
+ * raw squared speed at least one can occur on the Lorentz cap even
+ * for slower flows. Accept it only if a separate Palenzuela energy
+ * solve also requires speed limiting. Keep the entropy primitives
+ * and diagnostics. If the energy check fails, return
+ * ghl_error_c2p_singular so a backup can run.
+ *
+ * Simple and Hybrid Palenzuela and tabulated evolved entropy retain
+ * the original lower endpoint except at zero. There they start at
+ * -DBL_EPSILON times the upper endpoint to avoid division by zero.
+ * Tabulated energy and fixed-temperature recovery use the magnetic
+ * lower bound when it lies inside the bracket.
  * Other EOS failures stop the attempt. The final inversion
  * must succeed. Only evolved temperature permits a retry from T_min.
  *
