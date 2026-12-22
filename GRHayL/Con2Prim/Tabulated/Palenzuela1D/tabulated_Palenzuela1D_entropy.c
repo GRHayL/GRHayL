@@ -38,7 +38,7 @@ compute_rho_P_eps_T_W_entropy(
   // Step 2: Now compute P and eps
   ghl_error_codes_t error;
   if(fparams->evolve_T) {
-    prims->entropy = cons_undens->entropy/W;
+    prims->entropy = cons_undens->entropy / cons_undens->rho;
     ghl_tabulated_enforce_bounds_rho_Ye_S(eos, &prims->rho, &prims->Y_e, &prims->entropy);
     error = ghl_tabulated_compute_P_eps_T_from_S(eos, prims->rho, prims->Y_e, prims->entropy, &prims->press, &prims->eps, &prims->temperature);
   }

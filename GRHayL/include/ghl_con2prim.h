@@ -477,6 +477,10 @@ void ghl_tabulated_primitive_guess_from_x(
  * @ingroup Con2Prim
  * @brief EOS-selected multi-method driver; initialize EOS dispatch before use.
  * Accepts undensitized conservatives under the common @ref Con2Prim contract.
+ *
+ * ghl_compute_conservs() and ghl_compute_conservs_and_Tmunu() compare this pointer
+ * with ghl_con2prim_tabulated_multi_method to choose the conserved entropy, so do
+ * not store a wrapper in it.
  */
 extern ghl_error_codes_t (*ghl_con2prim_multi_method)(
       const ghl_parameters *restrict params,

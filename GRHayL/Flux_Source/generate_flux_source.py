@@ -662,8 +662,10 @@ def generate_fluxes(destination: Path, face: FaceSymbols) -> None:
             if "entropy" in variant:
                 names.append("cons->entropy")
                 expressions.append(outputs[5])
+                # S is per unit volume; a tabulated EOS supplies it per baryon.
                 extra_reads += [
-                    f"const double S_{side} = prims_{side}->entropy;"
+                    f"const double S_{side} = prims_{side}->entropy"
+                    + (f"*rhob_{side};" if "tabulated" in variant else ";")
                     for side in ("r", "l")
                 ]
             if "tabulated" in variant:

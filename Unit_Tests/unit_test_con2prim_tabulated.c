@@ -1137,6 +1137,11 @@ void run_unit_test(
         if( fread(&prims_pert   , sizeof(ghl_primitive_quantities), 1, fp_pert) != 1 ) {
           ghl_error("Failed to read perturbed primitives from file\n");
         }
+        // The file holds some wrong roots of the former entropy equation. The
+        // recovery must return the input primitives.
+        if(params->main_routine == ghl_con2prim_id_Palenzuela1D_entropy) {
+          prims_trusted = prims_pert = initial_prims;
+        }
 
 #define CHECK_WITH_TOLS(q_)                                              \
   if(ghl_pert_test_fail_with_tolerance(prims_trusted.q_,                 \
@@ -1284,6 +1289,7 @@ static void check_failed_wrappers_leave_routine_unset(
     ghl_conservative_quantities low = cons;
     low.tau = 2 * cons.rho * eos->eps_min;
     low.SD[0] = 2 * cons.rho;
+    low.entropy = 1e3 * cons.entropy; // too hot for a Palenzuela root
     ghl_initialize_diagnostics(&d);
     (void)ghl_con2prim_tabulated_select_method(
           methods[i], &cold_params, eos, &metric_adm, &metric_aux, &low, &p, &d);
