@@ -7,7 +7,9 @@
  * @details
  * This function computes the conservative variables and stress-energy tensor
  * from the primitive variables, which is recommended after applying primitive
- * limits to ensure that the two variable sets are self-consistent.
+ * limits to ensure that the two variable sets are self-consistent. Initialize
+ * the EOS first: the entropy is weighted by density only if
+ * ghl_con2prim_multi_method is ghl_con2prim_tabulated_multi_method.
  *
  * @param[in] metric_adm pointer to ghl_metric_quantities struct with ADM metric
  *
@@ -87,7 +89,7 @@ void ghl_compute_conservs_and_Tmunu(
    *                                              - \frac{P}{\alpha^2} - \frac{b^2}{2\alpha^2}
    *                                              - \left( b^0 \right)^2 \right]
    *               - \rho_* \\
-   * \tilde{S}    &= \alpha \sqrt{| \gamma |} S u^0 \\
+   * \tilde{S}    &= \alpha \sqrt{| \gamma |} S u^0 \quad (\rho_* S \text{ for a tabulated EOS}) \\
    * \tilde{Y_e}  &= \rho_* Y_e
    * \end{aligned}
    * \f]
@@ -97,7 +99,9 @@ void ghl_compute_conservs_and_Tmunu(
   cons->SD[1] = cons->rho*h_enthalpy*uD[2] + alpha_sqrt_gamma*(uU[0]*smallb2*uD[2] - smallb[0]*smallb_lower[2]);
   cons->SD[2] = cons->rho*h_enthalpy*uD[3] + alpha_sqrt_gamma*(uU[0]*smallb2*uD[3] - smallb[0]*smallb_lower[3]);
   cons->tau = metric_adm->lapse*alpha_sqrt_gamma*(rho0_h_plus_b2*SQR(uU[0]) - P_plus_half_b2*metric_adm->lapseinv2 - SQR(smallb[0])) - cons->rho;
-  cons->entropy = alpha_sqrt_gamma * prims->entropy * uU[0];
+  cons->entropy = ghl_con2prim_multi_method == ghl_con2prim_tabulated_multi_method
+                        ? cons->rho * prims->entropy // table entropy is per baryon
+                        : alpha_sqrt_gamma * prims->entropy * uU[0];
   cons->Y_e = cons->rho * prims->Y_e;
 
   /**

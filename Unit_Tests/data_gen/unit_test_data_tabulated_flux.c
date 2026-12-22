@@ -399,6 +399,9 @@ int main(int argc, char **argv) {
                 &params, &metric_adm, &prims_l, &speed_limit);
           ghl_abort_if_error(error);
 
+          // The stored entropy fluxes transport sqrt(gamma) W s, so pass s/rho.
+          prims_r.entropy /= prims_r.rho;
+          prims_l.entropy /= prims_l.rho;
           ghl_conservative_quantities cons_fluxes;
           error = calculate_HLLE_fluxes(
                 &prims_r, &prims_l, &eos, &metric_adm, cmin[index], cmax[index],

@@ -507,7 +507,7 @@ static void check_downstream_consumers(
   flux_error = ghl_calculate_HLLE_fluxes_dirn0_tabulated_entropy_checked(
         &right, &left, eos, &metric, cmin, cmax, &flux);
   ghl_abort_if_error(flux_error);
-  check_close("entropy flux", S * W * velocity, flux.entropy, 2.0e-12, 2.0e-13);
+  check_close("entropy flux", D * S * velocity, flux.entropy, 2.0e-12, 2.0e-13);
 
   ghl_metric_quantities derivative_x = { 0 };
   ghl_metric_quantities derivative_y = { 0 };

@@ -55,7 +55,7 @@ static ghl_error_codes_t ghl_newman_entropy(
 
     // Then compute rho = D/W
     double xrho = cons_undens->rho * invW;
-    double xent = cons_undens->entropy * invW;
+    double xent = cons_undens->entropy * invD;
     ghl_tabulated_enforce_bounds_rho_Ye_S(eos, &xrho, &xye, &xent);
     const ghl_error_codes_t error
           = ghl_tabulated_compute_P_T_from_S(eos, xrho, xye, xent, &xprs, &xtemp);

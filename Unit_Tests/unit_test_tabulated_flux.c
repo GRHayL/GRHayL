@@ -174,7 +174,8 @@ static void check_tabulated_flux_contract(const ghl_eos_parameters *restrict eos
               "direction=%d\n",
               entropy, dir);
       }
-      if(entropy && flux_value_mismatch(invsum * (-0.28 * (0.7 - 0.4)), cons.entropy)) {
+      if(entropy
+         && flux_value_mismatch(invsum * (-0.28 * (1.4e-4 - 0.4e-4)), cons.entropy)) {
         ghl_error(
               "Independent entropy HLLE check failed for tabulated direction=%d\n", dir);
       }
@@ -468,6 +469,9 @@ int main(int argc, char **argv) {
               &params, &metric_face, &prims_l, &speed_limited);
         ghl_abort_if_error(error);
 
+        // The stored entropy fluxes transport sqrt(gamma) W s, so pass s/rho.
+        prims_r.entropy /= prims_r.rho;
+        prims_l.entropy /= prims_l.rho;
         ghl_conservative_quantities cons_fluxes;
         error = calculate_HLLE_fluxes(
               &prims_r, &prims_l, &eos, &metric_face, cmin[index], cmax[index],
