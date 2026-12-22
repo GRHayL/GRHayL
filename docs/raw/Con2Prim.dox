@@ -13,77 +13,35 @@
  * The solvers are split by the types of EOS they support, which are detailed
  * more explicitly within the documentation subpages.
  *
- * @section c2p_calling_contract Preparing conservatives for recovery
+ * @section c2p_calling_contract Recovery calling contract
  *
- * Initialize the EOS and its function pointers, metric, ADM auxiliaries and
- * ghl_con2prim_diagnostics before recovery. Supply the magnetic field in
- * GRHayL units, including the factor \f$1/\sqrt{4\pi}\f$. Use a positive
- * definite spatial metric and its inverse with representable contractions.
+ * Every solver, selector, and multi-method recovery driver takes undensitized
+ * conservatives: D = rho W, tau, and S_i. Use ghl_undensitize_conservatives()
+ * on densitized evolution variables before recovery. In contrast,
+ * ghl_apply_conservative_limits() operates on densitized conservatives, and
+ * ghl_compute_conservs() / ghl_compute_conservs_and_Tmunu() produce them.
  *
- * Optional repair with ghl_apply_conservative_limits_checked() acts on
- * densitized variables. With \f$J=\sqrt{\det\gamma}\f$, tabulated matter uses
- * \f$\tilde\tau\ge\tilde D\epsilon_{\min}+JB^2/2\f$ at every field strength.
- * This assumes positive density and enthalpy, nonnegative pressure and a
- * lower bound on specific energy. The dominant energy condition gives
- * \f$|\tilde S|\le\tilde D+\tilde\tau\f$. Above this bound the squared
- * momentum target is 0.999999 times the squared total energy. Simple and
- * Hybrid retain the atmosphere and interior fluid limits in a single pass.
- * A finite energy deficit can be repaired even for nonpositive raw total
- * energy. On error, reject or reset the cell before proceeding. The legacy
- * ghl_apply_conservative_limits() warns and leaves all inputs unchanged
- * on failure.
+ * Initialize the EOS and its function-pointer dispatch, metric and ADM
+ * auxiliaries, and ghl_con2prim_diagnostics before recovery. The primitive
+ * argument supplies the magnetic field and any method-specific initial guess;
+ * it receives the recovered state on success and may be modified on failure.
+ * With primitive guessing disabled or a direct solver call, the caller supplies
+ * the required guess. In particular, tabulated Palenzuela uses incoming Y_e and
+ * temperature, bounding composition rather than reconstructing it from the
+ * conservatives. Its fixed-temperature mode uses the supplied temperature,
+ * subject to EOS bounds.
  *
- * Call ghl_undensitize_conservatives() once before guessing or solving.
- * Multi-method drivers require finite positive \f$D=\rho W\f$ before dispatch.
- * Automatic tabulated guessing also requires finite conserved composition
- * divided by D. The primitive argument supplies the magnetic field and any
- * required initial guess. Failed attempts may leave partial primitive writes.
+ * Palenzuela and Newman require finite positive D and D + tau, even in entropy
+ * mode. They raise a local tau to at least D eps_min for a tabulated EOS with
+ * eps_min < 0 and to at least tau_atm otherwise, then limit a local momentum
+ * using the raised energy. tau_fix and Stilde_fix record these local changes.
  *
- * Palenzuela and Newman require finite energy and positive finite
- * \f$E=D+\tau\f$ even in entropy mode. Invalid density gives ghl_error_neg_rho.
- * Nonfinite data or singular arithmetic give ghl_error_c2p_singular. For
- * finite nonpositive E, Newman returns ghl_error_newman_invalid_discriminant
- * and Palenzuela returns ghl_error_c2p_singular. Each attempt prepares one
- * local state for all root evaluations and internal retries. The energy
- * floor is \f$D\epsilon_{\min}\f$ for a negative tabulated minimum and
- * tau_atm otherwise. Only if the momentum norm exceeds the corrected E
- * is it rescaled to give \f$S^2=0.9999 E^2\f$. These bounds do not ensure
- * that a physical EOS root exists.
- *
- * tau_fix and Stilde_fix accumulate actual changes, including local changes
- * in attempts that later fail. The flags alone cannot identify changes to
- * stored conservatives. Recompute conservatives with ghl_compute_conservs()
- * after successful recovery and ghl_enforce_primitive_limits_and_compute_u0().
- *
- * Supply a finite positive temperature seed for table inversion. Newman
- * reconstructs composition from conserved electron density. Direct tabulated
- * Palenzuela uses finite incoming Y_e within EOS bounds. In manual mode its
- * NN retries retain the supplied composition and any prescribed temperature,
- * subject to EOS bounds. Automatic guesses supply their own temperature.
- * During Brent iteration an energy or entropy trial above the local
- * table ceiling can guide the search. The energy residual uses the
- * trial energy with the pressure at table_T_max. An entropy overshoot
- * uses the residual bound from h >= 1 + eps_min for nonnegative
- * pressure. After such a trial the root must satisfy x = hW to the
- * EOS inversion precision. After an entropy overshoot, a root where
- * the Lorentz cap binds can also occur for slower flows. Return
- * ghl_error_c2p_singular, so a backup can run, if the energy and
- * entropy equations both have a root with W more than 5% below the
- * cap. Let xb be the x where raw W is 5% below the cap. The signs of
- * x - hW identify these roots: negative at xb for energy, and for
- * entropy positive at xb and negative where the entropy reaches the
- * table ceiling. Otherwise accept the capped root. Several entropy
- * roots remain possible when no trial exceeds the ceiling or when
- * these signs do not occur.
- *
- * A lower endpoint of exactly zero moves to -DBL_EPSILON times the
- * upper endpoint to avoid division by zero.
- * Other EOS failures stop the attempt. The final inversion
- * must succeed. Only evolved temperature permits a retry from T_min.
- *
- * Multi-method drivers try configured backups after recoverable errors.
- * Unsupported selection returns ghl_error_invalid_c2p_key. Without HDF5
- * tabulated recovery returns ghl_error_used_disabled_hdf5.
+ * Recovery returns ghl_success or a numerical/EOS error. An unsupported method
+ * selection returns ghl_error_invalid_c2p_key; tabulated selection without
+ * HDF5 returns ghl_error_used_disabled_hdf5. Multi-method drivers try configured
+ * backups after recoverable errors. Apply
+ * ghl_enforce_primitive_limits_and_compute_u0() afterward when configured
+ * primitive bounds are required, then recompute conservatives for consistency.
  *
  * @section c2p_solver_settings Iteration controls
  *
@@ -170,10 +128,9 @@
  * @defgroup c2p_guess Primitive Initial Guesses
  * @ingroup Con2Prim
  *
- * Ordinary and NN tabulated guesses use raw energy and matching local
- * momentum without the solver floor or diagnostic updates. Unusable
- * contractions trigger the atmosphere guess. NN inputs {q,r,s,t} must
- * also fit in float. The solver checks the original conservatives again.
+ * These routines supply seeds for recovery; they do not establish convergence
+ * or EOS admissibility. The NN predicts the Palenzuela variable x=hW from the
+ * fixed input layout {q,r,s,t}; normal solvers still perform recovery.
  *
  * NN inference, validation, cleanup, and primitive-guess helpers are built
  * without HDF5. The model loaders remain callable in that mode and return

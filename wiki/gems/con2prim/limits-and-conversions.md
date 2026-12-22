@@ -11,18 +11,13 @@ Con2Prim separates recovery-side helpers (`ghl_apply_conservative_limits`, `ghl_
 
 ### Pre-Recovery Limits And Ordinary Primitive Guesses
 
-- **`ghl_apply_conservative_limits_checked`** in `apply_conservative_limits.c` requires finite positive densitized density and volume element, finite energy, momentum and magnetic field, and finite contractions. It uses only `prims->BU` from primitives. It can repair a finite deficient total energy. Failure leaves all fields and flags unchanged. The `ghl_apply_conservative_limits` wrapper warns on failure.
-  - *Tabulated* matter uses the floor `cons->rho * eos->eps_min + sqrt_detgamma * B2 / 2` at every field strength. The momentum norm may reach the corrected densitized total energy. Above this bound the squared target is `0.999999` times the squared total energy. Negative binding energy is allowed.
-  - *Simple and Hybrid* retain the numerical `tau_atm` floor and a single pass through the magnetic correction. Zero field or `B2 < press_atm * 1e-32` selects the weak-field momentum limit. Otherwise the fluid estimate and momentum limit apply only for `sqrt_detgamma > psi6threshold`. The magnetic correction sets the finite Gram determinant `B² S² − (B·S)²` to zero whenever it is at most `32 * DBL_EPSILON * max(B² S², (B·S)²)`. This includes all negative values and small positive roundoff.
-- **Palenzuela and Newman** require finite positive undensitized `D` and `D + tau`. Before limiting local momentum they floor `tau` at `D * eps_min` for a negative tabulated minimum and at `tau_atm` otherwise. If the momentum norm exceeds the corrected total energy, they rescale to a squared norm of `0.9999` times its square. Internal retries reuse this local state.
-
-Evidence (descriptive behavior): `apply_conservative_limits.c::ghl_apply_conservative_limits_checked`; corroboration: `apply_conservative_limits.c::magnetic_correction`, `compute_SU_Bsq_Ssq_BdotS.c::ghl_prepare_1D_recovery` and `recovery.h::limit_total_momentum`.
-
+- **`ghl_apply_conservative_limits` (`apply_conservative_limits.c`):** operates in place on densitized `tau` and `SD`, requiring only `prims->BU` from primitives, `eos->tau_atm`/`press_atm`, and `params->psi6threshold` (the high-`psi6` branch runs only when `B2 > 0`, `B2 >= eos->press_atm*1e-32` and `sqrt_detgamma > psi6threshold`; at smaller `B2` the weak-field momentum limit applies at any `sqrt_detgamma`). Sets `diagnostics->tau_fix` on atmosphere-floor, magnetic-energy, or high-`psi6` `tau` adjustments and `Stilde_fix` on `SD` rescaling. Nonpositive density or nonfinite input is left unchanged for recovery to reject. For a tabulated EOS the two limits are instead `tau >= rho * eps_min + sqrt_detgamma * B2 / 2` and `|SD| <= rho + tau` at every field strength and volume, because binding energy allows `tau < 0`.
+- **Palenzuela and Newman (`recovery.h::ghl_prepare_1D_recovery`):** require finite positive undensitized `D` and `D + tau`, floor a local `tau` at `D * eps_min` for a tabulated `eps_min < 0` and at `tau_atm` otherwise, and then limit the local momentum with that energy. Both limits set `tau_fix` and `Stilde_fix`.
 - **`ghl_guess_primitives` (`guess_primitives.c`):** expects **undensitized** `cons_undens` (and `prims->BU` for tabulated EOS); takes no diagnostics pointer:
-  - *Simple/hybrid:* leaves primitives unchanged for nonpositive or nonfinite density. Otherwise it sets `rho` from undensitized density, `u0 = 1`, `vU = -betaU`, and cold `press`/`eps`; leaves `BU`, `entropy`, `Y_e`, and `temperature` untouched.
+  - *Simple/hybrid:* sets `rho` from undensitized density, `u0 = 1`, `vU = -betaU`, and cold `press`/`eps`; leaves `BU`, `entropy`, `Y_e`, and `temperature` untouched.
   - *Tabulated:* calls `ghl_compute_SU_Bsq_Ssq_BdotS`, seeds temperature at `T_max`, enforces `(rho, Y_e, eps)` bounds via `ghl_tabulated_enforce_bounds_rho_Ye_eps`, inverts `eps` for `(press, entropy, temperature)`, and runs `ghl_limit_utilde_and_compute_v`. Invalid/nonfinite algebraic inputs fall back to the atmosphere guess of `set_tabulated_atmosphere_guess` (shared with `ghl_c2p_nn_guess_primitives`), whose electron fraction is `cons_undens->Y_e / cons_undens->rho` (conserved `D Y_e` divided by `D`) clamped to `[Y_e_min, Y_e_max]` when `D` is finite and positive and the quotient is finite, and `Y_e_atm` otherwise; an EOS-inversion failure preserves bounded `(rho, Y_e, eps)`, keeps `T_max`, substitutes finite atmosphere `press`/`entropy`, and completes velocities unless a later quantity is nonfinite.
 
-Evidence (descriptive behavior): `guess_primitives.c::ghl_guess_primitives`; corroboration: `tabulated_primitive_guess_helpers.c::set_tabulated_atmosphere_guess`.
+Evidence (descriptive behavior): `apply_conservative_limits.c::ghl_apply_conservative_limits`; corroboration: `guess_primitives.c::ghl_guess_primitives` and `tabulated_primitive_guess_helpers.c::set_tabulated_atmosphere_guess`.
 
 ### Post-Recovery Limits, `utilde` Limiter, And Forward Conversions
 
@@ -32,26 +27,15 @@ Evidence (descriptive behavior): `guess_primitives.c::ghl_guess_primitives`; cor
   - *Tabulated:* ignores `params->evolve_temp`; clamps `(rho, Y_e, temperature)` and recomputes `press`, `eps` (and `entropy` if `evolve_entropy`), or returns `ghl_error_used_disabled_hdf5` under `GHL_DISABLE_HDF5`.
   - Runs `ghl_limit_v_and_compute_u0` only after thermodynamic updates succeed; errors do not roll back earlier field edits.
 - **`ghl_limit_utilde_and_compute_v` (`limit_utilde_and_compute_v.c`):** unchecked internal helper taking valid ADM metric, finite `utU[3]`, and finite `max_Lorentz_factor >= 1`; rescales `utU` only when the factor is `< 1` (never increasing speed), writes `prims->u0` and `prims->vU`, and returns whether rescaling occurred (without certifying finiteness).
+- **Contractions & forward conversions:** `ghl_compute_SU_Bsq_Ssq_BdotS` (`compute_SU_Bsq_Ssq_BdotS.c`, declared in `ghl.h`) computes raised `SU`, `Bsq`, `Ssq`, `BdotS` from undensitized conservatives and `BU`, rescaling only a local copy of `SD`. `ghl_compute_conservs` (`compute_conservs.c`) and `ghl_compute_conservs_and_Tmunu` (`compute_conservs_and_Tmunu.c`, writing the ten upper-triangle `T4` components inline without calling `ghl_compute_TDNmunu`) require valid `prims->eps` and `prims->u0` and emit densitized conservatives.
 
-Evidence (descriptive behavior): `enforce_primitive_limits_and_compute_u0.c::ghl_enforce_primitive_limits_and_compute_u0`; corroboration: `limit_utilde_and_compute_v.c::ghl_limit_utilde_and_compute_v`.
-
-- **Contractions** — `ghl_compute_SU_Bsq_Ssq_BdotS` computes raised `SU`, `Bsq`, `Ssq` and `BdotS` from undensitized conservatives and `BU`. It limits a local copy of `SD` using the raw total energy. For a nonzero vector with a squared norm below the normal range, `recovery_norm_squared` rescales the vector and recomputes the norm. If either squared norm rounds to zero, `BdotS` is zero. Invalid inputs or contractions give NaN outputs.
-
-Evidence (descriptive behavior): `compute_SU_Bsq_Ssq_BdotS.c::ghl_compute_SU_Bsq_Ssq_BdotS`; corroboration: `compute_SU_Bsq_Ssq_BdotS.c::compute_contractions` and `recovery.h::recovery_norm_squared`.
-
-- **Normalized projection** — `normalize_recovery` sets `t` to zero when `s = B²/D` rounds to zero. Palenzuela and tabulated primitive guesses also set `t` to zero when `r = S²/D²` rounds to zero. Newman energy skips `r`. Newman entropy skips normalization.
-
-Evidence (descriptive behavior): `recovery.h::normalize_recovery`; corroboration: `compute_SU_Bsq_Ssq_BdotS.c::ghl_prepare_1D_recovery` and `tabulated_primitive_guess_helpers.c::ghl_tabulated_compute_primitive_guess_auxiliaries`.
-
-- **Forward conversions** — `ghl_compute_conservs` (`compute_conservs.c`) and `ghl_compute_conservs_and_Tmunu` (`compute_conservs_and_Tmunu.c`, writing the ten upper-triangle `T4` components inline without calling `ghl_compute_TDNmunu`) require valid `prims->eps` and `prims->u0` and emit densitized conservatives.
-
-Evidence (descriptive behavior): `compute_conservs.c::ghl_compute_conservs`; corroboration: `compute_conservs_and_Tmunu.c::ghl_compute_conservs_and_Tmunu`.
+Evidence (descriptive behavior): `enforce_primitive_limits_and_compute_u0.c::ghl_enforce_primitive_limits_and_compute_u0`; corroboration: `limit_utilde_and_compute_v.c` and `compute_SU_Bsq_Ssq_BdotS.c`.
 
 ## Sources
 
 - [GRHayL/include/ghl_con2prim.h](../../../GRHayL/include/ghl_con2prim.h) - limit and conversion declarations
 - [GRHayL/Con2Prim/apply_conservative_limits.c](../../../GRHayL/Con2Prim/apply_conservative_limits.c) - conservative floor/momentum limits
-- [GRHayL/Con2Prim/recovery.h](../../../GRHayL/Con2Prim/recovery.h) - squared norms, momentum limiting and normalized contractions
+- [GRHayL/Con2Prim/recovery.h](../../../GRHayL/Con2Prim/recovery.h) - local limits for Palenzuela and Newman
 - [GRHayL/Con2Prim/guess_primitives.c](../../../GRHayL/Con2Prim/guess_primitives.c) - ordinary simple/hybrid/tabulated guesses
 - [GRHayL/Con2Prim/Tabulated/tabulated_primitive_guess_helpers.c](../../../GRHayL/Con2Prim/Tabulated/tabulated_primitive_guess_helpers.c) - shared tabulated guess completion and atmosphere fallback
 - [GRHayL/Con2Prim/enforce_primitive_limits_and_compute_u0.c](../../../GRHayL/Con2Prim/enforce_primitive_limits_and_compute_u0.c) - post-recovery limits and `u0`

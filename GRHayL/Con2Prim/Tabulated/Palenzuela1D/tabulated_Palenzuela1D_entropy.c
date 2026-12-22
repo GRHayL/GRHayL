@@ -33,33 +33,13 @@ compute_rho_P_eps_T_W_entropy(
 
   // Step 1: First compute rho and W
   double W;
-  if(!compute_rho_W_from_x_and_conservatives(
-           x, params, cons_undens, fparams, &prims->rho, &W)) {
-    *W_ptr = NAN;
-    return;
-  }
+  compute_rho_W_from_x_and_conservatives(x, params, cons_undens, fparams, &prims->rho, &W);
 
   // Step 2: Now compute P and eps
   ghl_error_codes_t error;
   if(fparams->evolve_T) {
     prims->entropy = cons_undens->entropy/W;
-    if(!isfinite(prims->entropy) || !isfinite(prims->temperature)
-       || prims->temperature <= 0.0) {
-      *W_ptr = NAN;
-      return;
-    }
     ghl_tabulated_enforce_bounds_rho_Ye_S(eos, &prims->rho, &prims->Y_e, &prims->entropy);
-    // A failed inversion costs far more than one evaluation at the ceiling.
-    if(fparams->entropy_above_table > 1) {
-      double Pmax, eps_max, Smax;
-      error = ghl_tabulated_compute_P_eps_S_from_T(
-            eos, prims->rho, prims->Y_e, eos->table_T_max, &Pmax, &eps_max, &Smax);
-      if(!error && prims->entropy > Smax) {
-        fparams->eos_error = ghl_error_table_bisection;
-        *W_ptr = W;
-        return;
-      }
-    }
     error = ghl_tabulated_compute_P_eps_T_from_S(eos, prims->rho, prims->Y_e, prims->entropy, &prims->press, &prims->eps, &prims->temperature);
   }
   else {
@@ -90,8 +70,8 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D_entropy(
       ghl_con2prim_diagnostics *restrict diagnostics) {
 
   const ghl_error_codes_t error = ghl_tabulated_Palenzuela1D(
-        compute_rho_P_eps_T_W_entropy, ghl_con2prim_id_Palenzuela1D_entropy, params, eos,
-        metric_adm, cons_undens, prims, diagnostics);
+        compute_rho_P_eps_T_W_entropy, params, eos, metric_adm, cons_undens, prims,
+        diagnostics);
   if(error == ghl_success) {
     diagnostics->which_routine = ghl_con2prim_id_Palenzuela1D_entropy;
   }

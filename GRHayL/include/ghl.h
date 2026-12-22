@@ -591,8 +591,6 @@ void ghl_compute_smallb_and_b2(
       double smallb[4],
       double *restrict smallb2);
 
-// Raw undensitized D and D + tau must be positive and finite. Use finite
-// S_i and B^i and a consistent spatial metric. Invalid contractions give NaNs.
 void ghl_compute_SU_Bsq_Ssq_BdotS(
       const ghl_metric_quantities *restrict metric_adm,
       const ghl_conservative_quantities *restrict cons_undens,

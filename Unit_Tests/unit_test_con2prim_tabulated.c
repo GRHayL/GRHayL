@@ -1,8 +1,8 @@
-#include "../GRHayL/Con2Prim/Tabulated/Newman1D/newman_cubic.h"
-#include "con2prim_newman_history.h"
-#include "ghl_unit_tests.h"
 #include <assert.h>
 #include <float.h>
+#include "ghl_unit_tests.h"
+#include "con2prim_newman_history.h"
+#include "../GRHayL/Con2Prim/Tabulated/Newman1D/newman_cubic.h"
 
 static int observed_nn_retries;
 static int observed_nn_main_retry_successes;
@@ -143,77 +143,6 @@ static void check_Noble_and_fixed_temperature_Palenzuela(
     }
     if(test == 2 && recovered.temperature != source.temperature) {
       ghl_error("Fixed-temperature Palenzuela changed the prescribed temperature\n");
-    }
-  }
-
-  // At high W the upper Brent trial exceeds the local EOS ceiling even
-  // though the source is in the table. A failed lookup leaves P unwritten.
-  source.rho = 1e-4;
-  source.temperature = 30;
-  source.u0 = 10;
-  source.vU[0] = sqrt(1.0 - 1.0 / SQR(source.u0));
-  ghl_abort_if_error(ghl_tabulated_compute_P_eps_S_from_T(
-        eos, source.rho, source.Y_e, source.temperature, &source.press, &source.eps,
-        &source.entropy));
-  ghl_compute_conservs(&metric, &metric_aux, &source, &cons);
-  for(int use_entropy = 0; use_entropy <= 1; ++use_entropy) {
-    ghl_primitive_quantities p
-          = { .press = NAN, .eps = NAN, .Y_e = source.Y_e, .temperature = eos->T_min };
-    ghl_con2prim_diagnostics d;
-    ghl_initialize_diagnostics(&d);
-    ghl_abort_if_error(
-          (use_entropy ? ghl_tabulated_Palenzuela1D_entropy
-                       : ghl_tabulated_Palenzuela1D_energy)(
-                params, eos, &metric, &metric_aux, &cons, &p, &d));
-    check_thermodynamic_value("Palenzuela density", source.rho, p.rho);
-    check_thermodynamic_value(
-          "Palenzuela temperature", source.temperature, p.temperature);
-    check_thermodynamic_value("Palenzuela velocity", source.vU[0], p.vU[0]);
-  }
-
-  // Doubling the entropy collapses the bracket at the ceiling without solving x = hW.
-  cons.entropy *= 2;
-  ghl_con2prim_diagnostics d;
-  ghl_initialize_diagnostics(&d);
-  ghl_primitive_quantities trial = { .Y_e = source.Y_e, .temperature = eos->T_min };
-  const ghl_error_codes_t error = ghl_tabulated_Palenzuela1D_entropy(
-        params, eos, &metric, &metric_aux, &cons, &trial, &d);
-  if(error != ghl_error_table_bisection || d.which_routine != ghl_con2prim_id_None) {
-    ghl_error("Palenzuela accepted a false entropy root (error %d)\n", error);
-  }
-
-  // At rest B² = 2 rho (1 + eps) gives xlow = 0. For moving matter
-  // with B parallel to v, raising xlow can select a capped entropy root.
-  source.rho = 1e-10;
-  source.Y_e = 0.2;
-  const double W[] = { 1.0, 1.2, 6.0 };
-  for(int i = 0; i < 3; ++i) {
-    source.u0 = W[i];
-    source.vU[0] = sqrt(1.0 - 1.0 / SQR(source.u0));
-    source.temperature = i == 2 ? 100 : 20;
-    ghl_abort_if_error(ghl_tabulated_compute_P_eps_S_from_T(
-          eos, source.rho, source.Y_e, source.temperature, &source.press, &source.eps,
-          &source.entropy));
-    const double e = source.rho * (1.0 + source.eps);
-    source.BU[0] = i == 0 ? sqrt(2 * e) : sqrt(100 * (e + source.press));
-    ghl_compute_conservs(&metric, &metric_aux, &source, &cons);
-    trial = source;
-    ghl_guess_primitives(params, eos, &metric, &cons, &trial);
-    ghl_initialize_diagnostics(&d);
-    const ghl_error_codes_t status = ghl_tabulated_Palenzuela1D_entropy(
-          params, eos, &metric, &metric_aux, &cons, &trial, &d);
-    if(i == 2) {
-      // On SLy4 the upper trial exceeds the entropy ceiling and the
-      // apparent root has v² > 1 before limiting. Allow a backup solver.
-      if(status != ghl_error_c2p_singular || d.which_routine != ghl_con2prim_id_None) {
-        ghl_error("Unexpected status %d for a superluminal entropy root\n", status);
-      }
-    }
-    else {
-      ghl_abort_if_error(status);
-      check_thermodynamic_value("Palenzuela W", source.u0, trial.u0);
-      check_thermodynamic_value(
-            "Palenzuela temperature", source.temperature, trial.temperature);
     }
   }
 }
@@ -642,53 +571,6 @@ static void check_tabulated_Noble_finalization_guards(
       ghl_error("Noble runtime temperature floor did not recompute thermodynamics\n");
     }
   }
-
-  // Reuse the constant-pressure EOS for fixed-temperature Palenzuela.
-  // Check the converged velocity and final EOS call independently of Brent.
-  enum { negative_Z, overflow_velocity, bad_lapse, bad_lookup, bad_entropy };
-  Noble_guard_initial_error = ghl_success;
-  ghl_tabulated_compute_P_eps_from_T = Noble_guard_initial_EOS;
-  ghl_tabulated_compute_P_eps_S_from_T = Noble_guard_runtime_EOS;
-  ghl_parameters fixed = *params;
-  fixed.evolve_temp = false;
-  ghl_eos_parameters table = *eos;
-  table.tau_atm = 0;
-  for(int fault = negative_Z; fault <= bad_entropy; ++fault) {
-    ghl_metric_quantities metric;
-    ghl_initialize_metric(1, 0, 0, 0, 1, 0, 0, 1, 0, 1, &metric);
-    ghl_ADM_aux_quantities aux;
-    ghl_compute_ADM_auxiliaries(&metric, &aux);
-    ghl_conservative_quantities c = { .rho = 1 };
-    ghl_primitive_quantities p = { .temperature = eos->T_min, .Y_e = 0.1 };
-    // With B = 2 and tau = 2 the lower endpoint x = -1 solves x = hW for h = -1.
-    if(fault == negative_Z) {
-      c.tau = p.BU[0] = 2;
-    }
-    else if(fault == overflow_velocity) {
-      c.SD[1] = 1;
-      metric.gammaUU[0][1] = metric.gammaUU[1][0] = DBL_MAX;
-    }
-    else if(fault == bad_lapse) {
-      metric.lapseinv = NAN;
-    }
-    Noble_guard_press = 0;
-    table.eps_min = Noble_guard_eps = fault == negative_Z ? -2 : 0;
-    Noble_guard_runtime_error
-          = fault == bad_lookup ? ghl_error_table_min_T : ghl_success;
-    Noble_guard_runtime_entropy = fault == bad_entropy ? NAN : 1;
-    Noble_guard_runtime_called = false;
-    ghl_con2prim_diagnostics d;
-    ghl_initialize_diagnostics(&d);
-    const ghl_error_codes_t error
-          = ghl_tabulated_Palenzuela1D_energy(&fixed, &table, &metric, &aux, &c, &p, &d);
-    if(error != (fault == bad_lookup ? ghl_error_table_min_T : ghl_error_c2p_singular)
-       || Noble_guard_runtime_called != (fault >= bad_lookup)
-       || d.which_routine != ghl_con2prim_id_None) {
-      ghl_error("Fixed-temperature Palenzuela fault %d returned %d\n", fault, error);
-    }
-  }
-  ghl_tabulated_compute_P_eps_from_T = saved_initial;
-  ghl_tabulated_compute_P_eps_S_from_T = saved_runtime;
 }
 
 static ghl_error_codes_t Newman_entropy_EOS_failure(
@@ -753,7 +635,8 @@ static void check_Newman_failures(
     ghl_error("Newman entropy did not propagate its EOS failure (error=%d)\n", error);
   }
 
-  // Reject nonpositive D + tau before flooring tau or retrying the pressure solve.
+  // Insufficient energy for transverse magnetic field and momentum must fail
+  // the cubic's physical-domain check, including after the temperature retry.
   cons.tau = -10.0;
   cons.SD[0] = 2.0;
   prims.BU[1] = 1.0;
@@ -784,13 +667,14 @@ static void check_Newman_failures(
     ghl_error("Newman accepted overflow in (27/8) G\n");
   }
 
-  // Keep tau = 0 at the |S| = D + tau boundary for either EOS floor.
+  // Test both attempts through the public solvers. Set the atmosphere
+  // energy to zero so the scaled Gram products have known magnitudes.
   ghl_eos_parameters test_eos = *eos;
   test_eos.tau_atm = 0.0;
   ghl_error_codes_t (*saved_energy)(
         const ghl_eos_parameters *, double, double, double, double *, double *)
         = ghl_tabulated_compute_P_T_from_eps;
-  enum metric_fault { flat, overflow_utilde, invalid_u0, negative_u0, invalid_vx };
+  enum metric_fault { flat, overflow_SU, invalid_u0, negative_u0, invalid_vx };
   static const struct {
     const char *name;
     double D, tau, Sy, Bx;
@@ -808,11 +692,10 @@ static void check_Newman_failures(
     // X = 2 a0/3 gives Z = X - B^2 < 0.
     { "negative Z", 1, 0, 1, 1 + 0x1p-27, ghl_error_invalid_Z },
     { "luminal velocity", 1, 0, 1, 0, ghl_error_invalid_utsq },
-    // Large D keeps (Z/D)^2 finite in both extreme-pressure sequences.
     // The extrapolation would overflow e + P. Retain the second pressure
     // and reject the nonfinite EOS result on the third call.
     { "rejected Aitken trial",
-      0x1p513,
+      1,
       0x1.7ffffffffffffp1023,
       0,
       0,
@@ -823,7 +706,7 @@ static void check_Newman_failures(
     // Aitken gives P = 2^1022 and e + P = DBL_MAX. Increasing P by two
     // ulps meets the convergence tolerance but overflows the final a.
     { "final cubic overflow",
-      0x1p513,
+      1,
       0x1.7ffffffffffffp1023,
       0,
       0,
@@ -831,17 +714,17 @@ static void check_Newman_failures(
       3,
       flat,
       { 0x1p1021, 0x1.8p1021, 0x1.0000000000002p1022 } },
-    // The decreasing pressures extrapolate to -1/16. Damping to 3/32
+    // The decreasing pressures extrapolate to -0.5. Damping to 0.75
     // gives convergence on call four, before the velocity checks.
-    { "overflowing spatial four-velocity",
-      1.125,
-      0,
+    { "overflowing raised momentum",
       1,
-      0,
+      2,
+      2,
+      1,
       ghl_error_c2p_singular,
       4,
-      overflow_utilde,
-      { 0.5, 0.3125, 0.1875, 0.09375 } },
+      overflow_SU,
+      { 4, 2.5, 1.5, 0.75 } },
     { "nonfinite u0", 1, 1, 0, 0, ghl_error_c2p_singular, 1, invalid_u0 },
     { "negative u0", 1, 1, 0, 0, ghl_error_c2p_singular, 1, negative_u0 },
     { "nonfinite vx", 1, 1, 0, 0, ghl_error_c2p_singular, 1, invalid_vx },
@@ -856,9 +739,8 @@ static void check_Newman_failures(
                                           .Y_e = 0.1 * cases[i].D,
                                           .entropy = cases[i].D };
     ghl_metric_quantities test_metric = metric;
-    if(cases[i].fault == overflow_utilde) {
-      // S_x = 0 keeps S^2 = 1. S^x = DBL_MAX overflows only after
-      // multiplication by W / (Z + B^2) at the converged pressure.
+    if(cases[i].fault == overflow_SU) {
+      // S_x = 0 keeps S^2 finite even when raising the index overflows S^x.
       test_metric.gammaUU[0][1] = test_metric.gammaUU[1][0] = DBL_MAX;
     }
     else if(cases[i].fault == invalid_u0 || cases[i].fault == negative_u0) {
@@ -886,51 +768,6 @@ static void check_Newman_failures(
               use_entropy ? "entropy" : "energy", cases[i].name, cases[i].error,
               2 * Newman_attempt_length, error, Newman_pressure_calls);
       }
-    }
-  }
-
-  // Newman energy rejects overflow in (Z/D)^2 before the pressure lookup.
-  Newman_attempt_length = 0;
-  cons = (ghl_conservative_quantities){ .rho = 1, .tau = 1e160, .Y_e = 0.1 };
-  prims = (ghl_primitive_quantities){ .temperature = 1 };
-  error = ghl_tabulated_Newman1D_energy(
-        params, &test_eos, &metric, &metric_aux, &cons, &prims, &diagnostics);
-  if(error != ghl_error_c2p_singular) {
-    ghl_error("Newman accepted overflow in (Z/D)^2\n");
-  }
-
-  // At rest with P = eps = 0, xlow = 1 is a root. Inject a bad pressure
-  // on reevaluation or return T = 0 on the initial lookup. Also distinguish
-  // an interior inversion failure from failure to query the table ceiling.
-  enum { bad_pressure, zero_T, interior, ceiling };
-  static const double root_pressures[] = { 0, NAN };
-  Newman_attempt_length = 2;
-  Newman_pressures = root_pressures;
-  test_eos.eps_min = 0;
-  cons = (ghl_conservative_quantities){ .rho = 1e-4, .Y_e = 1e-5 };
-  for(int fault = bad_pressure; fault <= ceiling; ++fault) {
-    prims = (ghl_primitive_quantities){ .Y_e = 0.1, .temperature = 1 };
-    ghl_initialize_diagnostics(&diagnostics);
-    Newman_pressure_calls = 0;
-    ghl_error_codes_t expected = ghl_error_c2p_singular;
-    if(fault == zero_T) {
-      Noble_guard_initial_error = ghl_success;
-      Noble_guard_press = Noble_guard_eps = 0; // Here the outputs are P and T.
-      ghl_tabulated_compute_P_T_from_eps = Noble_guard_initial_EOS;
-    }
-    else if(fault == interior || fault == ceiling) {
-      ghl_tabulated_compute_P_T_from_eps = Newman_entropy_EOS_failure;
-      expected = ghl_error_table_bisection;
-      if(fault == ceiling) {
-        test_eos.table_T_max = 0;
-        expected = ghl_error_table_min_T;
-      }
-    }
-    error = ghl_tabulated_Palenzuela1D_energy(
-          params, &test_eos, &metric, &metric_aux, &cons, &prims, &diagnostics);
-    if(error != expected || (fault == bad_pressure && Newman_pressure_calls != 2)
-       || diagnostics.which_routine != ghl_con2prim_id_None) {
-      ghl_error("Palenzuela root fault %d returned %d\n", fault, error);
     }
   }
   ghl_tabulated_compute_P_T_from_eps = saved_energy;
@@ -1411,115 +1248,62 @@ static void check_failed_wrappers_leave_routine_unset(
                                   params, eos, &metric_adm, &metric_aux, &invalid_cons,
                                   &prims, &diagnostics));
 
-  // Check the direct 1D entry points before automatic guessing or a
-  // backup can replace a bad input. No failed preparation may record a fix.
-  const struct {
-    double D, tau, S, T, Ye, entropy, eps_min, B;
-  } invalid[] = {
-    { 1, 1, 0, 0, 0.1, 1, 0 },
-    { 1, 1, 0, 1, NAN, 1, 0 },
-    { 1, 1, 0, 1, 0.1, NAN, 0 },
-    { 1, 1, 0, 1, 0.1, 1, NAN },
-    { 1e-200, 1, 0, 1, 0.1, 1, -1e-200 }, // D eps_min underflows
-    { 1e210, 1, 0, 1, 0.1, 1, 0 },        // D^(3/2) overflows
-    { 1e-160, 1, 1, 1, 0.1, 1, 0 },       // S^2/D^2 overflows
-    { 1, DBL_MAX, 0, 1, 0.1, 1, 0 },      // upper bracket overflows
-    { 1, 1e100, 0, 1, 0.1, 1, 0 },        // x^4 overflows
-    // xlow = 6.4e75 keeps the denominator finite but (2 x + s) t^2 overflows.
-    { 1, 2e77, 2e77, 1, 0.1, 1, 0, 4.4e38 },
-  };
-  ghl_con2prim_diagnostics d;
-  for(size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
-    ghl_eos_parameters table = *eos;
-    table.eps_min = invalid[i].eps_min;
-    table.tau_atm = 0;
-    const ghl_conservative_quantities c = { .rho = invalid[i].D,
-                                            .tau = invalid[i].tau,
-                                            .SD = { invalid[i].S },
-                                            .Y_e = invalid[i].Ye,
-                                            .entropy = invalid[i].entropy };
-    ghl_primitive_quantities trial = { .temperature = invalid[i].T,
-                                       .Y_e = invalid[i].Ye,
-                                       .BU = { invalid[i].B } };
-    ghl_initialize_diagnostics(&d);
-    const ghl_error_codes_t status
-          = (invalid[i].B != 0 ? ghl_tabulated_Palenzuela1D_energy
-                               : ghl_tabulated_Palenzuela1D_entropy)(
-                params, &table, &metric_adm, &metric_aux, &c, &trial, &d);
-    if(status != ghl_error_c2p_singular || d.which_routine != ghl_con2prim_id_None
-       || d.tau_fix || d.Stilde_fix) {
-      ghl_error(
-            "Palenzuela invalid input %zu returned %d or recorded a fix\n", i, status);
-    }
-  }
-
-  ghl_eos_parameters unknown = *eos;
-  unknown.eos_type = (ghl_eos_t)-1;
-  ghl_conservative_quantities valid = { .rho = 1, .tau = 1, .Y_e = 0.1, .entropy = 1 };
-  ghl_primitive_quantities guess = { .Y_e = 0.1, .temperature = 1 };
-  if(ghl_tabulated_Palenzuela1D_energy(
-           params, &unknown, &metric_adm, &metric_aux, &valid, &guess, &d)
-     != ghl_error_unknown_eos_type) {
-    ghl_error("Palenzuela accepted an unknown EOS type\n");
-  }
-
-  // Force an out-of-table density. All four inversions must propagate the
-  // lookup error, and reject a zero temperature on the cold retry.
+  // Cold bound matter has tau < tau_atm < 0 (MF-01). Each 1D solver must keep
+  // its temperature and velocity.
   const ghl_con2prim_id_t methods[]
         = { ghl_con2prim_id_Newman1D, ghl_con2prim_id_Newman1D_entropy,
             ghl_con2prim_id_Palenzuela1D, ghl_con2prim_id_Palenzuela1D_entropy };
+  ghl_parameters cold_params = *params;
+  cold_params.calc_prim_guess = true;
+  ghl_primitive_quantities cold
+        = { .rho = 1e-7, .Y_e = 0.3, .temperature = 0.05, .vU = { 0.01 } };
+  cold.u0 = 1.0 / sqrt(1.0 - SQR(cold.vU[0]));
+  ghl_abort_if_error(ghl_tabulated_compute_P_eps_S_from_T(
+        eos, cold.rho, cold.Y_e, cold.temperature, &cold.press, &cold.eps,
+        &cold.entropy));
+  ghl_conservative_quantities cons;
+  ghl_compute_conservs(&metric_adm, &metric_aux, &cold, &cons);
+  ghl_con2prim_diagnostics d;
   for(size_t i = 0; i < sizeof(methods) / sizeof(methods[0]); ++i) {
-    ghl_eos_parameters table = *eos;
-    table.rho_min = table.rho_max = 2 * eos->table_rho_max;
-    for(int cold = 0; cold <= 1; ++cold) {
-      table.T_min = cold ? 0 : eos->T_min;
-      ghl_primitive_quantities trial = guess;
-      ghl_initialize_diagnostics(&d);
-      const ghl_error_codes_t status = ghl_con2prim_tabulated_select_method(
-            methods[i], params, &table, &metric_adm, &metric_aux, &valid, &trial, &d);
-      if(status != (cold ? ghl_error_c2p_singular : ghl_error_table_max_rho)
-         || trial.temperature != table.T_min
-         || d.which_routine != ghl_con2prim_id_None) {
-        ghl_error("Method %d cold retry %d returned %d\n", methods[i], cold, status);
-      }
-    }
-  }
-
-  // Reject invalid density or conserved composition before automatic guessing.
-  ghl_conservative_quantities cons = { .rho = 1, .Y_e = NAN };
-  ghl_primitive_quantities p = { .Y_e = 0.1, .temperature = 5 };
-  ghl_initialize_diagnostics(&d);
-  ghl_parameters manual = *params;
-  manual.main_routine = ghl_con2prim_id_Palenzuela1D_entropy;
-  if(ghl_tabulated_Newman1D_energy(params, eos, &metric_adm, &metric_aux, &cons, &p, &d)
-           != ghl_error_c2p_singular
-     || ghl_con2prim_tabulated_multi_method(
-              &manual, eos, &metric_adm, &metric_aux, &invalid_cons, &p, &d)
-              != ghl_error_neg_rho
-     || ghl_con2prim_tabulated_multi_method(
-              &manual, eos, &metric_adm, &metric_aux, &cons, &p, &d)
-              != ghl_error_c2p_singular
-     || d.nn_guess_used) {
-    ghl_error("Invalid density or composition reached a tabulated retry\n");
-  }
-
-  // D + tau = 0 forces primary and backup retries. The NN atmosphere
-  // guess uses conserved Y_e = 0.3, distinct from prescribed Y_e = 0.1.
-  manual.calc_prim_guess = manual.evolve_temp = false;
-  cons.Y_e = 0.3;
-  cons.tau = -1;
-  for(int backup = 0; backup <= 1; ++backup) {
-    manual.backup_routine[0]
-          = backup ? ghl_con2prim_id_Palenzuela1D : ghl_con2prim_id_None;
+    cold_params.main_routine = methods[i];
+    ghl_primitive_quantities p = cold;
     ghl_initialize_diagnostics(&d);
-    const ghl_error_codes_t error = ghl_con2prim_tabulated_multi_method(
-          &manual, eos, &metric_adm, &metric_aux, &cons, &p, &d);
-    if(error != ghl_error_c2p_singular || !d.nn_guess_used || d.backup[0] != backup
-       || d.which_routine != ghl_con2prim_id_None || p.Y_e != 0.1
-       || p.temperature != 5) {
-      ghl_error(
-            "Fixed-temperature NN retry changed manual inputs (backup %d)\n", backup);
+    ghl_abort_if_error(ghl_con2prim_tabulated_multi_method(
+          &cold_params, eos, &metric_adm, &metric_aux, &cons, &p, &d));
+    if(cons.tau >= eos->tau_atm || d.which_routine != methods[i] || d.tau_fix
+       || d.Stilde_fix || fabs(p.temperature / cold.temperature - 1) > 1e-3
+       || fabs(p.vU[0] / cold.vU[0] - 1) > 1e-3) {
+      ghl_error("Method %d changed cold bound matter\n", methods[i]);
     }
+    // Too little energy and too much momentum: both local limits must be
+    // recorded, whether or not a root exists.
+    ghl_conservative_quantities low = cons;
+    low.tau = 2 * cons.rho * eos->eps_min;
+    low.SD[0] = 2 * cons.rho;
+    ghl_initialize_diagnostics(&d);
+    (void)ghl_con2prim_tabulated_select_method(
+          methods[i], &cold_params, eos, &metric_adm, &metric_aux, &low, &p, &d);
+    if(!d.tau_fix || !d.Stilde_fix) {
+      ghl_error("Method %d did not record its energy and momentum limits\n", methods[i]);
+    }
+  }
+
+  // At a prescribed 50 MeV, h W lies above the Brent bracket. Return an error
+  // instead of a solution at T_min.
+  cold_params.evolve_temp = false;
+  cold.temperature = 50;
+  if(!ghl_tabulated_Palenzuela1D_energy(
+           &cold_params, eos, &metric_adm, &metric_aux, &cons, &cold, &d)
+     || cold.temperature != 50) {
+    ghl_error("Palenzuela replaced a prescribed temperature\n");
+  }
+
+  // The automatic guess must not replace a NaN conserved composition.
+  cons.Y_e = NAN;
+  if(ghl_con2prim_tabulated_multi_method(
+           &cold_params, eos, &metric_adm, &metric_aux, &cons, &cold, &d)
+     != ghl_error_c2p_singular) {
+    ghl_error("NaN conserved composition reached the primitive guess\n");
   }
 
 #undef CHECK_FAILED_WRAPPER

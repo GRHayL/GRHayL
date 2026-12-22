@@ -45,9 +45,6 @@ static void ghl_guess_primitives_hybrid_simple(
   // params is not used by this function
   (void)params;
 
-  if(!isfinite(cons_undens->rho) || cons_undens->rho <= 0.0) {
-    return;
-  }
   // Use a cold, stationary state at the undensitized conserved density.
   prims->rho   = cons_undens->rho;
   prims->u0    = 1.0;

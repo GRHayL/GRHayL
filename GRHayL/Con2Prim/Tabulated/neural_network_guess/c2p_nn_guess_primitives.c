@@ -1,5 +1,4 @@
 #include "ghl_c2p_nn.h"
-#include <float.h>
 
 /**
  * @ingroup c2p_guess
@@ -27,8 +26,7 @@ void ghl_c2p_nn_guess_primitives(
     ghl_tabulated_compute_primitive_guess_auxiliaries(
           metric_adm, cons_undens, prims, &aux);
 
-    if(fabs(aux.q) <= FLT_MAX && fabs(aux.r) <= FLT_MAX && fabs(aux.s) <= FLT_MAX
-       && fabs(aux.t) <= FLT_MAX) {
+    if(isfinite(aux.q) && isfinite(aux.r) && isfinite(aux.s) && isfinite(aux.t)) {
       // Guess x using the neural network
       const ghl_nn_c2p_input_t nn_input = { aux.q, aux.r, aux.s, aux.t };
       const ghl_nn_c2p_guess_t nn_guess = ghl_c2p_nn_guess(eos->c2p_nn, nn_input);

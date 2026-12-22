@@ -1,5 +1,5 @@
-#include "../recovery.h"
 #include "ghl_atmosphere.h"
+#include "ghl_con2prim.h"
 
 static void set_tabulated_atmosphere_guess(
       const ghl_eos_parameters *restrict eos,
@@ -31,9 +31,11 @@ void ghl_tabulated_compute_primitive_guess_auxiliaries(
                                aux->SU, &aux->B_squared,
                                &aux->S_squared, &aux->BdotS);
 
-  if(!isfinite(aux->S_squared) || !normalize_recovery(cons_undens, true, aux)) {
-    aux->q = aux->r = aux->s = aux->t = NAN;
-  }
+  const double invD = 1.0 / cons_undens->rho;
+  aux->q = cons_undens->tau * invD;
+  aux->r = aux->S_squared * invD * invD;
+  aux->s = aux->B_squared * invD;
+  aux->t = aux->BdotS / pow(cons_undens->rho, 1.5);
 }
 
 void ghl_tabulated_primitive_guess_from_x(

@@ -13,7 +13,7 @@ void ghl_abort_if_error(const ghl_error_codes_t error) {
     GHL_CASE_ERROR(ghl_error_invalid_c2p_key,
                    "Con2Prim select_method function received an invalid con2prim method key.\n");
     GHL_CASE_ERROR(ghl_error_neg_rho,
-                   "Nonpositive or nonfinite input or recovered density in Con2Prim.\n");
+                   "Negative rho returned from conservative-to-primitive process.\n");
     GHL_CASE_ERROR(ghl_error_neg_pressure,
                    "Negative pressure returned from conservative-to-primitive process.\n");
     GHL_CASE_ERROR(ghl_error_neg_vsq,
@@ -21,7 +21,7 @@ void ghl_abort_if_error(const ghl_error_codes_t error) {
     GHL_CASE_ERROR(ghl_error_c2p_max_iter,
                    "Maximum iteration reached during the conservative-to-primitive process without finding a solution.\n");
     GHL_CASE_ERROR(ghl_error_c2p_singular,
-                   "Invalid input or singular arithmetic in conservative limiting or primitive recovery.\n");
+                   "Infinite/singular quantities found after computing the primitives during the conservative-to-primitive process.\n");
     GHL_CASE_ERROR(ghl_error_root_not_bracketed,
                    "Interval in the root-finding method does not bracket a root.\n");
     GHL_CASE_ERROR(ghl_error_table_bisection,
@@ -46,10 +46,8 @@ void ghl_abort_if_error(const ghl_error_codes_t error) {
                    "While computing u^0 squared in Con2Prim, found an invalid value (<0 or >>1)\n");
     GHL_CASE_ERROR(ghl_error_invalid_Z,
                    "While computing Z in Con2Prim, found an invalid value (<0 or >>1)\n");
-    GHL_CASE_ERROR(
-          ghl_error_newman_invalid_discriminant,
-          "Nonpositive total energy or invalid cubic discriminant in Newman1D "
-          "recovery.\n");
+    GHL_CASE_ERROR(ghl_error_newman_invalid_discriminant,
+                   "Found negative discriminant inside Newman1D Con2Prim\n");
     GHL_CASE_ERROR(ghl_error_used_disabled_hdf5,
                    "Tried to use HDF5 function, but HDF5 is disabled\n");
     GHL_CASE_ERROR(ghl_error_out_of_memory,

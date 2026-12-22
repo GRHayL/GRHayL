@@ -4,7 +4,10 @@
 static ghl_error_codes_t ghl_newman_entropy(
       const ghl_parameters *restrict params,
       const ghl_eos_parameters *restrict eos,
-      const ghl_tabulated_primitive_guess_aux *restrict aux,
+      const double S_squared,
+      const double BdotS,
+      const double B_squared,
+      const double *restrict SU,
       const ghl_metric_quantities *restrict metric_adm,
       const ghl_conservative_quantities *restrict cons_undens,
       ghl_primitive_quantities *restrict prims,
@@ -22,10 +25,8 @@ static ghl_error_codes_t ghl_newman_entropy(
   double AtP[maxsteps + 1]; // Initial pressure plus every iteration without a reset
   int AtStep = 0;
 
-  const double S_squared = aux->S_squared;
-  const double B_squared = aux->B_squared;
-  const double BdotS = aux->BdotS;
-  const double e = cons_undens->tau + cons_undens->rho;
+  const double tau = cons_undens->tau; // floored by ghl_prepare_1D_recovery
+  const double e = tau + cons_undens->rho;
   const double a0 = e + 0.5 * B_squared;
   double R0;
   ghl_error_codes_t cubic_error
@@ -55,9 +56,6 @@ static ghl_error_codes_t ghl_newman_entropy(
     // Then compute rho = D/W
     double xrho = cons_undens->rho * invW;
     double xent = cons_undens->entropy * invW;
-    if(!isfinite(xent) || !isfinite(xtemp) || xtemp <= 0.0) {
-      return ghl_error_c2p_singular;
-    }
     ghl_tabulated_enforce_bounds_rho_Ye_S(eos, &xrho, &xye, &xent);
     const ghl_error_codes_t error
           = ghl_tabulated_compute_P_T_from_S(eos, xrho, xye, xent, &xprs, &xtemp);
@@ -99,7 +97,7 @@ static ghl_error_codes_t ghl_newman_entropy(
   // Set the primitives
   double utildeU[3];
   for(int i = 0; i < 3; i++) {
-    utildeU[i] = W * ((aux->SU[i] + (BdotS / z) * prims->BU[i]) / (z + B_squared));
+    utildeU[i] = W * ((SU[i] + (BdotS / z) * prims->BU[i]) / (z + B_squared));
     if(!isfinite(utildeU[i])) {
       return ghl_error_c2p_singular;
     }
@@ -124,9 +122,9 @@ static ghl_error_codes_t ghl_newman_entropy(
  * @ingroup tab_c2p
  * @brief Recovers tabulated primitives with the Newman1D entropy method.
  *
- * Uses the conservative entropy to recover temperature. After preparing
- * the local energy and momentum once, a failed pressure solve is retried with the EOS
- * minimum temperature as the initial guess.
+ * Uses the conservative entropy to recover temperature. After density
+ * validation, a failed recovery is retried with the EOS minimum temperature
+ * as the initial guess.
  *
  * @param[in] params recovery parameters
  * @param[in] eos initialized tabulated EOS parameters
@@ -154,23 +152,27 @@ ghl_error_codes_t ghl_tabulated_Newman1D_entropy(
 
   diagnostics->speed_limited = false;
 
+  // Step 1: Compute auxiliary quantities
   ghl_conservative_quantities local;
-  ghl_tabulated_primitive_guess_aux aux;
+  double SU[3], Bsq, Ssq, BdotS;
   ghl_error_codes_t error = ghl_prepare_1D_recovery(
-        ghl_con2prim_id_Newman1D_entropy, params, eos, metric_adm, cons_undens, prims,
-        &local, &aux, diagnostics);
+        eos, metric_adm, cons_undens, prims, ghl_error_newman_invalid_discriminant,
+        &local, SU, &Bsq, &Ssq, &BdotS, diagnostics);
   if(error) {
     return error;
   }
 
+  // Step 2: Call the Newman routine that uses the entropy to recover T
   const double tol_x = 1e-15;
   error = ghl_newman_entropy(
-        params, eos, &aux, metric_adm, &local, prims, tol_x, diagnostics);
+        params, eos, Ssq, BdotS, Bsq, SU, metric_adm, &local, prims, tol_x,
+        diagnostics);
 
   if(error) {
     prims->temperature = eos->T_min;
     error = ghl_newman_entropy(
-          params, eos, &aux, metric_adm, &local, prims, tol_x, diagnostics);
+          params, eos, Ssq, BdotS, Bsq, SU, metric_adm, &local, prims, tol_x,
+          diagnostics);
   }
 
   if(error == ghl_success) {

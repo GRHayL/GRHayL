@@ -1,3 +1,4 @@
+#include "../../recovery.h"
 #include "../../utils_Palenzuela1D.h"
 
 /**
@@ -27,9 +28,6 @@ froot(
   fparams->compute_rho_P_eps_W(
     x, params, eos, cons_undens, fparams, prims, &W);
 
-  if(!isfinite(W)) {
-    return NAN;
-  }
   // Eq: (33) of https://arxiv.org/pdf/1712.07538.pdf
   return x - (1.0 + prims->eps + prims->press/prims->rho)*W;
 }
@@ -40,7 +38,6 @@ froot(
  * @author Leo Werneck
  *
  * @param[in] compute_rho_P_eps_W Internal energy/entropy callback for trial x
- * @param[in] method Palenzuela energy or entropy method
  * @param[in] params Recovery and velocity-limit parameters
  * @param[in] eos EOS parameters
  * @param[in] metric_adm ADM metric
@@ -61,7 +58,6 @@ ghl_error_codes_t ghl_hybrid_Palenzuela1D(
             fparams_struct *restrict fparams,
             ghl_primitive_quantities *restrict prims,
             double *restrict W_ptr),
-      const ghl_con2prim_id_t method,
       const ghl_parameters *restrict params,
       const ghl_eos_parameters *restrict eos,
       const ghl_metric_quantities *restrict metric_adm,
@@ -72,32 +68,32 @@ ghl_error_codes_t ghl_hybrid_Palenzuela1D(
   diagnostics->speed_limited = false;
 
   ghl_conservative_quantities local;
-  ghl_tabulated_primitive_guess_aux aux;
+  double SU[3], B_squared, S_squared, BdotS;
   ghl_error_codes_t error = ghl_prepare_1D_recovery(
-        method, params, eos, metric_adm, cons_undens, prims, &local, &aux, diagnostics);
+        eos, metric_adm, cons_undens, prims, ghl_error_c2p_singular, &local, SU,
+        &B_squared, &S_squared, &BdotS, diagnostics);
   if(error) {
     return error;
   }
 
-  fparams_struct fparams = { .q = aux.q,
-                             .r = aux.r,
-                             .s = aux.s,
-                             .t = aux.t,
-                             .compute_rho_P_eps_W = compute_rho_P_eps_W };
+  // Set specific quantities for this routine (Eq. A7 of [1])
+  fparams_struct fparams;
+  const double invD           = 1.0/cons_undens->rho;
+  fparams.compute_rho_P_eps_W = compute_rho_P_eps_W;
+  fparams.q                   = local.tau * invD;
+  fparams.r                   = S_squared * invD * invD;
+  fparams.s                   = B_squared * invD;
+  fparams.t                   = BdotS/pow(cons_undens->rho, 1.5);
 
   // Bracket x (Eq. A8 of [1])
   double xlow = 1 + fparams.q - fparams.s;
   double xup  = 2*(1 + fparams.q) - fparams.s;
-  // At equipartition the lower endpoint can hit the pole in Eq. (42).
-  if(xlow == 0.0) {
-    xlow = -DBL_EPSILON * xup;
-  }
 
   // Call the main function and perform the con2prim
   roots_params rparams;
   rparams.tol = 1e-15;
   rparams.max_iters = 300;
-  error = ghl_brent(froot, params, eos, &local, &fparams, prims, xlow, xup, &rparams);
+  error = ghl_brent(froot, params, eos, cons_undens, &fparams, prims, xlow, xup, &rparams);
   if(error)
     return error;
 
@@ -106,28 +102,20 @@ ghl_error_codes_t ghl_hybrid_Palenzuela1D(
   // Set core primitives using the EOS and the root
   double x = rparams.root;
   double W;
-  compute_rho_P_eps_W(x, params, eos, &local, &fparams, prims, &W);
+  compute_rho_P_eps_W(x, params, eos, cons_undens, &fparams, prims, &W);
 
+  // Set Z
   const double Z = x*prims->rho*W;
 
-  if(!isfinite(Z) || Z <= 0.0 || !isfinite(Z + aux.B_squared)) {
-    return ghl_error_c2p_singular;
-  }
-
-  double utildeU[3];
-  for(int i = 0; i < 3; ++i) {
-    utildeU[i] = W * (aux.SU[i] + aux.BdotS * prims->BU[i] / Z) / (Z + aux.B_squared);
-    if(!isfinite(utildeU[i])) {
-      return ghl_error_c2p_singular;
-    }
-  }
+  // Compute utilde^{i}
+  double utildeU[3] = {
+    W*(SU[0] + BdotS*prims->BU[0]/Z)/(Z+B_squared),
+    W*(SU[1] + BdotS*prims->BU[1]/Z)/(Z+B_squared),
+    W*(SU[2] + BdotS*prims->BU[2]/Z)/(Z+B_squared)
+  };
 
   // Set prims struct
   diagnostics->speed_limited = ghl_limit_utilde_and_compute_v(params, metric_adm, utildeU, prims);
-  if(!isfinite(prims->u0) || prims->u0 <= 0.0 || !isfinite(prims->vU[0])
-     || !isfinite(prims->vU[1]) || !isfinite(prims->vU[2])) {
-    return ghl_error_c2p_singular;
-  }
   prims->entropy = ghl_hybrid_compute_entropy_function(eos, prims->rho, prims->press);
 
   return ghl_success;

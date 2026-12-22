@@ -453,12 +453,9 @@ Euler relation are unchanged by
 | all other fields | unchanged |
 
 `c_s,rel^2`, the bulk modulus and the enthalpy density are invariant.
-`remove-shift` remains the default because it preserves the densities of tables
-made by the first version of this script (bitwise on SFHo, within 1 ulp
-elsewhere). It gives `eps' > 0` and `h' > 1`. With a negative table minimum,
-Palenzuela and Newman use `D * eps_min` as the local energy floor. The optional
-tabulated conservative limiter includes magnetic energy in its densitized
-floor and bounds momentum using total energy. Cold matter can have `tau < 0`.
+`remove-shift` is the default because it keeps the densities of tables made by
+the first version of this script (bitwise on SFHo, within 1 ulp elsewhere). With
+`remove-shift`, `eps' > 0` and `h' > 1`.
 
 ### 6. Sound speed and adiabatic index
 

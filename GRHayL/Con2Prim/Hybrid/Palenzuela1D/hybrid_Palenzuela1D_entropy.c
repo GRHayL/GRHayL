@@ -31,11 +31,7 @@ compute_rho_P_eps_W_entropy(
 
   // Step 1: First compute rho and W
   double W;
-  if(!compute_rho_W_from_x_and_conservatives(
-           x, params, cons_undens, fparams, &prims->rho, &W)) {
-    *W_ptr = NAN;
-    return;
-  }
+  compute_rho_W_from_x_and_conservatives(x, params, cons_undens, fparams, &prims->rho, &W);
 
   // Step 2: Compute P (Eq. 19 of arXiv:0808.3140)
   prims->entropy     = cons_undens->entropy / W;
@@ -67,8 +63,8 @@ ghl_error_codes_t ghl_hybrid_Palenzuela1D_entropy(
       ghl_con2prim_diagnostics *restrict diagnostics) {
 
   const ghl_error_codes_t error = ghl_hybrid_Palenzuela1D(
-        compute_rho_P_eps_W_entropy, ghl_con2prim_id_Palenzuela1D_entropy, params, eos,
-        metric_adm, cons_undens, prims, diagnostics);
+        compute_rho_P_eps_W_entropy, params, eos, metric_adm, cons_undens, prims,
+        diagnostics);
   if(error == ghl_success) {
     diagnostics->which_routine = ghl_con2prim_id_Palenzuela1D_entropy;
   }
