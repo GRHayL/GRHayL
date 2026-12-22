@@ -130,7 +130,7 @@ static ghl_error_codes_t ghl_newman_energy(
  * @ingroup tab_c2p
  * @brief Recovers tabulated primitives with the Newman1D energy method.
  *
- * Uses the specific internal energy to recover temperature. After density
+ * Uses the specific internal energy to recover temperature. After input
  * validation, a failed recovery is retried with the EOS minimum temperature
  * as the initial guess.
  *
@@ -138,12 +138,14 @@ static ghl_error_codes_t ghl_newman_energy(
  * @param[in] eos initialized tabulated EOS parameters
  * @param[in] metric_adm ADM metric quantities
  * @param[in] metric_aux unused; retained for the common solver interface
- * @param[in] cons_undens undensitized conservatives with finite positive density
+ * @param[in] cons_undens undensitized conservatives with finite positive D and
+ *                       D + tau
  * @param[in,out] prims supplies the magnetic field and temperature guess;
  *                     receives recovered primitives on success
  * @param[in,out] diagnostics initialized recovery diagnostics; speed_limited
- *                           records this call's result and which_routine is
- *                           assigned only on success
+ *                           records this call's result, tau_fix and Stilde_fix
+ *                           record limits on the local tau and momentum, and
+ *                           which_routine is assigned only on success
  *
  * @retval ghl_error_neg_rho conservative density is nonfinite or nonpositive
  * @returns ghl_success on success, or a recovery or EOS error code on failure
@@ -172,8 +174,7 @@ ghl_error_codes_t ghl_tabulated_Newman1D_energy(
   // Step 2: Call the Newman routine that uses the energy to recover T
   const double tol_x = 1e-15;
   error = ghl_newman_energy(
-        params, eos, Ssq, BdotS, Bsq, SU, metric_adm, &local, prims, tol_x,
-        diagnostics);
+        params, eos, Ssq, BdotS, Bsq, SU, metric_adm, &local, prims, tol_x, diagnostics);
 
   if(error) {
     prims->temperature = eos->T_min;

@@ -635,28 +635,31 @@ static void check_Newman_failures(
     ghl_error("Newman entropy did not propagate its EOS failure (error=%d)\n", error);
   }
 
-  // Insufficient energy for transverse magnetic field and momentum must fail
-  // the cubic's physical-domain check, including after the temperature retry.
+  // Both solvers reject D + tau <= 0 before the pressure iteration.
   cons.tau = -10.0;
-  cons.SD[0] = 2.0;
-  prims.BU[1] = 1.0;
   ghl_initialize_diagnostics(&diagnostics);
   error = ghl_tabulated_Newman1D_entropy(
         params, eos, &metric, &metric_aux, &cons, &prims, &diagnostics);
   if(error != ghl_error_newman_invalid_discriminant
      || diagnostics.which_routine != ghl_con2prim_id_None) {
-    ghl_error("Newman entropy accepted an invalid discriminant (error=%d)\n", error);
+    ghl_error("Newman entropy accepted nonpositive D + tau (error=%d)\n", error);
   }
   ghl_initialize_diagnostics(&diagnostics);
   error = ghl_tabulated_Newman1D_energy(
         params, eos, &metric, &metric_aux, &cons, &prims, &diagnostics);
   if(error != ghl_error_newman_invalid_discriminant
      || diagnostics.which_routine != ghl_con2prim_id_None) {
-    ghl_error("Newman energy accepted an invalid discriminant (error=%d)\n", error);
+    ghl_error("Newman energy accepted nonpositive D + tau (error=%d)\n", error);
   }
 
-  // The public solvers now limit |S| to D + tau. Exercise the two overflow
-  // checks directly at a0 = B^2 = 2^-512 and B.S = 0.
+  // The public solvers limit |S| to D + tau, so R cannot exceed one beyond
+  // roundoff. Exercise the R <= 1 check directly at R = 2, and the two
+  // overflow checks at a0 = B^2 = 2^-512 and B.S = 0.
+  double z, invW, W;
+  if(newman_cubic_state(1, 1, 2, 0, 0, 0, 10, &z, &invW, &W)
+     != ghl_error_newman_invalid_discriminant) {
+    ghl_error("Newman accepted R > 1\n");
+  }
   double R0;
   if(newman_scaled_gram(0x1p-512, 0x1p-512, 1, 0, &R0)
      != ghl_error_newman_invalid_discriminant) {
@@ -686,6 +689,7 @@ static void check_Newman_failures(
     // Inputs rejected before the first pressure lookup.
     { "nonfinite momentum", 1, 1, NAN, 1, ghl_error_c2p_singular },
     { "nonfinite energy", 1, INFINITY, 0, 0, ghl_error_c2p_singular },
+    { "nonfinite B^2", 1, 1, 0, 0x1p512, ghl_error_c2p_singular },
     // D + tau is finite but adding B^2/2 overflows.
     { "nonfinite a0", 1, DBL_MAX, 0, 0x1p511, ghl_error_newman_invalid_discriminant },
     // At |S| = D + tau, R0 rounds just above one. The double root
