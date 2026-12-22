@@ -1,3 +1,4 @@
+#include "../../recovery.h"
 #include "newman_cubic.h"
 
 static ghl_error_codes_t ghl_newman_entropy(
@@ -24,9 +25,7 @@ static ghl_error_codes_t ghl_newman_entropy(
   double AtP[maxsteps + 1]; // Initial pressure plus every iteration without a reset
   int AtStep = 0;
 
-  // Floor tau
-  const double tau = fmax(cons_undens->tau, eos->tau_atm);
-
+  const double tau = cons_undens->tau; // floored by ghl_prepare_1D_recovery
   const double e = tau + cons_undens->rho;
   const double a0 = e + 0.5 * B_squared;
   double R0;
@@ -123,7 +122,7 @@ static ghl_error_codes_t ghl_newman_entropy(
  * @ingroup tab_c2p
  * @brief Recovers tabulated primitives with the Newman1D entropy method.
  *
- * Uses the conservative entropy to recover temperature. After density
+ * Uses the conservative entropy to recover temperature. After input
  * validation, a failed recovery is retried with the EOS minimum temperature
  * as the initial guess.
  *
@@ -131,13 +130,14 @@ static ghl_error_codes_t ghl_newman_entropy(
  * @param[in] eos initialized tabulated EOS parameters
  * @param[in] metric_adm ADM metric quantities
  * @param[in] metric_aux unused; retained for the common solver interface
- * @param[in] cons_undens undensitized conservatives with finite positive density
- *                       and evolved entropy
+ * @param[in] cons_undens undensitized conservatives with finite positive D and
+ *                       D + tau, and evolved entropy
  * @param[in,out] prims supplies the magnetic field and temperature guess;
  *                     receives recovered primitives on success
  * @param[in,out] diagnostics initialized recovery diagnostics; speed_limited
- *                           records this call's result and which_routine is
- *                           assigned only on success
+ *                           records this call's result, tau_fix and Stilde_fix
+ *                           record limits on the local tau and momentum, and
+ *                           which_routine is assigned only on success
  *
  * @retval ghl_error_neg_rho conservative density is nonfinite or nonpositive
  * @returns ghl_success on success, or a recovery or EOS error code on failure
@@ -153,24 +153,25 @@ ghl_error_codes_t ghl_tabulated_Newman1D_entropy(
 
   diagnostics->speed_limited = false;
 
-  if(!isfinite(cons_undens->rho) || cons_undens->rho <= 0.0) {
-    return ghl_error_neg_rho;
-  }
-
   // Step 1: Compute auxiliary quantities
+  ghl_conservative_quantities local;
   double SU[3], Bsq, Ssq, BdotS;
-  ghl_compute_SU_Bsq_Ssq_BdotS(metric_adm, cons_undens, prims, SU, &Bsq, &Ssq, &BdotS);
+  ghl_error_codes_t error = ghl_prepare_1D_recovery(
+        eos, metric_adm, cons_undens, prims, ghl_error_newman_invalid_discriminant,
+        &local, SU, &Bsq, &Ssq, &BdotS, diagnostics);
+  if(error) {
+    return error;
+  }
 
   // Step 2: Call the Newman routine that uses the entropy to recover T
   const double tol_x = 1e-15;
-  ghl_error_codes_t error = ghl_newman_entropy(
-        params, eos, Ssq, BdotS, Bsq, SU, metric_adm, cons_undens, prims, tol_x,
-        diagnostics);
+  error = ghl_newman_entropy(
+        params, eos, Ssq, BdotS, Bsq, SU, metric_adm, &local, prims, tol_x, diagnostics);
 
   if(error) {
     prims->temperature = eos->T_min;
     error = ghl_newman_entropy(
-          params, eos, Ssq, BdotS, Bsq, SU, metric_adm, cons_undens, prims, tol_x,
+          params, eos, Ssq, BdotS, Bsq, SU, metric_adm, &local, prims, tol_x,
           diagnostics);
   }
 

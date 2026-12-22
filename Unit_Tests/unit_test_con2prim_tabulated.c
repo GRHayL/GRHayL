@@ -2,6 +2,7 @@
 #include <float.h>
 #include "ghl_unit_tests.h"
 #include "con2prim_newman_history.h"
+#include "../GRHayL/Con2Prim/Tabulated/Newman1D/newman_cubic.h"
 
 static int observed_nn_retries;
 static int observed_nn_main_retry_successes;
@@ -634,24 +635,39 @@ static void check_Newman_failures(
     ghl_error("Newman entropy did not propagate its EOS failure (error=%d)\n", error);
   }
 
-  // Insufficient energy for transverse magnetic field and momentum must fail
-  // the cubic's physical-domain check, including after the temperature retry.
+  // Both solvers reject D + tau <= 0 before the pressure iteration.
   cons.tau = -10.0;
-  cons.SD[0] = 2.0;
-  prims.BU[1] = 1.0;
   ghl_initialize_diagnostics(&diagnostics);
   error = ghl_tabulated_Newman1D_entropy(
         params, eos, &metric, &metric_aux, &cons, &prims, &diagnostics);
   if(error != ghl_error_newman_invalid_discriminant
      || diagnostics.which_routine != ghl_con2prim_id_None) {
-    ghl_error("Newman entropy accepted an invalid discriminant (error=%d)\n", error);
+    ghl_error("Newman entropy accepted nonpositive D + tau (error=%d)\n", error);
   }
   ghl_initialize_diagnostics(&diagnostics);
   error = ghl_tabulated_Newman1D_energy(
         params, eos, &metric, &metric_aux, &cons, &prims, &diagnostics);
   if(error != ghl_error_newman_invalid_discriminant
      || diagnostics.which_routine != ghl_con2prim_id_None) {
-    ghl_error("Newman energy accepted an invalid discriminant (error=%d)\n", error);
+    ghl_error("Newman energy accepted nonpositive D + tau (error=%d)\n", error);
+  }
+
+  // The public solvers limit |S| to D + tau, so R cannot exceed one beyond
+  // roundoff. Exercise the R <= 1 check directly at R = 2, and the two
+  // overflow checks at a0 = B^2 = 2^-512 and B.S = 0.
+  double z, invW, W;
+  if(newman_cubic_state(1, 1, 2, 0, 0, 0, 10, &z, &invW, &W)
+     != ghl_error_newman_invalid_discriminant) {
+    ghl_error("Newman accepted R > 1\n");
+  }
+  double R0;
+  if(newman_scaled_gram(0x1p-512, 0x1p-512, 1, 0, &R0)
+     != ghl_error_newman_invalid_discriminant) {
+    ghl_error("Newman accepted an overflowing Gram product\n");
+  }
+  if(newman_scaled_gram(0x1p-512, 0x1p-512, 0.5625, 0, &R0)
+     != ghl_error_newman_invalid_discriminant) {
+    ghl_error("Newman accepted overflow in (27/8) G\n");
   }
 
   // Test both attempts through the public solvers. Set the atmosphere
@@ -672,16 +688,13 @@ static void check_Newman_failures(
   } cases[] = {
     // Inputs rejected before the first pressure lookup.
     { "nonfinite momentum", 1, 1, NAN, 1, ghl_error_c2p_singular },
-    { "nonfinite a0", 1, INFINITY, 0, 0, ghl_error_newman_invalid_discriminant },
-    // a0 = B^2 = 2^-512. The Gram product overflows for Sy = 1.
-    // For Sy = 3/4 only (27/8) G overflows.
-    { "Gram overflow", 0x1p-513, -2, 1, 0x1p-256,
-      ghl_error_newman_invalid_discriminant },
-    { "R0 overflow", 0x1p-513, -2, 0.75, 0x1p-256,
-      ghl_error_newman_invalid_discriminant },
-    // At a0 = 3/2, R0 = (3 Sy / 2)^2 is just above one. Use the double
-    // root X = 1 and reject Z = X - B^2 = -5/4.
-    { "negative Z", 0.375, -2, 2.0 / 3.0 + DBL_EPSILON, 1.5, ghl_error_invalid_Z },
+    { "nonfinite energy", 1, INFINITY, 0, 0, ghl_error_c2p_singular },
+    { "nonfinite B^2", 1, 1, 0, 0x1p512, ghl_error_c2p_singular },
+    // D + tau is finite but adding B^2/2 overflows.
+    { "nonfinite a0", 1, DBL_MAX, 0, 0x1p511, ghl_error_newman_invalid_discriminant },
+    // At |S| = D + tau, R0 rounds just above one. The double root
+    // X = 2 a0/3 gives Z = X - B^2 < 0.
+    { "negative Z", 1, 0, 1, 1 + 0x1p-27, ghl_error_invalid_Z },
     { "luminal velocity", 1, 0, 1, 0, ghl_error_invalid_utsq },
     // The extrapolation would overflow e + P. Retain the second pressure
     // and reject the nonfinite EOS result on the third call.
@@ -1238,6 +1251,64 @@ static void check_failed_wrappers_leave_routine_unset(
         "Newman1D_entropy", ghl_tabulated_Newman1D_entropy(
                                   params, eos, &metric_adm, &metric_aux, &invalid_cons,
                                   &prims, &diagnostics));
+
+  // Cold bound matter has tau < tau_atm < 0 (MF-01). Each 1D solver must keep
+  // its temperature and velocity.
+  const ghl_con2prim_id_t methods[]
+        = { ghl_con2prim_id_Newman1D, ghl_con2prim_id_Newman1D_entropy,
+            ghl_con2prim_id_Palenzuela1D, ghl_con2prim_id_Palenzuela1D_entropy };
+  ghl_parameters cold_params = *params;
+  cold_params.calc_prim_guess = true;
+  ghl_primitive_quantities cold
+        = { .rho = 1e-7, .Y_e = 0.3, .temperature = 0.05, .vU = { 0.01 } };
+  cold.u0 = 1.0 / sqrt(1.0 - SQR(cold.vU[0]));
+  ghl_abort_if_error(ghl_tabulated_compute_P_eps_S_from_T(
+        eos, cold.rho, cold.Y_e, cold.temperature, &cold.press, &cold.eps,
+        &cold.entropy));
+  ghl_conservative_quantities cons;
+  ghl_compute_conservs(&metric_adm, &metric_aux, &cold, &cons);
+  ghl_con2prim_diagnostics d;
+  for(size_t i = 0; i < sizeof(methods) / sizeof(methods[0]); ++i) {
+    cold_params.main_routine = methods[i];
+    ghl_primitive_quantities p = cold;
+    ghl_initialize_diagnostics(&d);
+    ghl_abort_if_error(ghl_con2prim_tabulated_multi_method(
+          &cold_params, eos, &metric_adm, &metric_aux, &cons, &p, &d));
+    if(cons.tau >= eos->tau_atm || d.which_routine != methods[i] || d.tau_fix
+       || d.Stilde_fix || fabs(p.temperature / cold.temperature - 1) > 1e-3
+       || fabs(p.vU[0] / cold.vU[0] - 1) > 1e-3) {
+      ghl_error("Method %d changed cold bound matter\n", methods[i]);
+    }
+    // Too little energy and too much momentum: both local limits must be
+    // recorded, whether or not a root exists.
+    ghl_conservative_quantities low = cons;
+    low.tau = 2 * cons.rho * eos->eps_min;
+    low.SD[0] = 2 * cons.rho;
+    ghl_initialize_diagnostics(&d);
+    (void)ghl_con2prim_tabulated_select_method(
+          methods[i], &cold_params, eos, &metric_adm, &metric_aux, &low, &p, &d);
+    if(!d.tau_fix || !d.Stilde_fix) {
+      ghl_error("Method %d did not record its energy and momentum limits\n", methods[i]);
+    }
+  }
+
+  // At a prescribed 50 MeV, h W lies above the Brent bracket. Return an error
+  // instead of a solution at T_min.
+  cold_params.evolve_temp = false;
+  cold.temperature = 50;
+  if(!ghl_tabulated_Palenzuela1D_energy(
+           &cold_params, eos, &metric_adm, &metric_aux, &cons, &cold, &d)
+     || cold.temperature != 50) {
+    ghl_error("Palenzuela replaced a prescribed temperature\n");
+  }
+
+  // The automatic guess must not replace a NaN conserved composition.
+  cons.Y_e = NAN;
+  if(ghl_con2prim_tabulated_multi_method(
+           &cold_params, eos, &metric_adm, &metric_aux, &cons, &cold, &d)
+     != ghl_error_c2p_singular) {
+    ghl_error("NaN conserved composition reached the primitive guess\n");
+  }
 
 #undef CHECK_FAILED_WRAPPER
 }

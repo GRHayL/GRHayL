@@ -319,6 +319,55 @@ int main(int argc, char **argv) {
      || psi6_cons.tau != corrected_psi6_tau) {
     ghl_error("isolated high-psi6 tau correction was not diagnosed\n");
   }
+
+  // Zero field uses the weak-field momentum limit even if press_atm = 0.
+  ghl_eos_parameters no_pressure = eos;
+  no_pressure.press_atm = 0;
+  ghl_initialize_conservatives(1.0, 1.0, 10.0, 0.0, 0.0, 0.0, 0.0, &momentum_cons);
+  ghl_apply_conservative_limits(
+        &params, &no_pressure, &sticky_metric, &sticky_prims, &momentum_cons,
+        &momentum_diagnostics);
+  if(!(momentum_cons.SD[0] < 10.0)) {
+    ghl_error("Zero field with press_atm = 0 skipped the momentum limit\n");
+  }
+
+  // In gamma_ij = 4 delta_ij, J = 8. For D = 4 and B^x = 1/8 the
+  // binding and magnetic terms give tau_min = -1 + 1/4 and |S| = S_x/2.
+  ghl_metric_quantities curved;
+  ghl_initialize_metric(1, 0, 0, 0, 4, 0, 0, 4, 0, 4, &curved);
+  ghl_eos_parameters table = { .eos_type = ghl_eos_tabulated, .eps_min = -0.25 };
+  ghl_primitive_quantities field = { .BU = { 0.125 } };
+  ghl_conservative_quantities bound = { .rho = 4, .tau = -1, .SD = { 13 } };
+  for(int pass = 0; pass < 2; ++pass) {
+    ghl_initialize_diagnostics(&sticky_diagnostics);
+    ghl_apply_conservative_limits(
+          &params, &table, &curved, &field, &bound, &sticky_diagnostics);
+    if(bound.tau != -0.75 || bound.SD[0] != 6.5 * sqrt(0.999999)
+       || sticky_diagnostics.tau_fix != (pass == 0)
+       || sticky_diagnostics.Stilde_fix != (pass == 0)) {
+      ghl_error("Tabulated energy or momentum limit failed on pass %d\n", pass);
+    }
+  }
+
+  // Invalid input stays unchanged for primitive recovery to reject. The
+  // Hybrid floor would otherwise raise tau = -1.
+  const double invalid[][4]
+        = { { 0, -1, 3, 0 }, { 1, NAN, 3, 0 }, { 1, -1, NAN, 0 }, { 1, -1, 3, NAN } };
+  for(int i = 0; i < 4; ++i) { // D, tau, S_x, B^x
+    bound = (ghl_conservative_quantities){ .rho = invalid[i][0],
+                                           .tau = invalid[i][1],
+                                           .SD = { invalid[i][2] } };
+    const ghl_conservative_quantities before = bound;
+    field.BU[0] = invalid[i][3];
+    ghl_initialize_diagnostics(&sticky_diagnostics);
+    ghl_apply_conservative_limits(
+          &params, &eos, &curved, &field, &bound, &sticky_diagnostics);
+    if(memcmp(&bound, &before, sizeof(bound)) || sticky_diagnostics.tau_fix
+       || sticky_diagnostics.Stilde_fix) {
+      ghl_error("Limiter changed invalid state %d\n", i);
+    }
+  }
+
   ghl_info("ghl_apply_conservative_limits function test has passed!\n");
   free(lapse);
   free(betax); free(betay); free(betaz);

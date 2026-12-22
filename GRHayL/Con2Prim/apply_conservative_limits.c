@@ -52,6 +52,39 @@ void ghl_apply_conservative_limits(
 
   const double B2 = ghl_compute_vec2_from_vec3D(metric_adm->gammaDD, prims->BU);
 
+  // Leave invalid input unchanged. Primitive recovery returns an error for it.
+  if(!isfinite(cons->rho + cons->tau) || !isfinite(sdots) || !isfinite(B2)
+     || cons->rho <= 0.0) {
+    return;
+  }
+
+  /**
+   * ## Tabulated EOS
+   *
+   * Binding energy allows \f$ \tilde{\tau} < 0 \f$. For \f$ P \ge 0 \f$ and
+   * \f$ h > 0 \f$ the energy obeys \f$ \tilde{\tau} \ge \tilde{D}
+   * \epsilon_\mathrm{min} + \frac{\sqrt{\gamma} B^2}{2} \f$. The dominant energy
+   * condition gives \f$ |\tilde{S}| \le \tilde{D} + \tilde{\tau} \f$. Apply these
+   * two bounds at every field strength and volume. The remaining steps apply to the
+   * Simple and Hybrid EOSs.
+   */
+  if(eos->eos_type == ghl_eos_tabulated) {
+    const double tau_min = cons->rho*eos->eps_min + 0.5*metric_adm->sqrt_detgamma*B2;
+    if(cons->tau < tau_min) {
+      cons->tau = tau_min;
+      diagnostics->tau_fix = true;
+    }
+    const double S2_max = SQR(cons->rho + cons->tau);
+    if(sdots > S2_max) {
+      const double factor = sqrt(0.999999*S2_max/sdots);
+      cons->SD[0] *= factor;
+      cons->SD[1] *= factor;
+      cons->SD[2] *= factor;
+      diagnostics->Stilde_fix = true;
+    }
+    return;
+  }
+
   /**
    * To prevent possible [floating-point underflow](https://en.wikipedia.org/wiki/Arithmetic_underflow)
    * or division by zero errors, we check if \f$ B^2 < 10^{-150} \f$. For the
@@ -144,7 +177,7 @@ void ghl_apply_conservative_limits(
    * The logic for modifying \f$ \tilde{S}_i \f$ changes depending on the size of
    * the magnetic field:
    *
-   * If \f$ B^2 < \frac{P_\mathrm{atm}}{10^{32}} \f$ and
+   * If \f$ B^2 = 0 \f$ or \f$ B^2 < \frac{P_\mathrm{atm}}{10^{32}} \f$, and
    * \f$ \tilde{S}^2 > 0.999999\,\tilde{\tau}(\tilde{\tau} + 2\tilde{D}) \f$
    * then
    *
@@ -153,7 +186,7 @@ void ghl_apply_conservative_limits(
    *                                                   + 2\tilde{D})}{\tilde{S}^2}}
    * \f]
    */
-  if(B2 < eos->press_atm*1e-32) {
+  if(B2 == 0.0 || B2 < eos->press_atm*1e-32) {
     const double rhot = 0.999999*cons->tau*(cons->tau+2.0*cons->rho);
 
     if(sdots > rhot) {
