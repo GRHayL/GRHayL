@@ -14,7 +14,8 @@ extern "C" {
  *
  * @details
  * Initialize this struct with @ref ghl_initialize_diagnostics before each
- * logical recovery. tau_fix and Stilde_fix are sticky OR accumulators.
+ * logical recovery. tau_fix and Stilde_fix are sticky OR accumulators set by
+ * ghl_apply_conservative_limits and by local Palenzuela and Newman limits.
  * A successful direct solver writes its own speed_limited result; multi-method
  * drivers accumulate that result across attempts. backup and nn_guess_used
  * record attempted retry paths. which_routine and n_iter describe the
@@ -73,6 +74,7 @@ void ghl_initialize_diagnostics(ghl_con2prim_diagnostics *restrict diagnostics);
 /**
  * Apply conservative limits. diagnostics must be initialized. tau_fix and
  * Stilde_fix are [in,out] OR accumulators: incoming true values are preserved.
+ * Nonpositive density or nonfinite input leaves cons and diagnostics unchanged.
  */
 void ghl_apply_conservative_limits(
       const ghl_parameters *restrict params,
@@ -345,8 +347,8 @@ ghl_error_codes_t ghl_tabulated_Noble2D(
  *
  * Direct callers supply prims->Y_e and a temperature seed. The incoming
  * composition is bounded by the EOS, not recomputed from conservatives. When
- * params->evolve_temp is false, supply the desired fixed temperature; an
- * internal retry may reset the seed to eos->T_min.
+ * params->evolve_temp is false, supply the desired fixed temperature. Only
+ * evolved temperature permits an internal retry from eos->T_min.
  */
 ghl_error_codes_t ghl_tabulated_Palenzuela1D_energy(
       const ghl_parameters *restrict params,
@@ -371,8 +373,8 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D_energy(
  *
  * Direct callers supply prims->Y_e and a temperature seed. The incoming
  * composition is bounded by the EOS, not recomputed from conservatives. When
- * params->evolve_temp is false, supply the desired fixed temperature; an
- * internal retry may reset the seed to eos->T_min.
+ * params->evolve_temp is false, supply the desired fixed temperature. Only
+ * evolved temperature permits an internal retry from eos->T_min.
  */
 ghl_error_codes_t ghl_tabulated_Palenzuela1D_entropy(
       const ghl_parameters *restrict params,

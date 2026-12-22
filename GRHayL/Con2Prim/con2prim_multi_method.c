@@ -156,6 +156,10 @@ ghl_error_codes_t ghl_con2prim_tabulated_multi_method(
   return ghl_error_used_disabled_hdf5;
 #else
   if(params->calc_prim_guess) {
+    // The guess bounds Y_e to the table, which would replace a NaN.
+    if(!isfinite(cons_undens->Y_e)) {
+      return ghl_error_c2p_singular;
+    }
     ghl_guess_primitives(params, eos, metric_adm, cons_undens, prims);
   }
 

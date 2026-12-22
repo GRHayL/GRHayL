@@ -29,7 +29,12 @@
  * the required guess. In particular, tabulated Palenzuela uses incoming Y_e and
  * temperature, bounding composition rather than reconstructing it from the
  * conservatives. Its fixed-temperature mode uses the supplied temperature,
- * subject to EOS bounds and an internal retry that can reset it to T_min.
+ * subject to EOS bounds.
+ *
+ * Palenzuela and Newman require finite positive D and D + tau, even in entropy
+ * mode. They raise a local tau to at least D eps_min for a tabulated EOS with
+ * eps_min < 0 and to at least tau_atm otherwise, then limit a local momentum
+ * using the raised energy. tau_fix and Stilde_fix record these local changes.
  *
  * Recovery returns ghl_success or a numerical/EOS error. An unsupported method
  * selection returns ghl_error_invalid_c2p_key; tabulated selection without

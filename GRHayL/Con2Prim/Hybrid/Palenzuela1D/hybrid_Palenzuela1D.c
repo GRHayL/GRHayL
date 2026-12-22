@@ -1,3 +1,4 @@
+#include "../../recovery.h"
 #include "../../utils_Palenzuela1D.h"
 
 /**
@@ -66,15 +67,20 @@ ghl_error_codes_t ghl_hybrid_Palenzuela1D(
 
   diagnostics->speed_limited = false;
 
+  ghl_conservative_quantities local;
   double SU[3], B_squared, S_squared, BdotS;
-  ghl_compute_SU_Bsq_Ssq_BdotS(metric_adm, cons_undens, prims, SU, &B_squared, &S_squared, &BdotS);
-  const double tau = fmax(cons_undens->tau, eos->tau_atm);
+  ghl_error_codes_t error = ghl_prepare_1D_recovery(
+        eos, metric_adm, cons_undens, prims, ghl_error_c2p_singular, &local, SU,
+        &B_squared, &S_squared, &BdotS, diagnostics);
+  if(error) {
+    return error;
+  }
 
   // Set specific quantities for this routine (Eq. A7 of [1])
   fparams_struct fparams;
   const double invD           = 1.0/cons_undens->rho;
   fparams.compute_rho_P_eps_W = compute_rho_P_eps_W;
-  fparams.q                   = tau * invD;
+  fparams.q                   = local.tau * invD;
   fparams.r                   = S_squared * invD * invD;
   fparams.s                   = B_squared * invD;
   fparams.t                   = BdotS/pow(cons_undens->rho, 1.5);
@@ -87,7 +93,7 @@ ghl_error_codes_t ghl_hybrid_Palenzuela1D(
   roots_params rparams;
   rparams.tol = 1e-15;
   rparams.max_iters = 300;
-  ghl_error_codes_t error = ghl_brent(froot, params, eos, cons_undens, &fparams, prims, xlow, xup, &rparams);
+  error = ghl_brent(froot, params, eos, cons_undens, &fparams, prims, xlow, xup, &rparams);
   if(error)
     return error;
 
