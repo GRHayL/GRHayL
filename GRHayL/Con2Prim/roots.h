@@ -87,20 +87,6 @@ swap(
   *b = c;
 }
 
-/**
- * @ingroup c2p_internal
- * @brief Returns the sign of a double
- *
- * @param[in] x value
- *
- * @returns +1 if x > 0, -1 if x < 0, and 0 if x == 0
- */
-static inline int
-sign(const double x) {
-
-  return (x>0) - (x<0);
-}
-
 /*
  * Function prototypes
  */
