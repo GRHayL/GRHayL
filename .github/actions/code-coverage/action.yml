@@ -20,7 +20,6 @@ runs:
         fi
       shell: bash
 
-    # This still doesn't generate expected cov. files
     - if: runner.os == 'Linux' && inputs.compiler == 'clang'
       run: |
         LLVM_PROFDATA="$(ls /usr/bin/llvm-profdata-* | sort -V | tail -n 1)"
@@ -29,7 +28,7 @@ runs:
         test -x "$LLVM_PROFDATA"
         test -x "$LLVM_COV"
 
-        "$LLVM_PROFDATA" merge -sparse default.profraw -o coverage.profdata
+        "$LLVM_PROFDATA" merge -sparse coverage-profiles/*.profraw -o coverage.profdata
         "$LLVM_COV" export ./build/lib/libghl.so -instr-profile=coverage.profdata -format=lcov > coverage.lcov
       shell: bash
 

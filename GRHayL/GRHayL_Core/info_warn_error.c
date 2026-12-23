@@ -33,7 +33,6 @@ void ghl_Warn_Error(
   switch (exit_code) {
   case ghl_io_success:
     return;
-    break;
   case ghl_error_abort:
     abort();
     break;
