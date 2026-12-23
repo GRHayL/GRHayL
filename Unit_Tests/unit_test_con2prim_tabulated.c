@@ -1211,15 +1211,18 @@ static void check_failed_wrappers_leave_routine_unset(
         "Noble2D", ghl_tabulated_Noble2D(
                          params, eos, &metric_adm, &metric_aux, &invalid_cons, &prims,
                          &diagnostics));
-  // An energy above the table has no solution, with or without the speed limit.
+  // An energy above the table has no solution, with or without the speed limit. At
+  // this rho_max the table contains the same enthalpy.
+  ghl_eos_parameters bounded_eos = *eos;
+  bounded_eos.rho_max = 1e-10;
   const ghl_conservative_quantities hot_cons[2]
         = { { .rho = 1e-7, .tau = 1.0, .Y_e = 3e-8 },
             { .rho = 1e-7, .tau = 1e3, .Y_e = 3e-8, .SD = { 999.99 } } };
   for(int i = 0; i < 2; i++) {
     CHECK_FAILED_WRAPPER(
           "Noble2D", ghl_tabulated_Noble2D(
-                           params, eos, &metric_adm, &metric_aux, &hot_cons[i], &prims,
-                           &diagnostics));
+                           params, &bounded_eos, &metric_adm, &metric_aux,
+                           &hot_cons[i], &prims, &diagnostics));
   }
   CHECK_FAILED_WRAPPER(
         "Palenzuela1D", ghl_tabulated_Palenzuela1D_energy(
@@ -1295,6 +1298,19 @@ static void check_failed_wrappers_leave_routine_unset(
            &cold_params, eos, &metric_adm, &metric_aux, &cons, &cold, &d)
      != ghl_error_c2p_singular) {
     ghl_error("NaN conserved composition reached the primitive guess\n");
+  }
+
+  // Matter at 2 rho_max has an enthalpy above the table at rho_max. Noble2D must
+  // return rho_max and T_max.
+  bounded_eos.rho_max = 4e-3;
+  cold.rho = 2 * bounded_eos.rho_max;
+  ghl_abort_if_error(ghl_tabulated_compute_P_eps_from_T(
+        eos, cold.rho, cold.Y_e, cold.temperature, &cold.press, &cold.eps));
+  ghl_compute_conservs(&metric_adm, &metric_aux, &cold, &cons);
+  ghl_abort_if_error(ghl_tabulated_Noble2D(
+        params, &bounded_eos, &metric_adm, &metric_aux, &cons, &cold, &d));
+  if(cold.rho != bounded_eos.rho_max || cold.temperature != eos->T_max) {
+    ghl_error("Noble2D did not limit matter above rho_max\n");
   }
 
 #undef CHECK_FAILED_WRAPPER
