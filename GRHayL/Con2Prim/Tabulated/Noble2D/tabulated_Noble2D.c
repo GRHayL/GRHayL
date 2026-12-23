@@ -151,8 +151,8 @@ static void tabulated_func_2D(
   ghl_error_codes_t error = ghl_tabulated_compute_P_eps_dPdrho_dPdeps_T_from_h(
         eos, rho, Y_e, h, &press, &eps, &dPdrho, &dPdeps, &T);
   if(error == ghl_error_table_bisection) {
-    // A trial h above the table uses the highest temperature. A larger T marks it for
-    // finalization, which rejects it. dP/drho = P/rho only steers the next step.
+    // A trial h above the table uses the highest temperature. A larger T marks it, so
+    // that a solution there is rejected. dP/drho = P/rho only steers the next step.
     T = 2.0 * eos->table_T_max;
     error = ghl_tabulated_compute_P_eps_from_T(
           eos, rho, Y_e, eos->table_T_max, &press, &eps);
@@ -277,9 +277,9 @@ static ghl_error_codes_t tabulated_finalize_Noble(
   if(error != ghl_success) {
     return error;
   }
-  if(speed_limited && harm_aux->temp_guess <= eos->table_T_max) {
-    // Limiting the speed raises h, possibly above its value at the highest table
-    // temperature. An h above the table before the limit remains an error below.
+  if(speed_limited || prims->rho != harm_aux->D / W) {
+    // The speed limit raises h, and a density bound changes the range of h in the
+    // table. Limit h to its value at the highest table temperature.
     ghl_tabulated_compute_P_eps_from_T(
           eos, prims->rho, prims->Y_e, eos->table_T_max, &press, &eps);
     h = fmin(h, 1.0 + eps + press / prims->rho);
@@ -322,10 +322,11 @@ static ghl_error_codes_t tabulated_finalize_Noble(
  * @brief Recovers tabulated-EOS primitives with the two-dimensional Noble solver.
  *
  * @details Solves for \f$ Z = \rho h W^2 \f$ and the squared Valencia velocity.
- * After speed limiting, thermodynamics use the final Lorentz factor, and enthalpy
- * is limited to its value at the highest table temperature. A solution with a larger
- * enthalpy is an error. Density and composition obey the EOS bounds; temperature also
- * obeys the runtime bounds. Invalid numerical states return errors for caller fallback.
+ * A solution whose enthalpy lies above the table is an error. After speed limiting,
+ * thermodynamics use the final Lorentz factor. If the speed or the density was
+ * limited, enthalpy is limited to its value at the highest table temperature. Density
+ * and composition obey the EOS bounds; temperature also obeys the runtime bounds.
+ * Invalid numerical states return errors for caller fallback.
  * Nonfinite velocity or temperature guesses are rejected before bounding:
  * the shared clamp would otherwise silently replace NaN with a finite bound.
  *
@@ -363,6 +364,11 @@ ghl_error_codes_t ghl_tabulated_Noble2D(
         eos, &harm_aux, 2, 0.0, gnr_out, tabulated_validate_2D, tabulated_func_2D);
   if(retval != ghl_success) {
     return retval;
+  }
+  // No table temperature gives this solution's h. Check this before a density bound,
+  // which can put the same h inside the table.
+  if(harm_aux.temp_guess > eos->table_T_max) {
+    return ghl_error_table_bisection;
   }
 
   // The final residual evaluation already checked finite Z > 0 and 0 <= vsq < 1.

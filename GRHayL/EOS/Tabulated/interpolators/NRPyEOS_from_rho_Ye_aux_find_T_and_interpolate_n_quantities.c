@@ -31,7 +31,7 @@ static ghl_error_codes_t NRPyEOS_findtemp_from_h(
     if(it == 0 && h <= sum[0] * (1.0 + prec)
        && (h >= sum[0] * (1.0 - prec) || h <= sum[1])) {
       // As in NRPyEOS_bisection, h below the table gives its lowest temperature. So does
-      // an h that differs by roundoff from its value there.
+      // an h within prec of its value there.
       *ltout = lt[0];
       return ghl_success;
     }
@@ -40,7 +40,7 @@ static ghl_error_codes_t NRPyEOS_findtemp_from_h(
       break;
     }
     if(up && it == eos->N_T - 2) {
-      // h above the table is an error, except for roundoff at the highest temperature.
+      // h above the table is an error, except within prec of the highest value.
       *ltout = lt[it + 1];
       return h <= sum[1] * (1.0 + prec) ? ghl_success : ghl_error_table_bisection;
     }
@@ -101,7 +101,7 @@ ghl_error_codes_t NRPyEOS_from_rho_Ye_aux_find_T_and_interpolate_n_quantities(
   double aux = tablevar_in;
 
   if(tablevar_in_key == NRPyEOS_press_key || tablevar_in_key == NRPyEOS_enthalpy_key) {
-    // If aux = P or aux = h, then we need log(P) or log(h).
+    // If aux = P, then we need log(P). For aux = h, log(h) turns h < 0 into NaN.
     aux = log(aux);
   }
   else if(tablevar_in_key == NRPyEOS_eps_key) {
