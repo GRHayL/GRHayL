@@ -38,6 +38,7 @@ Evidence (descriptive behavior): `NRPyEOS_tabulated_compute_Ye_of_rho_beq_consta
 - [GRHayL/include/ghl_eos_functions.h](../../../GRHayL/include/ghl_eos_functions.h) - `ghl_tabulated_*` public pointers
 - [GRHayL/EOS/Tabulated/NRPyEOS_initialize_tabulated_functions.c](../../../GRHayL/EOS/Tabulated/NRPyEOS_initialize_tabulated_functions.c) - pointer assignments
 - [GRHayL/EOS/Tabulated/interpolators/make.code.defn](../../../GRHayL/EOS/Tabulated/interpolators/make.code.defn) - built interpolator files
+- [GRHayL/EOS/Tabulated/interpolators/NRPyEOS_P_eps_dPdrho_dPdeps_and_T_from_rho_Ye_h.c](../../../GRHayL/EOS/Tabulated/interpolators/NRPyEOS_P_eps_dPdrho_dPdeps_and_T_from_rho_Ye_h.c) - slopes of the interpolated `P` and `eps`
 - [GRHayL/EOS/Tabulated/NRPyEOS_tabulated_get_index.c](../../../GRHayL/EOS/Tabulated/NRPyEOS_tabulated_get_index.c) - `NRPyEOS_tabulated_get_index_T`
 - [GRHayL/EOS/Tabulated/NRPyEOS_tabulated_compute_Ye_of_rho_beq_constant_T.c](../../../GRHayL/EOS/Tabulated/NRPyEOS_tabulated_compute_Ye_of_rho_beq_constant_T.c) - beta-equilibrium `rho`-map caches and cleanup
 - [GRHayL/EOS/Tabulated/NRPyEOS_tabulate_enthalpy.c](../../../GRHayL/EOS/Tabulated/NRPyEOS_tabulate_enthalpy.c) - checked and legacy enthalpy tabulation

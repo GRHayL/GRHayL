@@ -19,13 +19,21 @@ static ghl_error_codes_t NRPyEOS_findtemp_from_h(
   const double *lt = eos->table_logT;
   int it = ghl_iclamp((int)((lt0 - lt[0]) * eos->dtempi), 0, eos->N_T - 2);
   double lp[2], le[2], sum[2];
+  // At a table temperature, ln(P) and ln(eps + energy_shift) need only the four points
+  // around (ln(rho), Y_e), with the same weights at every temperature. At lt[0] these
+  // points are idx[2], idx[4], idx[6], and idx[7].
+  int idx[8];
+  double delx, dely, delz;
+  NRPyEOS_get_interp_spots(eos, lr, lt[0], ye, &delx, &dely, &delz, idx);
+  const double wr = delx * eos->drhoi, wy = delz * eos->dyei;
+  const double w2 = (1.0 - wr) * (1.0 - wy), w4 = wr * (1.0 - wy);
+  const double w6 = (1.0 - wr) * wy, w7 = wr * wy;
   for(int first = 0, last = 1;;) {
     for(int i = first; i <= last; i++) {
-      int idx[8];
-      double delx, dely, delz;
-      NRPyEOS_get_interp_spots(eos, lr, lt[it + i], ye, &delx, &dely, &delz, idx);
-      NRPyEOS_linterp_one(eos, idx, delx, dely, delz, &lp[i], NRPyEOS_press_key);
-      NRPyEOS_linterp_one(eos, idx, delx, dely, delz, &le[i], NRPyEOS_eps_key);
+      const double *at_T = eos->table_all + NRPyEOS_ntablekeys * eos->N_rho * (it + i);
+      const double *P = at_T + NRPyEOS_press_key, *e = at_T + NRPyEOS_eps_key;
+      lp[i] = w2 * P[idx[2]] + w4 * P[idx[4]] + w6 * P[idx[6]] + w7 * P[idx[7]];
+      le[i] = w2 * e[idx[2]] + w4 * e[idx[4]] + w6 * e[idx[6]] + w7 * e[idx[7]];
       sum[i] = 1.0 - eos->energy_shift + exp(le[i]) + exp(lp[i] - lr);
     }
     if(it == 0 && h <= sum[0] * (1.0 + prec)
