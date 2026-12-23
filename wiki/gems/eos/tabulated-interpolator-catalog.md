@@ -19,7 +19,7 @@ All public `ghl_tabulated_*` pointers in `ghl_eos_functions.h` have storage in `
 | `(rho, Y_e, eps)` | `NRPyEOS_from_rho_Ye_aux_find_T_and_interpolate_n_quantities` (`NRPyEOS_eps_key`) | `T`, `P+T`, `P+S+T`, `P+cs2+T`, `P+S+depsdT+T`. (Ev: `NRPyEOS_initialize_tabulated_functions.c`) |
 | `(rho, Y_e, P)` | Auxiliary engine (`NRPyEOS_press_key`) | `eps+T`, `eps+S+T`, `eps+cs2+T`. |
 | `(rho, Y_e, S)` | Auxiliary engine (`NRPyEOS_entropy_key`) | `P+T`, `P+eps+T`. |
-| `(rho, Y_e, h)` | Auxiliary engine (`NRPyEOS_enthalpy_key`) | `P+eps+S+T`, `P+eps+dPdrho+dPdeps+T`. |
+| `(rho, Y_e, h)` | Auxiliary engine (`NRPyEOS_enthalpy_key`) | `P+eps+S+T`, `P+eps+dPdrho+dPdeps+T`. The two derivatives are those of the interpolated `P` and `eps`, not the table's `dPdrho` and `dPdeps`; `dPdeps = 0` at the lowest table temperature. (Ev: `NRPyEOS_P_eps_dPdrho_dPdeps_and_T_from_rho_Ye_h.c`) |
 
 ### Beta-Equilibrium `rho`-Map Caches, Derived Enthalpy, And Test Coverage
 

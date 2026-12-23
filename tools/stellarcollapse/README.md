@@ -335,8 +335,7 @@ nonpositive stops cleaning.
 At fixed density, increasing `P` and `E` give strictly increasing enthalpy in
 exact arithmetic. In cold matter both increments can be so small that
 `h = 1 + eps + P/rho` in code units rounds to the same double at adjacent
-temperatures. Loaded `ln h` is then nondecreasing and the T-from-h inversion
-used by Noble2D can return different temperatures for different guesses.
+temperatures. Loaded `ln h` is then nondecreasing.
 G12 reports these ties. The tool does not further separate cold states
 to force distinct enthalpies.
 
@@ -377,9 +376,9 @@ transform, except at four defect sets:
    stay unless a later item replaces them. At some of these nodes
    the repaired energy rises only by the steps `delta_j` (interior blocks where
    the entropy repair also pooled the nodes, so the weights `w_m` nearly
-   vanish), and recomputing them gives `|dpderho/rho|` up to 1.16e9 (SLy4),
-   which would reach Noble2D's Jacobian. The cost is that some of these nodes
-   keep `1 + dpderho/rho <= 0`; the record counts them.
+   vanish), and recomputing them gives `|dpderho/rho|` up to 1.16e9 (SLy4).
+   The cost is that some of these nodes keep `1 + dpderho/rho <= 0`; the
+   record counts them.
 2. **EOSmaker top-temperature row.** EOSmaker computes `dpderho` on the top
    temperature row with the temperature and pressure of the first row. The tool
    compares the stored top-row `dpderho` with both expressions,
@@ -475,11 +474,11 @@ GRHayL divides `cs2` by its specific enthalpy, which recovers `B_p/w`. The
 bounds are those of `tools/compose`; the upper margin exceeds the loader's
 `cs2` unit conversion and enthalpy rounding by more than 50 times, so every
 loaded `cs2` stays below 1. `dpdrhoe` and `dpderho` are never changed by the
-projection: Noble2D reads them with the unchanged pressure, and at clamped nodes
-they describe the table's own (acausal) `P(rho, eps)`; scaling them makes the
-Jacobian disagree with the residual. At unclamped nodes `cs2`, `dpdrhoe` and
-`dpderho` satisfy the sound-speed identity to roundoff; at every node
-`gamma * P` equals the bulk modulus carried by `cs2`.
+projection: at clamped nodes they describe the table's own (acausal)
+`P(rho, eps)`, like the unchanged pressure. GRHayL does not use them: Noble2D
+differentiates the interpolated pressure and energy. At unclamped nodes `cs2`,
+`dpdrhoe` and `dpderho` satisfy the sound-speed identity to roundoff; at every
+node `gamma * P` equals the bulk modulus carried by `cs2`.
 
 `cs2` is always written Newtonian with `have_rel_cs2 = 0`, whatever the input
 convention. GRHayL, eosdrivercxx and EOSdriver read this convention correctly,
@@ -609,9 +608,8 @@ empty set it is `null`. It holds:
   root-finder tolerance (absolute gap below `1e-10` times the larger absolute
   endpoint), rays on which loaded `ln E` or `s` (and with `keep-shift` `ln h`)
   changes sign, non-increasing loaded `ln P` and `ln h` intervals,
-  `(dP/drho)_T < 0` nodes, nodes with `1 + dpderho/rho <= 0` (the Noble2D
-  Jacobian denominator) and its minimum, negative-entropy nodes,
-  `P > rho (c^2 + eps)` nodes, and the `munu` identity;
+  `(dP/drho)_T < 0` nodes, nodes with `1 + dpderho/rho <= 0` and its minimum,
+  negative-entropy nodes, `P > rho (c^2 + eps)` nodes, and the `munu` identity;
 - composition fractions outside `[0, 1]`, `Abar <= 0`, `Zbar < 0` or
   `Zbar > Abar`, and the `muhat` identity, for the input and the output;
 - copied objects and dropped groups.
@@ -646,10 +644,10 @@ the other options. Every raw table measured fails G6.
 
 ## Known limits
 
-- GRHayL's temperature inversions accept a root relative to the target. Where
-  the target is near zero (loaded `ln E` near 0, that is `eps'` near `c^2`; `s`
-  near 0 in SLy4 and NRAPR, which contain `s < 0` below 0.007 MeV; `ln h` near 0
-  with `keep-shift`) a call can exhaust its bisection and return
+- GRHayL's temperature inversions from `eps`, `P` and `s` accept a root relative
+  to the target. Where the target is near zero (loaded `ln E` near 0, that is
+  `eps'` near `c^2`; `s` near 0 in SLy4 and NRAPR, which contain `s < 0` below
+  0.007 MeV) a call can exhaust its bisection and return
   `ghl_error_table_bisection`, or return a temperature that meets the tolerance
   only to roundoff. No table edit removes this for the energy target; the
   record counts the affected rays.
