@@ -19,7 +19,7 @@
  * attempted iterations across outer solves, nested solves, and retries.
  */
 typedef struct harm_auxiliary_vars {
-  double QU[4];
+  double QU[3]; /**< Qt^i = gamma^{ij} S_j */
   double Bsq, QdotBsq, QdotB;
   double Qtsq, Qdotn;
   double D, W_times_S, Y_e, temp_guess;

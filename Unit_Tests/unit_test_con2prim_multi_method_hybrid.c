@@ -291,6 +291,9 @@ int main(int argc, char **argv) {
             ent_star[i], poison, &cons);
 
       ghl_undensitize_conservatives(metric_adm.sqrt_detgamma, &cons, &cons_undens);
+      if(uses_entropy[method]) {
+        cons_undens.tau = i % 2 ? poison : 0; // these methods must not use tau
+      }
       ghl_guess_primitives(&params, &eos, &metric_adm, &cons_undens, &prims);
       if(prims.rho != cons_undens.rho) {
         ghl_error("hybrid primitive guess used densitized density at point %d\n", i);

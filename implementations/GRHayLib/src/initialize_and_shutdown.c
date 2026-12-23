@@ -85,14 +85,16 @@ void GRHayLib_paramcheck() {
     }
 
     if((CCTK_EQUALS(con2prim_routine, "Noble1D_entropy")
-        || CCTK_EQUALS(con2prim_routine, "Noble1D_entropy2"))
+        || CCTK_EQUALS(con2prim_routine, "Noble1D_entropy2")
+        || CCTK_EQUALS(con2prim_routine, "Palenzuela1D_entropy"))
        && (neos != 1 || Gamma_th != Gamma_ppoly_in[0])) {
       CCTK_VERROR("%s requires neos=1 and Gamma_th=Gamma_ppoly_in[0].",
                   con2prim_routine);
     }
     for(int i = 0; i < 3; i++) {
       if((CCTK_EQUALS(con2prim_backup_routines[i], "Noble1D_entropy")
-          || CCTK_EQUALS(con2prim_backup_routines[i], "Noble1D_entropy2"))
+          || CCTK_EQUALS(con2prim_backup_routines[i], "Noble1D_entropy2")
+          || CCTK_EQUALS(con2prim_backup_routines[i], "Palenzuela1D_entropy"))
          && (neos != 1 || Gamma_th != Gamma_ppoly_in[0])) {
         CCTK_VERROR(
               "con2prim_backup_routines[%d] = %s requires "

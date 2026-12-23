@@ -428,11 +428,11 @@ static void test_Noble_negative_velocity_roundoff(void) {
   ghl_initialize_metric(1, 0, 0, 0, 1, 0, 0, 1, 0, 1, &metric);
   ghl_ADM_aux_quantities metric_aux;
   ghl_compute_ADM_auxiliaries(&metric, &metric_aux);
-  const ghl_conservative_quantities cons = { .rho = 1.0, .tau = 1.0 };
+  const ghl_conservative_quantities cons = { .rho = 1.0, .tau = 1.0, .SD = { 1.0 } };
   for(int test = 0; test < 2; ++test) {
-    // Isolate cancellation in Q^2 + (Q.n)^2: one ulp of inverse-metric
-    // error is tolerated, while a larger inconsistency must be rejected.
-    metric_aux.g4UU[0][0] = test == 0 ? -nextafter(1.0, 0.0) : -1.0 + 1e-6;
+    // A slightly negative gamma^{ij} S_i S_j is tolerated at the level of
+    // roundoff, while a larger one must be rejected.
+    metric.gammaUU[0][0] = test == 0 ? -1e-15 : -1e-6;
     ghl_primitive_quantities prims = { .rho = 1.0, .press = 1.0, .eps = 1.0, .u0 = 1.0 };
     ghl_con2prim_diagnostics diagnostics;
     ghl_initialize_diagnostics(&diagnostics);
@@ -610,7 +610,7 @@ static void test_Noble_EOS_domains(void) {
     ghl_eos_parameters eos = { 0 };
     ghl_initialize_hybrid_eos_functions_and_params(
           1e-8, 1e-8, 1e6, regime == 2 ? 2 : 1, breaks, gammas, 0.7,
-          regime == 0 ? 2.0 : 1.6, &eos);
+          regime == 1 ? 1.6 : 2.0, &eos);
     for(int piece = 0; piece < (regime == 2 ? 2 : 1); ++piece) {
       const double rho = piece ? 1.5 : 0.5;
       double pcold, ecold;
@@ -630,8 +630,8 @@ static void test_Noble_EOS_domains(void) {
             rho * W, Z - press - rho * W, 0.2 * Z, 0, 0, source.entropy * W, 0, &cons);
       const ghl_con2prim_id_t methods[]
             = { ghl_con2prim_id_Noble1D, ghl_con2prim_id_Noble2D,
-                ghl_con2prim_id_Noble1D_entropy };
-      for(int m = 0; m < 3; ++m) {
+                ghl_con2prim_id_Noble1D_entropy, ghl_con2prim_id_Palenzuela1D_entropy };
+      for(int m = 0; m < 4; ++m) {
         ghl_primitive_quantities recovered = source;
         recovered.press *= 0.9;
         recovered.eps *= 0.9;
@@ -640,11 +640,12 @@ static void test_Noble_EOS_domains(void) {
         const ghl_error_codes_t error = ghl_con2prim_hybrid_select_method(
               methods[m], &params, &eos, &metric, &metric_aux, &cons, &recovered,
               &diagnostics);
-        if(m == 2 && regime != 0) {
+        if(m >= 2 && regime != 0) {
           if(error != ghl_error_invalid_eos_type
              || diagnostics.which_routine != ghl_con2prim_id_None) {
-            ghl_error("Noble1D_entropy accepted unsupported EOS metadata\n");
+            ghl_error("Entropy method %d accepted unsupported EOS metadata\n", m);
           }
+          params.main_routine = methods[m];
           recovered = source;
           ghl_initialize_diagnostics(&diagnostics);
           ghl_abort_if_error(ghl_con2prim_hybrid_multi_method(

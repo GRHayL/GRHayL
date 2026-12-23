@@ -288,7 +288,8 @@ ghl_error_codes_t ghl_hybrid_Palenzuela1D_energy(
 
 /**
  * @ingroup hyb_c2p
- * @brief Recover hybrid primitives with the Palenzuela entropy solve.
+ * @brief Recover primitives with the Palenzuela entropy solve for a one-piece,
+ * equal-Gamma EOS, without using tau.
  * @param[in] params Recovery and velocity-limit parameters
  * @param[in] eos Initialized EOS parameters
  * @param[in] metric_adm ADM metric
@@ -347,8 +348,8 @@ ghl_error_codes_t ghl_tabulated_Noble2D(
  *
  * Direct callers supply prims->Y_e and a temperature seed. The incoming
  * composition is bounded by the EOS, not recomputed from conservatives. When
- * params->evolve_temp is false, supply the desired fixed temperature. Only
- * evolved temperature permits an internal retry from eos->T_min.
+ * params->evolve_temp is false, supply the desired fixed temperature; tau is then
+ * not used. Only evolved temperature permits an internal retry from eos->T_min.
  */
 ghl_error_codes_t ghl_tabulated_Palenzuela1D_energy(
       const ghl_parameters *restrict params,
@@ -361,7 +362,8 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D_energy(
 
 /**
  * @ingroup tab_c2p
- * @brief Recover tabulated primitives with the Palenzuela entropy solve.
+ * @brief Recover tabulated primitives with the Palenzuela entropy solve, without
+ * using tau.
  * @param[in] params Recovery and velocity-limit parameters
  * @param[in] eos Initialized EOS parameters
  * @param[in] metric_adm ADM metric

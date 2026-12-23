@@ -69,9 +69,16 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D_entropy(
       ghl_primitive_quantities *restrict prims,
       ghl_con2prim_diagnostics *restrict diagnostics) {
 
+  // The table bounds would replace a nonfinite entropy.
+  if(params->evolve_temp && !isfinite(cons_undens->entropy)) {
+    return ghl_error_c2p_singular;
+  }
+  // The inversion needs a first temperature inside the table.
+  prims->temperature = ghl_clamp(prims->temperature, eos->T_min, eos->T_max);
+
   const ghl_error_codes_t error = ghl_tabulated_Palenzuela1D(
-        compute_rho_P_eps_T_W_entropy, params, eos, metric_adm, cons_undens, prims,
-        diagnostics);
+        compute_rho_P_eps_T_W_entropy, false, params, eos, metric_adm, cons_undens,
+        prims, diagnostics);
   if(error == ghl_success) {
     diagnostics->which_routine = ghl_con2prim_id_Palenzuela1D_entropy;
   }

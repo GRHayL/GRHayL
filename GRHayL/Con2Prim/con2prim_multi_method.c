@@ -155,12 +155,19 @@ ghl_error_codes_t ghl_con2prim_tabulated_multi_method(
 #ifdef GHL_DISABLE_HDF5
   return ghl_error_used_disabled_hdf5;
 #else
+  // The guesses replace the temperature. Keep a prescribed one; zero and a nonfinite
+  // value mean not set.
+  const double T
+        = params->evolve_temp || !isfinite(prims->temperature) ? 0 : prims->temperature;
   if(params->calc_prim_guess) {
     // The guess bounds Y_e to the table, which would replace a NaN.
     if(!isfinite(cons_undens->Y_e)) {
       return ghl_error_c2p_singular;
     }
     ghl_guess_primitives(params, eos, metric_adm, cons_undens, prims);
+    if(T > 0) {
+      prims->temperature = T;
+    }
   }
 
   // Store primitive guesses (used if con2prim fails)
@@ -184,6 +191,9 @@ ghl_error_codes_t ghl_con2prim_tabulated_multi_method(
   if(error != ghl_success && eos->enable_neural_net_c2p) {
     diagnostics->nn_guess_used = true;
     ghl_c2p_nn_guess_primitives(params, eos, metric_adm, cons_undens, &prims_guess_nn);
+    if(T > 0) {
+      prims_guess_nn.temperature = T;
+    }
     *prims = prims_guess_nn;
     const bool previous_speed_limited = diagnostics->speed_limited;
     error = ghl_con2prim_tabulated_select_method(params->main_routine,
