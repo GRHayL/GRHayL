@@ -65,7 +65,7 @@ ghl_error_codes_t ghl_hybrid_Palenzuela1D_energy(
       ghl_con2prim_diagnostics *restrict diagnostics) {
 
   const ghl_error_codes_t error = ghl_hybrid_Palenzuela1D(
-        compute_rho_P_eps_W_energy, params, eos, metric_adm, cons_undens, prims,
+        compute_rho_P_eps_W_energy, true, params, eos, metric_adm, cons_undens, prims,
         diagnostics);
   if(error == ghl_success) {
     diagnostics->which_routine = ghl_con2prim_id_Palenzuela1D;

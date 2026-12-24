@@ -29,12 +29,20 @@
  * the required guess. In particular, tabulated Palenzuela uses incoming Y_e and
  * temperature, bounding composition rather than reconstructing it from the
  * conservatives. Its fixed-temperature mode uses the supplied temperature,
- * subject to EOS bounds.
+ * subject to EOS bounds. Callers must then set the temperature even if a guess is
+ * computed: the multi-method driver keeps a positive finite value, but a direct call
+ * of ghl_guess_primitives() or ghl_c2p_nn_guess_primitives() replaces it. The driver
+ * does this for every tabulated method; Newman1D and Noble2D only start from it.
  *
- * Palenzuela and Newman require finite positive D and D + tau, even in entropy
- * mode. They raise a local tau to at least D eps_min for a tabulated EOS with
+ * Palenzuela and Newman require finite positive D and D + tau, if they use tau at
+ * all. They raise a local tau to at least D eps_min for a tabulated EOS with
  * eps_min < 0 and to at least tau_atm otherwise, then limit a local momentum
  * using the raised energy. tau_fix and Stilde_fix record these local changes.
+ * Palenzuela1D with entropy and tabulated Palenzuela1D at a fixed temperature do
+ * not use tau. Newman1D with entropy takes rho h W^2 from tau. It returns
+ * ghl_error_invalid_Z if the entropy gives another value, so that the momentum
+ * differs from S_i. States whose density or Y_e was limited are not checked, and at
+ * the speed limit only too large a momentum is rejected.
  *
  * Recovery returns ghl_success or a numerical/EOS error. An unsupported method
  * selection returns ghl_error_invalid_c2p_key; tabulated selection without
@@ -90,7 +98,7 @@
  * | Palenzuela1D with entropy | @ref ghl_hybrid_Palenzuela1D_entropy | [Werneck _et al._ (2023)](https://arxiv.org/abs/2208.14487) |
  *
  * The simple EOS can also use all these methods **except** for Font1D which
- * assumes that there's a split between cold and thermal parts. Both Noble
+ * assumes that there's a split between cold and thermal parts. All three
  * entropy methods require neos == 1 and Gamma_th == Gamma_ppoly[0]; hybrid
  * metadata must describe the same one-piece constant-Gamma law as the simple EOS.
  *

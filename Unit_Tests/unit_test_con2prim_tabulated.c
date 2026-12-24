@@ -929,7 +929,7 @@ void run_unit_test(
 
   int total_main_routine_successes = 0;
   bool sticky_speed_limited_checked = false;
-  bool Noble2D_speed_limit_checked = params->main_routine != ghl_con2prim_id_Noble2D;
+  bool speed_limit_checked = false;
   for(int vars_key=0;vars_key<=1;vars_key++) {
 
     const char *vars_string = vars_key ? "Pmag_vs_Wm1" : "rho_vs_T";
@@ -990,6 +990,9 @@ void run_unit_test(
         // Undensitize the conserved variables
         ghl_conservative_quantities cons_undens;
         ghl_undensitize_conservatives(metric_adm.sqrt_detgamma, &cons, &cons_undens);
+        if(params->main_routine == ghl_con2prim_id_Palenzuela1D_entropy) {
+          cons_undens.tau = j % 2 ? NAN : 0; // the entropy equation does not contain tau
+        }
 
         // Now perform the con2prim
         ghl_error_codes_t err = ghl_con2prim_tabulated_multi_method(params, eos,
@@ -1021,7 +1024,7 @@ void run_unit_test(
           if(diagnostics.backup[0] || diagnostics.backup[1] || diagnostics.backup[2]) {
             ghl_error("main-routine success carried a backup diagnostic\n");
           }
-          if(!Noble2D_speed_limit_checked) {
+          if(!speed_limit_checked) {
             ghl_parameters limiting_params = *params;
             limiting_params.max_Lorentz_factor = 1.01;
             limiting_params.inv_sq_max_Lorentz_factor
@@ -1034,7 +1037,7 @@ void run_unit_test(
                         params->main_routine, &limiting_params, eos, &metric_adm,
                         &metric_aux, &cons_undens, &limiting_prims,
                         &limiting_diagnostics);
-            Noble2D_speed_limit_checked
+            speed_limit_checked
                   = limiting_error == ghl_success && limiting_diagnostics.speed_limited;
           }
         }
@@ -1171,8 +1174,8 @@ void run_unit_test(
     ghl_error(
           "%s had no successful non-limiting case for sticky diagnostics\n", routine);
   }
-  if(!Noble2D_speed_limit_checked) {
-    ghl_error("Noble2D did not exercise finalizer speed limiting\n");
+  if(!speed_limit_checked) {
+    ghl_error("%s did not exercise speed limiting\n", routine);
   }
 }
 
@@ -1228,10 +1231,13 @@ static void check_failed_wrappers_leave_routine_unset(
         "Palenzuela1D", ghl_tabulated_Palenzuela1D_energy(
                               params, eos, &metric_adm, &metric_aux, &invalid_cons,
                               &prims, &diagnostics));
+  // The table contains this entropy only at lower rho.
+  const ghl_conservative_quantities hot_entropy
+        = { .rho = 1e-7, .entropy = 1e-7 * eos->entropy_max, .Y_e = 3e-8 };
   CHECK_FAILED_WRAPPER(
         "Palenzuela1D_entropy", ghl_tabulated_Palenzuela1D_entropy(
                                       params, eos, &metric_adm, &metric_aux,
-                                      &invalid_cons, &prims, &diagnostics));
+                                      &hot_entropy, &prims, &diagnostics));
   CHECK_FAILED_WRAPPER(
         "Newman1D", ghl_tabulated_Newman1D_energy(
                           params, eos, &metric_adm, &metric_aux, &invalid_cons, &prims,
@@ -1268,28 +1274,48 @@ static void check_failed_wrappers_leave_routine_unset(
        || fabs(p.vU[0] / cold.vU[0] - 1) > 1e-3) {
       ghl_error("Method %d changed cold bound matter\n", methods[i]);
     }
-    // Too little energy and too much momentum: both local limits must be
-    // recorded, whether or not a root exists.
+    // Too little energy, too much momentum, and a NaN entropy: the methods that use tau
+    // must record both limits. Palenzuela1D_entropy must reject the NaN entropy, and
+    // Newman1D_entropy the momentum, which does not fit tau.
     ghl_conservative_quantities low = cons;
     low.tau = 2 * cons.rho * eos->eps_min;
     low.SD[0] = 2 * cons.rho;
-    low.entropy = 1e3 * cons.entropy; // too hot for a Palenzuela root
+    low.entropy = NAN;
     ghl_initialize_diagnostics(&d);
-    (void)ghl_con2prim_tabulated_select_method(
+    const ghl_error_codes_t error = ghl_con2prim_tabulated_select_method(
           methods[i], &cold_params, eos, &metric_adm, &metric_aux, &low, &p, &d);
-    if(!d.tau_fix || !d.Stilde_fix) {
-      ghl_error("Method %d did not record its energy and momentum limits\n", methods[i]);
+    const bool use_tau = methods[i] != ghl_con2prim_id_Palenzuela1D_entropy;
+    if(d.tau_fix != use_tau || d.Stilde_fix != use_tau
+       || (!error && (!use_tau || methods[i] == ghl_con2prim_id_Newman1D_entropy))) {
+      ghl_error(
+            "Method %d mishandled a limit or accepted an invalid state\n", methods[i]);
     }
   }
 
-  // At a prescribed 50 MeV, h W lies above the Brent bracket. Return an error
-  // instead of a solution at T_min.
+  // This tau lacks the magnetic energy, so the energy equation has no root. The
+  // solution at a prescribed 50 MeV must not depend on tau.
+  ghl_primitive_quantities p = cold;
+  p.BU[1] = sqrt(2 * cons.rho);
+  const ghl_error_codes_t evolved_error = ghl_tabulated_Palenzuela1D_energy(
+        &cold_params, eos, &metric_adm, &metric_aux, &cons, &p, &d);
   cold_params.evolve_temp = false;
-  cold.temperature = 50;
-  if(!ghl_tabulated_Palenzuela1D_energy(
-           &cold_params, eos, &metric_adm, &metric_aux, &cons, &cold, &d)
-     || cold.temperature != 50) {
+  cold.temperature = p.temperature = 50;
+  if(!evolved_error
+     || ghl_tabulated_Palenzuela1D_energy(
+           &cold_params, eos, &metric_adm, &metric_aux, &cons, &p, &d)
+     || p.temperature != 50) {
     ghl_error("Palenzuela replaced a prescribed temperature\n");
+  }
+  // A failed solve and its neural-network retry must keep it too. An infinite one counts
+  // as not set and must not become T_max.
+  p.BU[1] = NAN;
+  for(int i = 0; i < 2; i++) {
+    p.temperature = i ? INFINITY : 50;
+    if(!ghl_con2prim_tabulated_multi_method(
+             &cold_params, eos, &metric_adm, &metric_aux, &cons, &p, &d)
+       || (i ? p.temperature == eos->T_max : p.temperature != 50)) {
+      ghl_error("A failed recovery mishandled a prescribed temperature\n");
+    }
   }
 
   // The automatic guess must not replace a NaN conserved composition.
@@ -1400,6 +1426,10 @@ int main(int argc, char **argv) {
 
       params.main_routine = ghl_con2prim_id_Palenzuela1D;         run_unit_test(&params, &eos);
       params.main_routine = ghl_con2prim_id_Newman1D_entropy;     run_unit_test(&params, &eos);
+      params.evolve_temp = false; // prescribed T must be kept
+      params.main_routine = ghl_con2prim_id_Palenzuela1D_entropy;
+      run_unit_test(&params, &eos);
+      params.evolve_temp = true;
       // The routines below fail for high temperatures/magnetizations.
       // We use the standard Palenzuela routine as a backup.
       params.backup_routine[0] = ghl_con2prim_id_Palenzuela1D;

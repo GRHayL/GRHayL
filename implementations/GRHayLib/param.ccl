@@ -30,7 +30,7 @@ KEYWORD con2prim_routine "What con2prim routine is used" STEERABLE=RECOVER
 #  "CerdaDuran3D"         :: "See https://arxiv.org/pdf/0804.4572.pdf"
   "Palenzuela1D"         :: "https://arxiv.org/pdf/1505.01607.pdf (see also https://arxiv.org/pdf/1712.07538.pdf)"
   "Newman1D"             :: "https://escholarship.org/content/qt0s53f84b/qt0s53f84b.pdf (see also https://arxiv.org/pdf/1712.07538.pdf)"
-  "Palenzuela1D_entropy" :: "https://arxiv.org/pdf/1505.01607.pdf (see also https://arxiv.org/pdf/1712.07538.pdf)"
+  "Palenzuela1D_entropy" :: "https://arxiv.org/pdf/1505.01607.pdf (see also https://arxiv.org/pdf/1712.07538.pdf); a Hybrid EOS needs one piece with Gamma_th=Gamma_ppoly_in[0]"
   "Newman1D_entropy"     :: "https://escholarship.org/content/qt0s53f84b/qt0s53f84b.pdf (see also https://arxiv.org/pdf/1712.07538.pdf)"
 } "Noble2D"
 
@@ -46,7 +46,7 @@ KEYWORD con2prim_backup_routines[3] "We allow up to 3 backup routines" STEERABLE
 #  "CerdaDuran3D"         :: "See https://arxiv.org/pdf/0804.4572.pdf"
   "Palenzuela1D"         :: "https://arxiv.org/pdf/1505.01607.pdf (see also https://arxiv.org/pdf/1712.07538.pdf)"
   "Newman1D"             :: "https://escholarship.org/content/qt0s53f84b/qt0s53f84b.pdf (see also https://arxiv.org/pdf/1712.07538.pdf)"
-  "Palenzuela1D_entropy" :: "https://arxiv.org/pdf/1505.01607.pdf (see also https://arxiv.org/pdf/1712.07538.pdf)"
+  "Palenzuela1D_entropy" :: "https://arxiv.org/pdf/1505.01607.pdf (see also https://arxiv.org/pdf/1712.07538.pdf); a Hybrid EOS needs one piece with Gamma_th=Gamma_ppoly_in[0]"
   "Newman1D_entropy"     :: "https://escholarship.org/content/qt0s53f84b/qt0s53f84b.pdf (see also https://arxiv.org/pdf/1712.07538.pdf)"
 } "None"
 

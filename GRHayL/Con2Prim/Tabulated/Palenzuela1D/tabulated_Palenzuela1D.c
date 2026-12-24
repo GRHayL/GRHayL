@@ -38,6 +38,7 @@ froot(
  * @author Leo Werneck
  *
  * @param[in] compute_rho_P_eps_T_W Internal energy/entropy callback for trial x
+ * @param[in] use_tau Whether the callback uses the internal energy, and so tau
  * @param[in] params Recovery and velocity-limit parameters
  * @param[in] eos EOS parameters
  * @param[in] metric_adm ADM metric
@@ -58,6 +59,7 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
             fparams_struct *restrict fparams,
             ghl_primitive_quantities *restrict prims,
             double *restrict W_ptr),
+      const bool use_tau,
       const ghl_parameters *restrict params,
       const ghl_eos_parameters *restrict eos,
       const ghl_metric_quantities *restrict metric_adm,
@@ -67,11 +69,18 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
 
   diagnostics->speed_limited = false;
 
+  // A solve without tau must not depend on it. This value is far above any rho h W^2 and
+  // S_i, so it passes the input checks, limits no S_i, and gives W = 1 at xup.
+  ghl_conservative_quantities cons = *cons_undens;
+  if(!use_tau) {
+    cons.tau = 1e30 * cons.rho;
+  }
+
   ghl_conservative_quantities local;
   double SU[3], B_squared, S_squared, BdotS;
   ghl_error_codes_t error = ghl_prepare_1D_recovery(
-        eos, metric_adm, cons_undens, prims, ghl_error_c2p_singular, &local, SU,
-        &B_squared, &S_squared, &BdotS, diagnostics);
+        eos, metric_adm, &cons, prims, ghl_error_c2p_singular, &local, SU, &B_squared,
+        &S_squared, &BdotS, diagnostics);
   if(error) {
     return error;
   }
@@ -89,16 +98,43 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
   // Bracket x (Eq. A8 of [1])
   double xlow = 1 + fparams.q - fparams.s;
   double xup  = 2*(1 + fparams.q) - fparams.s;
+  if(xlow == 0 || !use_tau) {
+    // The residual is negative for x < 0, as it must be here, but can be 0/0 at x = 0.
+    xlow = lower_bound_x(params, &fparams, 1 + eos->eps_min);
+  }
+  const double xfar = xup;
+  double xnear = xlow;
+  if(!use_tau) {
+    // At xfar, W = 1 and rho = D, where h is largest for a given entropy.
+    double W;
+    compute_rho_P_eps_T_W(xfar, params, eos, cons_undens, &fparams, prims, &W);
+    // If the table has no T for this entropy at rho = D, P and eps are not set.
+    if(!fparams.eos_error) {
+      const double h_max = 1 + prims->eps + prims->press / prims->rho;
+      lower_xup(&fparams, h_max, 1e-3, &xup);
+      if(params->evolve_temp) {
+        // If sound is slower than light, h W grows with W at a given entropy.
+        xnear = fmax(xlow, (1 - 1e-3) * h_max);
+      }
+    }
+  }
 
   // Call the main function and perform the con2prim
   roots_params rparams;
   rparams.tol = 1e-15;
   rparams.max_iters = 300;
-  error = ghl_brent(froot, params, eos, cons_undens, &fparams, prims, xlow, xup, &rparams);
+  error = ghl_brent(
+        froot, params, eos, cons_undens, &fparams, prims, xnear, xup, &rparams);
   if(error && params->evolve_temp) {
-    // Adjust the temperature guess and try again
+    // Adjust the temperature guess and try again, without the limits from h_max
     prims->temperature = eos->T_min;
-    error = ghl_brent(froot, params, eos, cons_undens, &fparams, prims, xlow, xup, &rparams);
+    error = ghl_brent(
+          froot, params, eos, cons_undens, &fparams, prims, xlow, xfar, &rparams);
+  }
+  else if(error && !use_tau) {
+    // At a fixed temperature h can grow as rho falls, so the root can lie above xup.
+    error = ghl_brent(
+          froot, params, eos, cons_undens, &fparams, prims, xup, xfar, &rparams);
   }
   if(error)
     return error;

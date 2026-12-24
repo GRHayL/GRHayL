@@ -230,25 +230,12 @@ static ghl_error_codes_t tabulated_finalize_Noble(
   double W = 1.0 / gtmp;
   double w = Z * (1.0 - vsq);
 
-  const double nU[4] = {
-    metric_adm->lapseinv,
-    -metric_adm->lapseinv * metric_adm->betaU[0],
-    -metric_adm->lapseinv * metric_adm->betaU[1],
-    -metric_adm->lapseinv * metric_adm->betaU[2],
-  };
-
   const double g_o_ZBsq = W / (Z + harm_aux->Bsq);
   const double QdB_o_Z = harm_aux->QdotB / Z;
-  const double Qtcon[4] = {
-    harm_aux->QU[0] + nU[0] * harm_aux->Qdotn,
-    harm_aux->QU[1] + nU[1] * harm_aux->Qdotn,
-    harm_aux->QU[2] + nU[2] * harm_aux->Qdotn,
-    harm_aux->QU[3] + nU[3] * harm_aux->Qdotn,
-  };
   double utU[3] = {
-    g_o_ZBsq * (Qtcon[1] + QdB_o_Z * prims->BU[0]),
-    g_o_ZBsq * (Qtcon[2] + QdB_o_Z * prims->BU[1]),
-    g_o_ZBsq * (Qtcon[3] + QdB_o_Z * prims->BU[2]),
+    g_o_ZBsq * (harm_aux->QU[0] + QdB_o_Z * prims->BU[0]),
+    g_o_ZBsq * (harm_aux->QU[1] + QdB_o_Z * prims->BU[1]),
+    g_o_ZBsq * (harm_aux->QU[2] + QdB_o_Z * prims->BU[2]),
   };
 
   const bool speed_limited

@@ -113,18 +113,38 @@ static ghl_error_codes_t ghl_newman_entropy(
      || !isfinite(prims->vU[1]) || !isfinite(prims->vU[2])) {
     return ghl_error_c2p_singular;
   }
-  return ghl_tabulated_compute_P_eps_S_from_T(
+  const ghl_error_codes_t error = ghl_tabulated_compute_P_eps_S_from_T(
         eos, prims->rho, prims->Y_e, prims->temperature, &prims->press, &prims->eps,
         &prims->entropy);
+
+  // The cubic takes z = rho h W^2 from tau, the inversion h from the entropy. If they
+  // disagree, the momentum of these primitives differs from S_i by (z_S - z) v_i, where
+  // z_S = D h W. The tolerance covers the inversion error and the roundoff of the cubic:
+  // an error of the energy changes z by up to W^2 times itself, and a relative error of
+  // z changes W likewise. h belongs to the temperature before its limits, and a speed
+  // limit only lowers z_S. A limit of rho or Y_e changes h and switches the check off.
+  double eps = prims->eps;
+  if(prims->temperature != xtemp) {
+    ghl_tabulated_compute_eps_from_T(eos, prims->rho, prims->Y_e, xtemp, &eps);
+  }
+  const double z_S = cons_undens->rho * W * (1.0 + eps + xprs / prims->rho);
+  const double dz = diagnostics->speed_limited ? z_S - z : fabs(z_S - z);
+  const double v
+        = sqrt(S_squared + SQR(BdotS / z) * (2.0 * z + B_squared)) / (z + B_squared);
+  const double tol = eos->root_finding_precision * W * W * z_S
+                     + 32.0 * DBL_EPSILON * SQR(W * W) * (z_S + B_squared);
+  bool limited = prims->rho != cons_undens->rho * invW;
+  limited |= prims->Y_e != cons_undens->Y_e * invD;
+  return !limited && dz * v > tol ? ghl_error_invalid_Z : error;
 }
 
 /**
  * @ingroup tab_c2p
  * @brief Recovers tabulated primitives with the Newman1D entropy method.
  *
- * Uses the conservative entropy to recover temperature. After input
- * validation, a failed recovery is retried with the EOS minimum temperature
- * as the initial guess.
+ * Uses the conservative entropy to recover temperature and tau to recover the
+ * momentum. After input validation, a failed recovery is retried with the EOS
+ * minimum temperature as the initial guess.
  *
  * @param[in] params recovery parameters
  * @param[in] eos initialized tabulated EOS parameters
@@ -140,6 +160,7 @@ static ghl_error_codes_t ghl_newman_entropy(
  *                           which_routine is assigned only on success
  *
  * @retval ghl_error_neg_rho conservative density is nonfinite or nonpositive
+ * @retval ghl_error_invalid_Z tau and the entropy give different momenta
  * @returns ghl_success on success, or a recovery or EOS error code on failure
  */
 ghl_error_codes_t ghl_tabulated_Newman1D_entropy(

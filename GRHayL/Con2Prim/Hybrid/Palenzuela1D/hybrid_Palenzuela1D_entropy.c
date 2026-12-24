@@ -62,8 +62,13 @@ ghl_error_codes_t ghl_hybrid_Palenzuela1D_entropy(
       ghl_primitive_quantities *restrict prims,
       ghl_con2prim_diagnostics *restrict diagnostics) {
 
+  // P = S rho^(Gamma-1) jumps where Gamma changes, and a jump need not bracket a root.
+  if(eos->neos != 1 || eos->Gamma_th != eos->Gamma_ppoly[0]) {
+    return ghl_error_invalid_eos_type;
+  }
+
   const ghl_error_codes_t error = ghl_hybrid_Palenzuela1D(
-        compute_rho_P_eps_W_entropy, params, eos, metric_adm, cons_undens, prims,
+        compute_rho_P_eps_W_entropy, false, params, eos, metric_adm, cons_undens, prims,
         diagnostics);
   if(error == ghl_success) {
     diagnostics->which_routine = ghl_con2prim_id_Palenzuela1D_entropy;

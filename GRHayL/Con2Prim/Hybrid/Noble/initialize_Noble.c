@@ -24,33 +24,18 @@ ghl_error_codes_t ghl_initialize_Noble(
 
   harm_aux->Bsq = ghl_compute_vec2_from_vec3D(metric_adm->gammaDD, prims->BU);
 
-  const double uu = - cons_undens->tau*metric_adm->lapse
-                    - metric_adm->lapse*cons_undens->rho
-                    + metric_adm->betaU[0]*cons_undens->SD[0]
-                    + metric_adm->betaU[1]*cons_undens->SD[1]
-                    + metric_adm->betaU[2]*cons_undens->SD[2];
+  // Qt^i = gamma^{ij} S_j needs neither tau nor the shift
+  ghl_raise_lower_vector_3D(metric_adm->gammaUU, cons_undens->SD, harm_aux->QU);
+  harm_aux->Qtsq = ghl_compute_vec2_from_vec3D(metric_adm->gammaUU, cons_undens->SD);
 
-  const double QD[4] = {uu,
-                        cons_undens->SD[0],
-                        cons_undens->SD[1],
-                        cons_undens->SD[2]};
-
-  ghl_raise_lower_vector_4D(metric_aux->g4UU, QD, harm_aux->QU);
-  const double Qsq = QD[0]*harm_aux->QU[0]
-                   + QD[1]*harm_aux->QU[1]
-                   + QD[2]*harm_aux->QU[2]
-                   + QD[3]*harm_aux->QU[3];
-
-  harm_aux->QdotB = QD[1]*prims->BU[0]
-                  + QD[2]*prims->BU[1]
-                  + QD[3]*prims->BU[2];
+  harm_aux->QdotB = cons_undens->SD[0]*prims->BU[0]
+                  + cons_undens->SD[1]*prims->BU[1]
+                  + cons_undens->SD[2]*prims->BU[2];
 
   harm_aux->QdotBsq = harm_aux->QdotB*harm_aux->QdotB;
 
-  // n_{\mu}Q^{\mu} = -alpha Q^{0}, since n_{\mu} = (-alpha,0,0,0)
-  harm_aux->Qdotn = -metric_adm->lapse*harm_aux->QU[0];
-
-  harm_aux->Qtsq = Qsq + harm_aux->Qdotn*harm_aux->Qdotn;
+  // n_{\mu}Q^{\mu} = -(tau + D)
+  harm_aux->Qdotn = -(cons_undens->tau + cons_undens->rho);
 
   harm_aux->D    = cons_undens->rho;
 
@@ -109,33 +94,15 @@ ghl_error_codes_t ghl_initialize_Noble_entropy(
 
   harm_aux->W_times_S = cons_undens->entropy;
 
-  const double uu = - cons_undens->tau*metric_adm->lapse
-                    - metric_adm->lapse*cons_undens->rho
-                    + metric_adm->betaU[0]*cons_undens->SD[0]
-                    + metric_adm->betaU[1]*cons_undens->SD[1]
-                    + metric_adm->betaU[2]*cons_undens->SD[2];
+  // Qt^i = gamma^{ij} S_j needs neither tau nor the shift
+  ghl_raise_lower_vector_3D(metric_adm->gammaUU, cons_undens->SD, harm_aux->QU);
+  harm_aux->Qtsq = ghl_compute_vec2_from_vec3D(metric_adm->gammaUU, cons_undens->SD);
 
-  const double QD[4] = {uu,
-                        cons_undens->SD[0],
-                        cons_undens->SD[1],
-                        cons_undens->SD[2]};
-
-  ghl_raise_lower_vector_4D(metric_aux->g4UU, QD, harm_aux->QU);
-  const double Qsq = QD[0]*harm_aux->QU[0]
-                   + QD[1]*harm_aux->QU[1]
-                   + QD[2]*harm_aux->QU[2]
-                   + QD[3]*harm_aux->QU[3];
-
-  harm_aux->QdotB = QD[1]*prims->BU[0]
-                  + QD[2]*prims->BU[1]
-                  + QD[3]*prims->BU[2];
+  harm_aux->QdotB = cons_undens->SD[0]*prims->BU[0]
+                  + cons_undens->SD[1]*prims->BU[1]
+                  + cons_undens->SD[2]*prims->BU[2];
 
   harm_aux->QdotBsq = harm_aux->QdotB*harm_aux->QdotB;
-
-  // n_{\mu}Q^{\mu} = -alpha Q^{0}, since n_{\mu} = (-alpha,0,0,0)
-  harm_aux->Qdotn = -metric_adm->lapse*harm_aux->QU[0];
-
-  harm_aux->Qtsq = Qsq + harm_aux->Qdotn*harm_aux->Qdotn;
 
   harm_aux->D    = cons_undens->rho;
 
