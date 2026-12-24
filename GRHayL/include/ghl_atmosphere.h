@@ -13,7 +13,7 @@ void ghl_set_prims_to_constant_atm(
 
 void ghl_set_prims_to_radial_falloff_atm(
       const ghl_eos_parameters *restrict eos,
-      const double r, //not sure what is actually needed
+      const double r, // not sure what is actually needed
       ghl_primitive_quantities *restrict prims);
 #ifdef __cplusplus
 }

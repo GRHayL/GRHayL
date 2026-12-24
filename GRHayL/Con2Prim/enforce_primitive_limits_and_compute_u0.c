@@ -17,38 +17,41 @@ ghl_error_codes_t ghl_enforce_primitive_limits_and_compute_u0(
   // Hybrid EOS specific floors and ceilings
   switch(eos->eos_type) {
     case ghl_eos_hybrid:
-    {
-      // Apply floors and ceilings to rho
-      prims->rho = ghl_clamp(prims->rho, eos->rho_min, eos->rho_max);
+      {
+        // Apply floors and ceilings to rho
+        prims->rho = ghl_clamp(prims->rho, eos->rho_min, eos->rho_max);
 
-      // Pressure and epsilon must be recomputed
-      // Compute P and eps
-      double P_cold;
-      double eps_cold;
-      ghl_hybrid_compute_P_cold_and_eps_cold(eos, prims->rho, &P_cold, &eps_cold);
+        // Pressure and epsilon must be recomputed
+        // Compute P and eps
+        double P_cold;
+        double eps_cold;
+        ghl_hybrid_compute_P_cold_and_eps_cold(eos, prims->rho, &P_cold, &eps_cold);
 
-      // Set P_min and P_max
-      const double P_min = P_cold;
+        // Set P_min and P_max
+        const double P_min = P_cold;
 
-      const bool inhorizon = metric_adm->sqrt_detgamma > params->psi6threshold;
-      // Adjust P_max based on Psi6
-      const double P_max = inhorizon ? 1e5 * P_cold : 100.0 * P_cold;
+        const bool inhorizon = metric_adm->sqrt_detgamma > params->psi6threshold;
+        // Adjust P_max based on Psi6
+        const double P_max = inhorizon ? 1e5 * P_cold : 100.0 * P_cold;
 
-      // Now apply floors and ceilings to P
-      if(prims->press < P_min) {
-        prims->press = P_min;
+        // Now apply floors and ceilings to P
+        if(prims->press < P_min) {
+          prims->press = P_min;
+        }
+        else if(
+              (prims->rho < 100.0 * eos->rho_atm || inhorizon) && prims->press > P_max) {
+          prims->press = P_max;
+        }
+
+        // Now recompute eps and, if needed, entropy
+        prims->eps
+              = eps_cold + (prims->press - P_cold) / (eos->Gamma_th - 1.0) / prims->rho;
+        if(params->evolve_entropy) {
+          prims->entropy
+                = ghl_hybrid_compute_entropy_function(eos, prims->rho, prims->press);
+        }
+        break;
       }
-      else if((prims->rho < 100.0 * eos->rho_atm || inhorizon) && prims->press > P_max) {
-        prims->press = P_max;
-      }
-
-      // Now recompute eps and, if needed, entropy
-      prims->eps = eps_cold + (prims->press - P_cold) / (eos->Gamma_th - 1.0) / prims->rho;
-      if(params->evolve_entropy) {
-        prims->entropy = ghl_hybrid_compute_entropy_function(eos, prims->rho, prims->press);
-      }
-      break;
-    }
 
     // Tabulated EOS specific floors and ceilings
     case ghl_eos_tabulated:
@@ -89,7 +92,8 @@ ghl_error_codes_t ghl_enforce_primitive_limits_and_compute_u0(
       // Now recompute eps and, if needed, entropy
       prims->eps = prims->press / (prims->rho * (eos->Gamma_th - 1.0));
       if(params->evolve_entropy) {
-        prims->entropy = ghl_hybrid_compute_entropy_function(eos, prims->rho, prims->press);
+        prims->entropy
+              = ghl_hybrid_compute_entropy_function(eos, prims->rho, prims->press);
       }
       break;
     default:

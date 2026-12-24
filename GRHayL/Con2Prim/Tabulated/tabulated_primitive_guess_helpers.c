@@ -27,9 +27,9 @@ void ghl_tabulated_compute_primitive_guess_auxiliaries(
       const ghl_primitive_quantities *restrict prims,
       ghl_tabulated_primitive_guess_aux *restrict aux) {
 
-  ghl_compute_SU_Bsq_Ssq_BdotS(metric_adm, cons_undens, prims,
-                               aux->SU, &aux->B_squared,
-                               &aux->S_squared, &aux->BdotS);
+  ghl_compute_SU_Bsq_Ssq_BdotS(
+        metric_adm, cons_undens, prims, aux->SU, &aux->B_squared, &aux->S_squared,
+        &aux->BdotS);
 
   const double invD = 1.0 / cons_undens->rho;
   aux->q = cons_undens->tau * invD;
@@ -78,10 +78,10 @@ void ghl_tabulated_primitive_guess_from_x(
 
   prims->rho = cons_undens->rho / W;
   prims->Y_e = cons_undens->Y_e / cons_undens->rho;
-  prims->u0  = W * metric_adm->lapseinv;
+  prims->u0 = W * metric_adm->lapseinv;
 
-  prims->eps = - 1.0 + (1.0 - W * W) * x / W
-             + W * (1.0 + q - s + t * t / (2.0 * x * x) + s / (2.0 * W * W));
+  prims->eps = -1.0 + (1.0 - W * W) * x / W
+               + W * (1.0 + q - s + t * t / (2.0 * x * x) + s / (2.0 * W * W));
 
   if(!isfinite(prims->Y_e) || !isfinite(prims->eps)) {
     set_tabulated_atmosphere_guess(eos, metric_adm, cons_undens, prims);

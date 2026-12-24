@@ -110,7 +110,11 @@ static ghl_error_codes_t linterp(
       const double *restrict y_arr,
       const double x,
       double *restrict y,
-      int (*find_left_index)(const int, const double *restrict, const double, int *restrict)) {
+      int (*find_left_index)(
+            const int,
+            const double *restrict,
+            const double,
+            int *restrict)) {
 
   if(x < x_arr[0] || x > x_arr[nx - 1]) {
     return ghl_error_root_not_bracketed;
@@ -143,7 +147,11 @@ static ghl_error_codes_t discrete_derivative(
       const double *restrict y_arr,
       const double x,
       double *restrict dydx,
-      int (*find_left_index)(const int, const double *restrict, const double, int *restrict)) {
+      int (*find_left_index)(
+            const int,
+            const double *restrict,
+            const double,
+            int *restrict)) {
 
   if(x < x_arr[0] || x > x_arr[nx - 1]) {
     return ghl_error_root_not_bracketed;
@@ -177,8 +185,8 @@ ghl_error_codes_t NRPyEOS_tabulated_compute_Ye_from_rho(
 
   *Ye = NAN;
   ghl_error_codes_t err = linterp(
-                          eos->N_rho, eos->table_logrho, eos->Ye_of_lr, log(rho),
-                          Ye, find_left_index_uniform_array);
+        eos->N_rho, eos->table_logrho, eos->Ye_of_lr, log(rho), Ye,
+        find_left_index_uniform_array);
 
   return err;
 }
@@ -192,8 +200,8 @@ ghl_error_codes_t NRPyEOS_tabulated_compute_P_from_rho(
   *P = NAN;
   double logP = NAN;
   ghl_error_codes_t err = linterp(
-                          eos->N_rho, eos->table_logrho, eos->lp_of_lr, log(rho),
-                          &logP, find_left_index_uniform_array);
+        eos->N_rho, eos->table_logrho, eos->lp_of_lr, log(rho), &logP,
+        find_left_index_uniform_array);
   *P = exp(logP);
   return err;
 }
@@ -207,8 +215,8 @@ ghl_error_codes_t NRPyEOS_tabulated_compute_rho_from_P(
   *rho = NAN;
   double logrho = NAN;
   ghl_error_codes_t err = linterp(
-                          eos->N_rho, eos->lp_of_lr, eos->table_logrho, log(P),
-                          &logrho, find_left_index_bisection);
+        eos->N_rho, eos->lp_of_lr, eos->table_logrho, log(P), &logrho,
+        find_left_index_bisection);
   *rho = exp(logrho);
   return err;
 }
@@ -222,8 +230,8 @@ ghl_error_codes_t NRPyEOS_tabulated_compute_eps_from_rho(
   *eps = NAN;
   double logeps_shifted = NAN;
   ghl_error_codes_t err = linterp(
-                          eos->N_rho, eos->table_logrho, eos->le_of_lr, log(rho),
-                          &logeps_shifted, find_left_index_bisection);
+        eos->N_rho, eos->table_logrho, eos->le_of_lr, log(rho), &logeps_shifted,
+        find_left_index_bisection);
   *eps = exp(logeps_shifted) - eos->energy_shift;
   return err;
 }
@@ -335,8 +343,9 @@ ghl_error_codes_t NRPyEOS_tabulated_compute_dP_drho_from_rho(
   if(err != ghl_success) {
     return err;
   }
-  err = discrete_derivative(eos->N_rho, eos->table_logrho, eos->lp_of_lr, log(rho),
-                            &dlogP_dlogrho, find_left_index_uniform_array);
+  err = discrete_derivative(
+        eos->N_rho, eos->table_logrho, eos->lp_of_lr, log(rho), &dlogP_dlogrho,
+        find_left_index_uniform_array);
   if(err != ghl_success) {
     return err;
   }
@@ -368,9 +377,9 @@ ghl_error_codes_t NRPyEOS_tabulated_compute_deps_dP_from_rho(
     return err;
   }
 
-  const double energy = rho*(1.+eps);
+  const double energy = rho * (1. + eps);
   const double rhoh = energy + P;
 
-  *deps_dP = rhoh / (dP_drho*rho);
+  *deps_dP = rhoh / (dP_drho * rho);
   return ghl_success;
 }

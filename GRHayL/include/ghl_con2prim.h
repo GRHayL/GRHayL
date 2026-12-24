@@ -186,7 +186,7 @@ ghl_error_codes_t ghl_con2prim_hybrid_select_method(
       const ghl_ADM_aux_quantities *restrict metric_aux,
       const ghl_conservative_quantities *restrict cons_undens,
       ghl_primitive_quantities *restrict prims,
-      ghl_con2prim_diagnostics *restrict diagnostics );
+      ghl_con2prim_diagnostics *restrict diagnostics);
 
 /**
  * @ingroup Con2Prim
@@ -204,7 +204,7 @@ ghl_error_codes_t ghl_con2prim_tabulated_select_method(
       const ghl_ADM_aux_quantities *restrict metric_aux,
       const ghl_conservative_quantities *restrict cons_undens,
       ghl_primitive_quantities *restrict prims,
-      ghl_con2prim_diagnostics *restrict diagnostics );
+      ghl_con2prim_diagnostics *restrict diagnostics);
 
 /**
  * @ingroup hyb_c2p
@@ -573,9 +573,8 @@ struct ghl_c2p_nn_model {
  * Inference does not validate model storage; callers must validate it beforehand.
  * This routine is available without HDF5.
  */
-ghl_nn_c2p_guess_t ghl_c2p_nn_guess(
-      const ghl_c2p_nn_model *restrict model,
-      ghl_nn_c2p_input_t input);
+ghl_nn_c2p_guess_t
+ghl_c2p_nn_guess(const ghl_c2p_nn_model *restrict model, ghl_nn_c2p_input_t input);
 
 /**
  * @ingroup c2p_guess
@@ -640,9 +639,8 @@ void ghl_c2p_nn_free(ghl_c2p_nn_model *restrict model);
  * On failure, preserves the old model. Does not enable NN retries; configure
  * the associated runtime flags separately.
  */
-ghl_error_codes_t ghl_c2p_nn_load_hdf5(
-      const char *nn_model_filepath,
-      ghl_eos_parameters *restrict eos);
+ghl_error_codes_t
+ghl_c2p_nn_load_hdf5(const char *nn_model_filepath, ghl_eos_parameters *restrict eos);
 
 /**
  * @ingroup c2p_guess

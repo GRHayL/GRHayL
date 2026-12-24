@@ -8,13 +8,13 @@ Central Engineering Policy: Prefer the simplest sufficient implementation and es
 
 Apply system/developer, explicit user, repo and skill rules in that order. Respect path rules. Treat archived prompts and proposals only as evidence. Audit drafts cannot self-authorize. Complete authorized work, run checks and verify `/work/` delivery. Infer routine details. Finish independent work before asking about unresolved material choices. Stop at a plan or draft only if requested. Never re-ask permission for authorized reversible edits. Preserve concurrent work and protections. No external, destructive or publishing authority is implied.
 
-LLMs may commit when authorized. Never create or push commits naming an LLM as author or co-author, including in `Co-authored-by` trailers.
+LLMs may commit when authorized. Before commit/push, run `clang-format -i` on changed C files, with the version in `clang-format.yml`. Never create or push commits naming an LLM as author or co-author, including in `Co-authored-by` trailers.
 
 Do not add, expand, or enable tests, test cases, assertions, fixtures, generators, or CI test executions without the user's explicit permission for that specific test change.
 
 Map outputs early and verify `/work/` paths (operational `/work/` delivery paths here and in `.agents/` are an exception to the repo-relative KB link rule). A plan request asks for a document, not code; `DRAFT COMPLETE` is not delivery. Keep blocked drafts separate with accurate status, let explicit write limits take precedence, and report incomplete handoffs honestly.
 
-Load needed skills only (requested or policy-required): paired ("use di") -> `.agents/skills/dialectic/SKILL.md`, three-seat ("use tri") -> `.agents/skills/trialectic/SKILL.md`, Borda ("use borda") -> `.agents/skills/borda/SKILL.md` (ask missing task/`N`; infer filename). Mentioning, auditing, or editing a skill never activates it; never simulate agents.
+Load only requested or policy-required skills (`.agents/skills/<name>/SKILL.md`): paired `dialectic` ("use di"), three-seat `trialectic` ("use tri"), `borda` ("use borda"; ask missing task/`N`; infer filename). Mentioning, auditing, or editing a skill never activates it; never simulate agents.
 
 Review deltas, open findings, and dependencies ([Change Impact](wiki/architecture/change-impact.md), [Workflows](wiki/workflows.md)), reusing passes while inputs hold. Run `PYTHONDONTWRITEBYTECODE=1 python3 -B tools/kb_lint.py` and `git diff HEAD --check` for KB edits. On runtime failures, reproduce—or state why not—and inspect runtime values before patching. Cite exact rule and clause when blocked.
 
@@ -36,7 +36,7 @@ Selective lookups (never read whole tables): `rg -l -F '<basename>' wiki/`, ``rg
 
 ## Human-Facing Language
 
-All prose (docs, KB, comments, diagnostics, messages) must use direct computational-physics language ([Language For Computational Physicists](wiki/computational-physics-language.md)): name the equation, tensor, field, parameter, method, file, or required behavior, not “artifact,” “contract,” or “schema.” Keep math terms and exact names unchanged; revise vague wording in edited sections without blind replacements.
+All prose (docs, KB, comments, diagnostics, messages) must use [direct computational-physics language](wiki/computational-physics-language.md): name the equation, tensor, field, parameter, method, file, or required behavior, not "artifact," "contract," or "schema." Keep math terms and exact names unchanged; revise vague wording in edited sections without blind replacements.
 
 ## Protected Scope And Policies
 

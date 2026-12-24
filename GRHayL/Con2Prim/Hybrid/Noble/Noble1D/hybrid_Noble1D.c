@@ -92,10 +92,11 @@ ghl_error_codes_t ghl_hybrid_Noble1D(
   // The successful 1D validator already requires this v^2 to be finite and < 1.
   double vsq = ghl_vsq_calc(&harm_aux, Z);
   if(vsq < 0.0) {
-    if(vsq > -1e-15)  {
+    if(vsq > -1e-15) {
       vsq = 0.0;
-    } else {
-      //v should be real!
+    }
+    else {
+      // v should be real!
       return ghl_error_neg_vsq;
     }
   }

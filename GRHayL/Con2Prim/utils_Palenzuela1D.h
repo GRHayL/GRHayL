@@ -19,14 +19,13 @@
  * @param[out] rho_ptr Rest-mass density D/W
  * @param[out] W_ptr Lorentz factor, limited to [1, max_Lorentz_factor]
  */
-static inline void
-compute_rho_W_from_x_and_conservatives(
-  const double x,
-  const ghl_parameters *restrict params,
-  const ghl_conservative_quantities *restrict cons_undens,
-  const fparams_struct *restrict fparams,
-  double *restrict rho_ptr,
-  double *restrict W_ptr) {
+static inline void compute_rho_W_from_x_and_conservatives(
+      const double x,
+      const ghl_parameters *restrict params,
+      const ghl_conservative_quantities *restrict cons_undens,
+      const fparams_struct *restrict fparams,
+      double *restrict rho_ptr,
+      double *restrict W_ptr) {
 
   // Step 1: Unpack the fparams struct
   const double r = fparams->r;
@@ -34,16 +33,16 @@ compute_rho_W_from_x_and_conservatives(
   const double t = fparams->t;
 
   // Step 2: Compute W
-  double Wminus2 = 1.0 - ( x*x*r + (2*x+s)*t*t )/ (x*x*(x+s)*(x+s));
-  Wminus2        = ghl_clamp(Wminus2, params->inv_sq_max_Lorentz_factor, 1.0);
+  double Wminus2 = 1.0 - (x * x * r + (2 * x + s) * t * t) / (x * x * (x + s) * (x + s));
+  Wminus2 = ghl_clamp(Wminus2, params->inv_sq_max_Lorentz_factor, 1.0);
   const double W = pow(Wminus2, -0.5);
 
   // Step 3: Compute rho
-  const double rho = cons_undens->rho/W;
+  const double rho = cons_undens->rho / W;
 
   // Step 4: Set the output
   *rho_ptr = rho;
-  *W_ptr   = W;
+  *W_ptr = W;
 }
 
 /**

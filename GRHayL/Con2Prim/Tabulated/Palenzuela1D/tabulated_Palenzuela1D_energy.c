@@ -21,8 +21,7 @@
  * See Palenzuela et al. (2015), arXiv:1505.01607, and Siegel et al. (2018),
  * arXiv:1712.07538.
  */
-static void
-compute_rho_P_eps_T_W_energy(
+static void compute_rho_P_eps_T_W_energy(
       const double x,
       const ghl_parameters *restrict params,
       const ghl_eos_parameters *restrict eos,
@@ -33,7 +32,8 @@ compute_rho_P_eps_T_W_energy(
 
   // Step 1: First compute rho and W
   double W;
-  compute_rho_W_from_x_and_conservatives(x, params, cons_undens, fparams, &prims->rho, &W);
+  compute_rho_W_from_x_and_conservatives(
+        x, params, cons_undens, fparams, &prims->rho, &W);
 
   // Step 2: Now compute P and eps
   ghl_error_codes_t error;
@@ -42,25 +42,29 @@ compute_rho_P_eps_T_W_energy(
     const double s = fparams->s;
     const double t = fparams->t;
     // Eq. (43) of https://arxiv.org/pdf/1712.07538.pdf
-    prims->eps = W - 1.0 + (1.0-W*W)*x/W + W*(q - s + t*t/(2*x*x) + s/(2*W*W) );
+    prims->eps = W - 1.0 + (1.0 - W * W) * x / W
+                 + W * (q - s + t * t / (2 * x * x) + s / (2 * W * W));
 
     // Enforce limits and call table interpolator
     ghl_tabulated_enforce_bounds_rho_Ye_eps(eos, &prims->rho, &prims->Y_e, &prims->eps);
-    error = ghl_tabulated_compute_P_T_from_eps(eos, prims->rho, prims->Y_e, prims->eps, &prims->press, &prims->temperature);
+    error = ghl_tabulated_compute_P_T_from_eps(
+          eos, prims->rho, prims->Y_e, prims->eps, &prims->press, &prims->temperature);
   }
   else {
     // If the temperature is not evolved, use the input guess to determine
     // the remaining primitives. Note that in this case one must provide
     // the appropriate temperature instead of the default guess T = T_min.
-    ghl_tabulated_enforce_bounds_rho_Ye_T(eos, &prims->rho, &prims->Y_e, &prims->temperature);
-    error = ghl_tabulated_compute_P_eps_from_T(eos, prims->rho, prims->Y_e, prims->temperature, &prims->press, &prims->eps);
+    ghl_tabulated_enforce_bounds_rho_Ye_T(
+          eos, &prims->rho, &prims->Y_e, &prims->temperature);
+    error = ghl_tabulated_compute_P_eps_from_T(
+          eos, prims->rho, prims->Y_e, prims->temperature, &prims->press, &prims->eps);
   }
 
   // Step 3: Store the EOS status of this evaluation for the caller
   fparams->eos_error = error;
 
   // Step 4: Set the output
-  *W_ptr   = W;
+  *W_ptr = W;
 }
 
 /* ghl_tabulated_Palenzuela1D_energy selects the energy callback for

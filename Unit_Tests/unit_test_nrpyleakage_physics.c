@@ -1,10 +1,8 @@
 #include <float.h>
 
-// clang-format off: the private header requires GRHayL's public type setup.
-#include "ghl_unit_tests.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nucleon_blocking.h"
 #include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_rate_helpers.h"
-// clang-format on
+#include "ghl_unit_tests.h"
 
 /**
  * @file unit_test_nrpyleakage_physics.c

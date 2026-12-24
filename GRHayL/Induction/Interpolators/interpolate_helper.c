@@ -59,12 +59,12 @@ void ghl_A_i_avg(
   A_to_phitilde[0] = 0.0;
   A_to_phitilde[1] = 0.0;
   A_to_phitilde[2] = 0.0;
-  A_to_Ax[1]       = 0.0;
-  A_to_Ax[2]       = 0.0;
-  A_to_Ay[0]       = 0.0;
-  A_to_Ay[2]       = 0.0;
-  A_to_Az[0]       = 0.0;
-  A_to_Az[1]       = 0.0;
+  A_to_Ax[1] = 0.0;
+  A_to_Ax[2] = 0.0;
+  A_to_Ay[0] = 0.0;
+  A_to_Ay[2] = 0.0;
+  A_to_Az[0] = 0.0;
+  A_to_Az[1] = 0.0;
 
   // A_i is already at the location of A_i :)
   A_to_Ax[0] = Ax_stencil[1][1][1];
@@ -78,11 +78,11 @@ void ghl_A_i_avg(
      (i.e. x index for A_to_Ax) needs to be interpolated back by -1/2. Hence, the kk loop is in the range
      [1,size) and the jj loop is in the range [0,size-1).
   */
-  for(int kk=1; kk<3; kk++) {
+  for(int kk = 1; kk < 3; kk++) {
     A_to_phitilde[0] += Ax_stencil[1][1][kk];
     A_to_phitilde[1] += Ay_stencil[1][kk][1];
     A_to_phitilde[2] += Az_stencil[kk][1][1];
-    for(int jj=0; jj<2; jj++) {
+    for(int jj = 0; jj < 2; jj++) {
       A_to_Ax[1] += Ay_stencil[1][kk][jj];
       A_to_Ax[2] += Az_stencil[kk][1][jj];
 
@@ -96,12 +96,12 @@ void ghl_A_i_avg(
   A_to_phitilde[0] /= 2.0;
   A_to_phitilde[1] /= 2.0;
   A_to_phitilde[2] /= 2.0;
-  A_to_Ax[1]       /= 4.0;
-  A_to_Ax[2]       /= 4.0;
-  A_to_Ay[0]       /= 4.0;
-  A_to_Ay[2]       /= 4.0;
-  A_to_Az[0]       /= 4.0;
-  A_to_Az[1]       /= 4.0;
+  A_to_Ax[1] /= 4.0;
+  A_to_Ax[2] /= 4.0;
+  A_to_Ay[0] /= 4.0;
+  A_to_Ay[2] /= 4.0;
+  A_to_Az[0] /= 4.0;
+  A_to_Az[1] /= 4.0;
 }
 
 /*
@@ -158,10 +158,10 @@ void ghl_BSSN_cell_interp(
       double lapse_psi2_interp[3],
       double *restrict lapse_over_psi6_interp) {
 
-  metric_interp->lapse         = 0.0;
-  metric_interp->betaU[0]      = 0.0;
-  metric_interp->betaU[1]      = 0.0;
-  metric_interp->betaU[2]      = 0.0;
+  metric_interp->lapse = 0.0;
+  metric_interp->betaU[0] = 0.0;
+  metric_interp->betaU[1] = 0.0;
+  metric_interp->betaU[2] = 0.0;
   metric_interp->gammaUU[0][0] = 0.0;
   metric_interp->gammaUU[0][1] = 0.0;
   metric_interp->gammaUU[0][2] = 0.0;
@@ -171,45 +171,46 @@ void ghl_BSSN_cell_interp(
   metric_interp->gammaUU[2][0] = 0.0;
   metric_interp->gammaUU[2][1] = 0.0;
   metric_interp->gammaUU[2][2] = 0.0;
-  lapse_psi2_interp[0]         = 0.0;
-  lapse_psi2_interp[1]         = 0.0;
-  lapse_psi2_interp[2]         = 0.0;
-  *lapse_over_psi6_interp      = 0.0;
+  lapse_psi2_interp[0] = 0.0;
+  lapse_psi2_interp[1] = 0.0;
+  lapse_psi2_interp[2] = 0.0;
+  *lapse_over_psi6_interp = 0.0;
 
   double lapse_psi2[2][2][2];
   double lapse_over_psi6[2][2][2];
-  for(int kk=0; kk<2; kk++) {
-    for(int jj=0; jj<2; jj++) {
-      for(int ii=0; ii<2; ii++) {
-        const double psi2 = psi_stencil[kk][jj][ii]*psi_stencil[kk][jj][ii];
-        lapse_psi2[kk][jj][ii] = metric_stencil[kk][jj][ii].lapse*psi2;
-        lapse_over_psi6[kk][jj][ii] = metric_stencil[kk][jj][ii].lapse/(psi2*psi2*psi2);
+  for(int kk = 0; kk < 2; kk++) {
+    for(int jj = 0; jj < 2; jj++) {
+      for(int ii = 0; ii < 2; ii++) {
+        const double psi2 = psi_stencil[kk][jj][ii] * psi_stencil[kk][jj][ii];
+        lapse_psi2[kk][jj][ii] = metric_stencil[kk][jj][ii].lapse * psi2;
+        lapse_over_psi6[kk][jj][ii]
+              = metric_stencil[kk][jj][ii].lapse / (psi2 * psi2 * psi2);
       }
     }
   }
 
-  for(int kk=0; kk<2; kk++) {
-    for(int jj=0; jj<2; jj++) {
+  for(int kk = 0; kk < 2; kk++) {
+    for(int jj = 0; jj < 2; jj++) {
       // Interpolate xx, xy, xz from ccc to cvv centering for A_x
       metric_interp->gammaUU[0][0] += metric_stencil[kk][jj][0].gammaUU[0][0];
       metric_interp->gammaUU[0][1] += metric_stencil[kk][jj][0].gammaUU[0][1];
       metric_interp->gammaUU[0][2] += metric_stencil[kk][jj][0].gammaUU[0][2];
-      lapse_psi2_interp[0]         += lapse_psi2[kk][jj][0];
+      lapse_psi2_interp[0] += lapse_psi2[kk][jj][0];
 
       // Interpolate yx, yy, yz from ccc to vcv centering for A_y
       metric_interp->gammaUU[1][0] += metric_stencil[kk][0][jj].gammaUU[0][1];
       metric_interp->gammaUU[1][1] += metric_stencil[kk][0][jj].gammaUU[1][1];
       metric_interp->gammaUU[1][2] += metric_stencil[kk][0][jj].gammaUU[1][2];
-      lapse_psi2_interp[1]         += lapse_psi2[kk][0][jj];
+      lapse_psi2_interp[1] += lapse_psi2[kk][0][jj];
 
       // Interpolate zx, zy, zz from ccc to vvc centering for A_z
       metric_interp->gammaUU[2][0] += metric_stencil[0][kk][jj].gammaUU[0][2];
       metric_interp->gammaUU[2][1] += metric_stencil[0][kk][jj].gammaUU[1][2];
       metric_interp->gammaUU[2][2] += metric_stencil[0][kk][jj].gammaUU[2][2];
-      lapse_psi2_interp[2]         += lapse_psi2[0][kk][jj];
+      lapse_psi2_interp[2] += lapse_psi2[0][kk][jj];
 
-      for(int ii=0; ii<2; ii++) {
-        metric_interp->lapse    += metric_stencil[kk][jj][ii].lapse;
+      for(int ii = 0; ii < 2; ii++) {
+        metric_interp->lapse += metric_stencil[kk][jj][ii].lapse;
         metric_interp->betaU[0] += metric_stencil[kk][jj][ii].betaU[0];
         metric_interp->betaU[1] += metric_stencil[kk][jj][ii].betaU[1];
         metric_interp->betaU[2] += metric_stencil[kk][jj][ii].betaU[2];
@@ -217,7 +218,7 @@ void ghl_BSSN_cell_interp(
       }
     }
   }
-  metric_interp->lapse    /= 8.0;
+  metric_interp->lapse /= 8.0;
   metric_interp->betaU[0] /= 8.0;
   metric_interp->betaU[1] /= 8.0;
   metric_interp->betaU[2] /= 8.0;
@@ -232,9 +233,9 @@ void ghl_BSSN_cell_interp(
   metric_interp->gammaUU[2][0] /= 4.0;
   metric_interp->gammaUU[2][1] /= 4.0;
   metric_interp->gammaUU[2][2] /= 4.0;
-  lapse_psi2_interp[0]         /= 4.0;
-  lapse_psi2_interp[1]         /= 4.0;
-  lapse_psi2_interp[2]         /= 4.0;
+  lapse_psi2_interp[0] /= 4.0;
+  lapse_psi2_interp[1] /= 4.0;
+  lapse_psi2_interp[2] /= 4.0;
 }
 
 /**
@@ -271,10 +272,10 @@ void ghl_ADM_cell_interp(
       ghl_metric_quantities *restrict metric_interp,
       double *restrict lapse_over_psi6_interp) {
 
-  metric_interp->lapse         = 0.0;
-  metric_interp->betaU[0]      = 0.0;
-  metric_interp->betaU[1]      = 0.0;
-  metric_interp->betaU[2]      = 0.0;
+  metric_interp->lapse = 0.0;
+  metric_interp->betaU[0] = 0.0;
+  metric_interp->betaU[1] = 0.0;
+  metric_interp->betaU[2] = 0.0;
   metric_interp->gammaUU[0][0] = 0.0;
   metric_interp->gammaUU[0][1] = 0.0;
   metric_interp->gammaUU[0][2] = 0.0;
@@ -284,38 +285,42 @@ void ghl_ADM_cell_interp(
   metric_interp->gammaUU[2][0] = 0.0;
   metric_interp->gammaUU[2][1] = 0.0;
   metric_interp->gammaUU[2][2] = 0.0;
-  *lapse_over_psi6_interp      = 0.0;
+  *lapse_over_psi6_interp = 0.0;
 
-  for(int kk=0; kk<2; kk++) {
-    for(int jj=0; jj<2; jj++) {
+  for(int kk = 0; kk < 2; kk++) {
+    for(int jj = 0; jj < 2; jj++) {
       // Interpolate xx, xy, xz from ccc to cvv centering for A_x
-      const double detgx = metric_stencil[kk][jj][0].lapse*metric_stencil[kk][jj][0].sqrt_detgamma;
-      metric_interp->gammaUU[0][0] += detgx*metric_stencil[kk][jj][0].gammaUU[0][0];
-      metric_interp->gammaUU[0][1] += detgx*metric_stencil[kk][jj][0].gammaUU[0][1];
-      metric_interp->gammaUU[0][2] += detgx*metric_stencil[kk][jj][0].gammaUU[0][2];
+      const double detgx
+            = metric_stencil[kk][jj][0].lapse * metric_stencil[kk][jj][0].sqrt_detgamma;
+      metric_interp->gammaUU[0][0] += detgx * metric_stencil[kk][jj][0].gammaUU[0][0];
+      metric_interp->gammaUU[0][1] += detgx * metric_stencil[kk][jj][0].gammaUU[0][1];
+      metric_interp->gammaUU[0][2] += detgx * metric_stencil[kk][jj][0].gammaUU[0][2];
 
       // Interpolate yx, yy, yz from ccc to vcv centering for A_y
-      const double detgy = metric_stencil[kk][0][jj].lapse*metric_stencil[kk][0][jj].sqrt_detgamma;
-      metric_interp->gammaUU[1][0] += detgy*metric_stencil[kk][0][jj].gammaUU[0][1];
-      metric_interp->gammaUU[1][1] += detgy*metric_stencil[kk][0][jj].gammaUU[1][1];
-      metric_interp->gammaUU[1][2] += detgy*metric_stencil[kk][0][jj].gammaUU[1][2];
+      const double detgy
+            = metric_stencil[kk][0][jj].lapse * metric_stencil[kk][0][jj].sqrt_detgamma;
+      metric_interp->gammaUU[1][0] += detgy * metric_stencil[kk][0][jj].gammaUU[0][1];
+      metric_interp->gammaUU[1][1] += detgy * metric_stencil[kk][0][jj].gammaUU[1][1];
+      metric_interp->gammaUU[1][2] += detgy * metric_stencil[kk][0][jj].gammaUU[1][2];
 
       // Interpolate zx, zy, zz from ccc to vvc centering for A_z
-      const double detgz = metric_stencil[0][kk][jj].lapse*metric_stencil[0][kk][jj].sqrt_detgamma;
-      metric_interp->gammaUU[2][0] += detgz*metric_stencil[0][kk][jj].gammaUU[0][2];
-      metric_interp->gammaUU[2][1] += detgz*metric_stencil[0][kk][jj].gammaUU[1][2];
-      metric_interp->gammaUU[2][2] += detgz*metric_stencil[0][kk][jj].gammaUU[2][2];
+      const double detgz
+            = metric_stencil[0][kk][jj].lapse * metric_stencil[0][kk][jj].sqrt_detgamma;
+      metric_interp->gammaUU[2][0] += detgz * metric_stencil[0][kk][jj].gammaUU[0][2];
+      metric_interp->gammaUU[2][1] += detgz * metric_stencil[0][kk][jj].gammaUU[1][2];
+      metric_interp->gammaUU[2][2] += detgz * metric_stencil[0][kk][jj].gammaUU[2][2];
 
-      for(int ii=0; ii<2; ii++) {
-        metric_interp->lapse    += metric_stencil[kk][jj][ii].lapse;
+      for(int ii = 0; ii < 2; ii++) {
+        metric_interp->lapse += metric_stencil[kk][jj][ii].lapse;
         metric_interp->betaU[0] += metric_stencil[kk][jj][ii].betaU[0];
         metric_interp->betaU[1] += metric_stencil[kk][jj][ii].betaU[1];
         metric_interp->betaU[2] += metric_stencil[kk][jj][ii].betaU[2];
-        *lapse_over_psi6_interp += metric_stencil[kk][jj][ii].lapse/metric_stencil[kk][jj][ii].sqrt_detgamma;
+        *lapse_over_psi6_interp += metric_stencil[kk][jj][ii].lapse
+                                   / metric_stencil[kk][jj][ii].sqrt_detgamma;
       }
     }
   }
-  metric_interp->lapse    /= 8.0;
+  metric_interp->lapse /= 8.0;
   metric_interp->betaU[0] /= 8.0;
   metric_interp->betaU[1] /= 8.0;
   metric_interp->betaU[2] /= 8.0;
@@ -372,7 +377,7 @@ void ghl_ADM_vertex_interp(
   gammaUU_interp[2][1] = 0.0;
   gammaUU_interp[2][2] = 0.0;
 
-  for(int ii=0; ii<2; ii++) {
+  for(int ii = 0; ii < 2; ii++) {
     const ghl_metric_quantities *metric_x = &metric_stencil[1][1][ii];
     const ghl_metric_quantities *metric_y = &metric_stencil[1][ii][1];
     const ghl_metric_quantities *metric_z = &metric_stencil[ii][1][1];

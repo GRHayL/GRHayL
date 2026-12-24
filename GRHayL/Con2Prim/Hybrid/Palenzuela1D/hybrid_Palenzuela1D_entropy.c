@@ -19,8 +19,7 @@
  * See Palenzuela et al. (2015), arXiv:1505.01607, and Siegel et al. (2018),
  * arXiv:1712.07538. Entropy formulation: Werneck et al. (2023), arXiv:2208.14487.
  */
-static void
-compute_rho_P_eps_W_entropy(
+static void compute_rho_P_eps_W_entropy(
       const double x,
       const ghl_parameters *restrict params,
       const ghl_eos_parameters *restrict eos,
@@ -31,23 +30,27 @@ compute_rho_P_eps_W_entropy(
 
   // Step 1: First compute rho and W
   double W;
-  compute_rho_W_from_x_and_conservatives(x, params, cons_undens, fparams, &prims->rho, &W);
+  compute_rho_W_from_x_and_conservatives(
+        x, params, cons_undens, fparams, &prims->rho, &W);
 
   // Step 2: Compute P (Eq. 19 of arXiv:0808.3140)
-  prims->entropy     = cons_undens->entropy / W;
-  const double Gamma = eos->Gamma_ppoly[ghl_hybrid_find_polytropic_index(eos, prims->rho)];
-  prims->press       = prims->entropy * pow(prims->rho, Gamma - 1.0);
+  prims->entropy = cons_undens->entropy / W;
+  const double Gamma
+        = eos->Gamma_ppoly[ghl_hybrid_find_polytropic_index(eos, prims->rho)];
+  prims->press = prims->entropy * pow(prims->rho, Gamma - 1.0);
 
   // Step 3: Enforce the cold-pressure floor and compute specific internal energy
   double P_cold, eps_cold;
   ghl_hybrid_compute_P_cold_and_eps_cold(eos, prims->rho, &P_cold, &eps_cold);
   // Don't let P be less than P_cold
-  if(prims->press < P_cold) prims->press = P_cold;
+  if(prims->press < P_cold) {
+    prims->press = P_cold;
+  }
   // Compute eps
-  prims->eps = eps_cold + (prims->press - P_cold) / ( (eos->Gamma_th - 1.0) * prims->rho);
+  prims->eps = eps_cold + (prims->press - P_cold) / ((eos->Gamma_th - 1.0) * prims->rho);
 
   // Step 4: Set the output
-  *W_ptr   = W;
+  *W_ptr = W;
 }
 
 /* ghl_hybrid_Palenzuela1D_entropy selects the entropy callback for

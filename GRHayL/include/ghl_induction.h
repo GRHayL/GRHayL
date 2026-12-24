@@ -52,13 +52,17 @@ typedef struct ghl_HLL_vars {
   double c2_min; /**< Minimal characteristic speed in direction 2 */
   double c2_max; /**< Maximal characteristic speed in direction 2 */
   double v1rr;   /**< Value of v1 on the right side of both reconstructions */
-  double v1rl;   /**< Value of v1 on the right (left) side of the first (second) reconstruction */
-  double v1lr;   /**< Value of v1 on the left (right) side of the first (second) reconstruction */
-  double v1ll;   /**< Value of v1 on the left side of both reconstructions */
-  double v2rr;   /**< Value of v2 on the right side of both reconstructions */
-  double v2rl;   /**< Value of v2 on the right (left) side of the first (second) reconstruction */
-  double v2lr;   /**< Value of v2 on the left (right) side of the first (second) reconstruction */
-  double v2ll;   /**< Value of v2 on the left side of both reconstructions */
+  double
+        v1rl; /**< Value of v1 on the right (left) side of the first (second) reconstruction */
+  double
+        v1lr; /**< Value of v1 on the left (right) side of the first (second) reconstruction */
+  double v1ll; /**< Value of v1 on the left side of both reconstructions */
+  double v2rr; /**< Value of v2 on the right side of both reconstructions */
+  double
+        v2rl; /**< Value of v2 on the right (left) side of the first (second) reconstruction */
+  double
+        v2lr; /**< Value of v2 on the left (right) side of the first (second) reconstruction */
+  double v2ll; /**< Value of v2 on the left side of both reconstructions */
 } ghl_HLL_vars;
 
 /**
@@ -83,12 +87,9 @@ typedef struct ghl_induction_interp_vars {
 
 //------------------ Functions ---------------------
 
-double ghl_HLL_flux_with_B(
-      const double psi6,
-      const ghl_HLL_vars *restrict vars);
+double ghl_HLL_flux_with_B(const double psi6, const ghl_HLL_vars *restrict vars);
 
-double ghl_HLL_flux_with_Btilde(
-      const ghl_HLL_vars *restrict vars);
+double ghl_HLL_flux_with_Btilde(const ghl_HLL_vars *restrict vars);
 
 void ghl_interpolate_with_cell_centered_ADM(
       const ghl_metric_quantities metric_stencil[2][2][2],

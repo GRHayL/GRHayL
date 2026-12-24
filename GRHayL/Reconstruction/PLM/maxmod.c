@@ -23,17 +23,17 @@
  *
  * @returns approximate \f$ \Delta U \f$ value
  */
-double ghl_maxmod(
-      const double a,
-      const double b) {
+double ghl_maxmod(const double a, const double b) {
 
   if((a > 0.0 && b > 0.0) || (a < 0.0 && b < 0.0)) {
     if(fabs(a) > fabs(b)) {
       return a;
-    } else {
+    }
+    else {
       return b;
     }
-  } else {
+  }
+  else {
     return 0.0;
   }
 }

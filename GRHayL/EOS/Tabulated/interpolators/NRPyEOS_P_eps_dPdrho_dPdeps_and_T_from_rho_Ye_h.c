@@ -1,5 +1,5 @@
-#include "ghl_nrpyeos_tabulated.h"
 #include "NRPyEOS_tabulated_helpers.h"
+#include "ghl_nrpyeos_tabulated.h"
 /*
  * (c) 2022 Leo Werneck
  */
@@ -21,20 +21,22 @@ ghl_error_codes_t NRPyEOS_P_eps_dPdrho_dPdeps_and_T_from_rho_Ye_h(
   };
 
   // Step 2: Declare output array
-  double outvars[2] = {NAN, NAN};
+  double outvars[2] = { NAN, NAN };
 
   // Step 3: Perform the interpolation
   const double root_finding_precision = eos->root_finding_precision;
-  const ghl_error_codes_t error = NRPyEOS_from_rho_Ye_aux_find_T_and_interpolate_n_quantities(
-                                      eos, 2, root_finding_precision, rho, Y_e, h,
-                                      NRPyEOS_enthalpy_key, keys, outvars, T);
+  const ghl_error_codes_t error
+        = NRPyEOS_from_rho_Ye_aux_find_T_and_interpolate_n_quantities(
+              eos, 2, root_finding_precision, rho, Y_e, h, NRPyEOS_enthalpy_key, keys,
+              outvars, T);
 
   // Step 4: Check for errors
-  if(error)
+  if(error) {
     return error;
+  }
 
   // Step 5: Update output variables
-  *P   = outvars[0];
+  *P = outvars[0];
   *eps = outvars[1];
 
   // Step 6: Differentiate the interpolated ln(P) and ln(eps + energy_shift). Each is

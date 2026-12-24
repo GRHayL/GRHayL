@@ -12,16 +12,17 @@ bool ghl_finalize_Noble(
       ghl_primitive_quantities *restrict prims) {
 
   const double gtmp = sqrt(1. - vsq);
-  const double W = 1.0/gtmp;
+  const double W = 1.0 / gtmp;
 
-  const double g_o_ZBsq = W/(Z+harm_aux->Bsq);
-  const double QdB_o_Z  = harm_aux->QdotB / Z;
+  const double g_o_ZBsq = W / (Z + harm_aux->Bsq);
+  const double QdB_o_Z = harm_aux->QdotB / Z;
 
-  double utU[3] = {g_o_ZBsq * (harm_aux->QU[0] + QdB_o_Z*prims->BU[0]),
-                   g_o_ZBsq * (harm_aux->QU[1] + QdB_o_Z*prims->BU[1]),
-                   g_o_ZBsq * (harm_aux->QU[2] + QdB_o_Z*prims->BU[2])};
+  double utU[3] = { g_o_ZBsq * (harm_aux->QU[0] + QdB_o_Z * prims->BU[0]),
+                    g_o_ZBsq * (harm_aux->QU[1] + QdB_o_Z * prims->BU[1]),
+                    g_o_ZBsq * (harm_aux->QU[2] + QdB_o_Z * prims->BU[2]) };
 
-  const bool speed_limited = ghl_limit_utilde_and_compute_v(params, metric_adm, utU, prims);
+  const bool speed_limited
+        = ghl_limit_utilde_and_compute_v(params, metric_adm, utU, prims);
 
   prims->rho = harm_aux->D * gtmp;
   double w = Z * (1.0 - vsq);
@@ -51,16 +52,17 @@ bool ghl_finalize_Noble_entropy(
       const double W,
       ghl_primitive_quantities *restrict prims) {
 
-  const double g_o_ZBsq = W/(Z+harm_aux->Bsq);
-  const double QdB_o_Z  = harm_aux->QdotB / Z;
+  const double g_o_ZBsq = W / (Z + harm_aux->Bsq);
+  const double QdB_o_Z = harm_aux->QdotB / Z;
 
-  double utU[3] = {g_o_ZBsq * (harm_aux->QU[0] + QdB_o_Z*prims->BU[0]),
-                   g_o_ZBsq * (harm_aux->QU[1] + QdB_o_Z*prims->BU[1]),
-                   g_o_ZBsq * (harm_aux->QU[2] + QdB_o_Z*prims->BU[2])};
+  double utU[3] = { g_o_ZBsq * (harm_aux->QU[0] + QdB_o_Z * prims->BU[0]),
+                    g_o_ZBsq * (harm_aux->QU[1] + QdB_o_Z * prims->BU[1]),
+                    g_o_ZBsq * (harm_aux->QU[2] + QdB_o_Z * prims->BU[2]) };
 
-  //Additional tabulated code here
+  // Additional tabulated code here
 
-  const bool speed_limited = ghl_limit_utilde_and_compute_v(params, metric_adm, utU, prims);
+  const bool speed_limited
+        = ghl_limit_utilde_and_compute_v(params, metric_adm, utU, prims);
 
   double W_final = W;
   if(speed_limited) {
@@ -69,9 +71,10 @@ bool ghl_finalize_Noble_entropy(
   }
 
   /*  Assumes hybrid EOS */
-  const double Gamma_ppoly = eos->Gamma_ppoly[ghl_hybrid_find_polytropic_index(eos, prims->rho)];
+  const double Gamma_ppoly
+        = eos->Gamma_ppoly[ghl_hybrid_find_polytropic_index(eos, prims->rho)];
   const double Gm1 = Gamma_ppoly - 1.0;
-  const double rho_Gm1 = pow(prims->rho,Gm1);
+  const double rho_Gm1 = pow(prims->rho, Gm1);
   prims->press = cons_undens->entropy * rho_Gm1 / W_final;
   prims->eps = ghl_hybrid_compute_epsilon(eos, prims->rho, prims->press);
   prims->entropy = ghl_hybrid_compute_entropy_function(eos, prims->rho, prims->press);

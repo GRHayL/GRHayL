@@ -29,13 +29,14 @@ bool ghl_limit_utilde_and_compute_v(
       ghl_primitive_quantities *restrict prims) {
 
   bool speed_limited = false;
-  //Velocity limiter:
+  // Velocity limiter:
   double ut2 = ghl_compute_vec2_from_vec3D(metric_adm->gammaDD, utU);
-  double au0m1 = ut2/( 1.0+sqrt(1.0+ut2) );
+  double au0m1 = ut2 / (1.0 + sqrt(1.0 + ut2));
 
   // *** Limit velocity
-  if (au0m1 > 0.9999999*(params->max_Lorentz_factor-1.0)) {
-    double fac = sqrt((SQR(params->max_Lorentz_factor)-1.0)/(SQR(1.0+au0m1) - 1.0));
+  if(au0m1 > 0.9999999 * (params->max_Lorentz_factor - 1.0)) {
+    double fac
+          = sqrt((SQR(params->max_Lorentz_factor) - 1.0) / (SQR(1.0 + au0m1) - 1.0));
     if(fac < 1.0) {
       utU[0] *= fac;
       utU[1] *= fac;
@@ -44,12 +45,12 @@ bool ghl_limit_utilde_and_compute_v(
       au0m1 = ut2 / (1.0 + sqrt(1.0 + ut2));
       speed_limited = true;
     }
-  } //Finished limiting velocity
+  } // Finished limiting velocity
 
   // Calculate v^i and u^0 from \tilde{u}^i
-  prims->u0 = (au0m1+1.0)*metric_adm->lapseinv;
-  prims->vU[0] = utU[0]/prims->u0 - metric_adm->betaU[0];
-  prims->vU[1] = utU[1]/prims->u0 - metric_adm->betaU[1];
-  prims->vU[2] = utU[2]/prims->u0 - metric_adm->betaU[2];
+  prims->u0 = (au0m1 + 1.0) * metric_adm->lapseinv;
+  prims->vU[0] = utU[0] / prims->u0 - metric_adm->betaU[0];
+  prims->vU[1] = utU[1] / prims->u0 - metric_adm->betaU[1];
+  prims->vU[2] = utU[2] / prims->u0 - metric_adm->betaU[2];
   return speed_limited;
 }

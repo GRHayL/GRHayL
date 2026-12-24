@@ -16,8 +16,7 @@
  * @return Residual x - (1 + eps + P/rho) W
  */
 static inline double
-froot(
-      const double x,
+froot(const double x,
       const ghl_parameters *restrict params,
       const ghl_eos_parameters *restrict eos,
       const ghl_conservative_quantities *restrict cons_undens,
@@ -25,11 +24,10 @@ froot(
       ghl_primitive_quantities *restrict prims) {
 
   double W;
-  fparams->compute_rho_P_eps_W(
-    x, params, eos, cons_undens, fparams, prims, &W);
+  fparams->compute_rho_P_eps_W(x, params, eos, cons_undens, fparams, prims, &W);
 
   // Eq: (33) of https://arxiv.org/pdf/1712.07538.pdf
-  return x - (1.0 + prims->eps + prims->press/prims->rho)*W;
+  return x - (1.0 + prims->eps + prims->press / prims->rho) * W;
 }
 
 /**
@@ -87,16 +85,16 @@ ghl_error_codes_t ghl_hybrid_Palenzuela1D(
 
   // Set specific quantities for this routine (Eq. A7 of [1])
   fparams_struct fparams;
-  const double invD           = 1.0/cons_undens->rho;
+  const double invD = 1.0 / cons_undens->rho;
   fparams.compute_rho_P_eps_W = compute_rho_P_eps_W;
-  fparams.q                   = local.tau * invD;
-  fparams.r                   = S_squared * invD * invD;
-  fparams.s                   = B_squared * invD;
-  fparams.t                   = BdotS/pow(cons_undens->rho, 1.5);
+  fparams.q = local.tau * invD;
+  fparams.r = S_squared * invD * invD;
+  fparams.s = B_squared * invD;
+  fparams.t = BdotS / pow(cons_undens->rho, 1.5);
 
   // Bracket x (Eq. A8 of [1])
   double xlow = 1 + fparams.q - fparams.s;
-  double xup  = 2*(1 + fparams.q) - fparams.s;
+  double xup = 2 * (1 + fparams.q) - fparams.s;
   if(xlow == 0 || !use_tau) {
     // The residual is negative for x < 0, as it must be here, but can be 0/0 at x = 0.
     xlow = lower_bound_x(params, &fparams, 1);
@@ -123,9 +121,11 @@ ghl_error_codes_t ghl_hybrid_Palenzuela1D(
   roots_params rparams;
   rparams.tol = 1e-15;
   rparams.max_iters = 300;
-  error = ghl_brent(froot, params, eos, cons_undens, &fparams, prims, xlow, xup, &rparams);
-  if(error)
+  error = ghl_brent(
+        froot, params, eos, cons_undens, &fparams, prims, xlow, xup, &rparams);
+  if(error) {
     return error;
+  }
 
   diagnostics->n_iter = rparams.n_iters;
 
@@ -135,17 +135,16 @@ ghl_error_codes_t ghl_hybrid_Palenzuela1D(
   compute_rho_P_eps_W(x, params, eos, cons_undens, &fparams, prims, &W);
 
   // Set Z
-  const double Z = x*prims->rho*W;
+  const double Z = x * prims->rho * W;
 
   // Compute utilde^{i}
-  double utildeU[3] = {
-    W*(SU[0] + BdotS*prims->BU[0]/Z)/(Z+B_squared),
-    W*(SU[1] + BdotS*prims->BU[1]/Z)/(Z+B_squared),
-    W*(SU[2] + BdotS*prims->BU[2]/Z)/(Z+B_squared)
-  };
+  double utildeU[3] = { W * (SU[0] + BdotS * prims->BU[0] / Z) / (Z + B_squared),
+                        W * (SU[1] + BdotS * prims->BU[1] / Z) / (Z + B_squared),
+                        W * (SU[2] + BdotS * prims->BU[2] / Z) / (Z + B_squared) };
 
   // Set prims struct
-  diagnostics->speed_limited = ghl_limit_utilde_and_compute_v(params, metric_adm, utildeU, prims);
+  diagnostics->speed_limited
+        = ghl_limit_utilde_and_compute_v(params, metric_adm, utildeU, prims);
   prims->entropy = ghl_hybrid_compute_entropy_function(eos, prims->rho, prims->press);
 
   return ghl_success;

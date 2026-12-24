@@ -31,5 +31,5 @@ void NRPyEOS_compute_P_cold(
   ghl_hybrid_get_K_and_Gamma(eos, rho_in, &K_ppoly, &Gamma_ppoly);
 
   // Then compute P_{cold}
-  *P_cold_ptr = K_ppoly*pow(rho_in,Gamma_ppoly);
+  *P_cold_ptr = K_ppoly * pow(rho_in, Gamma_ppoly);
 }

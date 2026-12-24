@@ -8,7 +8,7 @@
  *                using the WENO-z reconstruction algorithm
  * Documentation: https://github.com/GRHayL/GRHayL/wiki/wenoz
  *
-*/
+ */
 
 void ghl_wenoz_reconstruction(
       const double U[6],
@@ -22,4 +22,4 @@ void ghl_wenoz_reconstruction(
 
   ghl_wenoz_reconstruction_right_left_faces(&U[1], &tmpr, &tmpl);
   *Ur = tmpl;
- }
+}

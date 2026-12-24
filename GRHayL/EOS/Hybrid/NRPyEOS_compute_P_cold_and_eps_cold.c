@@ -5,7 +5,7 @@
  * Description  : Computes P_cold and eps_cold; usually aliased as
  *                ghl_hybrid_compute_P_cold_and_eps_cold
  * Documentation: https://github.com/GRHayL/GRHayL/wiki/ghl_hybrid_compute_P_cold_and_eps_cold
-*/
+ */
 
 void NRPyEOS_compute_P_cold_and_eps_cold(
       const ghl_eos_parameters *restrict eos,
@@ -19,14 +19,14 @@ void NRPyEOS_compute_P_cold_and_eps_cold(
   double rho_bounded = rho_in;
   NRPyEOS_hybrid_enforce_bounds__rho(eos, &rho_bounded);
 
-  const int polytropic_index   = ghl_hybrid_find_polytropic_index(eos, rho_bounded);
-  const double K_ppoly         = eos->K_ppoly[polytropic_index];
-  const double Gamma_ppoly     = eos->Gamma_ppoly[polytropic_index];
+  const int polytropic_index = ghl_hybrid_find_polytropic_index(eos, rho_bounded);
+  const double K_ppoly = eos->K_ppoly[polytropic_index];
+  const double Gamma_ppoly = eos->Gamma_ppoly[polytropic_index];
   const double eps_integ_const = eos->eps_integ_const[polytropic_index];
 
   // Then compute P_{cold}
-  const double P_cold = K_ppoly*pow(rho_bounded, Gamma_ppoly);
+  const double P_cold = K_ppoly * pow(rho_bounded, Gamma_ppoly);
 
-  *P_cold_ptr   = P_cold;
-  *eps_cold_ptr = P_cold/(rho_bounded*(Gamma_ppoly-1.0)) + eps_integ_const;
+  *P_cold_ptr = P_cold;
+  *eps_cold_ptr = P_cold / (rho_bounded * (Gamma_ppoly - 1.0)) + eps_integ_const;
 }
