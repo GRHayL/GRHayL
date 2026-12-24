@@ -46,8 +46,8 @@ static void ghl_guess_primitives_hybrid_simple(
   (void)params;
 
   // Use a cold, stationary state at the undensitized conserved density.
-  prims->rho   = cons_undens->rho;
-  prims->u0    = 1.0;
+  prims->rho = cons_undens->rho;
+  prims->u0 = 1.0;
   prims->vU[0] = -metric_adm->betaU[0];
   prims->vU[1] = -metric_adm->betaU[1];
   prims->vU[2] = -metric_adm->betaU[2];
@@ -104,8 +104,8 @@ static void ghl_guess_primitives_tabulated(
 
   // Complete the primitive guess using Eqs. (24), (42), (43), and (44) of
   // 1712.07538.
-  ghl_tabulated_primitive_guess_from_x(params, eos, metric_adm,
-                                       cons_undens, &aux, x, prims);
+  ghl_tabulated_primitive_guess_from_x(
+        params, eos, metric_adm, cons_undens, &aux, x, prims);
 }
 
 /**

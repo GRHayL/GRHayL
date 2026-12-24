@@ -1,9 +1,8 @@
 #include "ghl_con2prim.h"
 
 #ifdef GHL_DISABLE_HDF5
-ghl_error_codes_t ghl_c2p_nn_load_hdf5(
-      const char *nn_model_filepath,
-      ghl_eos_parameters *restrict eos) {
+ghl_error_codes_t
+ghl_c2p_nn_load_hdf5(const char *nn_model_filepath, ghl_eos_parameters *restrict eos) {
   (void)nn_model_filepath;
   (void)eos;
   return ghl_error_used_disabled_hdf5;
@@ -20,28 +19,27 @@ ghl_error_codes_t ghl_c2p_nn_load_from_eos_hdf5(
 
 #include <hdf5.h>
 
-#define GHL_NN_EOS_GROUP "grhayl_nn_c2p"
+#define GHL_NN_EOS_GROUP     "grhayl_nn_c2p"
 #define NN_C2P_OUT_X_BOUNDED 0
-#define GHL_MAX_DIM_SIZE 8 // Leo says: out nets are tiny, so this is safe
+#define GHL_MAX_DIM_SIZE     8 // Leo says: out nets are tiny, so this is safe
 
 static ghl_error_codes_t nn__build_dataset_path(
       const char *group_prefix,
       const char *dataset_name,
       char *buffer,
       const size_t buffer_size) {
-  const int written = (group_prefix == NULL || group_prefix[0] == '\0')
-                    ? snprintf(buffer, buffer_size, "%s", dataset_name)
-                    : snprintf(buffer, buffer_size, "%s/%s", group_prefix, dataset_name);
+  const int written
+        = (group_prefix == NULL || group_prefix[0] == '\0')
+                ? snprintf(buffer, buffer_size, "%s", dataset_name)
+                : snprintf(buffer, buffer_size, "%s/%s", group_prefix, dataset_name);
   if(written < 0 || (size_t)written >= buffer_size) {
     return ghl_error_hdf5_dataset_could_not_open;
   }
   return ghl_success;
 }
 
-static ghl_error_codes_t nn__open_dataset(
-      hid_t file_id,
-      const char *dataset_name,
-      hid_t *restrict dataset_id) {
+static ghl_error_codes_t
+nn__open_dataset(hid_t file_id, const char *dataset_name, hid_t *restrict dataset_id) {
   *dataset_id = H5Dopen(file_id, dataset_name, H5P_DEFAULT);
   if(*dataset_id < 0) {
     return ghl_error_hdf5_dataset_could_not_open;
@@ -58,11 +56,8 @@ static void nn__close_dataset(hid_t dataset_id, hid_t dataspace_id) {
   H5Dclose(dataset_id);
 }
 
-static ghl_error_codes_t nn__read_scalar(
-      hid_t file_id,
-      const char *dataset_name,
-      hid_t mem_type,
-      void *value) {
+static ghl_error_codes_t
+nn__read_scalar(hid_t file_id, const char *dataset_name, hid_t mem_type, void *value) {
   hid_t dataset_id;
   ghl_error_codes_t err = nn__open_dataset(file_id, dataset_name, &dataset_id);
   if(err != ghl_success) {
@@ -139,10 +134,12 @@ static ghl_error_codes_t nn__load_model_from_hdf5(
   char dataset_path[256];
   ghl_error_codes_t err;
 
-#define NN_BUILD_PATH(name) \
-  do { \
-    err = nn__build_dataset_path(group_prefix, (name), dataset_path, sizeof(dataset_path)); \
-    if(err != ghl_success) goto cleanup_and_return; \
+#define NN_BUILD_PATH(name)                                          \
+  do {                                                               \
+    err = nn__build_dataset_path(                                    \
+          group_prefix, (name), dataset_path, sizeof(dataset_path)); \
+    if(err != ghl_success)                                           \
+      goto cleanup_and_return;                                       \
   } while(0)
 
   ghl_c2p_nn_model *model = malloc(sizeof(*model));
@@ -153,36 +150,54 @@ static ghl_error_codes_t nn__load_model_from_hdf5(
 
   NN_BUILD_PATH("dims/in_dim");
   err = nn__read_scalar(file_id, dataset_path, H5T_NATIVE_INT, &model->in_dim);
-  if(err != ghl_success) goto cleanup_and_return;
+  if(err != ghl_success) {
+    goto cleanup_and_return;
+  }
   NN_BUILD_PATH("dims/hidden_dim");
   err = nn__read_scalar(file_id, dataset_path, H5T_NATIVE_INT, &model->hidden_dim);
-  if(err != ghl_success) goto cleanup_and_return;
+  if(err != ghl_success) {
+    goto cleanup_and_return;
+  }
   NN_BUILD_PATH("dims/n_hidden");
   err = nn__read_scalar(file_id, dataset_path, H5T_NATIVE_INT, &model->n_hidden);
-  if(err != ghl_success) goto cleanup_and_return;
+  if(err != ghl_success) {
+    goto cleanup_and_return;
+  }
   NN_BUILD_PATH("dims/out_dim");
   err = nn__read_scalar(file_id, dataset_path, H5T_NATIVE_INT, &model->out_dim);
-  if(err != ghl_success) goto cleanup_and_return;
+  if(err != ghl_success) {
+    goto cleanup_and_return;
+  }
   NN_BUILD_PATH("meta/q_idx");
   err = nn__read_scalar(file_id, dataset_path, H5T_NATIVE_INT, &model->q_idx);
-  if(err != ghl_success) goto cleanup_and_return;
+  if(err != ghl_success) {
+    goto cleanup_and_return;
+  }
   NN_BUILD_PATH("meta/s_idx");
   err = nn__read_scalar(file_id, dataset_path, H5T_NATIVE_INT, &model->s_idx);
-  if(err != ghl_success) goto cleanup_and_return;
+  if(err != ghl_success) {
+    goto cleanup_and_return;
+  }
   NN_BUILD_PATH("scaling/x_eps");
   err = nn__read_scalar(file_id, dataset_path, H5T_NATIVE_FLOAT, &model->x_eps);
-  if(err != ghl_success) goto cleanup_and_return;
+  if(err != ghl_success) {
+    goto cleanup_and_return;
+  }
   NN_BUILD_PATH("meta/y_eps");
   err = nn__read_scalar(file_id, dataset_path, H5T_NATIVE_FLOAT, &model->y_eps);
-  if(err != ghl_success) goto cleanup_and_return;
+  if(err != ghl_success) {
+    goto cleanup_and_return;
+  }
   NN_BUILD_PATH("meta/dx_eps");
   err = nn__read_scalar(file_id, dataset_path, H5T_NATIVE_FLOAT, &model->dx_eps);
-  if(err != ghl_success) goto cleanup_and_return;
+  if(err != ghl_success) {
+    goto cleanup_and_return;
+  }
 
-  if(model->in_dim     <= 0 || model->in_dim     > GHL_MAX_DIM_SIZE ||
-     model->hidden_dim <= 0 || model->hidden_dim > GHL_MAX_DIM_SIZE ||
-     model->n_hidden   <= 0 || model->n_hidden   > GHL_MAX_DIM_SIZE ||
-     model->out_dim    <= 0 || model->out_dim    > GHL_MAX_DIM_SIZE) {
+  if(model->in_dim <= 0 || model->in_dim > GHL_MAX_DIM_SIZE || model->hidden_dim <= 0
+     || model->hidden_dim > GHL_MAX_DIM_SIZE || model->n_hidden <= 0
+     || model->n_hidden > GHL_MAX_DIM_SIZE || model->out_dim <= 0
+     || model->out_dim > GHL_MAX_DIM_SIZE) {
     err = ghl_error_nn_c2p_invalid_dimensions;
     goto cleanup_and_return;
   }
@@ -208,11 +223,10 @@ static ghl_error_codes_t nn__load_model_from_hdf5(
   model->b_out = nn__malloc_floats((size_t)out_dim);
 
   if(model->x_kind == NULL || model->x_lo == NULL || model->x_hi == NULL
-        || model->x_invrng == NULL || model->out_kind == NULL
-        || model->out_lo == NULL || model->out_hi == NULL
-        || model->out_invrng == NULL || model->W_in == NULL
-        || model->b_in == NULL || model->W_out == NULL || model->b_out == NULL
-        || (hidden_layers > 0 && (model->W_hid == NULL || model->b_hid == NULL))) {
+     || model->x_invrng == NULL || model->out_kind == NULL || model->out_lo == NULL
+     || model->out_hi == NULL || model->out_invrng == NULL || model->W_in == NULL
+     || model->b_in == NULL || model->W_out == NULL || model->b_out == NULL
+     || (hidden_layers > 0 && (model->W_hid == NULL || model->b_hid == NULL))) {
     err = ghl_error_out_of_memory;
     goto cleanup_and_return;
   }
@@ -227,30 +241,54 @@ static ghl_error_codes_t nn__load_model_from_hdf5(
     const hsize_t dims1_out[1] = { out_dim };
 
     NN_BUILD_PATH("scaling/x_kind");
-    err = nn__read_array_exact(file_id, dataset_path, H5T_NATIVE_INT, 1, dims1, model->x_kind);
-    if(err != ghl_success) goto cleanup_and_return;
+    err = nn__read_array_exact(
+          file_id, dataset_path, H5T_NATIVE_INT, 1, dims1, model->x_kind);
+    if(err != ghl_success) {
+      goto cleanup_and_return;
+    }
     NN_BUILD_PATH("scaling/x_lo");
-    err = nn__read_array_exact(file_id, dataset_path, H5T_NATIVE_FLOAT, 1, dims1, model->x_lo);
-    if(err != ghl_success) goto cleanup_and_return;
+    err = nn__read_array_exact(
+          file_id, dataset_path, H5T_NATIVE_FLOAT, 1, dims1, model->x_lo);
+    if(err != ghl_success) {
+      goto cleanup_and_return;
+    }
     NN_BUILD_PATH("scaling/x_hi");
-    err = nn__read_array_exact(file_id, dataset_path, H5T_NATIVE_FLOAT, 1, dims1, model->x_hi);
-    if(err != ghl_success) goto cleanup_and_return;
+    err = nn__read_array_exact(
+          file_id, dataset_path, H5T_NATIVE_FLOAT, 1, dims1, model->x_hi);
+    if(err != ghl_success) {
+      goto cleanup_and_return;
+    }
     NN_BUILD_PATH("scaling/x_invrng");
-    err = nn__read_array_exact(file_id, dataset_path, H5T_NATIVE_FLOAT, 1, dims1, model->x_invrng);
-    if(err != ghl_success) goto cleanup_and_return;
+    err = nn__read_array_exact(
+          file_id, dataset_path, H5T_NATIVE_FLOAT, 1, dims1, model->x_invrng);
+    if(err != ghl_success) {
+      goto cleanup_and_return;
+    }
     NN_BUILD_PATH("scaling/out_kind");
     if(nn__dataset_exists(file_id, dataset_path)) {
-      err = nn__read_array_exact(file_id, dataset_path, H5T_NATIVE_INT, 1, dims1_out, model->out_kind);
-      if(err != ghl_success) goto cleanup_and_return;
+      err = nn__read_array_exact(
+            file_id, dataset_path, H5T_NATIVE_INT, 1, dims1_out, model->out_kind);
+      if(err != ghl_success) {
+        goto cleanup_and_return;
+      }
       NN_BUILD_PATH("scaling/out_lo");
-      err = nn__read_array_exact(file_id, dataset_path, H5T_NATIVE_FLOAT, 1, dims1_out, model->out_lo);
-      if(err != ghl_success) goto cleanup_and_return;
+      err = nn__read_array_exact(
+            file_id, dataset_path, H5T_NATIVE_FLOAT, 1, dims1_out, model->out_lo);
+      if(err != ghl_success) {
+        goto cleanup_and_return;
+      }
       NN_BUILD_PATH("scaling/out_hi");
-      err = nn__read_array_exact(file_id, dataset_path, H5T_NATIVE_FLOAT, 1, dims1_out, model->out_hi);
-      if(err != ghl_success) goto cleanup_and_return;
+      err = nn__read_array_exact(
+            file_id, dataset_path, H5T_NATIVE_FLOAT, 1, dims1_out, model->out_hi);
+      if(err != ghl_success) {
+        goto cleanup_and_return;
+      }
       NN_BUILD_PATH("scaling/out_invrng");
-      err = nn__read_array_exact(file_id, dataset_path, H5T_NATIVE_FLOAT, 1, dims1_out, model->out_invrng);
-      if(err != ghl_success) goto cleanup_and_return;
+      err = nn__read_array_exact(
+            file_id, dataset_path, H5T_NATIVE_FLOAT, 1, dims1_out, model->out_invrng);
+      if(err != ghl_success) {
+        goto cleanup_and_return;
+      }
     }
     else if(model->out_dim == 1) {
       model->out_kind[0] = NN_C2P_OUT_X_BOUNDED;
@@ -264,25 +302,43 @@ static ghl_error_codes_t nn__load_model_from_hdf5(
       goto cleanup_and_return;
     }
     NN_BUILD_PATH("layers/W_in");
-    err = nn__read_array_exact(file_id, dataset_path, H5T_NATIVE_FLOAT, 2, dims2_w_in, model->W_in);
-    if(err != ghl_success) goto cleanup_and_return;
+    err = nn__read_array_exact(
+          file_id, dataset_path, H5T_NATIVE_FLOAT, 2, dims2_w_in, model->W_in);
+    if(err != ghl_success) {
+      goto cleanup_and_return;
+    }
     NN_BUILD_PATH("layers/b_in");
-    err = nn__read_array_exact(file_id, dataset_path, H5T_NATIVE_FLOAT, 1, dims1_hidden, model->b_in);
-    if(err != ghl_success) goto cleanup_and_return;
+    err = nn__read_array_exact(
+          file_id, dataset_path, H5T_NATIVE_FLOAT, 1, dims1_hidden, model->b_in);
+    if(err != ghl_success) {
+      goto cleanup_and_return;
+    }
     if(hidden_layers > 0) {
       NN_BUILD_PATH("layers/W_hid");
-      err = nn__read_array_exact(file_id, dataset_path, H5T_NATIVE_FLOAT, 3, dims3, model->W_hid);
-      if(err != ghl_success) goto cleanup_and_return;
+      err = nn__read_array_exact(
+            file_id, dataset_path, H5T_NATIVE_FLOAT, 3, dims3, model->W_hid);
+      if(err != ghl_success) {
+        goto cleanup_and_return;
+      }
       NN_BUILD_PATH("layers/b_hid");
-      err = nn__read_array_exact(file_id, dataset_path, H5T_NATIVE_FLOAT, 2, dims2_b_hid, model->b_hid);
-      if(err != ghl_success) goto cleanup_and_return;
+      err = nn__read_array_exact(
+            file_id, dataset_path, H5T_NATIVE_FLOAT, 2, dims2_b_hid, model->b_hid);
+      if(err != ghl_success) {
+        goto cleanup_and_return;
+      }
     }
     NN_BUILD_PATH("layers/W_out");
-    err = nn__read_array_exact(file_id, dataset_path, H5T_NATIVE_FLOAT, 2, dims2_w_out, model->W_out);
-    if(err != ghl_success) goto cleanup_and_return;
+    err = nn__read_array_exact(
+          file_id, dataset_path, H5T_NATIVE_FLOAT, 2, dims2_w_out, model->W_out);
+    if(err != ghl_success) {
+      goto cleanup_and_return;
+    }
     NN_BUILD_PATH("layers/b_out");
-    err = nn__read_array_exact(file_id, dataset_path, H5T_NATIVE_FLOAT, 1, dims1_out, model->b_out);
-    if(err != ghl_success) goto cleanup_and_return;
+    err = nn__read_array_exact(
+          file_id, dataset_path, H5T_NATIVE_FLOAT, 1, dims1_out, model->b_out);
+    if(err != ghl_success) {
+      goto cleanup_and_return;
+    }
   }
 
   err = ghl_c2p_nn_validate_model(model);
@@ -300,9 +356,8 @@ cleanup_and_return:
 #undef NN_BUILD_PATH
 }
 
-ghl_error_codes_t ghl_c2p_nn_load_hdf5(
-      const char *nn_model_filepath,
-      ghl_eos_parameters *restrict eos) {
+ghl_error_codes_t
+ghl_c2p_nn_load_hdf5(const char *nn_model_filepath, ghl_eos_parameters *restrict eos) {
   if(eos == NULL) {
     return ghl_error_eos_struct_is_null;
   }
@@ -314,7 +369,8 @@ ghl_error_codes_t ghl_c2p_nn_load_hdf5(
   if(file_id < 0) {
     return ghl_error_could_not_open_file;
   }
-  const ghl_error_codes_t err = nn__load_model_from_hdf5(file_id, NULL, nn_model_filepath, eos);
+  const ghl_error_codes_t err
+        = nn__load_model_from_hdf5(file_id, NULL, nn_model_filepath, eos);
   H5Fclose(file_id);
   return err;
 }
@@ -337,7 +393,8 @@ ghl_error_codes_t ghl_c2p_nn_load_from_eos_hdf5(
     H5Fclose(file_id);
     return ghl_error_hdf5_dataset_could_not_open;
   }
-  const ghl_error_codes_t err = nn__load_model_from_hdf5(file_id, GHL_NN_EOS_GROUP, eos_table_filepath, eos);
+  const ghl_error_codes_t err
+        = nn__load_model_from_hdf5(file_id, GHL_NN_EOS_GROUP, eos_table_filepath, eos);
   H5Fclose(file_id);
   return err;
 }

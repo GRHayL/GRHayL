@@ -25,8 +25,7 @@ ghl_error_codes_t (*ghl_con2prim_multi_method)(
  * Input/Output: eos - ghl_eos_parameters struct with the function pointers
  *                     initialized
  */
-void ghl_initialize_eos_functions(
-      const ghl_eos_t eos_type) {
+void ghl_initialize_eos_functions(const ghl_eos_t eos_type) {
 
   // Step 1: Hybrid EOS functions (always available)
   NRPyEOS_initialize_hybrid_functions();
@@ -41,11 +40,13 @@ void ghl_initialize_eos_functions(
     ghl_con2prim_multi_method = ghl_con2prim_hybrid_multi_method;
     ghl_compute_h_and_cs2 = NRPyEOS_hybrid_compute_enthalpy_and_cs2;
 #ifndef GHL_DISABLE_HDF5
-  } else if(eos_type == ghl_eos_tabulated) {
+  }
+  else if(eos_type == ghl_eos_tabulated) {
     ghl_con2prim_multi_method = ghl_con2prim_tabulated_multi_method;
     ghl_compute_h_and_cs2 = NRPyEOS_tabulated_compute_enthalpy_and_cs2;
 #else
-  } else if(eos_type == ghl_eos_tabulated) {
+  }
+  else if(eos_type == ghl_eos_tabulated) {
     GHL_HDF5_ERROR_IF_USED;
 #endif
   }
@@ -54,7 +55,7 @@ void ghl_initialize_eos_functions(
 /*
  * Function    : ghl_initialize_simple_eos()
  * Description : Initializes EOS struct elements for a simple EOS
-*/
+ */
 ghl_error_codes_t ghl_initialize_simple_eos(
       const double rho_atm,
       double rho_min,
@@ -85,23 +86,30 @@ ghl_error_codes_t ghl_initialize_simple_eos(
     rho_min = 0.0;
   }
   if(rho_max < 0) {
-    ghl_warn("Maximum density not provided. Disabling density ceiling (rho_max = 1e300)\n");
+    ghl_warn(
+          "Maximum density not provided. Disabling density ceiling (rho_max = 1e300)\n");
     rho_max = 1e300;
   }
   if(rho_max <= 0.0) {
     return ghl_error_invalid_eos_parameters;
   }
-  if(rho_min > rho_max) return ghl_error_rho_min_gt_rho_max;
+  if(rho_min > rho_max) {
+    return ghl_error_rho_min_gt_rho_max;
+  }
 
   if(press_min < 0) {
-    ghl_warn("Minimum pressure not provided. Disabling pressure floor (press_min = 0)\n");
+    ghl_warn(
+          "Minimum pressure not provided. Disabling pressure floor (press_min = 0)\n");
     press_min = 0.0;
   }
   if(press_max < 0) {
-    ghl_warn("Maximum pressure not provided. Disabling pressure ceiling (press_max = 1e300)\n");
+    ghl_warn(
+          "Maximum pressure not provided. Disabling pressure ceiling (press_max = 1e300)\n");
     press_max = 1e300;
   }
-  if(press_min > press_max) return ghl_error_press_min_gt_press_max;
+  if(press_min > press_max) {
+    return ghl_error_press_min_gt_press_max;
+  }
 
   ghl_eos_parameters candidate = { 0 };
   ghl_eos_parameters *const output = eos;
@@ -151,8 +159,9 @@ ghl_error_codes_t ghl_initialize_simple_eos(
         = ghl_hybrid_compute_entropy_function(eos, eos->rho_max, eos->press_min);
 
   // --------- Atmospheric values ---------
-  eos->eps_atm = eos->press_atm/(eos->rho_atm*Gm1);
-  eos->entropy_atm = ghl_hybrid_compute_entropy_function(eos, eos->rho_atm, eos->press_atm);
+  eos->eps_atm = eos->press_atm / (eos->rho_atm * Gm1);
+  eos->entropy_atm
+        = ghl_hybrid_compute_entropy_function(eos, eos->rho_atm, eos->press_atm);
 
   // Compute atmospheric tau
   eos->tau_atm = eos->rho_atm * eos->eps_atm;
@@ -173,7 +182,7 @@ ghl_error_codes_t ghl_initialize_simple_eos(
 /*
  * Function    : ghl_initialize_hybrid_eos()
  * Description : Initializes EOS struct elements for a hybrid EOS
-*/
+ */
 ghl_error_codes_t ghl_initialize_hybrid_eos(
       const double rho_atm,
       double rho_min,
@@ -217,13 +226,16 @@ ghl_error_codes_t ghl_initialize_hybrid_eos(
     rho_min = 0.0;
   }
   if(rho_max < 0) {
-    ghl_warn("Maximum density not provided. Disabling density ceiling (rho_max = 1e300)\n");
+    ghl_warn(
+          "Maximum density not provided. Disabling density ceiling (rho_max = 1e300)\n");
     rho_max = 1e300;
   }
   if(rho_max <= 0.0) {
     return ghl_error_invalid_eos_parameters;
   }
-  if(rho_min > rho_max) return ghl_error_rho_min_gt_rho_max;
+  if(rho_min > rho_max) {
+    return ghl_error_rho_min_gt_rho_max;
+  }
 
   ghl_eos_parameters candidate = { 0 };
   ghl_eos_parameters *const output = eos;
@@ -295,10 +307,12 @@ ghl_error_codes_t ghl_initialize_hybrid_eos(
 
   // --------- Atmospheric values ---------
   // Compute atmospheric P and eps
-  ghl_hybrid_compute_P_cold_and_eps_cold(eos, eos->rho_atm, &eos->press_atm, &eos->eps_atm);
+  ghl_hybrid_compute_P_cold_and_eps_cold(
+        eos, eos->rho_atm, &eos->press_atm, &eos->eps_atm);
 
   // Compute atmospheric entropy
-  eos->entropy_atm = ghl_hybrid_compute_entropy_function(eos, eos->rho_atm, eos->press_atm);
+  eos->entropy_atm
+        = ghl_hybrid_compute_entropy_function(eos, eos->rho_atm, eos->press_atm);
 
   // Compute atmospheric tau
   eos->tau_atm = eos->rho_atm * eos->eps_atm;
@@ -322,7 +336,7 @@ ghl_error_codes_t ghl_initialize_hybrid_eos(
 /*
  * Function    : ghl_initialize_tabulated_eos()
  * Description : Initializes EOS struct elements for tabulated EOS
-*/
+ */
 ghl_error_codes_t ghl_initialize_tabulated_eos(
       const char *table_filepath,
       const ghl_eos_table_t table_type,
@@ -378,8 +392,9 @@ ghl_error_codes_t ghl_initialize_tabulated_eos(
     if(err != ghl_success) {
       goto cleanup;
     }
-    ghl_info("Loaded neural-network Con2Prim model: %d hidden layer(s) of width %d\n",
-             eos->c2p_nn->n_hidden, eos->c2p_nn->hidden_dim);
+    ghl_info(
+          "Loaded neural-network Con2Prim model: %d hidden layer(s) of width %d\n",
+          eos->c2p_nn->n_hidden, eos->c2p_nn->hidden_dim);
   }
 
   // Step 3: Enforce default values for (rho, Y_e, T) min, max, and atm
@@ -399,29 +414,39 @@ ghl_error_codes_t ghl_initialize_tabulated_eos(
 
   // Step 3.b: Minimum values
   if(rho_min < eos->table_rho_min) {
-    ghl_warn("Minimum density is less than table bounds; using table bounds (%.15e)\n", eos->table_rho_min);
+    ghl_warn(
+          "Minimum density is less than table bounds; using table bounds (%.15e)\n",
+          eos->table_rho_min);
     rho_min = eos->table_rho_min;
   }
   if(Y_e_min < eos->table_Y_e_min) {
-    ghl_warn("Minimum electron fraction is less than table bounds; using table bounds (%.15e)\n", eos->table_Y_e_min);
+    ghl_warn(
+          "Minimum electron fraction is less than table bounds; using table bounds (%.15e)\n",
+          eos->table_Y_e_min);
     Y_e_min = eos->table_Y_e_min;
   }
   if(T_min < eos->table_T_min) {
-    ghl_warn("Minimum temperature is less than table bounds; using table bounds (%.15e)\n", eos->table_T_min);
+    ghl_warn(
+          "Minimum temperature is less than table bounds; using table bounds (%.15e)\n",
+          eos->table_T_min);
     T_min = eos->table_T_min;
   }
 
   // Step 3.c: Maximum values
   if(rho_max < 0 || rho_max > eos->table_rho_max) {
-    ghl_warn("Invalid maximum density; using table bounds (%.15e)\n", eos->table_rho_max);
+    ghl_warn(
+          "Invalid maximum density; using table bounds (%.15e)\n", eos->table_rho_max);
     rho_max = eos->table_rho_max;
   }
   if(Y_e_max < 0 || Y_e_max > eos->table_Y_e_max) {
-    ghl_warn("Invalid maximum electron fraction; using table bounds (%.15e)\n", eos->table_Y_e_max);
+    ghl_warn(
+          "Invalid maximum electron fraction; using table bounds (%.15e)\n",
+          eos->table_Y_e_max);
     Y_e_max = eos->table_Y_e_max;
   }
   if(T_max < 0 || T_max > eos->table_T_max) {
-    ghl_warn("Invalid maximum temperature; using table bounds (%.15e)\n", eos->table_T_max);
+    ghl_warn(
+          "Invalid maximum temperature; using table bounds (%.15e)\n", eos->table_T_max);
     T_max = eos->table_T_max;
   }
 
@@ -446,15 +471,12 @@ ghl_error_codes_t ghl_initialize_tabulated_eos(
   eos->Y_e_atm = Y_e_atm;
   eos->Y_e_min = Y_e_min;
   eos->Y_e_max = Y_e_max;
-  eos->T_atm   = T_atm;
-  eos->T_min   = T_min;
-  eos->T_max   = T_max;
-  err = ghl_tabulated_compute_P_eps_S_from_T(eos,
-                                             eos->rho_atm,
-                                             Y_e_atm, T_atm,
-                                             &eos->press_atm,
-                                             &eos->eps_atm,
-                                             &eos->entropy_atm);
+  eos->T_atm = T_atm;
+  eos->T_min = T_min;
+  eos->T_max = T_max;
+  err = ghl_tabulated_compute_P_eps_S_from_T(
+        eos, eos->rho_atm, Y_e_atm, T_atm, &eos->press_atm, &eos->eps_atm,
+        &eos->entropy_atm);
   if(err != ghl_success) {
     goto cleanup;
   }
@@ -464,13 +486,13 @@ ghl_error_codes_t ghl_initialize_tabulated_eos(
   eos->root_finding_precision = 1e-10;
 
   // Step 7: Set minimum values for eps, P, and S
-  eos->press_min   = eos->table_P_min;
-  eos->press_max   = eos->table_P_max;
-  eos->eps_min     = eos->table_eps_min;
-  eos->eps_max     = eos->table_eps_max;
+  eos->press_min = eos->table_P_min;
+  eos->press_max = eos->table_P_max;
+  eos->eps_min = eos->table_eps_min;
+  eos->eps_max = eos->table_eps_max;
   eos->entropy_min = eos->table_ent_min;
   eos->entropy_max = eos->table_ent_max;
-  eos->tau_atm     = eos->rho_min * eos->eps_min;
+  eos->tau_atm = eos->rho_min * eos->eps_min;
 
   // Step 8: Initialize beta-equilibrium arrays to NULL
   eos->Ye_of_lr = NULL;
@@ -501,7 +523,7 @@ cleanup:
 /*
  * Function    : ghl_initialize_hybrid_eos_functions_and_params()
  * Description : Fully initializes EOS struct elements for a hybrid EOS
-*/
+ */
 ghl_error_codes_t ghl_initialize_simple_eos_functions_and_params(
       const double rho_atm,
       double rho_min,
@@ -516,15 +538,14 @@ ghl_error_codes_t ghl_initialize_simple_eos_functions_and_params(
   ghl_initialize_eos_functions(ghl_eos_simple);
 
   // Step 2: Initialize Hybrid EOS parameters
-  return ghl_initialize_simple_eos(rho_atm, rho_min, rho_max,
-                                   press_atm, press_min, press_max,
-                                   Gamma, eos);
+  return ghl_initialize_simple_eos(
+        rho_atm, rho_min, rho_max, press_atm, press_min, press_max, Gamma, eos);
 }
 
 /*
  * Function    : ghl_initialize_hybrid_eos_functions_and_params()
  * Description : Fully initializes EOS struct elements for a hybrid EOS
-*/
+ */
 ghl_error_codes_t ghl_initialize_hybrid_eos_functions_and_params(
       const double rho_atm,
       double rho_min,
@@ -540,14 +561,14 @@ ghl_error_codes_t ghl_initialize_hybrid_eos_functions_and_params(
   ghl_initialize_eos_functions(ghl_eos_hybrid);
 
   // Step 2: Initialize Hybrid EOS parameters
-  return ghl_initialize_hybrid_eos(rho_atm, rho_min, rho_max,
-                                   neos, rho_ppoly, Gamma_ppoly,
-                                   K_ppoly0, Gamma_th, eos);
+  return ghl_initialize_hybrid_eos(
+        rho_atm, rho_min, rho_max, neos, rho_ppoly, Gamma_ppoly, K_ppoly0, Gamma_th,
+        eos);
 }
 
 /* Function    : ghl_initialize_tabulated_eos()
  * Description : Initializes EOS struct elements for tabulated EOS
-*/
+ */
 ghl_error_codes_t ghl_initialize_tabulated_eos_functions_and_params(
       const char *table_filepath,
       const double rho_atm,
@@ -577,13 +598,9 @@ ghl_error_codes_t ghl_initialize_tabulated_eos_functions_and_params(
   ghl_initialize_eos_functions(ghl_eos_tabulated);
 
   // Step 2: Initialize Tabulated EOS parameters
-  return ghl_initialize_tabulated_eos(table_filepath,
-                                      default_table_type,
-                                      default_clean_sound_speed,
-                                      default_enable_neural_net_c2p,
-                                      rho_atm, rho_min, rho_max,
-                                      Ye_atm, Ye_min, Ye_max,
-                                      T_atm, T_min, T_max,
-                                      eos);
+  return ghl_initialize_tabulated_eos(
+        table_filepath, default_table_type, default_clean_sound_speed,
+        default_enable_neural_net_c2p, rho_atm, rho_min, rho_max, Ye_atm, Ye_min, Ye_max,
+        T_atm, T_min, T_max, eos);
 #endif
 }

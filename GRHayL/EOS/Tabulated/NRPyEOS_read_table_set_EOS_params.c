@@ -1,10 +1,12 @@
-#include "ghl_nrpyeos_tabulated.h"
 #include "ghl_con2prim.h"
+#include "ghl_nrpyeos_tabulated.h"
 
 #include "stellarcollapse/NRPyEOS_stellarcollapse.h"
 #include <limits.h>
 
-#define GHL_CASE(name_) case name_: return #name_
+#define GHL_CASE(name_) \
+  case name_:           \
+    return #name_
 
 static ghl_error_codes_t ghl_eos_read_stellarcollapse_table(
       const char *filepath,

@@ -21,8 +21,7 @@ void NRPyEOS_get_K_and_Gamma(
       double *restrict K,
       double *restrict Gamma);
 
-void NRPyEOS_set_K_ppoly_and_eps_integ_consts(
-      ghl_eos_parameters *restrict eos);
+void NRPyEOS_set_K_ppoly_and_eps_integ_consts(ghl_eos_parameters *restrict eos);
 
 void NRPyEOS_compute_P_cold(
       const ghl_eos_parameters *restrict eos,
@@ -51,7 +50,9 @@ double NRPyEOS_compute_entropy_function(
 
 void NRPyEOS_initialize_hybrid_functions();
 
-bool NRPyEOS_hybrid_enforce_bounds__rho(const ghl_eos_parameters *restrict eos, double *restrict rho);
+bool NRPyEOS_hybrid_enforce_bounds__rho(
+      const ghl_eos_parameters *restrict eos,
+      double *restrict rho);
 
 ghl_error_codes_t NRPyEOS_hybrid_compute_enthalpy_and_cs2(
       const ghl_eos_parameters *restrict eos,

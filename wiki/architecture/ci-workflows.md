@@ -1,11 +1,11 @@
 # CI Workflows
 
-> GitHub Actions compiler/OS matrices, job routing, composite actions, Codecov configuration, and read-only YAML inspection. · Status: contested
+> GitHub Actions compiler/OS matrices, job routing, format check, composite actions, Codecov configuration, and read-only YAML inspection. · Status: contested
 > Up: [Architecture](index.md)
 
 ## Summary
 
-GRHayL defines compiler/OS GitHub Actions workflows under `.github/workflows/`, composite actions under `.github/actions/`, root `codecov.yml`, and the scripted local replay driver `.github/run_tests.sh`. Workflow YAML establishes job selection only; several coverage bodies are commented out, macOS compiler setup has known quoting/flag defects, and Ubuntu-GCC `codecov-finalize` polls without checking peer presence or success.
+GRHayL defines compiler/OS GitHub Actions workflows and a format check of the C files under `.github/workflows/`, composite actions under `.github/actions/`, root `codecov.yml`, and the scripted local replay driver `.github/run_tests.sh`. Workflow YAML establishes job selection only; several coverage bodies are commented out, macOS compiler setup has known quoting/flag defects, and Ubuntu-GCC `codecov-finalize` polls without checking peer presence or success.
 
 ## Detail
 
@@ -37,6 +37,12 @@ Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::paths-ignore`; corrobora
 | `neutrinos` | Table-free physics/classifier fallback plus optically thin gas, constant density sphere, and luminosities |
 | `induction-interpolators` / `induction-flux` | Cell/vertex interpolation variants and vector-potential HLL flux variants |
 | `compose-regularized-eos` (Ubuntu-GCC only) | Python CompOSE 100% line/branch coverage, synthetic conversion, and StellarCollapse C integration |
+
+### Format Check
+
+`clang-format.yml` runs on every pull request and every push to `main`, without `paths-ignore`, and compiles nothing. It installs one fixed clang-format version, formats every tracked `.c`, `.h`, and `.cc` file, and fails if a file changes. The log shows the changes as a diff. Other clang-format versions can give a different layout, so format with the version that the workflow installs. The formatting settings are described in [Build And Configure](build-and-configure.md).
+
+Evidence (CI behavior): `clang-format.yml::--exit-code`.
 
 ### Composite Actions, Coverage Caveats, And `codecov.yml`
 
@@ -81,6 +87,7 @@ for p in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
 - [.github/workflows/github-actions-Ubuntu-intel.yml](../../.github/workflows/github-actions-Ubuntu-intel.yml) - Ubuntu Intel/ICX matrix
 - [.github/workflows/github-actions-MacOS-gcc.yml](../../.github/workflows/github-actions-MacOS-gcc.yml) - macOS GCC matrix
 - [.github/workflows/github-actions-MacOS-clang.yml](../../.github/workflows/github-actions-MacOS-clang.yml) - macOS Clang matrix
+- [.github/workflows/clang-format.yml](../../.github/workflows/clang-format.yml) - format check of the C files
 - [.github/actions/OS_setup/action.yml](../../.github/actions/OS_setup/action.yml) - OS dependency installation
 - [.github/actions/compile_GRHayL/action.yml](../../.github/actions/compile_GRHayL/action.yml) - configure/compile/install action and macOS quoting/flag issues
 - [.github/actions/code-coverage/action.yml](../../.github/actions/code-coverage/action.yml) - compiler-specific coverage collection and Codecov upload

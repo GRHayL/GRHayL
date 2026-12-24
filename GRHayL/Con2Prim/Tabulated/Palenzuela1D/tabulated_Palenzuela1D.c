@@ -16,8 +16,7 @@
  * @return Residual x - (1 + eps + P/rho) W
  */
 static inline double
-froot(
-      const double x,
+froot(const double x,
       const ghl_parameters *restrict params,
       const ghl_eos_parameters *restrict eos,
       const ghl_conservative_quantities *restrict cons_undens,
@@ -25,11 +24,10 @@ froot(
       ghl_primitive_quantities *restrict prims) {
 
   double W;
-  fparams->compute_rho_P_eps_T_W(
-    x, params, eos, cons_undens, fparams, prims, &W);
+  fparams->compute_rho_P_eps_T_W(x, params, eos, cons_undens, fparams, prims, &W);
 
   // Eq: (33) of https://arxiv.org/pdf/1712.07538.pdf
-  return x - (1.0 + prims->eps + prims->press/prims->rho)*W;
+  return x - (1.0 + prims->eps + prims->press / prims->rho) * W;
 }
 
 /**
@@ -87,17 +85,17 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
 
   // Set specific quantities for this routine (Eq. A7 of [1])
   fparams_struct fparams;
-  const double invD             = 1.0/cons_undens->rho;
+  const double invD = 1.0 / cons_undens->rho;
   fparams.compute_rho_P_eps_T_W = compute_rho_P_eps_T_W;
-  fparams.evolve_T              = params->evolve_temp;
-  fparams.q                     = local.tau * invD;
-  fparams.r                     = S_squared * invD * invD;
-  fparams.s                     = B_squared * invD;
-  fparams.t                     = BdotS/pow(cons_undens->rho, 1.5);
+  fparams.evolve_T = params->evolve_temp;
+  fparams.q = local.tau * invD;
+  fparams.r = S_squared * invD * invD;
+  fparams.s = B_squared * invD;
+  fparams.t = BdotS / pow(cons_undens->rho, 1.5);
 
   // Bracket x (Eq. A8 of [1])
   double xlow = 1 + fparams.q - fparams.s;
-  double xup  = 2*(1 + fparams.q) - fparams.s;
+  double xup = 2 * (1 + fparams.q) - fparams.s;
   if(xlow == 0 || !use_tau) {
     // The residual is negative for x < 0, as it must be here, but can be 0/0 at x = 0.
     xlow = lower_bound_x(params, &fparams, 1 + eos->eps_min);
@@ -136,8 +134,9 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
     error = ghl_brent(
           froot, params, eos, cons_undens, &fparams, prims, xup, xfar, &rparams);
   }
-  if(error)
+  if(error) {
     return error;
+  }
   diagnostics->n_iter = rparams.n_iters;
 
   // Set core primitives using the EOS and the root
@@ -151,18 +150,19 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
   }
 
   // Set Z
-  const double Z = x*prims->rho*W;
+  const double Z = x * prims->rho * W;
 
   // Compute utilde^{i}
-  double utildeU[3] = {
-    W*(SU[0] + BdotS*prims->BU[0]/Z)/(Z+B_squared),
-    W*(SU[1] + BdotS*prims->BU[1]/Z)/(Z+B_squared),
-    W*(SU[2] + BdotS*prims->BU[2]/Z)/(Z+B_squared)
-  };
+  double utildeU[3] = { W * (SU[0] + BdotS * prims->BU[0] / Z) / (Z + B_squared),
+                        W * (SU[1] + BdotS * prims->BU[1] / Z) / (Z + B_squared),
+                        W * (SU[2] + BdotS * prims->BU[2] / Z) / (Z + B_squared) };
 
   // Set prims struct
-  ghl_tabulated_enforce_bounds_rho_Ye_T(eos, &prims->rho, &prims->Y_e, &prims->temperature);
-  diagnostics->speed_limited = ghl_limit_utilde_and_compute_v(params, metric_adm, utildeU, prims);
-  return ghl_tabulated_compute_P_eps_S_from_T(eos, prims->rho, prims->Y_e, prims->temperature,
-                                              &prims->press, &prims->eps, &prims->entropy);
+  ghl_tabulated_enforce_bounds_rho_Ye_T(
+        eos, &prims->rho, &prims->Y_e, &prims->temperature);
+  diagnostics->speed_limited
+        = ghl_limit_utilde_and_compute_v(params, metric_adm, utildeU, prims);
+  return ghl_tabulated_compute_P_eps_S_from_T(
+        eos, prims->rho, prims->Y_e, prims->temperature, &prims->press, &prims->eps,
+        &prims->entropy);
 }

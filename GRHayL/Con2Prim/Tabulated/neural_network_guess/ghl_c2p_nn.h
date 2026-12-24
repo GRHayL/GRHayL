@@ -4,11 +4,12 @@
 #include "ghl_con2prim.h"
 
 #define GHL_NN_C2P_HANDLE_OTHER_KIND(kind, x_raw) (NAN)
-#define GHL_NN_C2P_OUT_X_BOUNDED 0
-#define GHL_NN_C2P_OUT_LINEAR 1
-#define GHL_NN_C2P_OUT_LOG_LINEAR 2
+#define GHL_NN_C2P_OUT_X_BOUNDED                  0
+#define GHL_NN_C2P_OUT_LINEAR                     1
+#define GHL_NN_C2P_OUT_LOG_LINEAR                 2
 
-static inline size_t nn__w_in_index(const ghl_c2p_nn_model *restrict model, size_t j, size_t i) {
+static inline size_t
+nn__w_in_index(const ghl_c2p_nn_model *restrict model, size_t j, size_t i) {
   return j * (size_t)model->in_dim + i;
 }
 
@@ -20,17 +21,23 @@ static inline size_t nn__w_hid_index(
   return ((layer * (size_t)model->hidden_dim) + j) * (size_t)model->hidden_dim + k;
 }
 
-static inline size_t nn__b_hid_index(const ghl_c2p_nn_model *restrict model, size_t layer, size_t j) {
+static inline size_t
+nn__b_hid_index(const ghl_c2p_nn_model *restrict model, size_t layer, size_t j) {
   return layer * (size_t)model->hidden_dim + j;
 }
 
-static inline size_t nn__w_out_index(const ghl_c2p_nn_model *restrict model, size_t o, size_t k) {
+static inline size_t
+nn__w_out_index(const ghl_c2p_nn_model *restrict model, size_t o, size_t k) {
   return o * (size_t)model->hidden_dim + k;
 }
 
 static inline float nn__hardtanhf(float x) {
-  if(x < -1.0f) return -1.0f;
-  if(x > 1.0f) return 1.0f;
+  if(x < -1.0f) {
+    return -1.0f;
+  }
+  if(x > 1.0f) {
+    return 1.0f;
+  }
   return x;
 }
 
@@ -46,24 +53,37 @@ static inline float nn__sigmoidf(float z) {
 
 static inline float nn__clamp01_eps(float y, float eps) {
   const float hi = 1.0f - eps;
-  if(y < eps) return eps;
-  if(y > hi) return hi;
+  if(y < eps) {
+    return eps;
+  }
+  if(y > hi) {
+    return hi;
+  }
   return y;
 }
 
-static inline float nn__feature_transform(const ghl_c2p_nn_model *restrict model, int kind, float x_raw) {
-  if(kind == 0) return x_raw;
+static inline float
+nn__feature_transform(const ghl_c2p_nn_model *restrict model, int kind, float x_raw) {
+  if(kind == 0) {
+    return x_raw;
+  }
   if(kind == 1) {
     float xc = x_raw;
-    if(xc < model->x_eps) xc = model->x_eps;
+    if(xc < model->x_eps) {
+      xc = model->x_eps;
+    }
     return log10f(xc);
   }
   return (float)GHL_NN_C2P_HANDLE_OTHER_KIND(kind, x_raw);
 }
 
 static inline float nn__clipf(float x, float lo, float hi) {
-  if(x < lo) x = lo;
-  if(x > hi) x = hi;
+  if(x < lo) {
+    x = lo;
+  }
+  if(x > hi) {
+    x = hi;
+  }
   return x;
 }
 

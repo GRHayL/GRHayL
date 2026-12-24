@@ -31,13 +31,13 @@ void ghl_undensitize_conservatives(
      tilde(tau) = sqrt(gamma) * tau
      tilde(S)_i = sqrt(gamma) * S_i
    */
-  const double psim6 = 1.0/psi6;
+  const double psim6 = 1.0 / psi6;
 
-  cons_undens->rho     = cons->rho * psim6;
-  cons_undens->SD[0]   = cons->SD[0] * psim6;
-  cons_undens->SD[1]   = cons->SD[1] * psim6;
-  cons_undens->SD[2]   = cons->SD[2] * psim6;
-  cons_undens->tau     = cons->tau * psim6;
-  cons_undens->Y_e     = cons->Y_e * psim6;
+  cons_undens->rho = cons->rho * psim6;
+  cons_undens->SD[0] = cons->SD[0] * psim6;
+  cons_undens->SD[1] = cons->SD[1] * psim6;
+  cons_undens->SD[2] = cons->SD[2] * psim6;
+  cons_undens->tau = cons->tau * psim6;
+  cons_undens->Y_e = cons->Y_e * psim6;
   cons_undens->entropy = cons->entropy * psim6;
 }

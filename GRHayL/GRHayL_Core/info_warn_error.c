@@ -1,9 +1,7 @@
-#include <stdarg.h>
 #include "ghl_io.h"
+#include <stdarg.h>
 
-void ghl_info(
-      const char *format,
-      ...) {
+void ghl_info(const char *format, ...) {
 
   printf("(GRHayL) ");
 
@@ -22,7 +20,9 @@ void ghl_Warn_Error(
       const char *format,
       ...) {
 
-  fprintf(stderr, "(GRHayL) %s in file: %s, line: %d, function: %s\n", type, filename, line, funcname);
+  fprintf(
+        stderr, "(GRHayL) %s in file: %s, line: %d, function: %s\n", type, filename,
+        line, funcname);
   fprintf(stderr, "(GRHayL) %s message: ", type);
 
   va_list args;
@@ -30,14 +30,14 @@ void ghl_Warn_Error(
   vfprintf(stderr, format, args);
   va_end(args);
 
-  switch (exit_code) {
-  case ghl_io_success:
-    return;
-  case ghl_error_abort:
-    abort();
-    break;
-  default:
-    exit(exit_code);
-    break;
+  switch(exit_code) {
+    case ghl_io_success:
+      return;
+    case ghl_error_abort:
+      abort();
+      break;
+    default:
+      exit(exit_code);
+      break;
   }
 }

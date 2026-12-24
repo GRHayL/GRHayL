@@ -35,7 +35,7 @@ void ghl_ppm_reconstruction(
       double *restrict var_datar,
       double *restrict var_datal) {
 
-    double tmpr, tmpl;
+  double tmpr, tmpl;
 
   ghl_ppm_compute_for_cell(ftilde[0], var_data, &tmpr, &tmpl);
   *var_datal = tmpr;

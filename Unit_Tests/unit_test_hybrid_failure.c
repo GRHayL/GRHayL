@@ -1,5 +1,5 @@
-#include "../GRHayL/Con2Prim/utils_Noble.h"
 #include "../GRHayL/Con2Prim/roots.h"
+#include "../GRHayL/Con2Prim/utils_Noble.h"
 #include "ghl_unit_tests.h"
 #include <string.h>
 
@@ -1461,16 +1461,17 @@ int main(int argc, char **argv) {
 
   const int arraylength = 2;
 
-  ghl_error_codes_t *expected_errors = (ghl_error_codes_t*) malloc(sizeof(ghl_error_codes_t)*arraylength);
+  ghl_error_codes_t *expected_errors
+        = (ghl_error_codes_t *)malloc(sizeof(ghl_error_codes_t) * arraylength);
   expected_errors[0] = ghl_error_c2p_max_iter;
   expected_errors[1] = ghl_error_neg_rho;
 
-  const double poison = 0.0/0.0;
+  const double poison = 0.0 / 0.0;
 
   // This section sets up the initial parameters that would normally
   // be provided by the simulation.
   const ghl_con2prim_id_t Noble2D = ghl_con2prim_id_Noble2D;
-  const ghl_con2prim_id_t backup_routine[3] = {Noble2D, Noble2D, Noble2D};
+  const ghl_con2prim_id_t backup_routine[3] = { Noble2D, Noble2D, Noble2D };
   const bool evolve_entropy = false;
   const bool evolve_temperature = false;
   const bool calc_prims_guess = true;
@@ -1481,8 +1482,8 @@ int main(int argc, char **argv) {
   const double rho_b_min = 1e-12;
   const double rho_b_max = 1e300;
   const double Gamma_th = 2.0;
-  const double rho_ppoly[1] = {0.0};
-  const double Gamma_ppoly[1] = {2.0};
+  const double rho_ppoly[1] = { 0.0 };
+  const double Gamma_ppoly[1] = { 2.0 };
   const double k_ppoly0 = 1.0;
 
   // Here, we initialize the structs that are (usually) static during
@@ -1494,31 +1495,30 @@ int main(int argc, char **argv) {
 
   ghl_eos_parameters eos = { 0 };
   ghl_initialize_hybrid_eos_functions_and_params(
-        rho_b_min, rho_b_min, rho_b_max,
-        neos, rho_ppoly, Gamma_ppoly,
-        k_ppoly0, Gamma_th, &eos);
+        rho_b_min, rho_b_min, rho_b_max, neos, rho_ppoly, Gamma_ppoly, k_ppoly0,
+        Gamma_th, &eos);
 
-  double *lapse = (double*) malloc(sizeof(double)*arraylength);
-  double *betax = (double*) malloc(sizeof(double)*arraylength);
-  double *betay = (double*) malloc(sizeof(double)*arraylength);
-  double *betaz = (double*) malloc(sizeof(double)*arraylength);
+  double *lapse = (double *)malloc(sizeof(double) * arraylength);
+  double *betax = (double *)malloc(sizeof(double) * arraylength);
+  double *betay = (double *)malloc(sizeof(double) * arraylength);
+  double *betaz = (double *)malloc(sizeof(double) * arraylength);
 
-  double *gxx = (double*) malloc(sizeof(double)*arraylength);
-  double *gxy = (double*) malloc(sizeof(double)*arraylength);
-  double *gxz = (double*) malloc(sizeof(double)*arraylength);
-  double *gyy = (double*) malloc(sizeof(double)*arraylength);
-  double *gyz = (double*) malloc(sizeof(double)*arraylength);
-  double *gzz = (double*) malloc(sizeof(double)*arraylength);
+  double *gxx = (double *)malloc(sizeof(double) * arraylength);
+  double *gxy = (double *)malloc(sizeof(double) * arraylength);
+  double *gxz = (double *)malloc(sizeof(double) * arraylength);
+  double *gyy = (double *)malloc(sizeof(double) * arraylength);
+  double *gyz = (double *)malloc(sizeof(double) * arraylength);
+  double *gzz = (double *)malloc(sizeof(double) * arraylength);
 
-  double *Bx = (double*) malloc(sizeof(double)*arraylength);
-  double *By = (double*) malloc(sizeof(double)*arraylength);
-  double *Bz = (double*) malloc(sizeof(double)*arraylength);
+  double *Bx = (double *)malloc(sizeof(double) * arraylength);
+  double *By = (double *)malloc(sizeof(double) * arraylength);
+  double *Bz = (double *)malloc(sizeof(double) * arraylength);
 
-  double *rho_star = (double*) malloc(sizeof(double)*arraylength);
-  double *tau = (double*) malloc(sizeof(double)*arraylength);
-  double *S_x = (double*) malloc(sizeof(double)*arraylength);
-  double *S_y = (double*) malloc(sizeof(double)*arraylength);
-  double *S_z = (double*) malloc(sizeof(double)*arraylength);
+  double *rho_star = (double *)malloc(sizeof(double) * arraylength);
+  double *tau = (double *)malloc(sizeof(double) * arraylength);
+  double *S_x = (double *)malloc(sizeof(double) * arraylength);
+  double *S_y = (double *)malloc(sizeof(double) * arraylength);
+  double *S_z = (double *)malloc(sizeof(double) * arraylength);
 
   /*
      Hybrid_Noble2D failures
@@ -1526,7 +1526,7 @@ int main(int argc, char **argv) {
      2) rho=0: invalid conserved density rejected before Newton-Raphson
   */
 
-  for(int i=0; i<arraylength; i++) {
+  for(int i = 0; i < arraylength; i++) {
     lapse[i] = 1.0;
     betax[i] = 0.0;
     betay[i] = 0.0;
@@ -1539,37 +1539,32 @@ int main(int argc, char **argv) {
     gzz[i] = 1.0;
     Bx[i] = By[i] = Bz[i] = 0.0;
     rho_star[i] = 1e-2;
-    tau[i]   = 1e-2;
-    S_x[i] = S_y[i] = S_z[i] = 1000.0*tau[i]*(tau[i] + 2.0e-2);
+    tau[i] = 1e-2;
+    S_x[i] = S_y[i] = S_z[i] = 1000.0 * tau[i] * (tau[i] + 2.0e-2);
   }
   rho_star[0] = 1e15;
   rho_star[1] = 0.0;
 
-  for(int i=0; i<arraylength; i++) {
+  for(int i = 0; i < arraylength; i++) {
     ghl_con2prim_diagnostics diagnostics;
     ghl_initialize_diagnostics(&diagnostics);
     ghl_metric_quantities metric_adm;
     ghl_primitive_quantities prims;
     ghl_conservative_quantities cons, cons_undens;
 
-    ghl_initialize_metric(lapse[i],
-                      betax[i], betay[i], betaz[i],
-                      gxx[i], gxy[i], gxz[i],
-                      gyy[i], gyz[i], gzz[i],
-                      &metric_adm);
+    ghl_initialize_metric(
+          lapse[i], betax[i], betay[i], betaz[i], gxx[i], gxy[i], gxz[i], gyy[i], gyz[i],
+          gzz[i], &metric_adm);
 
     ghl_ADM_aux_quantities metric_aux;
     ghl_compute_ADM_auxiliaries(&metric_adm, &metric_aux);
 
     ghl_initialize_primitives(
-                        poison, poison, poison,
-                        poison, poison, poison,
-                        Bx[i], By[i], Bz[i],
-                        poison, poison, poison, &prims);
+          poison, poison, poison, poison, poison, poison, Bx[i], By[i], Bz[i], poison,
+          poison, poison, &prims);
 
-    ghl_initialize_conservatives(rho_star[i], tau[i],
-             S_x[i], S_y[i], S_z[i],
-             poison, poison, &cons);
+    ghl_initialize_conservatives(
+          rho_star[i], tau[i], S_x[i], S_y[i], S_z[i], poison, poison, &cons);
 
     if(i == 1) {
       // Isolate the zero-density failure from the poisoned initial-guess case.
@@ -1580,7 +1575,8 @@ int main(int argc, char **argv) {
     }
 
     ghl_undensitize_conservatives(metric_adm.sqrt_detgamma, &cons, &cons_undens);
-    int check = ghl_con2prim_hybrid_multi_method(&params, &eos, &metric_adm, &metric_aux, &cons_undens, &prims, &diagnostics);
+    int check = ghl_con2prim_hybrid_multi_method(
+          &params, &eos, &metric_adm, &metric_aux, &cons_undens, &prims, &diagnostics);
     if(check != expected_errors[i]
        || diagnostics.which_routine != ghl_con2prim_id_None) {
       ghl_error(

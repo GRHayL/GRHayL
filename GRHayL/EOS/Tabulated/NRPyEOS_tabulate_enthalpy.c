@@ -22,7 +22,7 @@ ghl_error_codes_t NRPyEOS_tabulate_enthalpy_checked(ghl_eos_parameters *restrict
           return ghl_error_invalid_eos_table;
         }
 
-        const int ih = ir + eos->N_rho * ( it + eos->N_T * iy );
+        const int ih = ir + eos->N_rho * (it + eos->N_T * iy);
         const double logh = log(h);
         eos->table_all[ient] = logh;
         eos->table_logh[ih] = logh;

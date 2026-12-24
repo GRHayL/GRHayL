@@ -77,10 +77,7 @@ typedef struct roots_params {
  * @param[in,out] a first number
  * @param[in,out] b second number
  */
-static inline void
-swap(
-    double *restrict a,
-    double *restrict b) {
+static inline void swap(double *restrict a, double *restrict b) {
 
   const double c = *a;
   *a = *b;

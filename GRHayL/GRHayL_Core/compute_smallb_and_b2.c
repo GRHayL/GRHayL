@@ -58,7 +58,7 @@ void ghl_compute_smallb_and_b2(
       double smallb[4],
       double *restrict smallb2) {
 
-  const double one_over_W = metric_adm->lapseinv/prims->u0;
+  const double one_over_W = metric_adm->lapseinv / prims->u0;
 
   /*
      Compute b^t (Eqs. 23 and 31 in http://arxiv.org/pdf/astro-ph/0503420.pdf):
@@ -66,7 +66,8 @@ void ghl_compute_smallb_and_b2(
      Note that our B = B/sqrt(4pi) of the paper's B. Then,
        b^t = u_i B^i/alpha
   */
-  smallb[0] = (uDN[1]*prims->BU[0] + uDN[2]*prims->BU[1] + uDN[3]*prims->BU[2])*metric_adm->lapseinv;
+  smallb[0] = (uDN[1] * prims->BU[0] + uDN[2] * prims->BU[1] + uDN[3] * prims->BU[2])
+              * metric_adm->lapseinv;
 
   /*
      Eq. 24 in http://arxiv.org/pdf/astro-ph/0503420.pdf
@@ -81,9 +82,9 @@ void ghl_compute_smallb_and_b2(
        b^i = ( B^i/u^0 +  alpha b^t v^i ) / alpha
        b^i = B^i/W + b^t v^i
   */
-  smallb[1] = prims->BU[0]*one_over_W + prims->vU[0]*smallb[0];
-  smallb[2] = prims->BU[1]*one_over_W + prims->vU[1]*smallb[0];
-  smallb[3] = prims->BU[2]*one_over_W + prims->vU[2]*smallb[0];
+  smallb[1] = prims->BU[0] * one_over_W + prims->vU[0] * smallb[0];
+  smallb[2] = prims->BU[1] * one_over_W + prims->vU[1] * smallb[0];
+  smallb[3] = prims->BU[2] * one_over_W + prims->vU[2] * smallb[0];
 
   // b^2 = g_{\mu \nu} b^{\mu} b^{\nu}
   //     = gtt bt^2 + gxx bx^2 + gyy by^2 + gzz bz^2 + 2 (gtx bt bx + gty bt by + gtz bt bz + gxy bx by + gxz bx bz + gyz by bz)
@@ -93,9 +94,10 @@ void ghl_compute_smallb_and_b2(
   //     = - (alpha b^t)^2 + gamma_{ij} ((b^t)^2 beta^i beta^j + b^i b^j + 2 b^t beta^j b^i)
   //     = - (alpha b^t)^2 + gamma_{ij} ((b^t)^2 beta^i beta^j + 2 b^t beta^j b^i + b^i b^j)
   //     = - (alpha b^t)^2 + gamma_{ij} (b^i + b^t beta^i) (b^j + b^t beta^j)
-  const double bi_plus_bt_betai[3] = {smallb[1] + smallb[0]*metric_adm->betaU[0],
-                                      smallb[2] + smallb[0]*metric_adm->betaU[1],
-                                      smallb[3] + smallb[0]*metric_adm->betaU[2]};
+  const double bi_plus_bt_betai[3] = { smallb[1] + smallb[0] * metric_adm->betaU[0],
+                                       smallb[2] + smallb[0] * metric_adm->betaU[1],
+                                       smallb[3] + smallb[0] * metric_adm->betaU[2] };
 
-  *smallb2 = -SQR(metric_adm->lapse*smallb[0]) + ghl_compute_vec2_from_vec3D(metric_adm->gammaDD, bi_plus_bt_betai);
+  *smallb2 = -SQR(metric_adm->lapse * smallb[0])
+             + ghl_compute_vec2_from_vec3D(metric_adm->gammaDD, bi_plus_bt_betai);
 }

@@ -25,13 +25,16 @@ ghl_error_codes_t ghl_c2p_nn_validate_model(const ghl_c2p_nn_model *restrict mod
   if(!isfinite(model->dx_eps) || !(model->dx_eps > 0.0f)) {
     return ghl_error_nn_c2p_invalid_number;
   }
-  if(model->x_kind == NULL || model->x_lo == NULL || model->x_hi == NULL || model->x_invrng == NULL) {
+  if(model->x_kind == NULL || model->x_lo == NULL || model->x_hi == NULL
+     || model->x_invrng == NULL) {
     return ghl_error_nn_c2p_missing_array;
   }
-  if(model->out_kind == NULL || model->out_lo == NULL || model->out_hi == NULL || model->out_invrng == NULL) {
+  if(model->out_kind == NULL || model->out_lo == NULL || model->out_hi == NULL
+     || model->out_invrng == NULL) {
     return ghl_error_nn_c2p_missing_array;
   }
-  if(model->W_in == NULL || model->b_in == NULL || model->W_out == NULL || model->b_out == NULL) {
+  if(model->W_in == NULL || model->b_in == NULL || model->W_out == NULL
+     || model->b_out == NULL) {
     return ghl_error_nn_c2p_missing_array;
   }
   if(model->n_hidden > 1 && (model->W_hid == NULL || model->b_hid == NULL)) {
@@ -43,7 +46,8 @@ ghl_error_codes_t ghl_c2p_nn_validate_model(const ghl_c2p_nn_model *restrict mod
     if(kind != 0 && kind != 1) {
       return ghl_error_nn_c2p_invalid_kind;
     }
-    if(!isfinite(model->x_lo[i]) || !isfinite(model->x_hi[i]) || !isfinite(model->x_invrng[i])) {
+    if(!isfinite(model->x_lo[i]) || !isfinite(model->x_hi[i])
+       || !isfinite(model->x_invrng[i])) {
       return ghl_error_nn_c2p_invalid_number;
     }
     if(!(model->x_invrng[i] > 0.0f) || !(model->x_hi[i] > model->x_lo[i])) {
@@ -62,7 +66,8 @@ ghl_error_codes_t ghl_c2p_nn_validate_model(const ghl_c2p_nn_model *restrict mod
       if(kind != GHL_NN_C2P_OUT_LINEAR && kind != GHL_NN_C2P_OUT_LOG_LINEAR) {
         return ghl_error_nn_c2p_invalid_kind;
       }
-      if(!isfinite(model->out_lo[i]) || !isfinite(model->out_hi[i]) || !isfinite(model->out_invrng[i])) {
+      if(!isfinite(model->out_lo[i]) || !isfinite(model->out_hi[i])
+         || !isfinite(model->out_invrng[i])) {
         return ghl_error_nn_c2p_invalid_number;
       }
       if(!(model->out_invrng[i] > 0.0f) || !(model->out_hi[i] > model->out_lo[i])) {

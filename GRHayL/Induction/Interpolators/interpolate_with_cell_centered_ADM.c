@@ -77,10 +77,11 @@ void ghl_interpolate_with_cell_centered_ADM(
   ghl_ADM_cell_interp(metric_stencil, &metric_interp, &lapse_over_psi6_interp);
 
   double A_to_phitilde[3], A_to_Ax[3], A_to_Ay[3], A_to_Az[3];
-  ghl_A_i_avg(Ax_stencil, Ay_stencil, Az_stencil, A_to_phitilde, A_to_Ax, A_to_Ay, A_to_Az);
+  ghl_A_i_avg(
+        Ax_stencil, Ay_stencil, Az_stencil, A_to_phitilde, A_to_Ax, A_to_Ay, A_to_Az);
 
   // Interpolating lapse and shift to (i+1/2, j+1/2, k+1/2) for computing phitilde_rhs.
-  interp_vars->alpha    = metric_interp.lapse;
+  interp_vars->alpha = metric_interp.lapse;
   interp_vars->betai[0] = metric_interp.betaU[0];
   interp_vars->betai[1] = metric_interp.betaU[1];
   interp_vars->betai[2] = metric_interp.betaU[2];
@@ -88,27 +89,28 @@ void ghl_interpolate_with_cell_centered_ADM(
   // Compute \partial_t phitilde = -\partial_i (  \alpha psi^6 A^i - phitilde \beta^i)
   // A^x term (interpolated to (i, j+1/2, k+1/2) )
   // \sqrt{-g} A^x = \alpha \sqrt{\gamma} A^x (RHS of \partial_i psi6phi)
-  interp_vars->sqrtg_Ai[0] = metric_interp.gammaUU[0][0]*A_to_Ax[0]
-                           + metric_interp.gammaUU[0][1]*A_to_Ax[1]
-                           + metric_interp.gammaUU[0][2]*A_to_Ax[2];
+  interp_vars->sqrtg_Ai[0] = metric_interp.gammaUU[0][0] * A_to_Ax[0]
+                             + metric_interp.gammaUU[0][1] * A_to_Ax[1]
+                             + metric_interp.gammaUU[0][2] * A_to_Ax[2];
 
   // A^y term (interpolated to (i+1/2, j, k+1/2) )
   // \sqrt{-g} A^y = \alpha \sqrt{\gamma} A^y (RHS of \partial_i psi6phi)
-  interp_vars->sqrtg_Ai[1] = metric_interp.gammaUU[1][0]*A_to_Ay[0]
-                           + metric_interp.gammaUU[1][1]*A_to_Ay[1]
-                           + metric_interp.gammaUU[1][2]*A_to_Ay[2];
+  interp_vars->sqrtg_Ai[1] = metric_interp.gammaUU[1][0] * A_to_Ay[0]
+                             + metric_interp.gammaUU[1][1] * A_to_Ay[1]
+                             + metric_interp.gammaUU[1][2] * A_to_Ay[2];
 
   // A^z term (interpolated to (i+1/2, j+1/2, k) )
   // \sqrt{-g} A^z = \alpha \sqrt{\gamma} A^z (RHS of \partial_i psi6phi)
-  interp_vars->sqrtg_Ai[2] = metric_interp.gammaUU[2][0]*A_to_Az[0]
-                           + metric_interp.gammaUU[2][1]*A_to_Az[1]
-                           + metric_interp.gammaUU[2][2]*A_to_Az[2];
+  interp_vars->sqrtg_Ai[2] = metric_interp.gammaUU[2][0] * A_to_Az[0]
+                             + metric_interp.gammaUU[2][1] * A_to_Az[1]
+                             + metric_interp.gammaUU[2][2] * A_to_Az[2];
 
   // Next set \alpha \Phi - \beta^j A_j at (i+1/2,j+1/2,k+1/2)
   // \alpha \Phi = \alpha \tilde{\Phi} / psi^6
   //             = \alpha \tilde{\Phi} / \sqrt{\gamma}
-  interp_vars->alpha_Phi_minus_betaj_A_j = phitilde*lapse_over_psi6_interp
-                                            - ( interp_vars->betai[0]*A_to_phitilde[0]
-                                              + interp_vars->betai[1]*A_to_phitilde[1]
-                                              + interp_vars->betai[2]*A_to_phitilde[2] );
+  interp_vars->alpha_Phi_minus_betaj_A_j
+        = phitilde * lapse_over_psi6_interp
+          - (interp_vars->betai[0] * A_to_phitilde[0]
+             + interp_vars->betai[1] * A_to_phitilde[1]
+             + interp_vars->betai[2] * A_to_phitilde[2]);
 }

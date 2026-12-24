@@ -1,8 +1,7 @@
 #include "ghl_c2p_nn.h"
 
-ghl_nn_c2p_guess_t ghl_c2p_nn_guess(
-      const ghl_c2p_nn_model *restrict model,
-      ghl_nn_c2p_input_t input) {
+ghl_nn_c2p_guess_t
+ghl_c2p_nn_guess(const ghl_c2p_nn_model *restrict model, ghl_nn_c2p_input_t input) {
   ghl_nn_c2p_guess_t guess = { 0.0f };
   const float q = input.q;
   const float r = input.r;

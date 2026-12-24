@@ -1,8 +1,8 @@
+#include "../GRHayL/Con2Prim/Tabulated/Newman1D/newman_cubic.h"
+#include "con2prim_newman_history.h"
+#include "ghl_unit_tests.h"
 #include <assert.h>
 #include <float.h>
-#include "ghl_unit_tests.h"
-#include "con2prim_newman_history.h"
-#include "../GRHayL/Con2Prim/Tabulated/Newman1D/newman_cubic.h"
 
 static int observed_nn_retries;
 static int observed_nn_main_retry_successes;
@@ -744,148 +744,151 @@ static void check_Newman_failures(
 }
 
 void generate_test_data(
-    const ghl_parameters *restrict params,
-    const ghl_eos_parameters *restrict eos ) {
+      const ghl_parameters *restrict params,
+      const ghl_eos_parameters *restrict eos) {
 
   const char *routine = ghl_get_con2prim_routine_name(params->main_routine);
   ghl_info("Beginning data generation for %s\n", routine);
 
   const int npoints = 32; // must be > 1
 
-  for(int perturb=0;perturb<=1;perturb++) {
-    for(int vars_key=0;vars_key<=1;vars_key++) {
+  for(int perturb = 0; perturb <= 1; perturb++) {
+    for(int vars_key = 0; vars_key <= 1; vars_key++) {
 
       const char *perturb_string = perturb ? "perturbed" : "unperturbed";
-      const char *vars_string    = vars_key ? "Pmag_vs_Wm1" : "rho_vs_T";
+      const char *vars_string = vars_key ? "Pmag_vs_Wm1" : "rho_vs_T";
 
       ghl_info("  Generating %s data for test %s\n", perturb_string, vars_string);
       char filename[256];
-      sprintf(filename, "con2prim_tabulated_%s_%s_%s.bin", routine, vars_string, perturb_string);
+      sprintf(
+            filename, "con2prim_tabulated_%s_%s_%s.bin", routine, vars_string,
+            perturb_string);
       FILE *fp = fopen_with_check(filename, "wb");
 
       // Write number of points to file
       fwrite(&npoints, sizeof(int), 1, fp);
 
-      double test_Y_e=0.0/0.0, test_rho_min=0.0/0.0, test_rho_max=0.0/0.0, test_T_min=0.0/0.0, test_T_max=0.0/0.0;
-      double test_W=0.0/0.0, test_logPmoP=0.0/0.0, lrmin=0.0/0.0, lrmax=0.0/0.0, dlr=0.0/0.0, ltmin=0.0/0.0, ltmax=0.0/0.0;
-      double dlt=0.0/0.0, test_rho=0.0/0.0, test_T=0.0/0.0, test_logWm1_min=0.0/0.0, test_logWm1_max=0.0/0.0;
-      double dlogWm1=0.0/0.0, test_logPmoP_min=0.0/0.0, test_logPmoP_max=0.0/0.0, dlogPmoP=0.0/0.0;
+      double test_Y_e = 0.0 / 0.0, test_rho_min = 0.0 / 0.0, test_rho_max = 0.0 / 0.0,
+             test_T_min = 0.0 / 0.0, test_T_max = 0.0 / 0.0;
+      double test_W = 0.0 / 0.0, test_logPmoP = 0.0 / 0.0, lrmin = 0.0 / 0.0,
+             lrmax = 0.0 / 0.0, dlr = 0.0 / 0.0, ltmin = 0.0 / 0.0, ltmax = 0.0 / 0.0;
+      double dlt = 0.0 / 0.0, test_rho = 0.0 / 0.0, test_T = 0.0 / 0.0,
+             test_logWm1_min = 0.0 / 0.0, test_logWm1_max = 0.0 / 0.0;
+      double dlogWm1 = 0.0 / 0.0, test_logPmoP_min = 0.0 / 0.0,
+             test_logPmoP_max = 0.0 / 0.0, dlogPmoP = 0.0 / 0.0;
 
-      if( vars_key ) {
+      if(vars_key) {
         // These variables are used in the Pmag vs W test
-        test_Y_e         = 0.1;
-        test_rho         = 1.6192159535484857e-07;
-        test_T           = 5.0;
-        test_logWm1_min  = -5.5;
-        test_logWm1_max  = +1.5;
-        dlogWm1          = (test_logWm1_max - test_logWm1_min)/(npoints-1);
+        test_Y_e = 0.1;
+        test_rho = 1.6192159535484857e-07;
+        test_T = 5.0;
+        test_logWm1_min = -5.5;
+        test_logWm1_max = +1.5;
+        dlogWm1 = (test_logWm1_max - test_logWm1_min) / (npoints - 1);
         test_logPmoP_min = -5.0;
         test_logPmoP_max = +9.0;
-        dlogPmoP         = (test_logPmoP_max - test_logPmoP_min)/(npoints-1);
-        if( perturb ) {
-          test_Y_e         *= (1+randf(-1,1)*1e-14);
-          test_rho         *= (1+randf(-1,1)*1e-14);
-          test_T           *= (1+randf(-1,1)*1e-14);
-          test_logWm1_min  *= (1+randf( 0,1)*1e-14);
-          test_logWm1_max  *= (1+randf(-1,0)*1e-14);
-          dlogWm1          *= (1+randf(-1,1)*1e-14);
-          test_logPmoP_min *= (1+randf( 0,1)*1e-14);
-          test_logPmoP_max *= (1+randf(-1,0)*1e-14);
-          dlogPmoP         *= (1+randf(-1,1)*1e-14);
+        dlogPmoP = (test_logPmoP_max - test_logPmoP_min) / (npoints - 1);
+        if(perturb) {
+          test_Y_e *= (1 + randf(-1, 1) * 1e-14);
+          test_rho *= (1 + randf(-1, 1) * 1e-14);
+          test_T *= (1 + randf(-1, 1) * 1e-14);
+          test_logWm1_min *= (1 + randf(0, 1) * 1e-14);
+          test_logWm1_max *= (1 + randf(-1, 0) * 1e-14);
+          dlogWm1 *= (1 + randf(-1, 1) * 1e-14);
+          test_logPmoP_min *= (1 + randf(0, 1) * 1e-14);
+          test_logPmoP_max *= (1 + randf(-1, 0) * 1e-14);
+          dlogPmoP *= (1 + randf(-1, 1) * 1e-14);
         }
       }
       else {
         // These variables are used in the P vs T test
-        test_Y_e     = 0.1;
+        test_Y_e = 0.1;
         test_rho_min = 1e-12;
         test_rho_max = 1e-3;
-        test_T_min   = 1e-2;
-        test_T_max   = 1e+2;
-        test_W       = 2.0;
+        test_T_min = 1e-2;
+        test_T_max = 1e+2;
+        test_W = 2.0;
         test_logPmoP = -5.0;
-        lrmin        = log10(test_rho_min);
-        lrmax        = log10(test_rho_max);
-        dlr          = (lrmax - lrmin)/(npoints-1);
-        ltmin        = log10(test_T_min);
-        ltmax        = log10(test_T_max);
-        dlt          = (ltmax - ltmin)/(npoints-1);
-        if( perturb ) {
-          test_Y_e     *= (1+randf(-1,1)*1e-14);
-          test_rho_min *= (1+randf( 0,1)*1e-14);
-          test_rho_max *= (1+randf(-1,0)*1e-14);
-          test_T_min   *= (1+randf( 0,1)*1e-14);
-          test_T_max   *= (1+randf(-1,0)*1e-14);
-          test_W       *= (1+randf(-1,1)*1e-14);
-          test_logPmoP *= (1+randf(-1,1)*1e-14);
-          lrmin        *= (1+randf( 0,1)*1e-14);
-          lrmax        *= (1+randf(-1,0)*1e-14);
-          dlr          *= (1+randf(-1,1)*1e-14);
-          ltmin        *= (1+randf( 0,1)*1e-14);
-          ltmax        *= (1+randf(-1,0)*1e-14);
-          dlt          *= (1+randf(-1,1)*1e-14);
+        lrmin = log10(test_rho_min);
+        lrmax = log10(test_rho_max);
+        dlr = (lrmax - lrmin) / (npoints - 1);
+        ltmin = log10(test_T_min);
+        ltmax = log10(test_T_max);
+        dlt = (ltmax - ltmin) / (npoints - 1);
+        if(perturb) {
+          test_Y_e *= (1 + randf(-1, 1) * 1e-14);
+          test_rho_min *= (1 + randf(0, 1) * 1e-14);
+          test_rho_max *= (1 + randf(-1, 0) * 1e-14);
+          test_T_min *= (1 + randf(0, 1) * 1e-14);
+          test_T_max *= (1 + randf(-1, 0) * 1e-14);
+          test_W *= (1 + randf(-1, 1) * 1e-14);
+          test_logPmoP *= (1 + randf(-1, 1) * 1e-14);
+          lrmin *= (1 + randf(0, 1) * 1e-14);
+          lrmax *= (1 + randf(-1, 0) * 1e-14);
+          dlr *= (1 + randf(-1, 1) * 1e-14);
+          ltmin *= (1 + randf(0, 1) * 1e-14);
+          ltmax *= (1 + randf(-1, 0) * 1e-14);
+          dlt *= (1 + randf(-1, 1) * 1e-14);
         }
       }
 
       // Set metric quantities to Minkowski
       ghl_metric_quantities metric_adm;
-      ghl_initialize_metric(1, 0, 0, 0,
-                            1, 0, 0,
-                            1, 0, 1,
-                            &metric_adm);
+      ghl_initialize_metric(1, 0, 0, 0, 1, 0, 0, 1, 0, 1, &metric_adm);
 
       ghl_ADM_aux_quantities metric_aux;
       ghl_compute_ADM_auxiliaries(&metric_adm, &metric_aux);
 
       srand(0);
-      for(int i=0;i<npoints;i++) {
-        for(int j=0;j<npoints;j++) {
+      for(int i = 0; i < npoints; i++) {
+        for(int j = 0; j < npoints; j++) {
 
           ghl_con2prim_diagnostics diagnostics;
           ghl_initialize_diagnostics(&diagnostics);
 
           double xrho, xtemp, xlogWm1, xW, xlogPmoP;
-          if( vars_key ) {
+          if(vars_key) {
             // Pmag vs W test
-            xrho     = test_rho;
-            xtemp    = test_T;
-            xlogWm1  = test_logWm1_min + i*dlogWm1;
-            xW       = pow(10.0, xlogWm1)+1;
-            xlogPmoP = test_logPmoP_min + j*dlogPmoP;
+            xrho = test_rho;
+            xtemp = test_T;
+            xlogWm1 = test_logWm1_min + i * dlogWm1;
+            xW = pow(10.0, xlogWm1) + 1;
+            xlogPmoP = test_logPmoP_min + j * dlogPmoP;
           }
           else {
             // rho vs T test
-            xrho     = pow(10.0, lrmin + dlr*i);
-            xtemp    = pow(10.0, ltmin + dlt*j);
-            xW       = test_W;
-            xlogWm1  = log10(xW-1);
+            xrho = pow(10.0, lrmin + dlr * i);
+            xtemp = pow(10.0, ltmin + dlt * j);
+            xW = test_W;
+            xlogWm1 = log10(xW - 1);
             xlogPmoP = test_logPmoP;
           }
-          double xye   = test_Y_e;
-          double xprs  = 0.0;
-          double xeps  = 0.0;
-          double xent  = 0.0;
-          ghl_tabulated_compute_P_eps_S_from_T(eos, xrho, xye, xtemp, &xprs, &xeps, &xent);
+          double xye = test_Y_e;
+          double xprs = 0.0;
+          double xeps = 0.0;
+          double xent = 0.0;
+          ghl_tabulated_compute_P_eps_S_from_T(
+                eos, xrho, xye, xtemp, &xprs, &xeps, &xent);
 
-          const double v     = sqrt(1.0-1.0/(xW*xW));
-          const double vx    = v*((double)rand())/((double)RAND_MAX);
-          const double vy    = sqrt(v*v - vx*vx)*((double)rand())/((double)RAND_MAX);
-          const double vz    = sqrt(v*v - vx*vx - vy*vy);
-          const double Bhatx = vx/v;
-          const double Bhaty = vy/v;
-          const double Bhatz = vz/v;
-          const double B     = sqrt(2.0*pow(10.0,xlogPmoP)*xprs);
-          const double Bx    = -Bhatx * B;
-          const double By    = -Bhaty * B;
-          const double Bz    = -Bhatz * B;
+          const double v = sqrt(1.0 - 1.0 / (xW * xW));
+          const double vx = v * ((double)rand()) / ((double)RAND_MAX);
+          const double vy
+                = sqrt(v * v - vx * vx) * ((double)rand()) / ((double)RAND_MAX);
+          const double vz = sqrt(v * v - vx * vx - vy * vy);
+          const double Bhatx = vx / v;
+          const double Bhaty = vy / v;
+          const double Bhatz = vz / v;
+          const double B = sqrt(2.0 * pow(10.0, xlogPmoP) * xprs);
+          const double Bx = -Bhatx * B;
+          const double By = -Bhaty * B;
+          const double Bz = -Bhatz * B;
 
           // Set primitive quantities
           ghl_primitive_quantities prims_orig;
-          ghl_initialize_primitives(xrho, xprs, xeps,
-                                    vx, vy, vz,
-                                    Bx, By, Bz,
-                                    xent, xye, xtemp,
-                                    &prims_orig);
-          ghl_error_codes_t error = ghl_limit_v_and_compute_u0(params, &metric_adm, &prims_orig, &diagnostics.speed_limited);
+          ghl_initialize_primitives(
+                xrho, xprs, xeps, vx, vy, vz, Bx, By, Bz, xent, xye, xtemp, &prims_orig);
+          ghl_error_codes_t error = ghl_limit_v_and_compute_u0(
+                params, &metric_adm, &prims_orig, &diagnostics.speed_limited);
           ghl_abort_if_error(error);
 
           // Set prim guesses
@@ -898,18 +901,22 @@ void generate_test_data(
           // Compute conserved variables and Tmunu
           ghl_conservative_quantities cons;
           __attribute__((unused)) ghl_stress_energy dummy;
-          ghl_compute_conservs_and_Tmunu(&metric_adm, &metric_aux, &prims_orig, &cons, &dummy);
+          ghl_compute_conservs_and_Tmunu(
+                &metric_adm, &metric_aux, &prims_orig, &cons, &dummy);
 
           // Undensitize the conserved variables
           ghl_conservative_quantities cons_undens;
           ghl_undensitize_conservatives(metric_adm.sqrt_detgamma, &cons, &cons_undens);
 
           // Now perform the con2prim
-          if( ghl_con2prim_tabulated_multi_method(params, eos, &metric_adm, &metric_aux, &cons_undens, &prims, &diagnostics) )
+          if(ghl_con2prim_tabulated_multi_method(
+                   params, eos, &metric_adm, &metric_aux, &cons_undens, &prims,
+                   &diagnostics)) {
             ghl_error("Con2Prim failed\n");
+          }
 
           // Write input and output primitives
-          if( !perturb ) {
+          if(!perturb) {
             fwrite(&prims_orig, sizeof(ghl_primitive_quantities), 1, fp);
           }
           fwrite(&prims, sizeof(ghl_primitive_quantities), 1, fp);
@@ -921,8 +928,8 @@ void generate_test_data(
 }
 
 void run_unit_test(
-    const ghl_parameters *restrict params,
-    const ghl_eos_parameters *restrict eos ) {
+      const ghl_parameters *restrict params,
+      const ghl_eos_parameters *restrict eos) {
 
   const char *routine = ghl_get_con2prim_routine_name(params->main_routine);
   ghl_info("Beginning unit test for %s\n", routine);
@@ -930,7 +937,7 @@ void run_unit_test(
   int total_main_routine_successes = 0;
   bool sticky_speed_limited_checked = false;
   bool speed_limit_checked = false;
-  for(int vars_key=0;vars_key<=1;vars_key++) {
+  for(int vars_key = 0; vars_key <= 1; vars_key++) {
 
     const char *vars_string = vars_key ? "Pmag_vs_Wm1" : "rho_vs_T";
     ghl_info("  Running test %s\n", vars_string);
@@ -960,26 +967,24 @@ void run_unit_test(
 
     const int npoints = n1;
     ghl_metric_quantities metric_adm;
-    ghl_initialize_metric(1, 0, 0, 0,
-                          1, 0, 0,
-                          1, 0, 1,
-                          &metric_adm);
+    ghl_initialize_metric(1, 0, 0, 0, 1, 0, 0, 1, 0, 1, &metric_adm);
 
     ghl_ADM_aux_quantities metric_aux;
     ghl_compute_ADM_auxiliaries(&metric_adm, &metric_aux);
 
     int main_routine_successes = 0;
-    int backup_successes       = 0;
-    for(int i=0;i<npoints;i++) {
-      for(int j=0;j<npoints;j++) {
+    int backup_successes = 0;
+    for(int i = 0; i < npoints; i++) {
+      for(int j = 0; j < npoints; j++) {
 
         ghl_con2prim_diagnostics diagnostics;
         ghl_initialize_diagnostics(&diagnostics);
 
         // Read input primitives from unperturbed data file
         ghl_primitive_quantities prims;
-        if( fread(&prims, sizeof(ghl_primitive_quantities), 1, fp_unpert) != 1 )
+        if(fread(&prims, sizeof(ghl_primitive_quantities), 1, fp_unpert) != 1) {
           ghl_error("Failed to read input primitives from file\n");
+        }
         const ghl_primitive_quantities initial_prims = prims;
 
         // Compute conserved variables and Tmunu
@@ -995,9 +1000,8 @@ void run_unit_test(
         }
 
         // Now perform the con2prim
-        ghl_error_codes_t err = ghl_con2prim_tabulated_multi_method(params, eos,
-                                                                    &metric_adm, &metric_aux,
-                                                                    &cons_undens, &prims, &diagnostics);
+        ghl_error_codes_t err = ghl_con2prim_tabulated_multi_method(
+              params, eos, &metric_adm, &metric_aux, &cons_undens, &prims, &diagnostics);
         if(err != ghl_success) {
           ghl_warn("Con2Prim failed for routine %s\n", routine);
           ghl_abort_if_error(err);
@@ -1099,10 +1103,10 @@ void run_unit_test(
 
         // Read unperturbed and perturbed results from file
         ghl_primitive_quantities prims_trusted, prims_pert;
-        if( fread(&prims_trusted, sizeof(ghl_primitive_quantities), 1, fp_unpert) != 1 ) {
+        if(fread(&prims_trusted, sizeof(ghl_primitive_quantities), 1, fp_unpert) != 1) {
           ghl_error("Failed to read trusted primitives from file\n");
         }
-        if( fread(&prims_pert   , sizeof(ghl_primitive_quantities), 1, fp_pert) != 1 ) {
+        if(fread(&prims_pert, sizeof(ghl_primitive_quantities), 1, fp_pert) != 1) {
           ghl_error("Failed to read perturbed primitives from file\n");
         }
         // The files hold some wrong roots of the former entropy equation and the
@@ -1112,16 +1116,14 @@ void run_unit_test(
           prims_trusted = prims_pert = initial_prims;
         }
 
-#define CHECK_WITH_TOLS(q_)                                              \
-  if(ghl_pert_test_fail_with_tolerance(prims_trusted.q_,                 \
-                                       prims.q_,                         \
-                                       prims_pert.q_,                    \
-                                       rtol, atol)) {                    \
-    ghl_info("%s exceeds error tolerance: %.15e %.15e %.15e -> %e %e\n", \
-             #q_, prims_trusted.q_, prims_pert.q_, prims.q_,             \
-             fabs(prims_trusted.q_ - prims.q_),                          \
-             fabs(1.0 - prims.q_ / prims_trusted.q_));                   \
-    failed = true;                                                       \
+#define CHECK_WITH_TOLS(q_)                                                             \
+  if(ghl_pert_test_fail_with_tolerance(                                                 \
+           prims_trusted.q_, prims.q_, prims_pert.q_, rtol, atol)) {                    \
+    ghl_info(                                                                           \
+          "%s exceeds error tolerance: %.15e %.15e %.15e -> %e %e\n", #q_,              \
+          prims_trusted.q_, prims_pert.q_, prims.q_, fabs(prims_trusted.q_ - prims.q_), \
+          fabs(1.0 - prims.q_ / prims_trusted.q_));                                     \
+    failed = true;                                                                      \
   }
         // Validate results
         double atol = 2e-7;
@@ -1145,14 +1147,17 @@ void run_unit_test(
         CHECK_WITH_TOLS(temperature);
         CHECK_WITH_TOLS(eps);
         if(failed) {
-          ghl_error("%s Con2Prim test failed: %e %e %e\n", routine,
-                    prims_trusted.rho, prims_trusted.Y_e, prims_trusted.temperature);
+          ghl_error(
+                "%s Con2Prim test failed: %e %e %e\n", routine, prims_trusted.rho,
+                prims_trusted.Y_e, prims_trusted.temperature);
         }
       }
     }
     total_main_routine_successes += main_routine_successes;
     if(params->backup_routine[0] == ghl_con2prim_id_None && backup_successes != 0) {
-      ghl_error("%s unexpectedly reported a backup routine in test %s\n", routine, vars_string);
+      ghl_error(
+            "%s unexpectedly reported a backup routine in test %s\n", routine,
+            vars_string);
     }
     const double total_points = npoints * npoints;
     const double failure_rate = 100.0 * (1.0 - main_routine_successes / total_points);
@@ -1224,8 +1229,8 @@ static void check_failed_wrappers_leave_routine_unset(
   for(int i = 0; i < 2; i++) {
     CHECK_FAILED_WRAPPER(
           "Noble2D", ghl_tabulated_Noble2D(
-                           params, &bounded_eos, &metric_adm, &metric_aux,
-                           &hot_cons[i], &prims, &diagnostics));
+                           params, &bounded_eos, &metric_adm, &metric_aux, &hot_cons[i],
+                           &prims, &diagnostics));
   }
   CHECK_FAILED_WRAPPER(
         "Palenzuela1D", ghl_tabulated_Palenzuela1D_energy(
@@ -1353,61 +1358,49 @@ int main(int argc, char **argv) {
   }
 
   const char *tablepath = argv[1];
-  const int test_key    = atoi(argv[2]);
+  const int test_key = atoi(argv[2]);
 
   // This section sets up the initial parameters that would normally
   // be provided by the simulation.
-  const ghl_con2prim_id_t None               = ghl_con2prim_id_None;
-  const ghl_con2prim_id_t main_routine       = None;
-  const ghl_con2prim_id_t backup_routines[3] = {None,None,None};
-  const ghl_eos_table_t table_type           = ghl_eos_table_stellarcollapse;
-  const bool calc_prims_guess                = true;
-  const bool evolve_entropy                  = false;
-  const bool evolve_temperature              = true;
-  const bool clean_sound_speed               = false;
-  const bool enable_neural_net_c2p           = (test_key != 0);
-  const double Psi6threshold                 = 1e100; // Taken from magnetizedTOV.par
-  const double Lorenz_damping_factor         = 0.0;
+  const ghl_con2prim_id_t None = ghl_con2prim_id_None;
+  const ghl_con2prim_id_t main_routine = None;
+  const ghl_con2prim_id_t backup_routines[3] = { None, None, None };
+  const ghl_eos_table_t table_type = ghl_eos_table_stellarcollapse;
+  const bool calc_prims_guess = true;
+  const bool evolve_entropy = false;
+  const bool evolve_temperature = true;
+  const bool clean_sound_speed = false;
+  const bool enable_neural_net_c2p = (test_key != 0);
+  const double Psi6threshold = 1e100; // Taken from magnetizedTOV.par
+  const double Lorenz_damping_factor = 0.0;
 
-  const double W_max     = 100.0; //IGM default: 10
+  const double W_max = 100.0; // IGM default: 10
   const double rho_b_atm = 1e-12;
   const double rho_b_min = rho_b_atm;
-  const double rho_b_max = 1e300; //IGM default
-  const double Y_e_atm   = 0.5;
-  const double Y_e_min   = 0.05;
-  const double Y_e_max   = Y_e_atm;
-  const double T_atm     = 1e-2;
-  const double T_min     = T_atm;
-  const double T_max     = 1e2;
+  const double rho_b_max = 1e300; // IGM default
+  const double Y_e_atm = 0.5;
+  const double Y_e_min = 0.05;
+  const double Y_e_max = Y_e_atm;
+  const double T_atm = 1e-2;
+  const double T_min = T_atm;
+  const double T_max = 1e2;
 
   // Here, we initialize the structs that are (usually) static during
   // a simulation.
   ghl_parameters params = { 0 };
   ghl_initialize_params(
-        main_routine,
-        backup_routines,
-        evolve_entropy,
-        evolve_temperature,
-        calc_prims_guess,
-        Psi6threshold,
-        W_max,
-        Lorenz_damping_factor,
-        &params);
+        main_routine, backup_routines, evolve_entropy, evolve_temperature,
+        calc_prims_guess, Psi6threshold, W_max, Lorenz_damping_factor, &params);
 
   ghl_eos_parameters eos = { 0 };
   ghl_initialize_eos_functions(ghl_eos_tabulated);
   ghl_error_codes_t error = ghl_initialize_tabulated_eos(
-        tablepath,
-        table_type,
-        clean_sound_speed,
-        enable_neural_net_c2p,
-        rho_b_atm, rho_b_min, rho_b_max,
-        Y_e_atm, Y_e_min, Y_e_max,
-        T_atm, T_min, T_max, &eos);
+        tablepath, table_type, clean_sound_speed, enable_neural_net_c2p, rho_b_atm,
+        rho_b_min, rho_b_max, Y_e_atm, Y_e_min, Y_e_max, T_atm, T_min, T_max, &eos);
   ghl_abort_if_error(error);
-  eos.root_finding_precision=1e-10;
+  eos.root_finding_precision = 1e-10;
 
-  if( test_key ) {
+  if(test_key) {
     test_Newman_history_bounds();
     check_tabulated_Noble_failure_guards(&params, &eos);
     check_tabulated_Noble_finalization_guards(&params, &eos);
@@ -1421,11 +1414,14 @@ int main(int argc, char **argv) {
       eos.enable_neural_net_c2p = nn_guess_enabled;
       params.backup_routine[0] = ghl_con2prim_id_None;
 
-      ghl_info("Running tabulated C2P tests with neural-network guesses %s\n",
-               nn_guess_enabled ? "enabled" : "disabled");
+      ghl_info(
+            "Running tabulated C2P tests with neural-network guesses %s\n",
+            nn_guess_enabled ? "enabled" : "disabled");
 
-      params.main_routine = ghl_con2prim_id_Palenzuela1D;         run_unit_test(&params, &eos);
-      params.main_routine = ghl_con2prim_id_Newman1D_entropy;     run_unit_test(&params, &eos);
+      params.main_routine = ghl_con2prim_id_Palenzuela1D;
+      run_unit_test(&params, &eos);
+      params.main_routine = ghl_con2prim_id_Newman1D_entropy;
+      run_unit_test(&params, &eos);
       params.evolve_temp = false; // prescribed T must be kept
       params.main_routine = ghl_con2prim_id_Palenzuela1D_entropy;
       run_unit_test(&params, &eos);
@@ -1433,9 +1429,12 @@ int main(int argc, char **argv) {
       // The routines below fail for high temperatures/magnetizations.
       // We use the standard Palenzuela routine as a backup.
       params.backup_routine[0] = ghl_con2prim_id_Palenzuela1D;
-      params.main_routine = ghl_con2prim_id_Newman1D;             run_unit_test(&params, &eos);
-      params.main_routine = ghl_con2prim_id_Palenzuela1D_entropy; run_unit_test(&params, &eos);
-      params.main_routine = ghl_con2prim_id_Noble2D;              run_unit_test(&params, &eos);
+      params.main_routine = ghl_con2prim_id_Newman1D;
+      run_unit_test(&params, &eos);
+      params.main_routine = ghl_con2prim_id_Palenzuela1D_entropy;
+      run_unit_test(&params, &eos);
+      params.main_routine = ghl_con2prim_id_Noble2D;
+      run_unit_test(&params, &eos);
       if(nn_guess_enabled && observed_nn_retries == 0) {
         ghl_error("NN-enabled tabulated suite never exercised an NN retry\n");
       }
@@ -1451,14 +1450,19 @@ int main(int argc, char **argv) {
   }
   else {
     eos.enable_neural_net_c2p = false;
-    params.main_routine = ghl_con2prim_id_Palenzuela1D;         generate_test_data(&params, &eos);
-    params.main_routine = ghl_con2prim_id_Newman1D_entropy;     generate_test_data(&params, &eos);
+    params.main_routine = ghl_con2prim_id_Palenzuela1D;
+    generate_test_data(&params, &eos);
+    params.main_routine = ghl_con2prim_id_Newman1D_entropy;
+    generate_test_data(&params, &eos);
     // The routines below fail for high temperatures/magnetizations.
     // We use the standard Palenzuela routine as a backup.
     params.backup_routine[0] = ghl_con2prim_id_Palenzuela1D;
-    params.main_routine = ghl_con2prim_id_Newman1D;             generate_test_data(&params, &eos);
-    params.main_routine = ghl_con2prim_id_Palenzuela1D_entropy; generate_test_data(&params, &eos);
-    params.main_routine = ghl_con2prim_id_Noble2D;              generate_test_data(&params, &eos);
+    params.main_routine = ghl_con2prim_id_Newman1D;
+    generate_test_data(&params, &eos);
+    params.main_routine = ghl_con2prim_id_Palenzuela1D_entropy;
+    generate_test_data(&params, &eos);
+    params.main_routine = ghl_con2prim_id_Noble2D;
+    generate_test_data(&params, &eos);
   }
 
   ghl_tabulated_free_memory(&eos);

@@ -1,5 +1,5 @@
-#include "ghl_nrpyeos_tabulated.h"
 #include "NRPyEOS_tabulated_helpers.h"
+#include "ghl_nrpyeos_tabulated.h"
 
 /*
  * Find log(T) at which 1 + eps + P/rho, with the interpolated P and eps, equals h.
@@ -94,13 +94,15 @@ ghl_error_codes_t NRPyEOS_from_rho_Ye_aux_find_T_and_interpolate_n_quantities(
 
   // This function will interpolate n table quantities from
   // (rho,Ye,aux). It replaces EOS_Omni calls with keytemp != 1
-  if(n > NRPyEOS_ntablekeys)
+  if(n > NRPyEOS_ntablekeys) {
     return ghl_error_exceed_table_vars;
+  }
 
   // Check table bounds for input variables
   ghl_error_codes_t error = NRPyEOS_checkbounds_kt0_noTcheck(eos, rho, Y_e);
-  if(error)
+  if(error) {
     return error;
+  }
 
   // First step is to recover the temperature. The variable
   // tablevar_in is the one used in the temperature recovery.
@@ -117,17 +119,18 @@ ghl_error_codes_t NRPyEOS_from_rho_Ye_aux_find_T_and_interpolate_n_quantities(
     // Compute eps+eps0
     aux += eos->energy_shift;
     // At this point, aux *must* be positive. If not, error out.
-    if(aux < 0.0)
+    if(aux < 0.0) {
       return ghl_error_table_neg_energy;
+    }
 
     // Compute log(eps+eps0)
     aux = log(aux);
   }
 
   // Now compute the temperature
-  const double lr  = log(rho);
+  const double lr = log(rho);
   const double lt0 = log(*T);
-  double lt        = 0.0;
+  double lt = 0.0;
   if(tablevar_in_key == NRPyEOS_enthalpy_key) {
     // exp(log(h)) is NaN for h < 0, which returns an error.
     error = NRPyEOS_findtemp_from_h(eos, lr, lt0, Y_e, exp(aux), prec, &lt);
@@ -136,8 +139,9 @@ ghl_error_codes_t NRPyEOS_from_rho_Ye_aux_find_T_and_interpolate_n_quantities(
     error = NRPyEOS_findtemp_from_any(
           eos, tablevar_in_key, lr, lt0, Y_e, aux, prec, &lt);
   }
-  if(error)
+  if(error) {
     return error;
+  }
 
   // Now set the temperature
   *T = exp(lt);
