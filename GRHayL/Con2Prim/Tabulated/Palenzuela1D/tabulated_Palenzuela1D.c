@@ -108,12 +108,14 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D(
     // At xfar, W = 1 and rho = D, where h is largest for a given entropy.
     double W;
     compute_rho_P_eps_T_W(xfar, params, eos, cons_undens, &fparams, prims, &W);
-    const double h_max = 1 + prims->eps + prims->press / prims->rho;
-    lower_xup(&fparams, h_max, 1e-3, &xup);
-    if(params->evolve_temp && !fparams.eos_error) {
-      // At a given entropy h W grows with W if sound is slower than light: h W >= h(D).
-      // If the table has no T for this entropy at rho = D, h_max is not h(D).
-      xnear = fmax(xlow, (1 - 1e-3) * h_max);
+    // If the table has no T for this entropy at rho = D, P and eps are not set.
+    if(!fparams.eos_error) {
+      const double h_max = 1 + prims->eps + prims->press / prims->rho;
+      lower_xup(&fparams, h_max, 1e-3, &xup);
+      if(params->evolve_temp) {
+        // If sound is slower than light, h W grows with W at a given entropy.
+        xnear = fmax(xlow, (1 - 1e-3) * h_max);
+      }
     }
   }
 

@@ -1427,7 +1427,8 @@ int main(int argc, char **argv) {
       params.main_routine = ghl_con2prim_id_Palenzuela1D;         run_unit_test(&params, &eos);
       params.main_routine = ghl_con2prim_id_Newman1D_entropy;     run_unit_test(&params, &eos);
       params.evolve_temp = false; // prescribed T must be kept
-      params.main_routine = ghl_con2prim_id_Palenzuela1D_entropy; run_unit_test(&params, &eos);
+      params.main_routine = ghl_con2prim_id_Palenzuela1D_entropy;
+      run_unit_test(&params, &eos);
       params.evolve_temp = true;
       // The routines below fail for high temperatures/magnetizations.
       // We use the standard Palenzuela routine as a backup.

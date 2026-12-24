@@ -102,10 +102,20 @@ ghl_error_codes_t ghl_hybrid_Palenzuela1D(
     xlow = lower_bound_x(params, &fparams, 1);
   }
   if(!use_tau) {
-    // At this xup, W = 1 and rho = D, where h is largest for a given entropy.
+    // At this xup, W = 1 and rho = D, where h is largest for a given entropy, except on
+    // the cold-pressure floor outside [rho_min, rho_max]. There P/rho exceeds P_cold/rho
+    // at rho = D by at most this factor, because W^2 <= 1 + r.
     double W;
     compute_rho_P_eps_W(xup, params, eos, cons_undens, &fparams, prims, &W);
-    const double h_max = 1 + prims->eps + prims->press / prims->rho;
+    double h_max = 1 + prims->eps + prims->press / prims->rho;
+    const double floor_factor
+          = fmax(1, prims->rho / eos->rho_max)
+            * fmax(1, sqrt(1 + fparams.r) * eos->rho_min / prims->rho);
+    if(floor_factor > 1) {
+      double P_cold, eps_cold;
+      ghl_hybrid_compute_P_cold_and_eps_cold(eos, prims->rho, &P_cold, &eps_cold);
+      h_max = fmax(h_max, 1 + eps_cold + floor_factor * P_cold / prims->rho);
+    }
     lower_xup(&fparams, h_max, 1e-10, &xup);
   }
 
