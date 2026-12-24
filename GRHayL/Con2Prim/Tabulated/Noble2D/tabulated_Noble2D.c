@@ -1,74 +1,6 @@
 #include "../../utils_Noble.h"
 #include "ghl_nrpyeos_tabulated.h"
 
-#include <float.h>
-
-/**
- * @ingroup c2p_internal
- * @brief Finds enthalpy bounds over temperature at fixed table coordinates.
- */
-static ghl_error_codes_t get_min_max(
-      const int nx,
-      const int ny,
-      const int nz,
-      const double *restrict x_arr,
-      const double *restrict y_arr,
-      const double *restrict f_arr,
-      const double x,
-      const double y,
-      double *restrict f_min,
-      double *restrict f_max) {
-
-  if(!isfinite(x) || !isfinite(y) || x < x_arr[0] || x > x_arr[nx - 1] || y < y_arr[0]
-     || y > y_arr[ny - 1]) {
-    return ghl_error_table_bisection;
-  }
-
-  const double dx = x_arr[1] - x_arr[0];
-  const double dy = y_arr[1] - y_arr[0];
-
-  const int ix = ghl_iclamp((x - x_arr[0]) / dx, 0, nx - 2);
-  const int iy = ghl_iclamp((y - y_arr[0]) / dy, 0, ny - 2);
-
-  const double tx = (x - x_arr[ix]) / dx;
-  const double ty = (y - y_arr[iy]) / dy;
-
-  const double w00 = (1.0 - tx) * (1.0 - ty);
-  const double w10 = tx * (1.0 - ty);
-  const double w01 = (1.0 - tx) * ty;
-  const double w11 = tx * ty;
-
-  double min = +DBL_MAX;
-  double max = -DBL_MAX;
-
-  for(int iz = 0; iz < nz; iz++) {
-#define GHL_IDX3D(ix, iy, iz) ((ix) + nx * ((iz) + nz * (iy)))
-    const int i00 = GHL_IDX3D(ix + 0, iy + 0, iz);
-    const int i01 = GHL_IDX3D(ix + 0, iy + 1, iz);
-    const int i10 = GHL_IDX3D(ix + 1, iy + 0, iz);
-    const int i11 = GHL_IDX3D(ix + 1, iy + 1, iz);
-#undef GHL_IDX3D
-
-    const double f
-          = w00 * f_arr[i00] + w10 * f_arr[i10] + w01 * f_arr[i01] + w11 * f_arr[i11];
-
-    if(!isfinite(f)) {
-      return ghl_error_table_bisection;
-    }
-    if(f < min) {
-      min = f;
-    }
-    if(f > max) {
-      max = f;
-    }
-  }
-
-  *f_min = min;
-  *f_max = max;
-
-  return ghl_success;
-}
-
 /**
  * @ingroup c2p_internal
  * @brief Bounds a finite state for tabulated enthalpy inversion.
@@ -86,30 +18,6 @@ static ghl_error_codes_t enforce_bounds_rho_Ye_h(
 
   *rho = ghl_clamp(*rho, eos->rho_min, eos->rho_max);
   *Y_e = ghl_clamp(*Y_e, eos->Y_e_min, eos->Y_e_max);
-
-  // Runtime density bounds lie inside the table. Correct log(exp(endpoint))
-  // roundoff in table coordinates before the strict interpolation range check.
-  const double logrho = log(*rho);
-  if(!isfinite(logrho)) {
-    return ghl_error_table_bisection;
-  }
-  const double bounded_logrho
-        = ghl_clamp(logrho, eos->table_logrho[0], eos->table_logrho[eos->N_rho - 1]);
-  double logh_min = 0.0;
-  double logh_max = 0.0;
-  const ghl_error_codes_t error = get_min_max(
-        eos->N_rho, eos->N_Ye, eos->N_T, eos->table_logrho, eos->table_Y_e,
-        eos->table_logh, bounded_logrho, *Y_e, &logh_min, &logh_max);
-  if(error != ghl_success) {
-    return error;
-  }
-
-  const double h_min = exp(logh_min);
-  const double h_max = exp(logh_max);
-  if(!isfinite(h_min) || !isfinite(h_max) || h_min <= 0.0) {
-    return ghl_error_table_bisection;
-  }
-  *h = ghl_clamp(*h, h_min, h_max);
   return ghl_success;
 }
 
@@ -180,6 +88,28 @@ static ghl_error_codes_t tabulated_initialize_Noble(
 
 /**
  * @ingroup c2p_internal
+ * @brief Keeps a tabulated Noble trial step below the speed of light.
+ * @details A trial v^2 >= 1 is replaced by v^2 from the momentum equation at the new Z.
+ * If that also reaches 1, v^2 goes halfway from its old value to 1, which doubles W^2.
+ * The ceiling 1 - 1e-15 of ghl_validate_2D, W = 3e7, can put D/W below the table.
+ */
+static void tabulated_validate_2D(
+      const harm_aux_vars_struct *restrict harm_aux,
+      const double dx[2],
+      const double x_old[2],
+      double x[2]) {
+
+  if(x[1] >= 1.0) {
+    x[1] = ghl_vsq_calc(harm_aux, fabs(x[0]));
+    if(x[1] >= 1.0) {
+      x[1] = 0.5 * (1.0 + x_old[1]);
+    }
+  }
+  ghl_validate_2D(harm_aux, dx, x_old, x);
+}
+
+/**
+ * @ingroup c2p_internal
  * @brief Evaluates the tabulated Noble residual and Newton step.
  */
 static void tabulated_func_2D(
@@ -218,8 +148,17 @@ static void tabulated_func_2D(
   double dPdrho = 0.0;
   double dPdeps = 0.0;
   double T = harm_aux->temp_guess;
-  const ghl_error_codes_t error = ghl_tabulated_compute_P_eps_dPdrho_dPdeps_T_from_h(
+  ghl_error_codes_t error = ghl_tabulated_compute_P_eps_dPdrho_dPdeps_T_from_h(
         eos, rho, Y_e, h, &press, &eps, &dPdrho, &dPdeps, &T);
+  if(error == ghl_error_table_bisection) {
+    // A trial h above the table uses the highest temperature. A larger T marks it, so
+    // that a solution there is rejected. dP/drho = P/rho only steers the next step.
+    T = 2.0 * eos->table_T_max;
+    error = ghl_tabulated_compute_P_eps_from_T(
+          eos, rho, Y_e, eos->table_T_max, &press, &eps);
+    dPdrho = press / rho;
+    dPdeps = 0.0;
+  }
 
   if(error != ghl_success) {
     harm_aux->error = error;
@@ -255,6 +194,11 @@ static void tabulated_func_2D(
   const double t35 = t25 * t3
                      + (harm_aux->Bsq - 2.0 * dPdvsq)
                              * (harm_aux->QdotBsq + vsq * Z * Z * Z) * t9 * t23;
+  // A zero 1 + dPdeps/rho also makes t35 nonfinite.
+  if(!isfinite(t35) || t35 == 0.0) {
+    harm_aux->error = ghl_error_c2p_singular;
+    return;
+  }
   const double t36 = 1.0 / t35;
   const double t40 = (vsq + t24) * t3;
 
@@ -333,6 +277,13 @@ static ghl_error_codes_t tabulated_finalize_Noble(
   if(error != ghl_success) {
     return error;
   }
+  if(speed_limited || prims->rho != harm_aux->D / W) {
+    // The speed limit raises h, and a density bound changes the range of h in the
+    // table. Limit h to its value at the highest table temperature.
+    ghl_tabulated_compute_P_eps_from_T(
+          eos, prims->rho, prims->Y_e, eos->table_T_max, &press, &eps);
+    h = fmin(h, 1.0 + eps + press / prims->rho);
+  }
   error = ghl_tabulated_compute_P_eps_S_T_from_h(
         eos, prims->rho, prims->Y_e, h, &press, &eps, &S, &T);
   if(error != ghl_success || !isfinite(press) || !isfinite(eps) || !isfinite(S)
@@ -371,9 +322,11 @@ static ghl_error_codes_t tabulated_finalize_Noble(
  * @brief Recovers tabulated-EOS primitives with the two-dimensional Noble solver.
  *
  * @details Solves for \f$ Z = \rho h W^2 \f$ and the squared Valencia velocity.
- * After speed limiting, thermodynamics use the final Lorentz factor. Density,
- * composition, and enthalpy obey the EOS bounds; temperature also obeys the
- * runtime bounds. Invalid numerical states return errors for caller fallback.
+ * A solution whose enthalpy lies above the table is an error. After speed limiting,
+ * thermodynamics use the final Lorentz factor. If the speed or the density was
+ * limited, enthalpy is limited to its value at the highest table temperature. Density
+ * and composition obey the EOS bounds; temperature also obeys the runtime bounds.
+ * Invalid numerical states return errors for caller fallback.
  * Nonfinite velocity or temperature guesses are rejected before bounding:
  * the shared clamp would otherwise silently replace NaN with a finite bound.
  *
@@ -408,9 +361,14 @@ ghl_error_codes_t ghl_tabulated_Noble2D(
   }
 
   const ghl_error_codes_t retval = ghl_general_newton_raphson(
-        eos, &harm_aux, 2, 0.0, gnr_out, ghl_validate_2D, tabulated_func_2D);
+        eos, &harm_aux, 2, 0.0, gnr_out, tabulated_validate_2D, tabulated_func_2D);
   if(retval != ghl_success) {
     return retval;
+  }
+  // No table temperature gives this solution's h. Check this before a density bound,
+  // which can put the same h inside the table.
+  if(harm_aux.temp_guess > eos->table_T_max) {
+    return ghl_error_table_bisection;
   }
 
   // The final residual evaluation already checked finite Z > 0 and 0 <= vsq < 1.

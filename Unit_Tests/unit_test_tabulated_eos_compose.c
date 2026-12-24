@@ -289,7 +289,7 @@ static void check_inverses(
   recovered_T = initial_T;
   recovered_P = recovered_eps = recovered_S = NAN;
   err = ghl_tabulated_compute_P_eps_S_T_from_h(
-        eos, rho, Y_e, stored_h, &recovered_P, &recovered_eps, &recovered_S,
+        eos, rho, Y_e, physical_h, &recovered_P, &recovered_eps, &recovered_S,
         &recovered_T);
   ghl_abort_if_error(err);
   check_close("enthalpy inverse temperature", T, recovered_T, 2.0e-9, 2.0e-12);

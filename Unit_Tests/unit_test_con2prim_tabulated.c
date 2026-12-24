@@ -114,9 +114,8 @@ static void check_Noble_and_fixed_temperature_Palenzuela(
     }
     if(test < 2) {
       const double expected_h = unlimited_Z / (D * W);
-      // The table interpolates h separately from log(P) and log(eps+shift),
-      // so recombining returned P/eps need not reproduce the inversion input.
-      // Capture the actual target without replacing the real EOS lookup.
+      // Capture the enthalpy passed to the final table inversion without
+      // replacing the real EOS lookup.
       // Allow 100 times the 1e-12 Newton tolerance when deriving h via Z and W.
       if(!isfinite(final_Noble_enthalpy)
          || fabs(final_Noble_enthalpy - expected_h) > 1e-10 * fabs(expected_h)) {
@@ -226,7 +225,8 @@ static void check_tabulated_Noble_failure_guards(
     enthalpy_EOS_failure,
     zero_density,
     negative_density,
-    nonfinite_density
+    nonfinite_density,
+    singular_EOS_derivative
   };
   const struct {
     const char *name;
@@ -246,6 +246,7 @@ static void check_tabulated_Noble_failure_guards(
     { "zero conserved density", ghl_error_neg_rho, false, false },
     { "negative conserved density", ghl_error_neg_rho, false, false },
     { "nonfinite conserved density", ghl_error_neg_rho, false, false },
+    { "singular EOS derivative", ghl_error_c2p_singular, true, true },
   };
 
   for(size_t test = 0; test < sizeof(cases) / sizeof(cases[0]); ++test) {
@@ -302,6 +303,9 @@ static void check_tabulated_Noble_failure_guards(
         break;
       case nonfinite_density:
         cons.rho = NAN;
+        break;
+      case singular_EOS_derivative:
+        Noble_guard_dPdeps = -D; // 1 + dPdeps/rho = 0
         break;
     }
     Noble_guard_initial_called = false;
@@ -393,11 +397,6 @@ static void check_tabulated_Noble_finalization_guards(
         = ghl_tabulated_compute_P_eps_S_from_T;
 
   enum {
-    invalid_table_coordinate,
-    nonfinite_table_enthalpy,
-    overflowing_table_enthalpy,
-    underflowing_table_enthalpy,
-    zero_density_bound,
     invalid_inverse_lapse,
     excessive_Z,
     overflowing_limited_enthalpy,
@@ -416,11 +415,6 @@ static void check_tabulated_Noble_finalization_guards(
     ghl_error_codes_t error;
     bool final_called, runtime_called;
   } cases[] = {
-    { "table coordinate outside bounds", ghl_error_table_bisection, false, false },
-    { "nonfinite table enthalpy", ghl_error_table_bisection, false, false },
-    { "overflowing table enthalpy", ghl_error_table_bisection, false, false },
-    { "underflowing table enthalpy", ghl_error_table_bisection, false, false },
-    { "zero runtime density bound", ghl_error_table_bisection, false, false },
     { "invalid inverse lapse", ghl_error_invalid_utsq, false, false },
     { "excessive Z", ghl_error_invalid_Z, false, false },
     { "overflowing speed-limited enthalpy", ghl_error_table_bisection, false, false },
@@ -444,17 +438,8 @@ static void check_tabulated_Noble_finalization_guards(
     ghl_ADM_aux_quantities metric_aux;
     ghl_compute_ADM_auxiliaries(&metric, &metric_aux);
 
-    // A small, local constant-enthalpy table is sufficient for the final bound
-    // lookup. Inject errors here without modifying the loaded replay table.
-    double logrho[2] = { log(D) - 1.0, log(D) + 1.0 };
-    double Ye[2] = { 0.0, 1.0 };
-    double logh[8] = { 0.0 };
     ghl_eos_parameters test_eos = *eos;
     ghl_parameters test_params = *params;
-    test_eos.N_rho = test_eos.N_Ye = test_eos.N_T = 2;
-    test_eos.table_logrho = logrho;
-    test_eos.table_Y_e = Ye;
-    test_eos.table_logh = logh;
     test_eos.rho_min = 0.5 * D;
     test_eos.rho_max = 2.0 * D;
     test_eos.Y_e_min = 0.0;
@@ -469,24 +454,6 @@ static void check_tabulated_Noble_finalization_guards(
     Noble_guard_final_called = Noble_guard_runtime_called = false;
 
     switch(test) {
-      case invalid_table_coordinate:
-        Ye[0] = 0.2;
-        break;
-      case nonfinite_table_enthalpy:
-      case overflowing_table_enthalpy:
-      case underflowing_table_enthalpy:
-        for(int i = 0; i < 8; ++i) {
-          logh[i] = test == nonfinite_table_enthalpy     ? NAN
-                    : test == overflowing_table_enthalpy ? 1000.0
-                                                         : -1000.0;
-        }
-        break;
-      case zero_density_bound:
-        // A finite pressure seed lets recovery reach the invalid runtime bound.
-        test_eos.rho_min = test_eos.rho_max = 0.0;
-        Noble_guard_press = 1.0;
-        cons.tau = -D;
-        break;
       case invalid_inverse_lapse:
         metric.lapseinv = 0.0;
         break;
@@ -506,8 +473,6 @@ static void check_tabulated_Noble_finalization_guards(
         test_params.inv_sq_max_Lorentz_factor = 1.0 / SQR(1.1);
         test_eos.rho_min = 1e-310;
         test_eos.rho_max = 1e-290;
-        logrho[0] = log(test_eos.rho_min);
-        logrho[1] = log(test_eos.rho_max);
         break;
       case final_EOS_failure:
         Noble_guard_final_error = ghl_error_table_min_T;
@@ -1137,9 +1102,10 @@ void run_unit_test(
         if( fread(&prims_pert   , sizeof(ghl_primitive_quantities), 1, fp_pert) != 1 ) {
           ghl_error("Failed to read perturbed primitives from file\n");
         }
-        // The file holds some wrong roots of the former entropy equation. The
-        // recovery must return the input primitives.
-        if(params->main_routine == ghl_con2prim_id_Palenzuela1D_entropy) {
+        // The files hold some wrong roots of the former entropy equation and the
+        // former Noble2D temperatures. The recovery must return the input primitives.
+        if(params->main_routine == ghl_con2prim_id_Palenzuela1D_entropy
+           || params->main_routine == ghl_con2prim_id_Noble2D) {
           prims_trusted = prims_pert = initial_prims;
         }
 
@@ -1188,6 +1154,11 @@ void run_unit_test(
     const double total_points = npoints * npoints;
     const double failure_rate = 100.0 * (1.0 - main_routine_successes / total_points);
     ghl_info("    %s failure rate: %.2f%%\n", routine, failure_rate);
+    // The backup would hide a poor Newton step.
+    if(params->main_routine == ghl_con2prim_id_Noble2D && eos->enable_neural_net_c2p
+       && backup_successes != 0) {
+      ghl_error("Noble2D needed its backup\n");
+    }
 
     fclose(fp_unpert);
     fclose(fp_pert);
@@ -1240,6 +1211,19 @@ static void check_failed_wrappers_leave_routine_unset(
         "Noble2D", ghl_tabulated_Noble2D(
                          params, eos, &metric_adm, &metric_aux, &invalid_cons, &prims,
                          &diagnostics));
+  // An energy above the table has no solution, with or without the speed limit. At
+  // this rho_max the table contains the same enthalpy.
+  ghl_eos_parameters bounded_eos = *eos;
+  bounded_eos.rho_max = 1e-10;
+  const ghl_conservative_quantities hot_cons[2]
+        = { { .rho = 1e-7, .tau = 1.0, .Y_e = 3e-8 },
+            { .rho = 1e-7, .tau = 1e3, .Y_e = 3e-8, .SD = { 999.99 } } };
+  for(int i = 0; i < 2; i++) {
+    CHECK_FAILED_WRAPPER(
+          "Noble2D", ghl_tabulated_Noble2D(
+                           params, &bounded_eos, &metric_adm, &metric_aux,
+                           &hot_cons[i], &prims, &diagnostics));
+  }
   CHECK_FAILED_WRAPPER(
         "Palenzuela1D", ghl_tabulated_Palenzuela1D_energy(
                               params, eos, &metric_adm, &metric_aux, &invalid_cons,
@@ -1314,6 +1298,19 @@ static void check_failed_wrappers_leave_routine_unset(
            &cold_params, eos, &metric_adm, &metric_aux, &cons, &cold, &d)
      != ghl_error_c2p_singular) {
     ghl_error("NaN conserved composition reached the primitive guess\n");
+  }
+
+  // Matter at 2 rho_max has an enthalpy above the table at rho_max. Noble2D must
+  // return rho_max and T_max.
+  bounded_eos.rho_max = 4e-3;
+  cold.rho = 2 * bounded_eos.rho_max;
+  ghl_abort_if_error(ghl_tabulated_compute_P_eps_from_T(
+        eos, cold.rho, cold.Y_e, cold.temperature, &cold.press, &cold.eps));
+  ghl_compute_conservs(&metric_adm, &metric_aux, &cold, &cons);
+  ghl_abort_if_error(ghl_tabulated_Noble2D(
+        params, &bounded_eos, &metric_adm, &metric_aux, &cons, &cold, &d));
+  if(cold.rho != bounded_eos.rho_max || cold.temperature != eos->T_max) {
+    ghl_error("Noble2D did not limit matter above rho_max\n");
   }
 
 #undef CHECK_FAILED_WRAPPER
