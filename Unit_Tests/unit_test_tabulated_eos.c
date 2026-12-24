@@ -443,6 +443,43 @@ int main(int argc, char **argv) {
           ghl_error("Function ghl_compute_h_and_cs2 failed: %e %e, %e %e\n", h, h_test, cs2, cs2_test);
         }
 
+        // Send this state through the calls of a GRMHD driver in flat space: speeds and HLLE fluxes with B = 0, then
+        // A_i fluxes. The velocities across the three faces are 0.1 or -1e-90, 1e-110, and 0. Where cs2 <= 0, the wave
+        // speeds are of the order of these velocities: only at the first face is their sum above 1e-100.
+        const int moving = (i + j + k)%3, left = cs2 <= 0.0 && i%2, right = cs2 <= 0.0 && !left;
+        const double v = left ? -1e-90 : 0.1, W = 1.0/sqrt(1.0 - v*v);
+        ghl_initialize_primitives(rho, P, eps, 0, 0, 0, 0, 0, 0, S, Y_e, T, &prims);
+        prims.vU[moving] = v;
+        prims.vU[(moving + 1)%3] = 1e-110;
+        prims.u0 = W;
+        ghl_primitive_quantities prims_r = prims, prims_l = prims;
+        ghl_metric_quantities metric;
+        ghl_initialize_metric(1, 0, 0, 0, 1, 0, 0, 1, 0, 1, &metric);
+        double cmin[3], cmax[3];
+        ghl_conservative_quantities flux[3];
+        ghl_calculate_characteristic_speed_dirn0(&prims_r, &prims_l, &eos, &metric, &cmin[0], &cmax[0]);
+        ghl_calculate_characteristic_speed_dirn1(&prims_r, &prims_l, &eos, &metric, &cmin[1], &cmax[1]);
+        ghl_calculate_characteristic_speed_dirn2(&prims_r, &prims_l, &eos, &metric, &cmin[2], &cmax[2]);
+        ghl_calculate_HLLE_fluxes_dirn0_tabulated_entropy(&prims_r, &prims_l, &eos, &metric, cmin[0], cmax[0], &flux[0]);
+        ghl_calculate_HLLE_fluxes_dirn1_tabulated_entropy(&prims_r, &prims_l, &eos, &metric, cmin[1], cmax[1], &flux[1]);
+        ghl_calculate_HLLE_fluxes_dirn2_tabulated_entropy(&prims_r, &prims_l, &eos, &metric, cmin[2], cmax[2], &flux[2]);
+        for(int d=0;d<3;d++) {
+          // A_d fluxes for velocities 0.2 and 0.1 and fields 1 and 2. Where cs2 <= 0, the field jumps by 2 across the
+          // last two faces, so that only the mean of both sides gives the right flux. All waves leave the first face
+          // to one side: the field differs on that side, so that only the upwind value gives the right flux.
+          const int d1 = (d + 1)%3, d2 = (d + 2)%3;
+          const int jump1 = cs2 <= 0.0 && d1 != moving, jump2 = cs2 <= 0.0 && d2 != moving;
+          const ghl_HLL_vars vars = { 1 + (jump2 || right), 1 - (jump2 || left), 2 + (jump1 || right), 2 - (jump1 || left),
+                                      cmin[d1], cmax[d1], cmin[d2], cmax[d2], 0.2, 0.2, 0.2, 0.2, 0.1, 0.1, 0.1, 0.1 };
+          const double Dv = rho*W*prims.vU[d];
+          const double flux_error = (fabs(flux[d].rho - Dv) + fabs(flux[d].tau - Dv*(h*W - 1.0)) + fabs(flux[d].Y_e - Dv*Y_e)
+                                     + fabs(flux[d].entropy - Dv*S) + fabs(flux[d].SD[d] - Dv*h*W*prims.vU[d] - P)
+                                     + fabs(flux[d].SD[d1]) + fabs(flux[d].SD[d2]))/(rho*h*W)
+                                    + fabs(ghl_HLL_flux_with_Btilde(&vars) - 0.3) + fabs(ghl_HLL_flux_with_B(3.0, &vars) - 0.9);
+          if(!(flux_error <= rtol)) // also true for NaN
+            ghl_error("Wrong flux in direction %d: rho %e, Y_e %e, T %e, cs2 %e: error %e\n", d, rho, Y_e, T, cs2, flux_error);
+        }
+
         T_interp = eos.table_T_min; cs2_interp = eps_interp = 0.0/0.0;
         ghl_tabulated_compute_eps_cs2_T_from_P(&eos, rho, Y_e, P, &eps_interp, &cs2_interp, &T_interp);
         if( ( relative_error(T  , T_interp  ) > rtol && fabs(T   - T_interp  ) > atol ) ||

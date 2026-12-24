@@ -38,6 +38,9 @@ extern "C" {
  * @ref ghl_calculate_characteristic_speed_dirn0,
  * @ref ghl_calculate_characteristic_speed_dirn1, and
  * @ref ghl_calculate_characteristic_speed_dirn2.
+ * The fluxes divide by the product of c1_min + c1_max and c2_min + c2_max. Speeds
+ * from these routines keep each sum at or above 1e-100. Speeds from other sources
+ * must also be large enough that this product does not underflow.
  */
 typedef struct ghl_HLL_vars {
   double B1r;    /**< Value of B1 on the right side */

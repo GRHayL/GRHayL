@@ -5,7 +5,7 @@
 
 ## Summary
 
-Induction coverage consists of HDF5-independent C tests (`unit_test_HLL_flux.c`, `unit_test_ET_Legacy_HLL_flux.c`, `unit_test_induction_{ccc_ADM,ccc_BSSN,vvv_ADM}.c`, `unit_test_ET_Legacy_induction_gauge_rhs.c`) supported by private `compute_*` packing helpers and `ghl_test_helpers.{c,h}` linked via `TOBJS`. Local HLL and interpolation generators call the same helpers as replay; no standalone `phitilde_rhs` test, `vvv_BSSN` test, or Flux_Source-to-Induction coupling test exists.
+Induction coverage consists of HDF5-independent C tests (`unit_test_HLL_flux.c`, `unit_test_ET_Legacy_HLL_flux.c`, `unit_test_induction_{ccc_ADM,ccc_BSSN,vvv_ADM}.c`, `unit_test_ET_Legacy_induction_gauge_rhs.c`) supported by private `compute_*` packing helpers and `ghl_test_helpers.{c,h}` linked via `TOBJS`. Local HLL and interpolation generators call the same helpers as replay; no standalone `phitilde_rhs` or `vvv_BSSN` test exists. Only the HDF5 test `unit_test_tabulated_eos.c` passes Flux_Source speeds to both HLL routines.
 
 ## Detail
 
@@ -24,7 +24,7 @@ Induction coverage consists of HDF5-independent C tests (`unit_test_HLL_flux.c`,
 
 - No standalone `ghl_calculate_phitilde_rhs`-only test (only combined BSSN ET_Legacy replay).
 - No `vvv_BSSN` declaration, helper, or test.
-- No test feeding actual `ghl_calculate_characteristic_speed_dirn*` outputs into `ghl_HLL_vars`, no zero-denominator HLL test, and no `Btilde` ET_Legacy comparison.
+- No zero-denominator HLL test and no `Btilde` ET_Legacy comparison.
 
 Evidence (descriptive behavior): `ghl_test_helpers.c`; corroboration: `unit_test_data_induction_interpolation.c`.
 
@@ -36,6 +36,7 @@ Evidence (descriptive behavior): `ghl_test_helpers.c`; corroboration: `unit_test
 - [Unit_Tests/unit_test_induction_ccc_BSSN.c](../../../Unit_Tests/unit_test_induction_ccc_BSSN.c) - cell-centered BSSN test
 - [Unit_Tests/unit_test_induction_vvv_ADM.c](../../../Unit_Tests/unit_test_induction_vvv_ADM.c) - vertex-centered ADM test + affine check
 - [Unit_Tests/unit_test_ET_Legacy_induction_gauge_rhs.c](../../../Unit_Tests/unit_test_ET_Legacy_induction_gauge_rhs.c) - ET_Legacy gauge RHS test
+- [Unit_Tests/unit_test_tabulated_eos.c](../../../Unit_Tests/unit_test_tabulated_eos.c) - Flux_Source speeds in both HLL routines
 - [Unit_Tests/ghl_test_helpers.c](../../../Unit_Tests/ghl_test_helpers.c) - shared grid-header and minimum-size validator
 - [Unit_Tests/data_gen/unit_test_data_induction_interpolation.c](../../../Unit_Tests/data_gen/unit_test_data_induction_interpolation.c) - interpolation reference generator
 - [Unit_Tests/data_gen/unit_test_data_HLL_flux.c](../../../Unit_Tests/data_gen/unit_test_data_HLL_flux.c) - HLL reference generator

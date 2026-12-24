@@ -40,6 +40,10 @@ void ghl_calculate_source_terms(
 
 /** Compute direction-0 characteristic-speed magnitudes.
  *
+ * If their sum is below 1e-100, for example for gas at rest with `cs2 = 0` and no
+ * magnetic field, both are set to 1e-100, so that HLL fluxes are the mean of the
+ * fluxes of the two states.
+ *
  * The EOS callback may update either primitive state. On failure, both speed
  * outputs are unchanged; the checked counterpart returns the callback status
  * and this legacy entry point aborts.
