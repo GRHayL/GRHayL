@@ -124,7 +124,9 @@ static ghl_error_codes_t ghl_newman_entropy(
   // z changes W likewise. h belongs to the temperature before its limits, and a speed
   // limit only lowers z_S. A limit of rho or Y_e changes h and switches the check off.
   double eps = prims->eps;
-  ghl_tabulated_compute_eps_from_T(eos, prims->rho, prims->Y_e, xtemp, &eps);
+  if(prims->temperature != xtemp) {
+    ghl_tabulated_compute_eps_from_T(eos, prims->rho, prims->Y_e, xtemp, &eps);
+  }
   const double z_S = cons_undens->rho * W * (1.0 + eps + xprs / prims->rho);
   const double dz = diagnostics->speed_limited ? z_S - z : fabs(z_S - z);
   const double v

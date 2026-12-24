@@ -19,6 +19,8 @@ A logical Con2Prim recovery proceeds from diagnostics initialization and optiona
 6. **Post-recovery limits & `u0`:** `ghl_enforce_primitive_limits_and_compute_u0` clamps EOS-specific thermodynamic bounds and runs `ghl_limit_v_and_compute_u0` only if thermodynamic updates succeed.
 7. **Recompute densitized conservatives (and `Tmunu`):** `ghl_compute_conservs` or `ghl_compute_conservs_and_Tmunu` consumes valid `prims->eps` and `prims->u0` to produce consistent densitized `cons` (and `Tmunu`).
 
+Evidence (descriptive behavior): `con2prim_multi_method.c::ghl_con2prim_tabulated_multi_method`.
+
 | Routine | Conservative input | Conservative output | Boundary note |
 | --- | --- | --- | --- |
 | `ghl_apply_conservative_limits` | Densitized `cons` (`prims->BU` only) | Mutated densitized `cons` | Updates `tau_fix` and `Stilde_fix`. (Ev: `apply_conservative_limits.c::ghl_apply_conservative_limits`) |

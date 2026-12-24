@@ -46,7 +46,7 @@ Empty or unrecognized `EOS_type` errors. Core still rejects several inputs that 
 
 Because ordinary hybrid Noble recovery can reject marginal cold-boundary states after velocity-limit finalization exposes nonpositive pressure, deployments needing those states should configure a robust backup such as `Font1D`. `enable_backup_nn_primitive_guess` is not a `ghl_con2prim_id_t` solver: it sets `enable_neural_net_c2p` on tabulated EOS initialization so `ghl_con2prim_tabulated_multi_method` can retry via `ghl_c2p_nn_guess_primitives` after main/backup failure ([Neural-Network Primitive Guess](../gems/con2prim/neural-network-primitive-guess.md)).
 
-Evidence (descriptive behavior): `initialize_and_shutdown.c::parse_C2P_routine_keyword`; corroboration: `param.ccl::enable_backup_nn_primitive_guess`.
+Evidence (descriptive behavior): `initialize_and_shutdown.c::parse_C2P_routine_keyword`; corroboration: `initialize_and_shutdown.c::GRHayLib_paramcheck` and `param.ccl::enable_backup_nn_primitive_guess`.
 
 ## Sources
 
