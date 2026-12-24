@@ -131,6 +131,9 @@ int main(int argc, char **argv) {
   ghl_initialize_hybrid_eos_functions_and_params(
         rho_b_min, rho_b_min, rho_b_max, neos, rho_ppoly, Gamma_ppoly, k_ppoly0,
         Gamma_th, &eos);
+  ghl_eos_parameters simple_eos = { 0 };
+  ghl_initialize_simple_eos_functions_and_params(
+        rho_b_min, rho_b_min, rho_b_max, 0.0, 0.0, 1e300, 4.0 / 3.0, &simple_eos);
 
   // Allocate memory for the metric data
   double *lapse = (double *)malloc(sizeof(double) * arraylength);
@@ -406,6 +409,25 @@ int main(int argc, char **argv) {
       ghl_pert_test_fail_primitives_with_cutoffs(
             params.evolve_entropy, &eos, &prims_trusted, &prims, &prims_pert, rho_cutoff,
             pressure_cutoff, eps_cutoff);
+
+      if(methods[method] != ghl_con2prim_id_Font1D) {
+        // The same rho, v^i, and B^i in a Simple EOS with P = rho^Gamma / 10
+        prims.press = 0.1 * pow(prims.rho, simple_eos.Gamma_th);
+        ghl_abort_if_error(ghl_enforce_primitive_limits_and_compute_u0(
+              &params, &simple_eos, &metric_adm, &prims, &diagnostics.speed_limited));
+        ghl_compute_conservs(&metric_adm, &metric_aux, &prims, &cons);
+        ghl_undensitize_conservatives(metric_adm.sqrt_detgamma, &cons, &cons_undens);
+        ghl_abort_if_error(ghl_con2prim_multi_method(
+              &params, &simple_eos, &metric_adm, &metric_aux, &cons_undens, &prims,
+              &diagnostics));
+        // Compute eps from the recovered P, so that the check detects a wrong P
+        ghl_abort_if_error(ghl_enforce_primitive_limits_and_compute_u0(
+              &params, &simple_eos, &metric_adm, &prims, &diagnostics.speed_limited));
+        if(Noble_reconservation_fails(
+                 &params, &metric_adm, &metric_aux, &cons_undens, &prims)) {
+          ghl_error("Simple EOS recovery changed the state at point %d\n", i);
+        }
+      }
     }
     if(fcnt != expected_fcnt) {
       ghl_error(
