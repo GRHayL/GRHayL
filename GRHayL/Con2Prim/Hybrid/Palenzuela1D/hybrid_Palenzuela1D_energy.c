@@ -6,7 +6,7 @@
  * @author Leo Werneck
  *
  * Derives specific internal energy from conservative energy, floors it at the
- * cold value, and evaluates hybrid pressure.
+ * cold value (zero for a simple EOS), and evaluates hybrid pressure.
  *
  * @param[in] x Trial value of hW
  * @param[in] params Recovery parameters supplying the Lorentz-factor cap
@@ -42,8 +42,10 @@ static void compute_rho_P_eps_W_energy(
                + W * (q - s + t * t / (2 * x * x) + s / (2 * W * W));
 
   // Step 3: Compute the pressure
-  double P_cold, eps_cold;
-  ghl_hybrid_compute_P_cold_and_eps_cold(eos, prims->rho, &P_cold, &eps_cold);
+  double P_cold = 0.0, eps_cold = 0.0;
+  if(eos->eos_type != ghl_eos_simple) {
+    ghl_hybrid_compute_P_cold_and_eps_cold(eos, prims->rho, &P_cold, &eps_cold);
+  }
   // Don't let eps be less than eps_cold
   if(prims->eps < eps_cold) {
     prims->eps = eps_cold;

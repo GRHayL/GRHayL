@@ -5,8 +5,9 @@
  * @brief Evaluate hybrid thermodynamics and W for the entropy residual.
  * @author Leo Werneck
  *
- * Derives pressure from conservative entropy, floors it at the cold pressure,
- * and evaluates specific internal energy from the hybrid EOS.
+ * Derives pressure from conservative entropy, floors it at the cold pressure
+ * (zero for a simple EOS), and evaluates specific internal energy from the
+ * hybrid EOS.
  *
  * @param[in] x Trial value of hW
  * @param[in] params Recovery parameters supplying the Lorentz-factor cap
@@ -40,8 +41,10 @@ static void compute_rho_P_eps_W_entropy(
   prims->press = prims->entropy * pow(prims->rho, Gamma - 1.0);
 
   // Step 3: Enforce the cold-pressure floor and compute specific internal energy
-  double P_cold, eps_cold;
-  ghl_hybrid_compute_P_cold_and_eps_cold(eos, prims->rho, &P_cold, &eps_cold);
+  double P_cold = 0.0, eps_cold = 0.0;
+  if(eos->eos_type != ghl_eos_simple) {
+    ghl_hybrid_compute_P_cold_and_eps_cold(eos, prims->rho, &P_cold, &eps_cold);
+  }
   // Don't let P be less than P_cold
   if(prims->press < P_cold) {
     prims->press = P_cold;
