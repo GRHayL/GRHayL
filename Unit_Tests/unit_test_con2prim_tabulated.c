@@ -1279,6 +1279,17 @@ static void check_failed_wrappers_leave_routine_unset(
        || fabs(p.vU[0] / cold.vU[0] - 1) > 1e-3) {
       ghl_error("Method %d changed cold bound matter\n", methods[i]);
     }
+    // Without the automatic guess, the evolved Y_e must replace that of old primitives.
+    cold_params.calc_prim_guess = false;
+    p = cold;
+    p.Y_e = 0.1;
+    ghl_initialize_diagnostics(&d);
+    ghl_abort_if_error(ghl_con2prim_tabulated_multi_method(
+          &cold_params, eos, &metric_adm, &metric_aux, &cons, &p, &d));
+    cold_params.calc_prim_guess = true;
+    if(fabs(p.Y_e / cold.Y_e - 1) > 1e-12) {
+      ghl_error("Method %d kept the Y_e of old primitives\n", methods[i]);
+    }
     // Too little energy, too much momentum, and a NaN entropy: the methods that use tau
     // must record both limits. Palenzuela1D_entropy must reject the NaN entropy, and
     // Newman1D_entropy the momentum, which does not fit tau.

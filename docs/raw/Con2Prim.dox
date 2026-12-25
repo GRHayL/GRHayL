@@ -28,7 +28,11 @@
  * With primitive guessing disabled or a direct solver call, the caller supplies
  * the required guess. In particular, tabulated Palenzuela uses incoming Y_e and
  * temperature, bounding composition rather than reconstructing it from the
- * conservatives. Its fixed-temperature mode uses the supplied temperature,
+ * conservatives. Direct callers must therefore supply Y_e. The multi-method driver
+ * takes it from the conservatives, with or without a guess, and returns
+ * ghl_error_c2p_singular if the conserved Y_e is not finite.
+ *
+ * The fixed-temperature mode of Palenzuela uses the supplied temperature,
  * subject to EOS bounds. Callers must then set the temperature even if a guess is
  * computed: the multi-method driver keeps a positive finite value, but a direct call
  * of ghl_guess_primitives() or ghl_c2p_nn_guess_primitives() replaces it. The driver

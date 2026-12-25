@@ -160,6 +160,7 @@ ghl_error_codes_t ghl_con2prim_hybrid_multi_method(
  * See the common input, output, and initialization contract in @ref Con2Prim.
  * @return ghl_success on recovery; otherwise the last attempted method's
  *         error, or ghl_error_invalid_c2p_key for an unsupported selection.
+ *         A nonfinite conserved Y_e returns ghl_error_c2p_singular.
  *         Without HDF5, returns ghl_error_used_disabled_hdf5.
  */
 ghl_error_codes_t ghl_con2prim_tabulated_multi_method(

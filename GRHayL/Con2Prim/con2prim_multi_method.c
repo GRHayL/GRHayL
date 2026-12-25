@@ -170,15 +170,19 @@ ghl_error_codes_t ghl_con2prim_tabulated_multi_method(
   // value mean not set.
   const double T
         = params->evolve_temp || !isfinite(prims->temperature) ? 0 : prims->temperature;
+  // Bounding Y_e to the table would replace a NaN.
+  if(!isfinite(cons_undens->Y_e)) {
+    return ghl_error_c2p_singular;
+  }
   if(params->calc_prim_guess) {
-    // The guess bounds Y_e to the table, which would replace a NaN.
-    if(!isfinite(cons_undens->Y_e)) {
-      return ghl_error_c2p_singular;
-    }
     ghl_guess_primitives(params, eos, metric_adm, cons_undens, prims);
     if(T > 0) {
       prims->temperature = T;
     }
+  }
+  else {
+    // Y_e is evolved, not guessed, and Palenzuela1D takes it from prims.
+    prims->Y_e = cons_undens->Y_e / cons_undens->rho;
   }
 
   // Store primitive guesses (used if con2prim fails)
