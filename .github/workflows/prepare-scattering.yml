@@ -1,0 +1,30 @@
+name: Prepare scattering coefficients
+
+on: workflow_call
+
+jobs:
+  tables:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore verified scattering data
+        id: scattering
+        uses: actions/cache@v4
+        with:
+          path: scripts/scattering/nrpyleakage
+          key: nrpyleakage-v1-${{ hashFiles('tools/scattering/requirements.txt', 'GRHayL/Neutrinos/NRPyLeakage/scattering.json', 'tools/scattering/generate_scattering_tables.py', 'scripts/scattering/prepare_tables.py') }}
+      - name: Prepare scattering data from quadrature
+        if: steps.scattering.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          python3 -m pip install -r tools/scattering/requirements.txt
+          python3 tools/scattering/generate_scattering_tables.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scattering-v1
+          path: scripts/scattering/nrpyleakage/*.f32.xz
+          if-no-files-found: error
+          overwrite: true

@@ -49,8 +49,74 @@ Claim status: contested; contradiction: CONTR-0002. See [CONTR-0002](../contradi
 - **`Flux_Source`:** [Generated NRPy Boundary](../gems/flux-source/generated-nrpy-boundary.md#staging-command-and-symbolic-structure) defines the NRPy 2 generator, staging command, output set, manifest check, and staged build for the checked-in source-term, characteristic-speed, and HLLE flux C files.
 - **`Neutrinos/NRPyLeakage`:** Checked-in C files and headers govern compiled behavior, including hand-applied C corrections not regenerated from ancestral notebooks; see [Generator Provenance](../gems/neutrinos/generator-provenance.md) and [Physics Model And Sources](../gems/neutrinos/physics-model-and-sources.md).
 
+### Neutrino scattering tables
+
+[Preparation](../../scripts/scattering/prepare_tables.py) validates the six
+[NRPyLeakage grids](../../GRHayL/Neutrinos/NRPyLeakage/scattering.json) and three
+[NEPS arrays](../../GRHayL/Radiation/Neutrinos/neps/manifest.json) by decoded size and digest.
+The NEPS generator and header writer read the axes and physical constants
+from the same manifest. `load_manifest` checks their separate digest and
+the shared endpoints of the cold and heavy extensions. Git tracks the NEPS inputs
+beside the inelastic kernel. The generated grids in `scripts/scattering/nrpyleakage/`
+and prepared headers in `scripts/scattering/headers/` stay local.
+See [build options](build-and-configure.md#configure-options-and-floating-point-guards).
+
+Evidence (generated evidence): `scripts/scattering/prepare_tables.py::_prepare` and `scripts/scattering/prepare_tables.py::_read_table`.
+
+The [shared rules](../../scripts/scattering/tables.mk) copy prepared headers
+after checking [SHA-256](../../scripts/scattering/headers.sha256). Otherwise Python
+expands compressed inputs as needed. `GHL_NRPYLEAKAGE_TABLES` selects
+raw grids even with prepared headers. Standalone builds use
+`<builddir>/include/ghl` and [Cactus](../../implementations/GRHayLib/src/make.configuration.deps)
+uses its scratch directory. Only the [inelastic kernel](../gems/radiation-m1/neutrino-interaction-closures.md#inelastic-neutrinoelectron-and-positron-scattering)
+needs the NEPS header in the standalone library. These headers stay out
+of `make install`. The library reads the compiled arrays at runtime.
+
+Evidence (generated evidence): `scripts/scattering/tables.mk::PREPARED_HEADERS` and `configure::NEPS_TABLE`.
+
+Follow the [regeneration commands](../../tools/scattering/README.md#neps-coefficients) in a separate
+output directory. The heavy and electron grids share a projection operator that blends
+nodal values with a 75% contribution from the least-squares fit to a
+piecewise linear basis.
+
+For the heavy group, `generate_scattering_tables.py` integrates the external nuX kernel
+via a C++ adapter with 48 Gauss–Legendre points per panel. It averages
+the heavy neutrino and antineutrino rates before taking their logarithms.
+It projects the float32 log rates in float64 on the existing
+fixed-number degeneracy and log-temperature-ratio axes. The grid in
+electron degeneracy shares its last plane at $\mu_e/T = 30$ with the
+heavy-only extension. The runtime uses quadratic interpolation along this axis.
+
+The heavy correction has weight `min(1, abs(log(Tnu/T)))` on interior
+nodes. The equilibrium plane and all six exterior faces keep their
+integrated values. The stored log rates are float32. Regeneration changes
+the tabulated coefficients without adding a projection to the runtime
+lookup.
+
+Evidence (generated evidence): `tools/scattering/generate_scattering_tables.py::_project_heavy_log_rates`; corroboration: `generate_scattering_tables.py::_projection_operator`.
+
+For the electron flavors, `generate_scattering_tables.py` reads
+the [archived input](../../tools/scattering/README.md#electron-flavors) supplied through `--input` and refines the electron degeneracy,
+fixed-number degeneracy and log-temperature-ratio axes by factors of
+four, two and two. It stores energy and momentum log rates as little-endian
+16-bit codes in units of 1/4096. The build emits one C string per temperature row.
+The [reference replay](../gems/radiation-m1/tests-and-fixtures.md#neutrino-interaction-reference-replays)
+uses separately integrated spectra.
+
+Evidence (generated evidence): `tools/scattering/README.md::electron_projection_input.npz`; corroboration: `generate_scattering_tables.py::_generate_codes`.
+
 ## Sources
 
+- [Ignored build inputs](../../.gitignore)
+- [NRPyLeakage data layout](../../tools/scattering/README.md)
+- [Grid dimensions and constants](../../GRHayL/Neutrinos/NRPyLeakage/scattering.json)
+- [Shared grid dependencies](../../scripts/scattering/tables.mk)
+- [Grid validation and C output](../../scripts/scattering/prepare_tables.py)
+- [Installed headers](../../GRHayL/include/make.code.defn)
+- [Neutrino M1 build list](../../GRHayL/Radiation/Neutrinos/make.code.defn)
+- [Interpolation and decoding](../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_inelastic.c)
+- [NEPS generation instructions](../../tools/scattering/README.md#neps-coefficients)
+- [Heavy and electron table generator](../../tools/scattering/generate_scattering_tables.py)
 - [Doxyfile](../../Doxyfile) - `INPUT`, `EXCLUDE`, `EXCLUDE_PATTERNS`, `USE_MDFILE_AS_MAINPAGE`, `OUTPUT_DIRECTORY`
 - [DoxygenLayout.xml](../../DoxygenLayout.xml) - auto-parsed Doxygen layout file
 - [configure](../../configure) - generated build tree, `clean`, and `realclean` targets

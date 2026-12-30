@@ -1,0 +1,7 @@
+# Resolve the thorn symlink before locating the shared table rules.
+GRHAYLIB_SCRIPTS := $(realpath $(dir $(lastword $(MAKEFILE_LIST)))/../../../scripts)
+NRPYL_INCLUDE := $(SCRATCH_BUILD)/build/GRHayLib/include
+include $(GRHAYLIB_SCRIPTS)/scattering/tables.mk
+
+# Refresh the private headers before the recursive thorn build checks its C dependencies.
+$(CCTK_LIBDIR)/$(LIBNAME_PREFIX)$(CCTK_LIBNAME_PREFIX)GRHayLib$(LIBNAME_SUFFIX): $(NEPS_TABLE) $(NRPYL_COHERENT) $(NRPYL_RECOIL)

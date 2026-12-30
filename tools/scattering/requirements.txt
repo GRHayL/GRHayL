@@ -1,0 +1,3 @@
+# Regenerate the NRPyLeakage and NEPS coefficients with Python 3.12.
+numpy==2.5.5
+scipy==1.18.1

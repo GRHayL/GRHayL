@@ -2,6 +2,7 @@
 Makefile
 *.asc
 *.txt
+!/tools/scattering/requirements.txt
 *.bin
 *.h5
 *.o
@@ -15,3 +16,7 @@ __pycache__/
 */__pycache__/
 */*/__pycache__/
 */*/*/__pycache__/
+
+# Generated scattering grids and private headers
+/scripts/scattering/nrpyleakage/
+/scripts/scattering/headers/

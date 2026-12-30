@@ -1,5 +1,7 @@
 PROVIDES GRHayL
 {
+  SCRIPT configure.sh
+  LANG sh
 }
 
-requires HDF5
+REQUIRES HDF5 GRHayL

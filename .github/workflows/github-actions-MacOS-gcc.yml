@@ -11,7 +11,29 @@ on:
     - cron: '33 15 1,15 * *'
 
 jobs:
+  scattering:
+    uses: ./.github/workflows/prepare-scattering.yml
+
+  radiation-m1:
+    needs: scattering
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+        hdf5: [enabled, disabled]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/OS_setup
+        with:
+          compiler: gcc
+      - uses: ./.github/actions/run_m1
+        with:
+          compiler: gcc
+          hdf5: ${{ matrix.hdf5 }}
+
   ET-Legacy:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -32,9 +54,9 @@ jobs:
       - name: Copy test data to working directory
         run: |
           testdata_ref=$(cat .github/et-legacy-testdata-ref)
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/ET_Legacy/ET_Legacy_${{ matrix.test-function }}_input.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/ET_Legacy/ET_Legacy_${{ matrix.test-function }}_output.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/ET_Legacy/ET_Legacy_${{ matrix.test-function }}_output_pert.bin
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/ET_Legacy/ET_Legacy_${{ matrix.test-function }}_input.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/ET_Legacy/ET_Legacy_${{ matrix.test-function }}_output.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/ET_Legacy/ET_Legacy_${{ matrix.test-function }}_output_pert.bin"
       - name: Run ET IllinoisGRMHD unit test for ET_Legacy_${{ matrix.test-function }}
         run: ./test/unit_test_ET_Legacy_${{ matrix.test-function }}
       - name: Generate coverage report
@@ -43,6 +65,7 @@ jobs:
           compiler: 'gcc'
 
   c2p-routines:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -63,10 +86,10 @@ jobs:
       - name: Copy test data to working directory
         run: |
           testdata_ref=$(cat .github/con2prim-testdata-ref)
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/con2prim/metric_Bfield_initial_data.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/con2prim/${{ matrix.test-function }}_input.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/con2prim/${{ matrix.test-function }}_output.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/con2prim/${{ matrix.test-function }}_output_pert.bin
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/con2prim/metric_Bfield_initial_data.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/con2prim/${{ matrix.test-function }}_input.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/con2prim/${{ matrix.test-function }}_output.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/con2prim/${{ matrix.test-function }}_output_pert.bin"
       - name: Run con2prim unit test for ${{ matrix.test-function }} functions
         run: ./test/unit_test_${{ matrix.test-function }}
       - name: Generate coverage report
@@ -75,6 +98,7 @@ jobs:
           compiler: 'gcc'
 
   c2p-failure:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -93,13 +117,14 @@ jobs:
         with:
           compiler: 'gcc'
       - name: Run con2prim unit test for ${{ matrix.test-function }} function
-        run: LD_LIBRARY_PATH=$LD_LIBRARY_PATH:`pwd`/lib ./test/unit_test_${{ matrix.test-function }}
+        run: LD_LIBRARY_PATH="$PWD/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./test/unit_test_${{ matrix.test-function }}
       - name: Generate coverage report
         uses: ./.github/actions/code-coverage
         with:
           compiler: 'gcc'
 
   tabulated-eos:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -126,6 +151,7 @@ jobs:
           compiler: 'gcc'
 
   piecewise-polytrope-eos:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -150,6 +176,7 @@ jobs:
           compiler: 'gcc'
 
   grhayl-core:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -177,6 +204,7 @@ jobs:
           compiler: 'gcc'
 
   flux:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -197,9 +225,9 @@ jobs:
       - name: Copy test data to working directory
         run: |
           testdata_ref=$(cat .github/et-legacy-testdata-ref)
-          curl -fL --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/flux_source/${{ matrix.test-function }}_input.bin
-          curl -fL --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/flux_source/${{ matrix.test-function }}_output.bin
-          curl -fL --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/flux_source/${{ matrix.test-function }}_output_pert.bin
+          curl -fL --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/flux_source/${{ matrix.test-function }}_input.bin"
+          curl -fL --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/flux_source/${{ matrix.test-function }}_output.bin"
+          curl -fL --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${testdata_ref}/flux_source/${{ matrix.test-function }}_output_pert.bin"
           if [ "${{ matrix.test-function }}" = tabulated_flux ]; then
             curl -fL --retry 5 -O https://stellarcollapse.org/EOS/LS220_234r_136t_50y_analmu_20091212_SVNr26.h5.bz2
             bunzip2 LS220_234r_136t_50y_analmu_20091212_SVNr26.h5.bz2
@@ -212,6 +240,7 @@ jobs:
           compiler: 'gcc'
 
   reconstruction:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -231,9 +260,9 @@ jobs:
           compiler: 'gcc'
       - name: Copy test data to working directory
         run: |
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/reconstruction/${{ matrix.test-function }}_input.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/reconstruction/${{ matrix.test-function }}_output.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/reconstruction/${{ matrix.test-function }}_output_pert.bin
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/main/reconstruction/${{ matrix.test-function }}_input.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/main/reconstruction/${{ matrix.test-function }}_output.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/main/reconstruction/${{ matrix.test-function }}_output_pert.bin"
       - name: Run reconstruction unit test for ${{ matrix.test-function }} function
         run: ./test/unit_test_${{ matrix.test-function }}
       - name: Generate coverage report
@@ -242,6 +271,7 @@ jobs:
           compiler: 'gcc'
 
   neutrinos:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -264,10 +294,15 @@ jobs:
         run: |
           ./test/unit_test_nrpyleakage_physics
           ./test/unit_test_nrpyleakage_classifier_fallback
+          ./test/unit_test_nrpyleakage_interactions
       - name: Copy test data to working directory
         run: |
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/Neutrinos/${{ matrix.test-function }}_unperturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/Neutrinos/${{ matrix.test-function }}_perturbed.bin
+          ref=main
+          if [[ "${{ matrix.test-function }}" == nrpyleakage_luminosities ]]; then
+            ref=$(cat .github/nrpyleakage-luminosities-testdata-ref)
+          fi
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${ref}/Neutrinos/${{ matrix.test-function }}_unperturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${ref}/Neutrinos/${{ matrix.test-function }}_perturbed.bin"
           curl -f --retry 5 -O https://stellarcollapse.org/EOS/SLy4_3335_rho391_temp163_ye66.h5.bz2 && bunzip2 SLy4_3335_rho391_temp163_ye66.h5.bz2
       - name: Run neutrinos unit test for ${{ matrix.test-function }} function
         run: ./test/unit_test_${{ matrix.test-function }} SLy4_3335_rho391_temp163_ye66.h5 1
@@ -277,6 +312,7 @@ jobs:
           compiler: 'gcc'
 
   con-to-prim-tabulated:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -300,26 +336,26 @@ jobs:
       - name: Copy test data to working directory
         run: |
           con2prim_testdata_ref=$(cat .github/con2prim-testdata-ref)
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_rho_vs_T_unperturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_Pmag_vs_Wm1_unperturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_rho_vs_T_perturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_Pmag_vs_Wm1_perturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_entropy_rho_vs_T_unperturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_entropy_Pmag_vs_Wm1_unperturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_entropy_rho_vs_T_perturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_entropy_Pmag_vs_Wm1_perturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_rho_vs_T_unperturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_Pmag_vs_Wm1_unperturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_rho_vs_T_perturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_Pmag_vs_Wm1_perturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_entropy_rho_vs_T_unperturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_entropy_Pmag_vs_Wm1_unperturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_entropy_rho_vs_T_perturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_entropy_Pmag_vs_Wm1_perturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Noble2D_rho_vs_T_unperturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Noble2D_Pmag_vs_Wm1_unperturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Noble2D_rho_vs_T_perturbed.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Noble2D_Pmag_vs_Wm1_perturbed.bin
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_rho_vs_T_unperturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_Pmag_vs_Wm1_unperturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_rho_vs_T_perturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_Pmag_vs_Wm1_perturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_entropy_rho_vs_T_unperturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_entropy_Pmag_vs_Wm1_unperturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_entropy_rho_vs_T_perturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Palenzuela1D_entropy_Pmag_vs_Wm1_perturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_rho_vs_T_unperturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_Pmag_vs_Wm1_unperturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_rho_vs_T_perturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_Pmag_vs_Wm1_perturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_entropy_rho_vs_T_unperturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_entropy_Pmag_vs_Wm1_unperturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_entropy_rho_vs_T_perturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Newman1D_entropy_Pmag_vs_Wm1_perturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Noble2D_rho_vs_T_unperturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Noble2D_Pmag_vs_Wm1_unperturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Noble2D_rho_vs_T_perturbed.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/${con2prim_testdata_ref}/con2prim/con2prim_tabulated_Noble2D_Pmag_vs_Wm1_perturbed.bin"
           curl -f --retry 5 -O https://stellarcollapse.org/EOS/SLy4_3335_rho391_temp163_ye66.h5.bz2 && bunzip2 SLy4_3335_rho391_temp163_ye66.h5.bz2
           pyghl append SLy4_3335_rho391_temp163_ye66.h5
       - name: Run unit test for tabulated EOS Con2Prim routines
@@ -330,6 +366,7 @@ jobs:
           compiler: 'gcc'
 
   code-failure:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -351,7 +388,7 @@ jobs:
           curl -f --retry 5 -O https://stellarcollapse.org/EOS/SLy4_3335_rho391_temp163_ye66.h5.bz2 && bunzip2 SLy4_3335_rho391_temp163_ye66.h5.bz2
       - name: Run unit test for error-catching
         run: |
-          for i in {0..90}; do
+          for i in {0..94}; do
             if ./test/unit_test_code_error "$i"; then
               echo "Failed to fail!"
               exit 1
@@ -365,6 +402,7 @@ jobs:
           compiler: 'gcc'
 
   induction-interpolators:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -389,9 +427,9 @@ jobs:
       - name: Copy test data to working directory
         run: |
           curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/induction/induction_interpolation_input.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/induction/induction_interpolation_${{ matrix.metric }}_input.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/induction/induction_interpolation_${{ matrix.centering }}_${{ matrix.metric }}_output.bin
-          curl -f --retry 5 -O https://raw.githubusercontent.com/GRHayL/TestData/main/induction/induction_interpolation_${{ matrix.centering }}_${{ matrix.metric }}_output_pert.bin
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/main/induction/induction_interpolation_${{ matrix.metric }}_input.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/main/induction/induction_interpolation_${{ matrix.centering }}_${{ matrix.metric }}_output.bin"
+          curl -f --retry 5 -O "https://raw.githubusercontent.com/GRHayL/TestData/main/induction/induction_interpolation_${{ matrix.centering }}_${{ matrix.metric }}_output_pert.bin"
       - name: Run interpolation test using ${{ matrix.metric }} metric with ${{ matrix.centering }}-centering
         run: |
           ./test/unit_test_induction_${{ matrix.centering }}_${{ matrix.metric }}
@@ -401,6 +439,7 @@ jobs:
           compiler: 'gcc'
 
   induction-flux:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:

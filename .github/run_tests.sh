@@ -9,7 +9,7 @@ LD_LIBRARY_PATH="$(pwd)/build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export LD_LIBRARY_PATH
 repo_root=$(pwd)
 
-echo $LD_LIBRARY_PATH
+echo "$LD_LIBRARY_PATH"
 
 created_paths=()
 created_directories=()
@@ -159,11 +159,11 @@ download_test_data Neutrinos/nrpyleakage_optically_thin_gas_perturbed.bin
 download_test_data Neutrinos/nrpyleakage_constant_density_sphere_unperturbed.bin
 download_test_data Neutrinos/nrpyleakage_constant_density_sphere_perturbed.bin
 
+test_data_base_url="https://raw.githubusercontent.com/GRHayL/TestData/$(cat .github/nrpyleakage-luminosities-testdata-ref)"
 download_test_data Neutrinos/nrpyleakage_luminosities_unperturbed.bin
 download_test_data Neutrinos/nrpyleakage_luminosities_perturbed.bin
 
-./test/unit_test_nrpyleakage_physics
-./test/unit_test_nrpyleakage_classifier_fallback
+bash .github/run_nrpyleakage_tests.sh enabled enabled
 ./test/unit_test_nrpyleakage_optically_thin_gas SLy4_3335_rho391_temp163_ye66.h5 1
 ./test/unit_test_nrpyleakage_constant_density_sphere SLy4_3335_rho391_temp163_ye66.h5 1
 ./test/unit_test_nrpyleakage_luminosities SLy4_3335_rho391_temp163_ye66.h5 1
@@ -198,7 +198,7 @@ code_error_workdir=$(mktemp -d)
 created_directories+=("$code_error_workdir")
 ln -s "$repo_root/SLy4_3335_rho391_temp163_ye66.h5" \
   "$code_error_workdir/SLy4_3335_rho391_temp163_ye66.h5"
-for i in {0..90}; do
+for i in {0..94}; do
   if (cd "$code_error_workdir" && "$repo_root/test/unit_test_code_error" "$i"); then
     echo "Failed to fail!"
     exit 1
