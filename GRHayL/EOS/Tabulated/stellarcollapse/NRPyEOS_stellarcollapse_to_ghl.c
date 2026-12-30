@@ -1,5 +1,5 @@
-#include "ghl_nrpyeos_tabulated.h"
 #include "NRPyEOS_stellarcollapse.h"
+#include "ghl_nrpyeos_tabulated.h"
 
 ghl_error_codes_t NRPyEOS_stellarcollapse_to_ghl(
       NRPyEOS_stellarcollapse_t *restrict sc,

@@ -19,7 +19,7 @@ All public `ghl_tabulated_*` pointers in `ghl_eos_functions.h` have storage in `
 | `(rho, Y_e, eps)` | `NRPyEOS_from_rho_Ye_aux_find_T_and_interpolate_n_quantities` (`NRPyEOS_eps_key`) | `T`, `P+T`, `P+S+T`, `P+cs2+T`, `P+S+depsdT+T`. (Ev: `NRPyEOS_initialize_tabulated_functions.c`) |
 | `(rho, Y_e, P)` | Auxiliary engine (`NRPyEOS_press_key`) | `eps+T`, `eps+S+T`, `eps+cs2+T`. |
 | `(rho, Y_e, S)` | Auxiliary engine (`NRPyEOS_entropy_key`) | `P+T`, `P+eps+T`. |
-| `(rho, Y_e, h)` | Auxiliary engine (`NRPyEOS_enthalpy_key`) | `P+eps+S+T`, `P+eps+dPdrho+dPdeps+T`. |
+| `(rho, Y_e, h)` | Auxiliary engine (`NRPyEOS_enthalpy_key`) | `P+eps+S+T`, `P+eps+dPdrho+dPdeps+T`. The two derivatives are those of the interpolated `P` and `eps`, not the table's `dPdrho` and `dPdeps`; `dPdeps = 0` at the lowest table temperature. (Ev: `NRPyEOS_P_eps_dPdrho_dPdeps_and_T_from_rho_Ye_h.c`) |
 
 ### Beta-Equilibrium `rho`-Map Caches, Derived Enthalpy, And Test Coverage
 
@@ -38,6 +38,7 @@ Evidence (descriptive behavior): `NRPyEOS_tabulated_compute_Ye_of_rho_beq_consta
 - [GRHayL/include/ghl_eos_functions.h](../../../GRHayL/include/ghl_eos_functions.h) - `ghl_tabulated_*` public pointers
 - [GRHayL/EOS/Tabulated/NRPyEOS_initialize_tabulated_functions.c](../../../GRHayL/EOS/Tabulated/NRPyEOS_initialize_tabulated_functions.c) - pointer assignments
 - [GRHayL/EOS/Tabulated/interpolators/make.code.defn](../../../GRHayL/EOS/Tabulated/interpolators/make.code.defn) - built interpolator files
+- [GRHayL/EOS/Tabulated/interpolators/NRPyEOS_P_eps_dPdrho_dPdeps_and_T_from_rho_Ye_h.c](../../../GRHayL/EOS/Tabulated/interpolators/NRPyEOS_P_eps_dPdrho_dPdeps_and_T_from_rho_Ye_h.c) - slopes of the interpolated `P` and `eps`
 - [GRHayL/EOS/Tabulated/NRPyEOS_tabulated_get_index.c](../../../GRHayL/EOS/Tabulated/NRPyEOS_tabulated_get_index.c) - `NRPyEOS_tabulated_get_index_T`
 - [GRHayL/EOS/Tabulated/NRPyEOS_tabulated_compute_Ye_of_rho_beq_constant_T.c](../../../GRHayL/EOS/Tabulated/NRPyEOS_tabulated_compute_Ye_of_rho_beq_constant_T.c) - beta-equilibrium `rho`-map caches and cleanup
 - [GRHayL/EOS/Tabulated/NRPyEOS_tabulate_enthalpy.c](../../../GRHayL/EOS/Tabulated/NRPyEOS_tabulate_enthalpy.c) - checked and legacy enthalpy tabulation

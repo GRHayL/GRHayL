@@ -8,8 +8,8 @@
  * public GRHayL function. The neutrino file stores the metric,
  * state, closure, number-current, velocity, and speed operands.  Its closure
  * and physical-flux preparation are therefore part of the serialized common
- * input. This comparison does not independently verify THC physical fluxes. The generic file
- * stores the public E/F state and physical-flux operands directly.
+ * input. This comparison does not independently verify THC physical fluxes. The generic
+ * file stores the public E/F state and physical-flux operands directly.
  */
 
 #include <float.h>

@@ -14,7 +14,7 @@ and applies accepted radiation and matter increments.
 
 ## Detail
 
-Evidence (scientific/interface requirement): `ghl_m1.h::ghl_m1_neutrino_state`; corroboration: `ghl_neutrino_rate_provider.h::ghl_neutrino_rate_provider_compute_cell`.
+Evidence (scientific/interface requirement): `ghl_m1_neutrino.h::ghl_m1_neutrino_state`; corroboration: `ghl_neutrino_rate_provider.h::ghl_neutrino_rate_provider_compute_cell`.
 
 ### From a cell state to a source update
 
@@ -129,7 +129,8 @@ for the Cactus build.
 
 ## Sources
 
-- [M1 states and operations](../../GRHayL/include/ghl_m1.h)
+- [M1 headers and adapters](../../GRHayL/include/ghl_m1.h)
+- [Neutrino species and state](../../GRHayL/include/ghl_m1_neutrino.h)
 - [Rate provider](../../GRHayL/include/ghl_neutrino_rate_provider.h)
 - [Shared Radiation sources](../../GRHayL/Radiation/make.code.defn)
 - [Neutrino sources](../../GRHayL/Radiation/Neutrinos/make.code.defn)

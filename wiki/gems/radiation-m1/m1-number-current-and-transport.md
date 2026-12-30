@@ -6,7 +6,7 @@ second copy of the energy flux: current GRHayL derives it from the E/F closure,
 comoving moments, and fluid velocity. The implementation is
 [ghl_m1_neutrino_number_flux.c](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_number_flux.c),
 with the state and public functions declared in
-[ghl_m1.h](../../../GRHayL/include/ghl_m1.h).
+[ghl_m1_neutrino.h](../../../GRHayL/include/ghl_m1_neutrino.h).
 
 ## State and notation
 
@@ -22,7 +22,7 @@ and comoving calculations provide \(J\), \(H^i\), \(H_i\), \(H_n\), and the
 fluid Lorentz factor \(W\). The latter is the matter Lorentz factor; it is not
 the number-current normalization below.
 
-The installed [M1 header](../../../GRHayL/include/ghl_m1.h) provides
+The installed [neutrino header](../../../GRHayL/include/ghl_m1_neutrino.h) provides
 `ghl_m1_compute_neutrino_number_flux_from_closure` and
 `ghl_m1_compute_neutrino_physical_number_flux_from_closure` for closure reuse.
 They consume a closure computed from the same metric, primitives, and E/F
@@ -55,7 +55,7 @@ When reusing a closure computed at the same metric, primitives and E/F, call
 the current `N` and number-current parameters on every call, so the same
 closure can serve an updated number at fixed E/F.
 
-Evidence (scientific/interface requirement): `ghl_m1.h::ghl_m1_compute_neutrino_comoving_number_density_from_closure`; corroboration: `ghl_m1_neutrino_number_flux.c::ghl_m1_compute_neutrino_comoving_number_density`.
+Evidence (scientific/interface requirement): `ghl_m1_collision.h::ghl_m1_compute_neutrino_comoving_number_density_from_closure`; corroboration: `ghl_m1_neutrino_number_flux.c::ghl_m1_compute_neutrino_comoving_number_density`.
 
 ## Number transport velocity and spatial current
 
@@ -107,7 +107,7 @@ coordinate flux only. It does not apply a numerical Rusanov flux or a metric
 factor. The five-component Rusanov helper uses the same supplied nonnegative
 speed for `{N,E,Fx,Fy,Fz}`; the canonical four-point operation then applies
 its componentwise blend and performs the one final face densitization. See
-[the current flux declarations](../../../GRHayL/include/ghl_m1.h) and
+[the current flux declarations](../../../GRHayL/include/ghl_m1_neutrino.h) and
 [the four-point transport contract](../../../docs/raw/Radiation_integration_contract.md#transport).
 
 ## Floors and admissibility

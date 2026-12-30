@@ -629,7 +629,7 @@ static ghl_error_codes_t ros2_evaluate(
   const double scale = alpha * c->metric->sqrt_detgamma;
   ghl_m1_sources sources;
   error = ghl_m1_neutrino_project_EF_sources(
-        &moments, e->VD, e->W, c->rates, Q, &sources);
+        &moments, e->VD, e->W, c->rates, Q, NULL, &sources);
   if(error != ghl_success) {
     return error;
   }

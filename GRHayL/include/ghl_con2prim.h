@@ -14,7 +14,8 @@ extern "C" {
  *
  * @details
  * Initialize this struct with @ref ghl_initialize_diagnostics before each
- * logical recovery. tau_fix and Stilde_fix are sticky OR accumulators.
+ * logical recovery. tau_fix and Stilde_fix are sticky OR accumulators set by
+ * ghl_apply_conservative_limits and by local Palenzuela and Newman limits.
  * A successful direct solver writes its own speed_limited result; multi-method
  * drivers accumulate that result across attempts. backup and nn_guess_used
  * record attempted retry paths. which_routine and n_iter describe the
@@ -47,8 +48,8 @@ typedef struct ghl_con2prim_diagnostics {
  * @brief Legacy Palenzuela workspace retained for source and ABI compatibility.
  *
  * The implementation uses private workspace types from Con2Prim/roots.h.
- * No supported solver takes this type as an argument. Existing code can use its
- * layout without relying on it as the solver's active workspace.
+ * No supported solver API consumes this type; external users may retain its
+ * existing layout without relying on it as the solver's active workspace.
  */
 typedef struct ghl_palenzuela_quantities {
   double q, r, s, t, D, Y_e, S;
@@ -73,6 +74,7 @@ void ghl_initialize_diagnostics(ghl_con2prim_diagnostics *restrict diagnostics);
 /**
  * Apply conservative limits. diagnostics must be initialized. tau_fix and
  * Stilde_fix are [in,out] OR accumulators: incoming true values are preserved.
+ * Nonpositive density or nonfinite input leaves cons and diagnostics unchanged.
  */
 void ghl_apply_conservative_limits(
       const ghl_parameters *restrict params,
@@ -139,7 +141,7 @@ void ghl_compute_conservs(
 /**
  * @ingroup Con2Prim
  * @brief Recover hybrid primitives using the configured primary and backup methods.
- * See @ref Con2Prim for the inputs, outputs and initialization requirements.
+ * See the common input, output, and initialization contract in @ref Con2Prim.
  * @return ghl_success on recovery; otherwise the last attempted method's
  *         error, or ghl_error_invalid_c2p_key for an unsupported selection.
  */
@@ -155,9 +157,10 @@ ghl_error_codes_t ghl_con2prim_hybrid_multi_method(
 /**
  * @ingroup Con2Prim
  * @brief Recover tabulated primitives using configured methods and optional NN guesses.
- * See @ref Con2Prim for the inputs, outputs and initialization requirements.
+ * See the common input, output, and initialization contract in @ref Con2Prim.
  * @return ghl_success on recovery; otherwise the last attempted method's
  *         error, or ghl_error_invalid_c2p_key for an unsupported selection.
+ *         A nonfinite conserved Y_e returns ghl_error_c2p_singular.
  *         Without HDF5, returns ghl_error_used_disabled_hdf5.
  */
 ghl_error_codes_t ghl_con2prim_tabulated_multi_method(
@@ -172,7 +175,7 @@ ghl_error_codes_t ghl_con2prim_tabulated_multi_method(
 /**
  * @ingroup Con2Prim
  * @brief Dispatch a single hybrid recovery method on undensitized conservatives.
- * See @ref Con2Prim for the inputs, outputs and initialization requirements.
+ * See the common input, output, and initialization contract in @ref Con2Prim.
  * @return ghl_success on recovery; otherwise the selected method's
  *         error, or ghl_error_invalid_c2p_key for an unsupported selection.
  */
@@ -184,12 +187,12 @@ ghl_error_codes_t ghl_con2prim_hybrid_select_method(
       const ghl_ADM_aux_quantities *restrict metric_aux,
       const ghl_conservative_quantities *restrict cons_undens,
       ghl_primitive_quantities *restrict prims,
-      ghl_con2prim_diagnostics *restrict diagnostics );
+      ghl_con2prim_diagnostics *restrict diagnostics);
 
 /**
  * @ingroup Con2Prim
  * @brief Dispatch a single tabulated recovery method on undensitized conservatives.
- * See @ref Con2Prim for the inputs, outputs and initialization requirements.
+ * See the common input, output, and initialization contract in @ref Con2Prim.
  * @return ghl_success on recovery; otherwise the selected method's
  *         error, or ghl_error_invalid_c2p_key for an unsupported selection.
  *         Without HDF5, returns ghl_error_used_disabled_hdf5.
@@ -202,7 +205,7 @@ ghl_error_codes_t ghl_con2prim_tabulated_select_method(
       const ghl_ADM_aux_quantities *restrict metric_aux,
       const ghl_conservative_quantities *restrict cons_undens,
       ghl_primitive_quantities *restrict prims,
-      ghl_con2prim_diagnostics *restrict diagnostics );
+      ghl_con2prim_diagnostics *restrict diagnostics);
 
 /**
  * @ingroup hyb_c2p
@@ -286,7 +289,8 @@ ghl_error_codes_t ghl_hybrid_Palenzuela1D_energy(
 
 /**
  * @ingroup hyb_c2p
- * @brief Recover hybrid primitives with the Palenzuela entropy solve.
+ * @brief Recover primitives with the Palenzuela entropy solve for a one-piece,
+ * equal-Gamma EOS, without using tau.
  * @param[in] params Recovery and velocity-limit parameters
  * @param[in] eos Initialized EOS parameters
  * @param[in] metric_adm ADM metric
@@ -345,8 +349,8 @@ ghl_error_codes_t ghl_tabulated_Noble2D(
  *
  * Direct callers supply prims->Y_e and a temperature seed. The incoming
  * composition is bounded by the EOS, not recomputed from conservatives. When
- * params->evolve_temp is false, supply the desired fixed temperature; an
- * internal retry may reset the seed to eos->T_min.
+ * params->evolve_temp is false, supply the desired fixed temperature; tau is then
+ * not used. Only evolved temperature permits an internal retry from eos->T_min.
  */
 ghl_error_codes_t ghl_tabulated_Palenzuela1D_energy(
       const ghl_parameters *restrict params,
@@ -359,7 +363,8 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D_energy(
 
 /**
  * @ingroup tab_c2p
- * @brief Recover tabulated primitives with the Palenzuela entropy solve.
+ * @brief Recover tabulated primitives with the Palenzuela entropy solve, without
+ * using tau.
  * @param[in] params Recovery and velocity-limit parameters
  * @param[in] eos Initialized EOS parameters
  * @param[in] metric_adm ADM metric
@@ -371,8 +376,8 @@ ghl_error_codes_t ghl_tabulated_Palenzuela1D_energy(
  *
  * Direct callers supply prims->Y_e and a temperature seed. The incoming
  * composition is bounded by the EOS, not recomputed from conservatives. When
- * params->evolve_temp is false, supply the desired fixed temperature; an
- * internal retry may reset the seed to eos->T_min.
+ * params->evolve_temp is false, supply the desired fixed temperature. Only
+ * evolved temperature permits an internal retry from eos->T_min.
  */
 ghl_error_codes_t ghl_tabulated_Palenzuela1D_entropy(
       const ghl_parameters *restrict params,
@@ -474,7 +479,11 @@ void ghl_tabulated_primitive_guess_from_x(
 /**
  * @ingroup Con2Prim
  * @brief EOS-selected multi-method driver; initialize EOS dispatch before use.
- * Pass undensitized conservative variables as described in @ref Con2Prim.
+ * Accepts undensitized conservatives under the common @ref Con2Prim contract.
+ *
+ * ghl_compute_conservs() and ghl_compute_conservs_and_Tmunu() compare this pointer
+ * with ghl_con2prim_tabulated_multi_method to choose the conserved entropy, so do
+ * not store a wrapper in it.
  */
 extern ghl_error_codes_t (*ghl_con2prim_multi_method)(
       const ghl_parameters *restrict params,
@@ -549,7 +558,7 @@ struct ghl_c2p_nn_model {
 };
 
 /** @ingroup c2p_guess
- * Version of the expected HDF5 layout and output variable definitions.
+ * Informational version for the expected HDF5 schema/output-kind semantics.
  * The current loader validates fields but does not negotiate this value from
  * an on-disk version dataset. */
 #define GHL_NN_C2P_API_VERSION 4u
@@ -565,9 +574,8 @@ struct ghl_c2p_nn_model {
  * Inference does not validate model storage; callers must validate it beforehand.
  * This routine is available without HDF5.
  */
-ghl_nn_c2p_guess_t ghl_c2p_nn_guess(
-      const ghl_c2p_nn_model *restrict model,
-      ghl_nn_c2p_input_t input);
+ghl_nn_c2p_guess_t
+ghl_c2p_nn_guess(const ghl_c2p_nn_model *restrict model, ghl_nn_c2p_input_t input);
 
 /**
  * @ingroup c2p_guess
@@ -632,9 +640,8 @@ void ghl_c2p_nn_free(ghl_c2p_nn_model *restrict model);
  * On failure, preserves the old model. Does not enable NN retries; configure
  * the associated runtime flags separately.
  */
-ghl_error_codes_t ghl_c2p_nn_load_hdf5(
-      const char *nn_model_filepath,
-      ghl_eos_parameters *restrict eos);
+ghl_error_codes_t
+ghl_c2p_nn_load_hdf5(const char *nn_model_filepath, ghl_eos_parameters *restrict eos);
 
 /**
  * @ingroup c2p_guess

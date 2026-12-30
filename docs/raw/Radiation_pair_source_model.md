@@ -6,7 +6,7 @@ operation: metric, matter primitives, and provider coefficients are frozen for
 the stage. The host supplies the transport-predicted states and owns matter
 recovery and final publication.
 
-Electron–positron annihilation emits one νₑ and one ν̄ₑ. Inverse plasmon decay and bremsstrahlung can remove pairs, absorb energy and damp comoving flux. Set `provider.medium.pair_inverse` before obtaining rates. Their separate veto flags suppress the corresponding losses. `ghl_pair_inverse_off` selects forward emission alone. See `ghl_nrpyleakage_medium.h` for the selectors and defaults.
+Electron–positron annihilation emits one νₑ and one ν̄ₑ. Inverse plasmon decay and bremsstrahlung can remove pairs, absorb energy and damp comoving flux. Set `provider.medium.pair_inverse` before obtaining rates. Their separate veto flags suppress the corresponding losses. `ghl_pair_inverse_off` disables both losses. The grey M1 inverse annihilation option is independent. See `ghl_nrpyleakage_medium.h` for the selectors and defaults.
 
 ## Provider coefficients
 
@@ -31,20 +31,44 @@ The lumped heavy-flavor species continues to use its existing aggregate
 approximation. Its state is already summed over the four heavy flavors and
 has zero electron-lepton weight; callers must not apply another multiplicity.
 
+## Grey M1 options
+
+Set `provider.medium.m1_inverse_annihilation` to include a grey reciprocal
+loss for the selected electron-flavor annihilation channel. Set
+`provider.medium.m1_brems_blocking` and clear the inverse bremsstrahlung
+veto to include final-state blocking in the bremsstrahlung gain and
+its inverse normalization. Both options default to false.
+
+For bremsstrahlung the gain factor is the product over both species of
+`1 - min(1,n_s/n_eq_s)*f_eq_s(E_b)`, evaluated at the spontaneous mean
+energy `E_b/T = NRPyLeakage_Brems_C2/NRPyLeakage_Brems_C1`. The density
+estimate follows the forward annihilation dilution convention. For an
+empty partner use zero occupation. The gain recovers the spontaneous
+rate in vacuum. At LTE the blocked gain contains the exponential
+suppression needed to cancel the dilute partner in the inverse rate.
+The provider combines these terms in logarithms. For very small
+coefficients `scaled_inverse` records a common binary scaling of
+the two inverse coefficients, removed when evaluating the loss.
+
+For all selected reciprocal channels the loss uses the gain evaluated
+at LTE. The instantaneous gain uses trial populations. The same energy
+extinction enters the transport opacity. This approximation enforces
+grey balance and omits the angular dependence of pair deposition.
+
 ## Shared number reaction
 
 For each process let `q_c` be its common number emissivity. At the beginning
 of a pair substep, compute each species' number-current normalization
 `Gamma_s` from its E/F state. During that substep use `n_s = N_s/Gamma_s`.
-For plasmon decay or bremsstrahlung with its inverse enabled, the net source is
+For a reciprocal reaction with trial gain factor g and equilibrium gain factor g_eq, the net source is
 
 ```
-R_c = q_c * (1 - n_e*n_a/(n_eq_e*n_eq_a)).
+R_c = q_c * (g - g_eq*n_e*n_a/(n_eq_e*n_eq_a)).
 ```
 
-When the inverse is disabled the channel contributes `q_c`. Electron–positron annihilation always contributes `g_N*q_pair`, with `g_N` the product of the two final-state neutrino vacancy factors relative to LTE. The instantaneous source evaluates these factors at the trial state. The paired update freezes them for a substep. A host can supply `nu_params[s].pair_max_occupation`, an upper bound on the occupation at every energy throughout the call. Zero selects the density-based vacancy estimate. [Forward vacancy equations](../../docs/raw/NRPyLeakage_pair_rates.md#forward-annihilation-and-neutrino-vacancy)
+When the inverse is disabled the channel contributes only its gain. The electron–positron annihilation gain is `g_N*q_pair`, with `g_N` the product of the two final-state neutrino vacancy factors relative to LTE. The instantaneous source evaluates these factors at the trial state. The paired update freezes them for a substep. A host can supply `nu_params[s].pair_max_occupation`, an upper bound on the occupation at every energy throughout the call. Zero selects the density-based vacancy estimate. [Forward vacancy equations](../../docs/raw/NRPyLeakage_pair_rates.md#forward-annihilation-and-neutrino-vacancy)
 
-Let `G = g_N*q_pair + q_plasmon + q_brems` and let `A` sum only the plasmon and bremsstrahlung number emissivities whose inverse reactions are enabled. With
+Let `G` sum the trial gains and `A` sum the LTE gains of processes with an inverse reaction. With
 `h = alpha*dt_sub` the shared Eulerian number increment solves
 
 ```
@@ -65,10 +89,10 @@ larger initial population.
 ## Energy and momentum
 
 After solving the number reaction, freeze the partner's updated comoving
-number density within the E/F solve. The forward factor `g_s[c]` applies the selected vacancy and energy split to annihilation and equals one for the other channels. Only enabled inverse plasmon and bremsstrahlung coefficients enter the energy extinction.
+number density within the E/F solve. The factor `g_s[c]` includes the chosen vacancies and energy split. Use its equilibrium value `g_eq_s[c]` in the extinction sum over enabled inverse processes.
 
 ```
-K_s = (n_p_new/n_eq_p) * sum_enabled_plasmon_brems(eta_E_pair_s[c]/J_eq_s).
+K_s = (n_p_new/n_eq_p) * sum_inverse(g_eq_s[c]*eta_E_pair_s[c]/J_eq_s).
 Q_s = sum_c(g_s[c]*eta_E_pair_s[c]) - K_s*J_s.
 S_E_s = W*Q_s + K_s*Hn_s.
 S_i_s = W*Q_s*V_i - K_s*HD_i_s.
@@ -77,7 +101,7 @@ S_i_s = W*Q_s*V_i - K_s*HD_i_s.
 These use the same comoving moments and Eulerian source projections as the
 existing M1 collision operator. Both species' E/F candidates use the same
 pair substep schedule. At comoving equilibrium (`n=n_eq`, `J=J_eq`, `H=0`),
-enabled reciprocal plasmon and bremsstrahlung terms balance. Annihilation contributes forward number and energy emissivities even there. Its inverse supplies zero comoving energy loss and drag. See the discussion of inverse annihilation in [the pair-rate model](../../docs/raw/NRPyLeakage_pair_rates.md).
+all reciprocal processes balance. A forward-only channel can still emit. See the discussion of inverse annihilation in [the pair-rate model](NRPyLeakage_pair_rates.md).
 
 This is an isotropic grey emission and absorption approximation with separate
 number and energy weighting. It freezes the number-current normalizations
@@ -107,20 +131,20 @@ Do not apply an endpoint source solve in addition to this RHS in one stage.
 The host-prepared four-point face operation still receives a total transport
 opacity. For an electron species, the provider's scalar `kappa_tr` now contains
 only the independent absorption and scattering contribution. Add the pair
-extinction from the enabled inverse plasmon and bremsstrahlung processes when preparing the opacity.
+extinction from all enabled inverse pair processes when preparing the opacity.
 
 ```
 kappa_transport_s = effective_kappa_tr
-                  + sum_enabled_plasmon_brems(eta_E_pair_s[c]/J_eq_s) * (n_partner/n_eq_partner).
+                  + sum_inverse(g_eq_s[c]*eta_E_pair_s[c]/J_eq_s) * (n_partner/n_eq_partner).
 ```
 
 The density-only helper accepts occupied partners with annihilation enabled. Use
-`ghl_m1_compute_neutrino_transport_opacities_from_states` for transported-spectrum opacities or inelastic scattering. Both interfaces give zero pair extinction for annihilation alone.
+`ghl_m1_compute_neutrino_transport_opacities_from_states` for transported-spectrum opacities or inelastic scattering. Both interfaces use the same inverse selection.
 
 Evaluate the partner density from the transport-stage state using
 `n_partner = N_partner/(W-Hn_partner/J_partner)` and the same closure/comoving
 moments as the number current. The host owns the existing cell-to-face opacity
-construction. Passing scalar `kappa_tr` alone when inverse plasmon or bremsstrahlung is active
+construction. Passing scalar `kappa_tr` alone when a reciprocal pair process is active
 would omit electron-flavor pair absorption from the thick-limit flux
 suppression. The heavy-lepton scalar already contains its aggregate pair
 contribution. Supply the completed opacity to the face operation and keep

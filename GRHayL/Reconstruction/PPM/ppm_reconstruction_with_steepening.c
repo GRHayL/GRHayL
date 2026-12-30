@@ -50,9 +50,11 @@ void ghl_ppm_reconstruction_with_steepening(
 
   double tmpr, tmpl;
 
-  ghl_ppm_compute_for_cell_with_steepening(params, pressure, Gamma_eff, ftilde[0], var_data, &tmpr, &tmpl);
+  ghl_ppm_compute_for_cell_with_steepening(
+        params, pressure, Gamma_eff, ftilde[0], var_data, &tmpr, &tmpl);
   *var_datal = tmpr;
 
-  ghl_ppm_compute_for_cell_with_steepening(params, &pressure[1], Gamma_eff, ftilde[1], &var_data[1], &tmpr, &tmpl);
+  ghl_ppm_compute_for_cell_with_steepening(
+        params, &pressure[1], Gamma_eff, ftilde[1], &var_data[1], &tmpr, &tmpl);
   *var_datar = tmpl;
 }

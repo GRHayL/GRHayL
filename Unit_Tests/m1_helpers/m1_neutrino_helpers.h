@@ -4,6 +4,84 @@
 #include "../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_implicit.h"
 #include "../m1_test_utils.h"
 
+static inline void m1_test_densitize(
+      const ghl_metric_quantities *restrict metric,
+      const ghl_m1_neutrino_state *restrict state,
+      double U[4]) {
+  U[0] = state->E * metric->sqrt_detgamma;
+  for(int direction = 0; direction < 3; ++direction) {
+    U[direction + 1] = state->F[direction] * metric->sqrt_detgamma;
+  }
+}
+
+static inline ghl_error_codes_t m1_test_implicit_base(
+      const ghl_metric_quantities *metric,
+      const ghl_m1_neutrino_parameters *nu_params,
+      const ghl_m1_neutrino_state *state,
+      double base[4]) {
+  if(metric == NULL || state == NULL) {
+    return ghl_error_m1_null_pointer;
+  }
+  if(!isfinite(metric->sqrt_detgamma) || metric->sqrt_detgamma <= 0.0) {
+    return ghl_error_m1_invalid_metric;
+  }
+  if(nu_params == NULL) {
+    return ghl_error_m1_null_pointer;
+  }
+  m1_test_densitize(metric, state, base);
+  return ghl_success;
+}
+
+static inline ghl_error_codes_t m1_test_implicit_residual(
+      const ghl_m1_parameters *restrict m1_params,
+      const ghl_m1_neutrino_parameters *restrict nu_params,
+      const ghl_metric_quantities *restrict metric,
+      const ghl_primitive_quantities *restrict prims_frozen,
+      const ghl_m1_neutrino_rates *restrict rates,
+      const ghl_m1_neutrino_state *restrict state_in,
+      const double dt,
+      const double U[4],
+      double residual[4]) {
+  double U_base[4];
+  const ghl_error_codes_t error
+        = m1_test_implicit_base(metric, nu_params, state_in, U_base);
+  if(error != ghl_success) {
+    return error;
+  }
+  return ghl_m1_neutrino_compute_implicit_residual_with_base(
+        m1_params, metric, prims_frozen, rates, dt, U_base, U, residual);
+}
+
+static inline ghl_error_codes_t m1_test_implicit_jacobian(
+      const ghl_m1_parameters *restrict m1_params,
+      const ghl_m1_neutrino_parameters *restrict nu_params,
+      const ghl_metric_quantities *restrict metric,
+      const ghl_primitive_quantities *restrict prims_frozen,
+      const ghl_m1_neutrino_rates *restrict rates,
+      const ghl_m1_neutrino_state *restrict state_in,
+      const double dt,
+      const double U[4],
+      const double residual_0[4],
+      double jacobian[4][4]) {
+  double U_base[4];
+  const ghl_error_codes_t error
+        = m1_test_implicit_base(metric, nu_params, state_in, U_base);
+  if(error != ghl_success) {
+    return error;
+  }
+  return ghl_m1_neutrino_compute_implicit_jacobian_with_base(
+        m1_params, metric, prims_frozen, rates, dt, U_base, U, residual_0, jacobian);
+}
+
+static inline bool m1_test_implicit_jacobian_analytic(
+      const ghl_m1_neutrino_implicit_context *restrict context,
+      const double dt,
+      const double U[4],
+      double jacobian[4][4]) {
+  return ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure(
+        context, dt, U, NULL, jacobian);
+}
+
 static inline ghl_error_codes_t m1_test_neutrino_build_current_from_moments(
       const ghl_metric_quantities *restrict metric,
       const ghl_m1_neutrino_parameters *restrict nu_params,

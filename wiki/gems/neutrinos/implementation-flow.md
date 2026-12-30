@@ -11,11 +11,27 @@ The Neutrinos make definition delegates to the NRPyLeakage make definition for c
 
 ### Build Manifest And Installed Headers
 
-Link applications against the configured GRHayL library. The leakage opacity, luminosity, and combined source files register alongside the legacy-rate evaluator, Fermi–Dirac and optical-depth kernels, recoil table evaluator, and two pair translation units. The private headers cover material preparation, interaction selection, scattering, blocking, and rate assembly. Public headers are installed through the separate include make definition.
+Link applications against the configured GRHayL library. The leakage opacity, luminosity and combined source files compile alongside the legacy-rate evaluator, Fermi–Dirac and optical-depth kernels, coherent moment ratios, recoil factors and pair sources. The private headers cover material preparation, interaction selection, scattering, blocking, and rate assembly. Public headers are installed through the separate include make definition.
 
 Evidence (descriptive behavior): `GRHayL/Neutrinos/NRPyLeakage/make.code.defn::SRCS`; corroboration: `GRHayL/Neutrinos/NRPyLeakage/make.code.defn::NRPyLeakage_nucleon_blocking.h`.
 
 ### EOS-Dependent Routine Flows
+
+With `GHL_DISABLE_HDF5`, the opacity, luminosity and combined source files
+still define their public entry points. Compilation skips the private
+interaction helpers and EOS calculations. The kernels return
+`ghl_error_used_disabled_hdf5`. The material wrappers first validate the
+requested outputs and thermodynamic inputs. Supplying a prepared composition
+skips the chemistry callback in an enabled build but still requires the
+same material kernel.
+
+Evidence (descriptive behavior): `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c::material_rates` and `NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms.c::nrpyl_compute_sources_and_coefficients`.
+
+The [M1 backend](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_rate_backend.c)
+selects prepared material rates, relaxation rates or logarithmic LTE
+coefficients. Its disabled-HDF5 implementation returns the same error.
+
+Evidence (descriptive behavior): `ghl_m1_neutrino_rate_backend.c::NRPyLeakage_compute_prepared_material_rates_log_lte` and `ghl_m1_neutrino_rate_backend.c::GHL_DISABLE_HDF5`.
 
 - **Leakage.** Prepare the thermochemical state and free populations from the six-output EOS callback. Use the selected interactions to assemble transport opacities and, where requested, apply optical-depth suppression to emission. When the diffusion ratio overflows and gives zero emission at positive opacity, the electron-flavor routines recompute the suppressed rate in logarithmic form. The luminosity entry point also applies the pointwise metric and Lorentz factors.
 - **Material rates.** The combined source translation unit shares local state and coefficient preparation with the leakage calculation. The material entry point uses equilibrium degeneracies and stages the number and energy coefficients and optional pair packet before publishing them. A pair packet from the separate leakage extractor instead uses the leakage optical-depth anchor.
@@ -28,7 +44,9 @@ Evidence (descriptive behavior): `NRPyLeakage_compute_neutrino_opacities.c::NRPy
 - The Fermi–Dirac kernel selects a fit at the small-degeneracy boundary and evaluates supported orders. An unsupported order returns an error with a zero result.
 - The optical-depth kernel performs one six-face update on opacities and neighbor depths. Outer boundaries and convergence remain the application's responsibility.
 - The explicit pair evaluator uses supplied radiation moments and a prepared packet. It updates no hydrodynamics or transport state.
-- The recoil query uses checked-in numerical tables independently of the EOS. Configure with `--disable-nc-grey-recoil-form-factors` to omit those tables and retain the public unsupported-query path.
+- The recoil query uses [compiled scattering tables](../../../tools/scattering/README.md) independently of the EOS. Configure with `--disable-nc-grey-recoil-form-factors` to omit the recoil grids. The public query then returns `ghl_error_nrpyleakage_blocking`. Coherent scattering still uses its own grid.
+
+Evidence (descriptive behavior): `NRPyLeakage_nc_recoil.c::NRPyLeakage_compute_nc_recoil_factors` and `configure::NRPYL_COHERENT`.
 
 Evidence (descriptive behavior): `NRPyLeakage_Fermi_Dirac_integrals.c::NRPyLeakage_Fermi_Dirac_integrals`; corroboration: `NRPyLeakage_optical_depths_PathOfLeastResistance.c::NRPyLeakage_optical_depths_PathOfLeastResistance`.
 
@@ -38,6 +56,9 @@ Time each optional capability through the complete public leakage call on matche
 
 ## Sources
 
+- [M1 material backend](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_rate_backend.c)
+- [Scattering grids](../../../tools/scattering/README.md)
+- [Standalone build](../../../configure)
 - [Installed header manifest](../../../GRHayL/include/make.code.defn) - public headers
 - [Recoil implementation](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil.c) - table evaluator and build guard
 - [Explicit pair sources](../../../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_compute_pair_sources.c) - supplied-moment calculation

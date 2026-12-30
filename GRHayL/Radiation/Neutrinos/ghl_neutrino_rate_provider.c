@@ -43,9 +43,7 @@ ghl_error_codes_t ghl_neutrino_rate_provider_initialize_default(
   const ghl_error_codes_t error
         = ghl_neutrino_rate_provider_initialize_nrpyleakage(provider);
 #ifdef GHL_DISABLE_HDF5
-  // The disabled backend initializer fails for every argument, so the
-  // inelastic channel and omission defaults cannot apply in this
-  // configuration. Argument and error behavior is unchanged.
+  // The table backend requires HDF5.
   return error;
 #else
   if(error == ghl_success) {
@@ -117,6 +115,8 @@ static bool same_medium_selection(
          && lhs->disable_nucleon_blocking == rhs->disable_nucleon_blocking
          && lhs->disable_reaction_shift == rhs->disable_reaction_shift
          && lhs->pair_inverse == rhs->pair_inverse
+         && lhs->m1_brems_blocking == rhs->m1_brems_blocking
+         && lhs->m1_inverse_annihilation == rhs->m1_inverse_annihilation
          && lhs->disable_pair_vacancy == rhs->disable_pair_vacancy
          && lhs->disable_pair_energy_asymmetry == rhs->disable_pair_energy_asymmetry;
 }
@@ -662,9 +662,7 @@ ghl_error_codes_t ghl_neutrino_rate_provider_compute_cell_with_inelastic_coeffic
   ghl_error_codes_t error = ghl_neutrino_rate_provider_compute_cell(
         provider, cache, diagnostics, eos, prims, material);
 #ifdef GHL_DISABLE_HDF5
-  // The table-backed material provider fails for every argument in a no-HDF5
-  // build, so the inelastic coefficient evaluation below cannot succeed in
-  // this configuration. Argument and error behavior is unchanged.
+  // The material rates require an EOS table.
   return error;
 #else
   if(error != ghl_success) {

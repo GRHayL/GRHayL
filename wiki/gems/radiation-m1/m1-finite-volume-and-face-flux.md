@@ -18,7 +18,7 @@ For one grey neutrino species, the undensitized local state is ordered
 
 The public order is fixed by
 `ghl_m1_neutrino_transport_component_t` in
-[`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h). A host may store conservative
+[`ghl_m1_flux.h`](../../../GRHayL/include/ghl_m1_flux.h). A host may store conservative
 variables with a volume or `sqrt(det(gamma))` factor, but every local transport
 kernel documents whether its inputs and outputs are weighted. Do not infer
 that convention from a neighboring API.
@@ -63,7 +63,7 @@ or an extended-precision acceptance gate.
 ## Pointwise four-point call
 
 The canonical pointwise operation is
-[`ghl_m1_compute_neutrino_four_point_transport_flux`](../../../GRHayL/include/ghl_m1.h).
+[`ghl_m1_compute_neutrino_four_point_transport_flux`](../../../GRHayL/include/ghl_m1_flux.h).
 The host assembles and owns:
 
 - four neighboring, undensitized states in stencil order
@@ -86,7 +86,7 @@ the [M1 integration contract](../../../docs/raw/Radiation_integration_contract.m
 
 When the finite-volume discretization gives the four stencil cells and the
 face different volume factors, prepare the nonlinear operands before calling
-[`ghl_m1_compute_neutrino_four_point_volume_weighted_transport_flux`](../../../GRHayL/include/ghl_m1.h):
+[`ghl_m1_compute_neutrino_four_point_volume_weighted_transport_flux`](../../../GRHayL/include/ghl_m1_flux.h):
 
 ```text
 U_prepared[j]   = V_cell[j] * U[j]

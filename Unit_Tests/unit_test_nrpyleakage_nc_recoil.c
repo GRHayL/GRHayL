@@ -39,8 +39,8 @@ static void expect_blocking(
 }
 
 #if NRPyLeakage_enable_nc_recoil_form_factors
-#include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_cold_table.h"
-#include "../GRHayL/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil_form_factors_table.h"
+#include "ghl_nrpyl_cold.h"
+#include "ghl_nrpyl_recoil.h"
 
 static void check_prepared_recoil(void) {
   const double points[][2] = { { exp(-2. * log(10.)), 41. },

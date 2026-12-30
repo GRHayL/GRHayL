@@ -61,8 +61,8 @@ ghl_error_codes_t ghl_calculate_HLLE_fluxes_dirn0_tabulated_entropy_checked(ghl_
   const double gamma_faceDD11 = metric_face->gammaDD[1][1];
   const double gamma_faceDD12 = metric_face->gammaDD[1][2];
   const double gamma_faceDD22 = metric_face->gammaDD[2][2];
-  const double S_r = prims_r->entropy;
-  const double S_l = prims_l->entropy;
+  const double S_r = prims_r->entropy*rhob_r;
+  const double S_l = prims_l->entropy*rhob_l;
   const double Y_e_r = prims_r->Y_e;
   const double Y_e_l = prims_l->Y_e;
   static const double _Integer_2 = 2;

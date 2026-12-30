@@ -4,11 +4,7 @@
 #include "ghl_m1_neutrino_implicit.h"
 #include <float.h>
 
-/*
- * Compute the complete positive BE ratio without materializing any
- * range-limited product or sum. The ordinary input path keeps the established
- * direct expression in ghl_m1_update_neutrino_number_backward_euler.
- */
+// Evaluate the backward Euler number update with scaled products.
 static bool scaled_backward_euler_number_endpoint(
       const double dt_alpha,
       const double kappa_a_N,
@@ -69,6 +65,7 @@ ghl_error_codes_t ghl_m1_neutrino_project_EF_sources(
       const double W,
       const ghl_m1_neutrino_rates *restrict rates,
       const double Q,
+      const ghl_scaled_positive *tiny_drag,
       ghl_m1_sources *restrict EF_sources) {
 
   // Callers obtain W from the validated comoving-moment calculation.
@@ -77,6 +74,35 @@ ghl_error_codes_t ghl_m1_neutrino_project_EF_sources(
   candidate.S_E = Q * W + rates->kappa_tr * comoving->Hn;
   for(int i = 0; i < 3; ++i) {
     candidate.S[i] = Q * W * V_cov[i] - rates->kappa_tr * comoving->HD[i];
+  }
+  if(!isfinite(candidate.S_E) || !isfinite(candidate.S[0]) || !isfinite(candidate.S[1])
+     || !isfinite(candidate.S[2])) {
+    if(!isfinite(Q) || !isfinite(rates->kappa_tr)) {
+      return ghl_error_m1_invalid_state;
+    }
+    // Remove the common rate exponent before projecting the four-force.
+    int exponent;
+    frexp(fmax(fabs(Q), rates->kappa_tr), &exponent);
+    const double heating = scalbn(Q, -exponent) * W;
+    const double drag = scalbn(rates->kappa_tr, -exponent);
+    if(!isfinite(candidate.S_E)) {
+      candidate.S_E = scalbn(fma(drag, comoving->Hn, heating), exponent);
+    }
+    for(int i = 0; i < 3; ++i) {
+      if(!isfinite(candidate.S[i])) {
+        candidate.S[i] = scalbn(
+              ghl_m1_difference_of_products(heating, V_cov[i], drag, comoving->HD[i]),
+              exponent);
+      }
+    }
+  }
+  if(tiny_drag != NULL && tiny_drag->mantissa != 0.0) {
+    candidate.S_E += ghl_scaled_to_double_times(
+          tiny_drag->mantissa, tiny_drag->exponent, comoving->Hn);
+    for(int i = 0; i < 3; ++i) {
+      candidate.S[i] -= ghl_scaled_to_double_times(
+            tiny_drag->mantissa, tiny_drag->exponent, comoving->HD[i]);
+    }
   }
   if(!isfinite(candidate.S_E)) {
     return ghl_error_m1_invalid_state;
@@ -115,7 +141,9 @@ static ghl_error_codes_t compute_EF_sources_from_closure(
                          ? ghl_m1_pair_energy_source(rates, comoving.J, pair_emission)
                          : ghl_m1_neutrino_energy_source(
                                  rates->eta_E, rates->kappa_a_E, comoving.J);
-  return ghl_m1_neutrino_project_EF_sources(&comoving, V_cov, W, rates, Q, EF_sources);
+  return ghl_m1_neutrino_project_EF_sources(
+        &comoving, V_cov, W, rates, Q,
+        pair_emission ? &pair_emission->tiny_extinction : NULL, EF_sources);
 }
 
 ghl_error_codes_t ghl_m1_neutrino_project_interaction_sources_validated(
@@ -137,10 +165,11 @@ ghl_error_codes_t ghl_m1_neutrino_project_interaction_sources_validated(
    * these private effective coefficients: material emission stays fixed.
    */
   ghl_m1_neutrino_rates effective = *rates;
+  ghl_m1_tiny_opacities tiny = { 0 };
   if(ghl_m1_uses_transported_opacity(nu_params, rates)) {
     ghl_m1_neutrino_opacities opacity;
     const ghl_error_codes_t error = ghl_m1_neutrino_spectral_opacities_validated(
-          nu_params, rates, comoving->J, current->n_com, &opacity);
+          nu_params, rates, comoving->J, current->n_com, &opacity, &tiny);
     if(error != ghl_success) {
       return error;
     }
@@ -152,6 +181,11 @@ ghl_error_codes_t ghl_m1_neutrino_project_interaction_sources_validated(
   ghl_m1_sources candidate_EF = { 0 };
   double Q = ghl_m1_neutrino_energy_source(
         effective.eta_E, effective.kappa_a_E, comoving->J);
+  if(tiny.energy.mantissa != 0.0) {
+    Q -= ghl_scaled_to_double_times(
+          tiny.energy.mantissa, tiny.energy.exponent, comoving->J);
+    tiny.scattering = ghl_scaled_positive_add(tiny.scattering, tiny.energy);
+  }
   if(rates->inelastic_scattering) {
     ghl_m1_neutrino_inelastic_coefficients local;
     if(prepared == NULL) {
@@ -169,7 +203,7 @@ ghl_error_codes_t ghl_m1_neutrino_project_interaction_sources_validated(
     }
   }
   const ghl_error_codes_t error = ghl_m1_neutrino_project_EF_sources(
-        comoving, V_cov, W, &effective, Q, &candidate_EF);
+        comoving, V_cov, W, &effective, Q, &tiny.scattering, &candidate_EF);
   if(error != ghl_success) {
     return error;
   }
@@ -177,6 +211,10 @@ ghl_error_codes_t ghl_m1_neutrino_project_interaction_sources_validated(
   if(!ghl_m1_neutrino_absorption_number(
            effective.kappa_a_N, state->N, current->Gamma_N, &absorption_number)) {
     return ghl_error_m1_invalid_state;
+  }
+  if(tiny.number.mantissa != 0.0) {
+    absorption_number = ghl_scaled_to_double_times(
+          tiny.number.mantissa, tiny.number.exponent, current->n_com);
   }
   const double candidate_N = rates->eta_N - absorption_number;
   // Both operands are finite and nonnegative; their difference is finite.
@@ -529,13 +567,7 @@ ghl_error_codes_t ghl_m1_neutrino_update_endpoint_number_with_policy(
            number_factors, 2, threshold_factor, 1, true)) {
     double candidate = 0.0;
     if(rates->mean_energy > 0.0) {
-      /*
-       * Retain the established evaluation order while every intermediate is
-       * representable, so normal-range endpoints keep their exact bits.  The
-       * scaled fallback also checks finite zero results: with nonnegative
-       * inputs, zero is either exact or an underflowed positive quotient.  A
-       * genuinely nonrepresentable endpoint still fails below.
-       */
+      // A zero product may underflow before division by the mean energy.
       const double direct
             = endpoint_current->Gamma_N * endpoint_current->J / rates->mean_energy;
       if(isfinite(direct) && direct != 0.0) {
@@ -544,17 +576,12 @@ ghl_error_codes_t ghl_m1_neutrino_update_endpoint_number_with_policy(
       else {
         const double numerator[2] = { endpoint_current->Gamma_N, endpoint_current->J };
         const double denominator[1] = { rates->mean_energy };
-        // The FD-Jacobian range regressions exercise this call site's
-        // successful overflow/underflow recovery as well as rejection of
-        // a quotient outside binary64 range.
         if(!ghl_m1_neutrino_scaled_ratio_of_products(
                  numerator, 2, denominator, 1, &candidate)) {
           return ghl_error_m1_invalid_state;
         }
       }
     }
-    // candidate is zero, a checked finite direct result, or the finite
-    // result guaranteed by scaled_ratio_of_products.
     if(number_projected != NULL) {
       *number_projected = true;
     }

@@ -1,0 +1,21 @@
+name: clang-format
+
+on:
+  push:
+    branches: main
+  pull_request:
+
+jobs:
+  clang-format:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install clang-format==23.1.8
+      - name: Show the changes that clang-format makes, fail if there are any
+        run: |
+          git ls-files '*.c' '*.h' '*.cc' | xargs clang-format -i
+          git diff --exit-code

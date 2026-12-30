@@ -107,7 +107,7 @@ static void compute_analytic_columns(
   // host finite-differences the same checked full source in those modes.
   for(int s = 0; s < ghl_m1_neutrino_species_count; ++s) {
     if(ghl_m1_uses_transported_opacity(&nu[s], &rates[s])
-       || rates[s].inelastic_scattering) {
+       || rates[s].inelastic_scattering || rates[s].scaled_inverse) {
       return;
     }
   }
@@ -207,6 +207,25 @@ static void compute_analytic_columns(
      && !prepare_forward_pair_derivatives(nu, rates, current, &forward_pair)) {
     return;
   }
+  // For n < n_eq the trial vacancy is 1 - f_eq n/n_eq.
+  double brems_slope[2] = { 0 };
+  if(rates[0].block_brems) {
+    const double a = NRPyLeakage_Brems_C2 / NRPyLeakage_Brems_C1;
+    for(int s = 0; s < 2; ++s) {
+      if(current[s].n_com == rates[s].n_eq) {
+        forward_pair.blocking_kink[s] = true;
+      }
+      if(current[s].n_com >= rates[s].n_eq) {
+        continue;
+      }
+      const int other = 1 - s;
+      const double dilution = ghl_pair_dilution(current[other].n_com, rates[other].n_eq);
+      const double log_partner
+            = ghl_pair_log_vacancy(rates[other].spectral.eta - a, dilution, 0);
+      const double log_f = ghl_pair_log_vacancy(a - rates[s].spectral.eta, 0, 0);
+      brems_slope[s] = -exp(log_partner + log_f - log(rates[s].n_eq));
+    }
+  }
   // Frozen coefficients and base lowered moments do not depend on which
   // derivative column is being assembled. Keep per-process products in their
   // original order and retain per-column range refusal for unused slopes.
@@ -214,7 +233,7 @@ static void compute_analytic_columns(
   double energy_coeff[2][ghl_m1_neutrino_pair_process_count] = { { 0 } },
          extinction[2] = { 0.0, 0.0 };
   bool number_ok[2] = { true, true }, extinction_ok = true;
-  // Only inverse plasmon decay and bremsstrahlung depend on partner density.
+  // Precomputed inverse coefficients already include all selected reactions.
   const int first_inverse = ghl_m1_neutrino_pair_process_plasmon;
   bool energy_ok[2][ghl_m1_neutrino_pair_process_count];
   double HD[2][3];
@@ -230,7 +249,7 @@ static void compute_analytic_columns(
     for(int p = first_inverse; p < ghl_m1_neutrino_pair_process_count; ++p) {
       const int partner = 1 - s;
       energy_ok[s][p] = true;
-      if(rates[s].dilute_lte) {
+      if(ghl_m1_precomputed_inverse(rates + s)) {
         // The normalized sum is shared by all enabled inverse channels.
         if(p == first_inverse) {
           number_ok[s] = ghl_m1_pair_dilute_product(
@@ -238,6 +257,9 @@ static void compute_analytic_columns(
           energy_coeff[s][p] = rates[s].inverse_energy;
           extinction_ok &= ghl_m1_pair_dilute_product(
                 rates[s].inverse_energy, current[partner].n_com, &extinction[s]);
+          if(extinction[s] > 0.0 && extinction[s] < DBL_MIN) {
+            extinction_ok = false;
+          }
         }
         continue;
       }
@@ -301,18 +323,22 @@ static void compute_analytic_columns(
       if(!representable) {
         continue;
       }
-      if(annihilation_active && origin < 2) {
+      if((annihilation_active || rates[0].block_brems) && origin < 2) {
         const double number_slope = dn[origin][q];
         if(forward_pair.blocking_kink[origin] && number_slope != 0.0) {
           continue;
         }
 
         const int ann = ghl_m1_neutrino_pair_process_pair;
+        const int br = ghl_m1_neutrino_pair_process_bremsstrahlung;
+        const double dB = brems_slope[origin] * number_slope;
+        number_pair += rates[origin].eta_N_pair[br] * dB;
         number_pair += rates[origin].eta_N_pair[ann]
                        * (forward_pair.forward_n[origin][0] * number_slope);
         for(int s = 0; s < 2; ++s) {
-          de[s] = rates[s].eta_E_pair[ann]
-                  * (forward_pair.forward_n[origin][s + 1] * number_slope);
+          de[s] = rates[s].eta_E_pair[br] * dB
+                  + rates[s].eta_E_pair[ann]
+                          * (forward_pair.forward_n[origin][s + 1] * number_slope);
         }
       }
       ghl_m1_neutrino_collision_rhs *packet = candidate[col];

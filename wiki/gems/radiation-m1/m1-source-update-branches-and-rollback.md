@@ -4,14 +4,14 @@ The neutrino source dispatcher is a local policy boundary around one physical
 source model. Its branch labels describe how a source update is evaluated;
 they do not select a second transport, closure, or wave-speed method. The
 public options, path values, and diagnostics are declared in
-[`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h), and the dispatcher is
+[`ghl_m1_core.h`](../../../GRHayL/include/ghl_m1_core.h), and the dispatcher is
 [`ghl_m1_neutrino_source_update.c`](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_source_update.c).
 
 `ghl_m1_try_neutrino_explicit_thin_update_with_diagnostics` is the public
 repair-diagnostics companion to the thin-update wrapper. Its optional
 accumulator is updated with the candidate repair; passing null retains the
 ordinary wrapper's reporting behavior. Endpoint mean-energy rejection is the
-same in both forms. See [ghl_m1.h](../../../GRHayL/include/ghl_m1.h) and
+same in both forms. See [ghl_m1_source.h](../../../GRHayL/include/ghl_m1_source.h) and
 [thin/implicit implementation](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_implicit_solve.c).
 
 ## Default and opt-in policies
@@ -31,7 +31,7 @@ Evidence (descriptive behavior): `ghl_m1_neutrino_source_update.c::ghl_m1_solve_
 
 | path | selection and operation |
 | --- | --- |
-| thin explicit | selected when `dt_alpha*kappa_a_E < 1` and `dt_alpha*kappa_s < 1`; E/F receives an explicit interaction update, then N uses the shared endpoint-number policy |
+| thin explicit | selected when `dt_alpha*kappa_tr < 1`; moving-fluid trials that violate realizability or reverse a resolved transverse flux component use the implicit solve. Otherwise E/F receives an explicit interaction update, then N uses the shared endpoint-number policy |
 | thick equilibrium | enabled only by a positive host threshold and selected when `dt_alpha*sqrt(kappa_a_E*kappa_tr)` exceeds it; E/F uses the stiff predictor at exact Eulerian rest and the implicit solve for moving fluid, then the shared endpoint-number policy |
 | scattering dominated | enabled only by a positive host threshold and selected when `dt_alpha*kappa_s` exceeds it; E/F uses the same rest/moving-fluid distinction and endpoint-number policy |
 | general implicit | the fallback branch when no compatibility shortcut is selected; it uses the policy-aware implicit E/F solve and the same endpoint-number policy |
@@ -78,8 +78,8 @@ from the signed total-number increment. The meanings and exchange fields are
 documented in [M1 contract](neutrino-m1-contract.md#state-and-ordering),
 [exchange equations](m1-exchange-equations.md#charged-current-lepton-exchange),
 and [lepton and matter exchange](neutrino-lepton-and-matter-exchange.md); the
-enum and application are declared in
-[`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h) and applied in
+policy enum is declared in
+[`ghl_m1_core.h`](../../../GRHayL/include/ghl_m1_core.h) and applied in
 [`ghl_m1_neutrino_source_update.c`](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_source_update.c).
 
 Setting `interaction_sources_already_applied` is rejected with
@@ -117,7 +117,7 @@ invalidity rule.
 
 Electron-flavor pair channels cannot be evaluated correctly by a single-species
 call. The paired API
-[`ghl_m1_solve_neutrino_pair_source_update`](../../../GRHayL/include/ghl_m1.h)
+[`ghl_m1_solve_neutrino_pair_source_update`](../../../GRHayL/include/ghl_m1_source.h)
 receives `{nue, anue}` together and uses
 [`Radiation_pair_source_model.md`](../../../docs/raw/Radiation_pair_source_model.md).
 It first advances independent charged-current/scattering terms into private

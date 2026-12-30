@@ -1,11 +1,14 @@
+#include "ghl_nrpyleakage_material.h"
+#include "ghl_radiation.h"
+
+#ifndef GHL_DISABLE_HDF5
 #include "NRPyLeakage_interactions.h"
 #include "NRPyLeakage_material_rates_private.h"
 #include "NRPyLeakage_pair_range.h"
 #include "NRPyLeakage_rate_helpers.h"
-#include "ghl_nrpyleakage_material.h"
-#include "ghl_radiation.h"
 
-/* Keep the generated name for the function that replaces nonfinite cgs values with the floor. */
+/* Keep the generated name for the function that replaces nonfinite cgs values with the
+ * floor. */
 #define EnsureFinite(x) nrpyl_finite_cgs_or_floor(x)
 
 /*
@@ -58,6 +61,8 @@ static bool nrpyl_bremsstrahlung_from_log(
          && nrpyl_material_from_log(log_number + log_mean, energy);
 }
 
+#endif
+
 /*
  * (c) Leo Werneck
  * Compute GRMHD source terms following Ruffert et al. (1996)
@@ -82,8 +87,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
 
 #ifdef GHL_DISABLE_HDF5
   return ghl_error_used_disabled_hdf5;
-#endif
-
+#else
   const ghl_nrpyleakage_config defaults = NRPyLeakage_default_config();
   if(config == NULL) {
     config = &defaults;
@@ -794,6 +798,7 @@ static ghl_error_codes_t nrpyl_compute_sources_and_coefficients(
     *coefficients = packet;
   }
   return ghl_success;
+#endif
 }
 
 /* The configurable leakage call uses the legacy nonfinite-output fallback. */

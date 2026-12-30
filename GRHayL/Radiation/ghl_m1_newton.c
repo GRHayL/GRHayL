@@ -21,9 +21,6 @@ double ghl_m1_newton_weighted_merit(
       const double U_base[4],
       const double residual[4]) {
 
-  // This is an exported entry point; INFINITY is the function's established
-  // failure value, so a missing operand reports "no admissible merit" rather
-  // than faulting.
   if(m1_params == NULL || metric == NULL || U == NULL || U_base == NULL
      || residual == NULL) {
     return INFINITY;
@@ -310,12 +307,7 @@ ghl_error_codes_t ghl_m1_newton_solve_4d_with_initial_guess(
       return error;
     }
 
-    /*
-     * Preserve the driver's admissibility error for a callback that reports
-     * success at a nonfinite iterate. The merit helper rejects the same input
-     * with INFINITY, which must not turn this established error into a later
-     * linear-solve failure.
-     */
+    // A successful residual evaluation still requires a finite iterate.
     for(int i = 0; i < 4; ++i) {
       if(!isfinite(U[i])) {
         ghl_m1_newton_notify(
@@ -392,6 +384,9 @@ ghl_error_codes_t ghl_m1_newton_solve_4d_with_initial_guess(
               = ghl_m1_newton_project_admissible(m1_params, metric, trial_U);
         if(projection_error == ghl_success) {
           used_projection = true;
+          if(diagnostics != NULL) {
+            diagnostics->used_projection = true;
+          }
           error = callbacks->residual(context, trial_U, trial_residual);
           ghl_m1_newton_notify(
                 callbacks, ghl_m1_solver_stage_residual, error, trial_U, trial_residual,
@@ -466,6 +461,9 @@ ghl_error_codes_t ghl_m1_newton_solve_4d_with_initial_guess(
 
       step_scale *= 0.5;
       backtracks++;
+      if(diagnostics != NULL) {
+        diagnostics->backtracks = backtracks;
+      }
     }
 
     if(!accepted) {

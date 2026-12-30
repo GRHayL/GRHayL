@@ -32,10 +32,14 @@ int NRPyEOS_find_polytropic_index(
       const ghl_eos_parameters *restrict eos,
       const double rho_in) {
 
-  if(eos->neos == 1) return 0;
+  if(eos->neos == 1) {
+    return 0;
+  }
 
   int polytropic_index = 0;
-  for(int j=0; j <= eos->neos-2; j++) polytropic_index += (rho_in >= eos->rho_ppoly[j]);
+  for(int j = 0; j <= eos->neos - 2; j++) {
+    polytropic_index += (rho_in >= eos->rho_ppoly[j]);
+  }
 
   return polytropic_index;
 }

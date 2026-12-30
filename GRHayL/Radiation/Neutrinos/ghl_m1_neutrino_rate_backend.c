@@ -93,9 +93,20 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
 #include "ghl_nrpyleakage.h"
 #include "ghl_nrpyleakage_legacy_rates.h"
 #include "ghl_nrpyleakage_material.h"
+#include "ghl_pair_forward_blocking.h"
 #include <float.h>
 #include <math.h>
 #include <string.h>
+
+static double log_sum(double x, double y) {
+  if(x == -INFINITY) {
+    return y;
+  }
+  if(y == -INFINITY) {
+    return x;
+  }
+  return fmax(x, y) + log1p(exp(-fabs(x - y)));
+}
 
 ghl_error_codes_t ghl_m1_neutrino_rate_backend_initialize(void) { return ghl_success; }
 
@@ -211,15 +222,21 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
   const double energy_emissivity_conversion = NRPyLeakage_MeV_to_erg * volume * t0 / E0;
   // In the Boltzmann tail F3 = 6 exp(eta) to binary64 precision.
   // Request the logarithms before either unit system loses the energy
-  // target. Keep the ordinary path unchanged for resolved populations.
+  // target to underflow.
   const double minority = -fabs(eta[0]);
   const bool dilute = minority < -40.0
                       && minority + log(24.0 * M_PI / NRPyLeakage_hc3) + 4.0 * log(T)
                                      + log(energy_density_conversion)
                                < log(DBL_MIN);
+  const bool block_brems
+        = config.brems_nue_anue && medium && medium->m1_brems_blocking
+          && nrpyl_pair_inverse_enabled(
+                medium->pair_inverse, ghl_m1_neutrino_pair_process_bremsstrahlung);
+  const bool inverse_ann
+        = config.pair_nue_anue && medium && medium->m1_inverse_annihilation;
   ghl_nrpyleakage_log_lte logs;
   ghl_error_codes_t err;
-  if(dilute) {
+  if(dilute || block_brems || inverse_ann) {
     err = NRPyLeakage_compute_prepared_material_rates_log_lte(
           &config, medium, &composition, rho, Ye, T, &material, pairs ? &pair : NULL,
           &logs);
@@ -240,6 +257,38 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
                        || !isfinite(mu_e) || !isfinite(muhat)
                  ? ghl_error_m1_microphysics_failure
                  : err;
+  }
+  // The two electron flavors share the LTE pair-event gain. Both
+  // energy gains coincide at LTE, before the trial asymmetry correction.
+  const int ann = ghl_m1_neutrino_pair_process_pair;
+  const int pl = ghl_m1_neutrino_pair_process_plasmon;
+  const int br = ghl_m1_neutrino_pair_process_bremsstrahlung;
+  const bool precompute = dilute || block_brems || inverse_ann;
+  const unsigned int inverse = medium ? medium->pair_inverse : 0;
+  double ln = -INFINITY, le = -INFINITY;
+  if(precompute) {
+    if(nrpyl_pair_inverse_enabled(inverse, pl)) {
+      ln = logs.plasmon.number;
+      le = logs.plasmon.energy;
+    }
+    if(inverse_ann && pair.has_log_annihilation) {
+      const double vacancy = ghl_pair_log_vacancy(pair.log_annihilation_odds[0], 0, 0)
+                             + ghl_pair_log_vacancy(pair.log_annihilation_odds[1], 0, 0);
+      ln = log_sum(ln, pair.log_annihilation_number + vacancy);
+      le = log_sum(le, pair.log_annihilation_energy + vacancy);
+    }
+    else if(inverse_ann && pair.eta_N[ann] > 0.0) {
+      ln = log_sum(ln, log(pair.eta_N[ann]));
+      le = log_sum(le, log(pair.eta_E[0][ann]));
+    }
+    if(nrpyl_pair_inverse_enabled(inverse, br) && pair.eta_N[br] > 0.0) {
+      const double a = NRPyLeakage_Brems_C2 / NRPyLeakage_Brems_C1;
+      const double vacancy = block_brems ? ghl_pair_log_vacancy(eta[0] - a, 0, 0)
+                                                 + ghl_pair_log_vacancy(eta[1] - a, 0, 0)
+                                         : 0.0;
+      ln = log_sum(ln, log(pair.eta_N[br]) + vacancy);
+      le = log_sum(le, log(pair.eta_E[0][br]) + vacancy);
+    }
   }
   for(int s = 0; s < ghl_m1_neutrino_species_count; ++s) {
     const ghl_nrpyleakage_species_rates_v1 *rr = &material.species[s];
@@ -299,33 +348,41 @@ ghl_error_codes_t ghl_m1_neutrino_rate_backend_assemble_with_medium(
         out->eta_N_pair[c] = pair.eta_N[c] * number_emissivity_conversion;
         out->eta_E_pair[c] = pair.eta_E[s][c] * energy_emissivity_conversion;
       }
-      if(out->dilute_lte) {
-        out->dilute_pair_inverse = out->pair_inverse;
-        // Convert eta/(LTE * partner LTE) before projection. The number
-        // coefficient must be identical on the two legs.
-        const int pl = ghl_m1_neutrino_pair_process_plasmon;
+      out->block_brems = block_brems;
+      out->inverse_annihilation = inverse_ann;
+      // Conversion can underflow a blocked energy that is still
+      // representable after unblocking. Keep its logarithm in that case.
+      if(!pair.has_log_annihilation && pair.eta_E[s][ann] > 0.0
+         && !isnormal(out->eta_E_pair[ann])) {
+        const double *odds = pair.annihilation_vacuum.unblocking;
+        const double gain = log1p(odds[0]) + log1p(odds[1]);
+        out->log_annihilation = (ghl_m1_neutrino_log_annihilation){
+          .active = true,
+          .use_trial_vacancy = odds[0] > 0 || odds[1] > 0,
+          .log_number = log(pair.eta_N[ann]) + log(number_emissivity_conversion) + gain,
+          .log_energy
+          = log(pair.eta_E[s][ann]) + log(energy_emissivity_conversion) + gain,
+          .log_odds = { odds[0] > 0 ? log(odds[0]) : -DBL_MAX,
+                        odds[1] > 0 ? log(odds[1]) : -DBL_MAX }
+        };
+      }
+      if(precompute) {
+        out->dilute_pair_inverse = inverse;
+        if(dilute) {
+          out->eta_N_pair[pl]
+                = exp(logs.plasmon.number + log(number_emissivity_conversion));
+          out->eta_E_pair[pl]
+                = exp(logs.plasmon.energy + log(energy_emissivity_conversion));
+        }
         const double log_time_volume = log(t0 / volume);
-        out->eta_N_pair[pl]
-              = exp(logs.plasmon.number + log(number_emissivity_conversion));
-        out->eta_E_pair[pl]
-              = exp(logs.plasmon.energy + log(energy_emissivity_conversion));
-        if(nrpyl_pair_inverse_enabled(out->pair_inverse, pl)) {
-          out->inverse_number
-                = exp(logs.plasmon.number - logs.equilibrium[0].number
-                      - logs.equilibrium[1].number + log_time_volume);
-          out->inverse_energy
-                = exp(logs.plasmon.energy - logs.equilibrium[s].energy
-                      - logs.equilibrium[1 - s].number + log_time_volume);
-        }
-        const int br = ghl_m1_neutrino_pair_process_bremsstrahlung;
-        if(config.brems_nue_anue && nrpyl_pair_inverse_enabled(out->pair_inverse, br)) {
-          out->inverse_number += exp(
-                log(pair.eta_N[br]) - logs.equilibrium[0].number
-                - logs.equilibrium[1].number + log_time_volume);
-          out->inverse_energy += exp(
-                log(pair.eta_E[s][br]) - logs.equilibrium[s].energy
-                - logs.equilibrium[1 - s].number + log_time_volume);
-        }
+        const double cn = ln - logs.equilibrium[0].number - logs.equilibrium[1].number
+                          + log_time_volume;
+        const double ce = le - logs.equilibrium[s].energy
+                          - logs.equilibrium[1 - s].number + log_time_volume;
+        out->scaled_inverse = isfinite(cn) && cn < log(DBL_MIN);
+        const double shift = out->scaled_inverse ? DBL_MAX_EXP * log(2.0) : 0;
+        out->inverse_number = exp(cn + shift);
+        out->inverse_energy = exp(ce + shift);
       }
     }
     else {

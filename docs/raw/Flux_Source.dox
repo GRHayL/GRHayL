@@ -32,8 +32,10 @@
  * \f$c_{\min} = -\min(0, c_-^R, c_-^L)\f$: `cmax` bounds right-going signal
  * speeds and `cmin` bounds the magnitude of left-going signal speeds. Both are
  * nonnegative up to roundoff; branch-free min/max evaluation can leave small
- * negative residues, which the HLLE routines floor at zero. The direct HLLE
- * routines use
+ * negative residues, which the HLLE routines floor at zero. If `cmin + cmax`
+ * is below 1e-100, for example for gas at rest with \f$c_s^2 = 0\f$ and no
+ * magnetic field, the speed routines return 1e-100 for both: HLL fluxes are then
+ * the mean of the fluxes of the two states. The direct HLLE routines use
  * \f[
  * F_{\mathrm{HLLE}} =
  * \frac{c_{\min}F_R+c_{\max}F_L-c_{\min}c_{\max}(U_R-U_L)}

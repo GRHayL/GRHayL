@@ -42,11 +42,11 @@ Empty or unrecognized `EOS_type` errors. Core still rejects several inputs that 
 - rejects EOS-incompatible solver choices per EOS family (Simple rejects `Newman1D`/`Font1D`/`Newman1D_entropy`; Hybrid rejects `Newman1D`/`Newman1D_entropy`; Tabulated rejects `Noble1D`/`Noble1D_entropy`/`Noble1D_entropy2`/`Font1D`; see [Solver Matrix](../gems/con2prim/solver-matrix.md));
 - reports rejected backup choices with their exact slot number and value;
 - rejects all entropy methods (`Noble1D_entropy`, `Noble1D_entropy2`, `Palenzuela1D_entropy`, `Newman1D_entropy`) when `evolve_entropy` is false;
-- restricts `Noble1D_entropy` and `Noble1D_entropy2` to Simple EOS or equivalent one-piece Hybrid metadata (`Gamma_th == Gamma_ppoly_in[0]`).
+- restricts `Noble1D_entropy`, `Noble1D_entropy2`, and hybrid `Palenzuela1D_entropy` to Simple EOS or equivalent one-piece Hybrid metadata (`Gamma_th == Gamma_ppoly_in[0]`).
 
 Because ordinary hybrid Noble recovery can reject marginal cold-boundary states after velocity-limit finalization exposes nonpositive pressure, deployments needing those states should configure a robust backup such as `Font1D`. `enable_backup_nn_primitive_guess` is not a `ghl_con2prim_id_t` solver: it sets `enable_neural_net_c2p` on tabulated EOS initialization so `ghl_con2prim_tabulated_multi_method` can retry via `ghl_c2p_nn_guess_primitives` after main/backup failure ([Neural-Network Primitive Guess](../gems/con2prim/neural-network-primitive-guess.md)).
 
-Evidence (descriptive behavior): `initialize_and_shutdown.c::parse_C2P_routine_keyword`; corroboration: `param.ccl::enable_backup_nn_primitive_guess`.
+Evidence (descriptive behavior): `initialize_and_shutdown.c::parse_C2P_routine_keyword`; corroboration: `initialize_and_shutdown.c::GRHayLib_paramcheck` and `param.ccl::enable_backup_nn_primitive_guess`.
 
 ## Sources
 

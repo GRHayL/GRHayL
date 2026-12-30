@@ -48,6 +48,8 @@ static void setup_parameters(ghl_m1_parameters *restrict params) {
     fail("initializer rejected the campaign control values");
     exit(1);
   }
+  // The fallback and Brent tests exercise the original interpolation.
+  params->comoving_minerbo = false;
 }
 
 typedef struct {
@@ -381,6 +383,7 @@ static void check_fallback_covariance_rejection(void) {
      != ghl_success) {
     fail("fallback covariance parameters rejected");
   }
+  params.comoving_minerbo = false;
   ghl_metric_quantities metric;
   m1_setup_flat_metric(&metric);
   const ghl_primitive_quantities prims = { .u0 = 1.0 };
@@ -704,6 +707,7 @@ static void check_both_closure_endpoints(void) {
     fail("endpoint closure parameters were rejected");
     return;
   }
+  params.comoving_minerbo = false;
   ghl_metric_quantities metric;
   m1_setup_flat_metric(&metric);
   const ghl_primitive_quantities prims = { .u0 = 1.0 };
@@ -1381,6 +1385,7 @@ static void check_subnormal_flux_derivative(void) {
   ghl_m1_parameters params;
   ghl_abort_if_error(
         ghl_m1_initialize(1.e-10, 1.e-10, 1.e-6, 1.e-6, 1.e-10, 80, 1.e-9, &params));
+  params.comoving_minerbo = false;
   const ghl_primitive_quantities rest = { .u0 = 1. };
   const ghl_m1_rad_state state = { .E = 1., .F = { DBL_MIN / 16. } };
   ghl_m1_closure closure;
@@ -1411,6 +1416,7 @@ static void check_derivative_energy_range(void) {
   ghl_m1_parameters params;
   ghl_abort_if_error(
         ghl_m1_initialize(1.e-10, 0x1p-1074, 1.e-11, 1.e-6, 1.e-8, 70, 1.e-8, &params));
+  params.comoving_minerbo = false;
   const struct {
     double energy, flux_factor, velocity, gamma_xx_inverse;
   } trials[] = { { 0x1p1023, -0.25, 0.75, 1.0 },
@@ -1461,6 +1467,30 @@ static void check_derivative_energy_range(void) {
     else if(memcmp(derivative, sentinel, sizeof derivative) != 0) {
       fail("range failure published a partial pressure derivative");
     }
+  }
+}
+
+static void check_comoving_root_step(void) {
+  ghl_m1_parameters params;
+  setup_parameters(&params);
+  ghl_m1_comoving_bracket bracket = { .z = .25, .hi = 1. };
+  ghl_m1_closure result = { 0 };
+  // At x=.75 and |H|/J=.5 a flat slope gives the fixed-point proposal z=.5.
+  ghl_m1_comoving_trial trial = { .norm = .5, .residual = .25, .derivative = .25 };
+  for(int i = 0; i < 2; ++i) {
+    trial.k = i;
+    trial.u = 1 - i;
+    if(ghl_m1_comoving_root_step(&params, &trial, &bracket, &result)
+             != ghl_error_m1_invalid_state
+       || bracket.z != .25 || result.root_iterations != 0) {
+      fail("singular comoving trial advanced the bracket");
+    }
+  }
+  trial.k = trial.u = 1.;
+  ghl_abort_if_error(ghl_m1_comoving_root_step(&params, &trial, &bracket, &result));
+  if(bracket.z != .5 || bracket.lo != .25 || bracket.hi != 1. || bracket.converged
+     || result.root_iterations != 1) {
+    fail("comoving fixed-point proposal");
   }
 }
 
@@ -1620,10 +1650,277 @@ static void check_cached_boost(void) {
   }
 }
 
+static void check_nearly_streaming_aligned_boost(void) {
+  ghl_m1_parameters params;
+  setup_parameters(&params);
+  ghl_metric_quantities metric;
+  m1_setup_flat_metric(&metric);
+  const double W = 44.7;
+  const ghl_primitive_quantities prims
+        = { .vU = { sqrt(1.0 - 1.0 / (W * W)), 0.0, 0.0 } };
+  const ghl_m1_rad_state rad = { .E = 1.0, .F = { 1.0 - 1.0e-8, 0.0, 0.0 } };
+  ghl_m1_closure closure;
+  /* The one-dimensional Lorentz transform in high precision gives this
+   * root for the binary64 inputs above. */
+  const double reference_xi = 0.9226121767558298;
+  if(ghl_m1_compute_closure_with_primitives(&params, &metric, &prims, &rad, &closure)
+           != ghl_success
+     || !closure.four_point_compatibility
+     || closure.root_residual > params.closure_root_residual_tolerance
+     || fabs(closure.xi - reference_xi) > params.closure_root_residual_tolerance
+     || closure.P[0][0] <= rad.F[0] * rad.F[0] || closure.P[1][1] <= 0.0
+     || closure.P[2][2] <= 0.0) {
+    fail("near-streaming aligned closure lost its physical root");
+  }
+}
+
+static void check_comoving_minerbo_boosts(
+      const ghl_m1_parameters *params,
+      const ghl_metric_quantities *metric) {
+  // Boost a unit-energy comoving state along its flux axis.
+  const double velocities[] = { 0., .4, .95 };
+  const double fluxes[] = { -.9, 0., .65, 1. };
+  for(int i = 0; i < 3; ++i) {
+    const double v = velocities[i], W2 = 1. / (1. - v * v);
+    const ghl_primitive_quantities prims = { .u0 = sqrt(W2), .vU = { v } };
+    for(int j = 0; j < 4; ++j) {
+      const double f = fluxes[j],
+                   chi = 1. / 3. + f * f * (6. - 2. * fabs(f) + 6. * f * f) / 15.;
+      const ghl_m1_rad_state state
+            = { .E = W2 * (1. + 2. * v * f + v * v * chi),
+                .F = { W2 * ((1. + v * v) * f + v * (1. + chi)) } };
+      ghl_m1_closure closure;
+      ghl_abort_if_error(ghl_m1_compute_closure_with_primitives(
+            params, metric, &prims, &state, &closure));
+      const double pressure = W2 * (chi + 2. * v * f + v * v);
+      if(!closure.comoving_minerbo
+         || !(fabs(closure.P[0][0] - pressure) <= 2.e-12 * state.E)
+         || !(fabs(closure.P[1][1] - .5 * (1. - chi)) <= 2.e-12 * state.E)) {
+        fail("boosted comoving Minerbo pressure");
+      }
+
+      ghl_m1_closure_decomposition_diagnostic diag;
+      ghl_abort_if_error(ghl_m1_compute_closure_decomposition_diagnostic(
+            params, metric, &prims, &state, &diag));
+      if(!(fabs(diag.dthin_scalar * diag.Pthin_DD[0][0]
+                + diag.dthick_scalar * diag.Pthick_DD[0][0] - pressure)
+           <= 2.e-12 * state.E)) {
+        fail("comoving Minerbo pressure decomposition");
+      }
+      if(fabs(f) < 1.) {
+        double dP[4][3][3];
+        if(!ghl_m1_closure_private_radiation_derivatives(
+                 metric, &prims, &state, &closure, dP)) {
+          fail("missing comoving pressure derivative");
+        }
+        else if(!(fabs(state.E * dP[0][0][0] + state.F[0] * dP[1][0][0] - pressure)
+                  <= 1.e-11 * state.E)) {
+          fail("comoving pressure derivative violates homogeneity");
+        }
+      }
+    }
+  }
+}
+
+static void check_comoving_minerbo(void) {
+  ghl_metric_quantities metric;
+  m1_setup_flat_metric(&metric);
+  ghl_m1_parameters params;
+  ghl_abort_if_error(ghl_m1_initialize(
+        1.0e-8, 1.0e-12, 1.0e-12, 1.0e-6, 1.0e-8, 20, 1.0e-5, &params));
+  params.epsilon_c = 0.;
+  params.state_admission = ghl_m1_state_admission_positive;
+  params.closure_root_max_iterations = 100;
+
+  check_comoving_minerbo_boosts(&params, &metric);
+  const ghl_primitive_quantities rest = { .u0 = 1. };
+  const ghl_m1_rad_state vacuum = { 0 };
+  ghl_m1_closure_decomposition_diagnostic diag;
+  ghl_abort_if_error(ghl_m1_compute_closure_decomposition_diagnostic(
+        &params, &metric, &rest, &vacuum, &diag));
+  if(diag.Pthick_trace_over_3 != 0. || diag.Pthin_DD[0][0] != 0.) {
+    fail("comoving vacuum pressure");
+  }
+  ghl_m1_closure closure;
+  ghl_abort_if_error(ghl_m1_compute_closure_with_primitives(
+        &params, &metric, &rest, &vacuum, &closure));
+  if(closure.P[0][0] != 0 || closure.xi != 0) {
+    fail("nonzero pressure or flux factor in vacuum");
+  }
+
+  // Strong counterflow resolves a smaller distance to streaming than 1-xi.
+  const double v = 63. / 64.;
+  const ghl_primitive_quantities fast
+        = { .u0 = 1. / sqrt((1. - v) * (1. + v)), .vU = { v } };
+  const ghl_m1_rad_state counterflow = { .E = 1., .F = { -.5, .01, 0. } };
+  double dP[4][3][3];
+  ghl_abort_if_error(ghl_m1_compute_closure_with_primitives(
+        &params, &metric, &fast, &counterflow, &closure));
+  if(!ghl_m1_closure_private_radiation_derivatives(
+           &metric, &fast, &counterflow, &closure, dP)
+     || fabs(dP[0][0][0] - .5 * dP[1][0][0] + .01 * dP[2][0][0] - closure.P[0][0])
+              > 1.e-10) {
+    fail("counterflow pressure derivative violates homogeneity");
+  }
+
+  // For an oblique pencil beam, Pxx = Fx^2/E. At the streaming
+  // boundary an unavailable derivative must leave the output untouched.
+  const double speed = 1023. / 1024., fx = -.125;
+  const ghl_primitive_quantities oblique
+        = { .u0 = 1. / sqrt((1. - speed) * (1. + speed)),
+            .vU = { speed / 32., sqrt(1. - 1. / 1024.) * speed } };
+  const ghl_m1_rad_state pencil = { .E = 1., .F = { fx, sqrt(1. - fx * fx) } };
+  ghl_m1_closure pencil_closure;
+  ghl_abort_if_error(ghl_m1_compute_closure_with_primitives(
+        &params, &metric, &oblique, &pencil, &pencil_closure));
+  if(!(fabs(pencil_closure.P[0][0] - fx * fx) <= 64 * DBL_EPSILON)) {
+    fail("oblique comoving beam pressure");
+  }
+  dP[0][0][0] = -17.;
+  if(ghl_m1_closure_private_radiation_derivatives(
+           &metric, &oblique, &pencil, &pencil_closure, dP)) {
+    const double pressure = dP[0][0][0] + fx * dP[1][0][0] + pencil.F[1] * dP[2][0][0];
+    if(!(fabs(pressure - fx * fx) <= 1.e-10)) {
+      fail("oblique beam derivative violates homogeneity");
+    }
+  }
+  else if(dP[0][0][0] != -17.) {
+    fail("unavailable oblique beam derivative changed output");
+  }
+
+  // Near the boosted isotropic state the first Newton proposal leaves the
+  // bracket. Check the converged root against the rest-frame closure law.
+  const ghl_m1_rad_state nearly_thick = { .E = 1., .F = { 19. / 32. } };
+  const ghl_primitive_quantities drifting = { .u0 = 2. / sqrt(3.), .vU = { .5 } };
+  ghl_m1_closure thick;
+  ghl_abort_if_error(ghl_m1_compute_closure_with_primitives(
+        &params, &metric, &drifting, &nearly_thick, &thick));
+  const double energy = 1. - nearly_thick.F[0] + .25 * thick.P[0][0];
+  const double flux = 1.25 * nearly_thick.F[0] - .5 * (1. + thick.P[0][0]);
+  const double pressure = thick.P[0][0] - nearly_thick.F[0] + .25;
+  const double x = fabs(flux) / energy;
+  const double chi = 1. / 3. + x * x * (6. - 2. * x + 6. * x * x) / 15.;
+  if(fabs(thick.xi - x) > 2.e-14 || fabs(pressure / energy - chi) > 2.e-14) {
+    fail("comoving root near boosted isotropy");
+  }
+  // A beam a few ulps above streaming is admitted at xi=1. Its residual
+  // is nonzero, so a tighter residual tolerance must reject the same state.
+  const ghl_m1_rad_state near_beam = { .E = 1., .F = { 1. + 8 * DBL_EPSILON } };
+  const ghl_primitive_quantities moving = { .u0 = 1. / sqrt(.84), .vU = { .4 } };
+  ghl_m1_closure endpoint;
+  ghl_abort_if_error(ghl_m1_compute_closure_with_primitives(
+        &params, &metric, &moving, &near_beam, &endpoint));
+  if(endpoint.xi != 1. || !(endpoint.root_residual > 0.)
+     || fabs(endpoint.P[0][0] - 1.) > 64 * DBL_EPSILON) {
+    fail("comoving closure at the streaming endpoint");
+  }
+  ghl_m1_parameters strict = params;
+  strict.closure_root_residual_tolerance = .5 * endpoint.root_residual;
+  if(ghl_m1_compute_closure_with_primitives(
+           &strict, &metric, &moving, &near_beam, &endpoint)
+     != ghl_error_m1_closure_residual_too_large) {
+    fail("comoving closure ignored the residual tolerance");
+  }
+  // At sub-ulp tolerance the counterstreaming beam root may stall. The
+  // accepted pressure is E; a failed solve must preserve the caller's output.
+  const ghl_m1_rad_state beam = { .E = 1., .F = { -1. } };
+  strict = params;
+  strict.closure_root_tolerance = DBL_EPSILON / 4.;
+  endpoint.P[0][0] = -1.;
+  const ghl_error_codes_t beam_error = ghl_m1_compute_closure_with_primitives(
+        &strict, &metric, &drifting, &beam, &endpoint);
+  if(beam_error == ghl_success) {
+    if(!(fabs(endpoint.P[0][0] - beam.E) <= 8 * DBL_EPSILON)) {
+      fail("comoving counterstreaming beam pressure");
+    }
+  }
+  else if(
+        beam_error != ghl_error_m1_closure_residual_too_large
+        || endpoint.P[0][0] != -1.) {
+    fail("unresolved counterstreaming beam changed pressure");
+  }
+  // At this boost the admitted near-beam has E - F.v = 0 in binary64.
+  const double aligned_v = 1. / near_beam.F[0];
+  const ghl_primitive_quantities aligned
+        = { .u0 = 1. / sqrt((1. - aligned_v) * (1. + aligned_v)), .vU = { aligned_v } };
+  if(ghl_m1_compute_closure_with_primitives(
+           &params, &metric, &aligned, &near_beam, &endpoint)
+     != ghl_error_m1_invalid_state) {
+    fail("comoving closure accepted a singular beam boost");
+  }
+  const ghl_primitive_quantities invalid_fluid = { .vU = { NAN } };
+  if(ghl_m1_closure_private_radiation_derivatives(
+           &metric, &invalid_fluid, &counterflow, &closure, dP)
+     || ghl_m1_compute_closure_with_primitives(
+              &params, &metric, &invalid_fluid, &counterflow, &closure)
+              != ghl_error_m1_invalid_state) {
+    fail("comoving closure accepted a nonfinite velocity");
+  }
+  ghl_m1_parameters limited = params;
+  limited.closure_root_max_iterations = 1;
+  if(ghl_m1_compute_closure_with_primitives(
+           &limited, &metric, &fast, &counterflow, &closure)
+     != ghl_error_m1_closure_residual_too_large) {
+    fail("comoving closure accepted an unconverged root");
+  }
+  // An inconsistent flux-factor estimate can exhaust or leave the derivative
+  // refinement bracket. Both failures must request numerical derivatives.
+  const struct {
+    double speed, fx, fy, xi;
+  } inconsistent[] = { { 63. / 64., -.875, 0., 0. }, { .5, 47. / 16., 4., .875 } };
+  for(size_t i = 0; i < sizeof inconsistent / sizeof *inconsistent; ++i) {
+    const double v = inconsistent[i].speed;
+    const ghl_primitive_quantities fluid
+          = { .u0 = 1. / sqrt((1. - v) * (1. + v)), .vU = { v } };
+    const ghl_m1_rad_state moments
+          = { .E = 1., .F = { inconsistent[i].fx, inconsistent[i].fy } };
+    ghl_m1_closure stale = pencil_closure;
+    stale.xi = inconsistent[i].xi;
+    dP[0][0][0] = -17.;
+    if(ghl_m1_closure_private_radiation_derivatives(
+             &metric, &fluid, &moments, &stale, dP)
+       || dP[0][0][0] != -17.) {
+      fail("inconsistent comoving derivative published a result");
+    }
+  }
+  // A finite P^yy can have an unrepresentable derivative with respect to F_y.
+  ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 0x1p-700, 0., 1., &metric);
+  const ghl_m1_rad_state narrow = { .E = 1., .F = { 0., .8 * 0x1p-350, 0. } };
+  ghl_abort_if_error(ghl_m1_compute_closure_with_primitives(
+        &params, &metric, &rest, &narrow, &closure));
+  if(ghl_m1_closure_private_radiation_derivatives(
+           &metric, &rest, &narrow, &closure, dP)) {
+    fail("unrepresentable comoving derivative accepted");
+  }
+
+  // Inconsistent metric tensors give the isotropic pressure the wrong trace.
+  m1_setup_flat_metric(&metric);
+  metric.gammaUU[1][1] = 2.;
+  const ghl_m1_rad_state isotropic = { .E = 1. };
+  if(ghl_m1_compute_closure_with_primitives(
+           &params, &metric, &rest, &isotropic, &closure)
+     != ghl_error_m1_invalid_state) {
+    fail("comoving pressure with invalid trace accepted");
+  }
+
+  // An off-diagonal inverse metric can preserve the trace but give the
+  // isotropic pressure a negative eigenvalue.
+  m1_setup_flat_metric(&metric);
+  metric.gammaUU[0][1] = metric.gammaUU[1][0] = 2.;
+  if(ghl_m1_compute_closure_with_primitives(
+           &params, &metric, &rest, &isotropic, &closure)
+     != ghl_error_m1_invalid_state) {
+    fail("comoving pressure with negative covariance accepted");
+  }
+}
+
 int main(void) {
+  check_comoving_minerbo();
+  check_nearly_streaming_aligned_boost();
   check_cached_boost();
   check_boosted_pressure_limits();
   check_minerbo_proposals();
+  check_comoving_root_step();
   check_prepared_roots();
   check_private_comoving_invariant();
   check_fallback_covariance_rejection();

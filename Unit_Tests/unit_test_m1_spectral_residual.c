@@ -235,6 +235,38 @@ int main(void) {
   M1_TEST_CHECK(
         ghl_m1_spectral_compute_residual(&c, empty_number, r)
         == ghl_error_m1_invalid_state);
+  // The transported mean is half its LTE value. Multiplying the resulting
+  // subnormal opacity by the timestep gives an optical depth of 1/4.
+  ghl_m1_neutrino_rates small = rates;
+  small.mean_energy = small.J_eq = 2.;
+  small.kappa_a_E = small.kappa_a_N = small.kappa_s = DBL_MIN;
+  small.kappa_tr = small.eta_E = 2. * DBL_MIN;
+  small.eta_N = DBL_MIN;
+  ghl_m1_spectral_context subnormal = c;
+  subnormal.rates = &small;
+  subnormal.h = 1. / DBL_MIN;
+  const double moments[5] = { 1., .25, 0., 0., 1. };
+  memcpy(subnormal.base, moments, sizeof moments);
+  ghl_abort_if_error(ghl_m1_spectral_compute_residual(&subnormal, moments, r));
+  M1_TEST_CHECK(fabs(r[0] + 1.75) < 4 * DBL_EPSILON);
+  M1_TEST_CHECK(fabs(r[1] - .125) < 4 * DBL_EPSILON);
+  M1_TEST_CHECK(fabs(r[4] + .75) < 4 * DBL_EPSILON);
+  ghl_m1_neutrino_opacities effective;
+  ghl_abort_if_error(
+        ghl_m1_compute_neutrino_spectral_opacities(&nu, &small, 1., 1., &effective));
+  M1_TEST_CHECK(
+        effective.kappa_a_E == .25 * DBL_MIN && effective.kappa_tr == .5 * DBL_MIN);
+  small.kappa_a_E = small.eta_E = 0.;
+  small.kappa_tr = small.kappa_s;
+  ghl_abort_if_error(ghl_m1_spectral_compute_residual(&subnormal, moments, r));
+  M1_TEST_CHECK(r[0] == 0. && fabs(r[1] - .0625) < 4 * DBL_EPSILON);
+  small.kappa_s = small.kappa_tr = 0.;
+  ghl_abort_if_error(ghl_m1_spectral_compute_residual(&subnormal, moments, r));
+  M1_TEST_CHECK(r[0] == 0. && r[1] == 0. && fabs(r[4] + .75) < 4 * DBL_EPSILON);
+  // Exactly DBL_MIN is a normal opacity and must be counted only once.
+  small.kappa_a_N = 4. * DBL_MIN;
+  ghl_abort_if_error(ghl_m1_spectral_compute_residual(&subnormal, moments, r));
+  M1_TEST_CHECK(r[4] == 0.);
   prim = moving;
   const ghl_m1_neutrino_parameters floor
         = { .transported_spectrum = true, .J_floor = 4. };
@@ -378,13 +410,14 @@ int main(void) {
   // The pressure closure is scale-safe at this energy, but converting
   // its moments to the moving fluid frame exceeds binary64 range.
   prim = (ghl_primitive_quantities){ .u0 = 1. / .6, .vU = { .8 } };
-  c.energy_scale = .2 * DBL_MAX;
+  c.energy_scale = .4 * DBL_MAX;
   const double boosted[5] = { 1., .1, 0., 0., 1. };
   M1_TEST_CHECK(
         ghl_m1_spectral_compute_residual(&c, boosted, r) == ghl_error_m1_invalid_state);
   c.energy_scale = 1.;
   prim = (ghl_primitive_quantities){ .u0 = 1. };
-  // At rest, reject an unrepresentable backward Euler coefficient instead of returning NaN.
+  // At rest, reject an unrepresentable backward Euler coefficient instead of returning
+  // NaN.
   rates.kappa_s = rates.kappa_tr = 2;
   rates.spectral
         = (ghl_m1_neutrino_spectral_data){ .available = true, .temperature_MeV = 1 };

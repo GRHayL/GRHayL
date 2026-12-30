@@ -45,6 +45,7 @@ ghl_error_codes_t nrpyl_nc_recoil_factors_extended(
       double eta_anue,
       double factors[3][2][2]);
 
+/* Without recoil, use unit factors for active targets and zero for absent targets. */
 static inline ghl_error_codes_t nrpyl_nc_recoil_for_active_targets(
       const bool has_targets,
       const bool disable_recoil,
@@ -55,12 +56,10 @@ static inline ghl_error_codes_t nrpyl_nc_recoil_for_active_targets(
   if(has_targets && !disable_recoil) {
     return nrpyl_nc_recoil_factors_extended(T, eta_nue, eta_anue, factors);
   }
-
-  const double factor = has_targets ? 1.0 : 0.0;
   for(int s = 0; s < 3; ++s) {
     for(int m = 0; m < 2; ++m) {
       for(int t = 0; t < 2; ++t) {
-        factors[s][m][t] = factor;
+        factors[s][m][t] = has_targets ? 1.0 : 0.0;
       }
     }
   }

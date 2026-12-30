@@ -12,10 +12,9 @@ M1 gem; it does not specify file-level API or build truth.
 
 ## Public API
 
-This page names no new API. It scopes the physical meaning of the
-already-installed surface (declared in [`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h)
-and
-[`ghl_neutrino_rate_provider.h`](../../../GRHayL/include/ghl_neutrino_rate_provider.h)):
+The [neutrino header](../../../GRHayL/include/ghl_m1_neutrino.h) defines the
+state and rates. The [provider](../../../GRHayL/include/ghl_neutrino_rate_provider.h)
+selects the interaction channels.
 
 - State: grey three-species `N/E/F_i` per species.
 - Material rates: `ghl_m1_neutrino_rates` consumed by the source kernels.
@@ -103,7 +102,7 @@ Scope and capability summary (distilled, not copied):
 
 ## Ground Truth
 
-- [`GRHayL/include/ghl_m1.h`](../../../GRHayL/include/ghl_m1.h)
+- [`GRHayL/include/ghl_m1_neutrino.h`](../../../GRHayL/include/ghl_m1_neutrino.h)
 - [`GRHayL/include/ghl_neutrino_rate_provider.h`](../../../GRHayL/include/ghl_neutrino_rate_provider.h)
 - [`GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_sources.c`](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_sources.c)
 - [`docs/raw/Radiation_integration_contract.md`](../../../docs/raw/Radiation_integration_contract.md)

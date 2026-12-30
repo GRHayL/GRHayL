@@ -1005,6 +1005,10 @@ if [ "$tests" != "" ]; then
 TEXES    = ${texes}
 TOBJS    = ${tobjs}
 TEXEOBJS = ${texeobjs}
+NEUTRINO_SOURCE_UPDATE_OBJS = \$(addprefix \$(BUILDDIR)/Unit_Tests/m1_helpers/, m1_source_arithmetic.o m1_source_limits.o m1_pair_limits.o m1_source_api.o m1_pair_conservation.o m1_source_validation.o m1_implicit_solver.o m1_pair_solver.o m1_source_faults.o)
+ERROR_HANDLING_OBJS = \$(addprefix \$(BUILDDIR)/Unit_Tests/m1_helpers/, m1_fixture_errors.o m1_input_errors.o m1_numeric_errors.o m1_repair_faults.o)
+RATE_PROVIDER_OBJS = \$(addprefix \$(BUILDDIR)/Unit_Tests/m1_helpers/, m1_provider_fixture.o m1_provider_recovery.o m1_provider_table.o m1_provider_backend.o)
+M1_CHECK_OBJS = \$(NEUTRINO_SOURCE_UPDATE_OBJS) \$(ERROR_HANDLING_OBJS) \$(RATE_PROVIDER_OBJS)
 M1_FIXTURE_UTILS_OBJ = \$(BUILDDIR)/Unit_Tests/m1_helpers/m1_thcm1_fixture_utils.o
 M1_FIXTURE_SOURCE_OBJ = \$(BUILDDIR)/Unit_Tests/m1_helpers/m1_thcm1_source_fixture.o
 M1_FIXTURE_STRESS_ENERGY_OBJ = \$(BUILDDIR)/Unit_Tests/m1_helpers/m1_thcm1_stress_energy_fixture.o
@@ -1016,6 +1020,17 @@ M1_RUSANOV_FIXTURE_OBJS = \$(M1_FIXTURE_UTILS_OBJ) \$(M1_FIXTURE_RUSANOV_OBJ)
 M1_TRANSPORT_FIXTURE_OBJS = \$(M1_FIXTURE_UTILS_OBJ) \$(M1_FIXTURE_TRANSPORT_OBJ)
 "
     Makefile_tests_targets="
+test/unit_test_m1_neutrino_source_update: TOBJS += \$(NEUTRINO_SOURCE_UPDATE_OBJS)
+test/unit_test_m1_neutrino_source_update: \$(NEUTRINO_SOURCE_UPDATE_OBJS)
+test/unit_test_m1_error_handling: TOBJS += \$(ERROR_HANDLING_OBJS)
+test/unit_test_m1_error_handling: \$(ERROR_HANDLING_OBJS)
+test/unit_test_m1_rate_provider: TOBJS += \$(RATE_PROVIDER_OBJS)
+test/unit_test_m1_rate_provider: \$(RATE_PROVIDER_OBJS)
+\$(M1_CHECK_OBJS): \$(BUILDDIR)/Unit_Tests/m1_helpers/%.o: Unit_Tests/m1_helpers/%.c \$(INC) \$(wildcard Unit_Tests/*.h Unit_Tests/m1_helpers/*.h)
+${COMPILE_MESSAGE}
+${TAB}${SILENT}\$(CCOMPILEOMP) -c $< -o \$@
+\$(addprefix \$(BUILDDIR)/Unit_Tests/,unit_test_m1_error_handling.o unit_test_m1_neutrino_source_update.o unit_test_m1_rate_provider.o): \$(wildcard Unit_Tests/m1_helpers/*.h)
+
 test/unit_test_m1_diffusion_flux: TOBJS += \$(M1_FIXTURE_UTILS_OBJ)
 test/unit_test_m1_diffusion_flux: \$(M1_FIXTURE_UTILS_OBJ)
 test/unit_test_m1_error_handling: TOBJS += \$(M1_FIXTURE_UTILS_OBJ)
@@ -1031,10 +1046,8 @@ test/unit_test_rusanov_flux: \$(M1_RUSANOV_FIXTURE_OBJS)
 
 \$(BUILDDIR)/Unit_Tests/unit_test_m1_closure_fallback.o: Unit_Tests/m1_helpers/m1_pressure_helpers.h
 \$(BUILDDIR)/Unit_Tests/unit_test_m1_diffusion_flux.o: Unit_Tests/m1_helpers/m1_thcm1_fixture_utils.h Unit_Tests/m1_helpers/m1_pressure_helpers.h
-\$(BUILDDIR)/Unit_Tests/unit_test_m1_error_handling.o: Unit_Tests/m1_helpers/m1_thcm1_fixture_utils.h Unit_Tests/m1_helpers/m1_thcm1_transport_fixture.h Unit_Tests/m1_helpers/m1_pressure_helpers.h Unit_Tests/m1_helpers/m1_neutrino_helpers.h
 \$(BUILDDIR)/Unit_Tests/unit_test_m1_collision_rhs.o: Unit_Tests/m1_helpers/m1_neutrino_helpers.h
 \$(BUILDDIR)/Unit_Tests/unit_test_m1_fd_jacobian.o: Unit_Tests/m1_helpers/m1_neutrino_helpers.h
-\$(BUILDDIR)/Unit_Tests/unit_test_m1_neutrino_source_update.o: Unit_Tests/m1_helpers/m1_neutrino_helpers.h
 \$(BUILDDIR)/Unit_Tests/unit_test_m1_neutrino_seeded_invariants.o: Unit_Tests/m1_helpers/m1_thcm1_fixture_utils.h Unit_Tests/m1_helpers/m1_thcm1_source_fixture.h Unit_Tests/m1_helpers/m1_thcm1_stress_energy_fixture.h
 \$(BUILDDIR)/Unit_Tests/unit_test_m1_neutrino_rusanov_flux.o: Unit_Tests/m1_helpers/m1_thcm1_fixture_utils.h Unit_Tests/m1_helpers/m1_thcm1_rusanov_fixture.h Unit_Tests/m1_helpers/m1_thcm1_transport_fixture.h Unit_Tests/m1_helpers/m1_neutrino_helpers.h
 \$(BUILDDIR)/Unit_Tests/unit_test_m1_thcm1_blended_rusanov.o: Unit_Tests/m1_helpers/m1_thcm1_fixture_utils.h Unit_Tests/m1_helpers/m1_thcm1_transport_fixture.h
@@ -1133,11 +1146,16 @@ ${TAB}${SILENT}rm -f \$(BUILDLIBSO) && ln -s \$(LIBSOV) \$(BUILDLIBSO)
 ${LINKLIB_MESSAGE}
 ${TAB}${SILENT}\$(CCOMPILE) -fPIC -shared \$(OBJ) -o \$@ \$(LD_FLAGS)
 
-# NEPS coefficients are private build products. The reference replay also
-# includes the heavy grid from this directory.
-NEPS_TABLE = \$(BUILDDIR)/include/ghl/ghl_m1_neutrino_inelastic_table.h
-\$(NEPS_TABLE): tools/neps/emit_tables.py tools/neps/v1/grid.json tools/neps/v1/heavy.f32.xz tools/neps/v1/maps.f64.xz tools/neps/v1/electron.u16.xz
-${TAB}${SILENT}python3 \$< "\$@"
+# Scattering arrays are private build outputs. The recoil test reads two grids.
+NRPYL_INCLUDE := \$(BUILDDIR)/include/ghl
+include scripts/scattering/tables.mk
+\$(BUILDDIR)/Neutrinos/NRPyLeakage/NRPyLeakage_coherent_ratio.o: \$(NRPYL_COHERENT)
+ifeq (${nc_recoil_form_factors},1)
+\$(BUILDDIR)/Neutrinos/NRPyLeakage/NRPyLeakage_nc_recoil.o: \$(NRPYL_RECOIL)
+\$(BUILDDIR)/Unit_Tests/unit_test_nrpyleakage_nc_recoil.o: \$(NRPYL_INCLUDE)/ghl_nrpyl_cold.h \$(NRPYL_INCLUDE)/ghl_nrpyl_recoil.h
+else
+NRPYL_PREPARE_FLAGS = --coherent-only
+endif
 
 \$(BUILDDIR)/Radiation/Neutrinos/ghl_m1_neutrino_inelastic.o: \$(NEPS_TABLE)
 
@@ -1150,7 +1168,7 @@ ${Makefile_datagen_targets}
 
 clean:
 ${CLEAN_MESSAGE}
-${TAB}${SILENT}rm -rf \$(OBJ) \$(TEXES) \$(TOBJS) \$(M1_FIXTURE_HELPER_OBJS) \$(BUILDLIBSO) \$(BUILDLIBSOV)
+${TAB}${SILENT}rm -rf \$(OBJ) \$(TEXES) \$(TOBJS) \$(M1_FIXTURE_HELPER_OBJS) \$(M1_CHECK_OBJS) \$(BUILDLIBSO) \$(BUILDLIBSOV)
 
 realclean: clean
 ${REALCLEAN_MESSAGE}

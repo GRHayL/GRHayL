@@ -26,10 +26,11 @@
  * and publishing both species atomically. Single-species source operations
  * reject electron pair rates. The equations and approximation are documented
  * in the [pair source model](Radiation_pair_source_model.md).
- * The closure enforces the radiation trace, pressure positivity, and Eulerian
- * covariance positivity, using its flagged Eulerian admissibility fallback
- * when necessary. The neutrino Newton solve can use an admissible source predictor at an exact-zero-flux start without
- * changing the source base or residual equation.
+ * The default fluid-frame Minerbo closure enforces the radiation trace,
+ * pressure positivity and Eulerian covariance positivity. Only the original
+ * interpolation used for comparison can switch to an Eulerian fallback.
+ * The neutrino Newton solve can use an admissible source predictor at an
+ * exact-zero-flux start without changing the source base or residual equation.
  *
  * The table-backed production provider is initialized by
  * @ref ghl_neutrino_rate_provider_initialize_default or
@@ -41,18 +42,16 @@
  * moments; it still returns the original error and records @c last_recovery.
  * A host accepting recovery must check that diagnostic.
  *
- * HDF5 is a build-time dependency of tabulated EOS lookup, not of the public
- * header aggregate. In a @c GHL_DISABLE_HDF5 build the headers remain
- * includable and the production provider returns
- * @c ghl_error_used_disabled_hdf5 without publishing rates.
+ * HDF5 supplies tabulated EOS lookup. With @c GHL_DISABLE_HDF5 the public
+ * headers remain usable and the production provider returns
+ * @c ghl_error_used_disabled_hdf5 without publishing rates. Both builds
+ * compile the [scattering coefficients](../../tools/scattering/README.md)
+ * into the library.
  *
- * This group documents library-level neutrino behavior only. The host-neutral
- * integration boundary is in the
- * [integration contract](Radiation_integration_contract.md), the per-family
- * implementation map in the [traceability map](Radiation_traceability.md), and
- * the unit-test evidence boundary in [Radiation unit tests](Radiation_unit_tests.md).
- * Source and target-selection evidence do not establish test execution,
- * downstream host integration, or external physical validation.
+ * See the [integration contract](Radiation_integration_contract.md) for
+ * host responsibilities, the [traceability map](Radiation_traceability.md)
+ * for implementations and [Radiation unit tests](Radiation_unit_tests.md)
+ * for local checks and reference data.
  *
  * The public declarations in @ref ghl_m1.h and
  * @ref ghl_neutrino_rate_provider.h are members of this group. The

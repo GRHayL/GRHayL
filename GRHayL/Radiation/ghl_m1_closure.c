@@ -1,10 +1,46 @@
 #include "ghl_m1.h"
 #include "ghl_m1_closure_private.h"
+#include "ghl_m1_comoving_minerbo.h"
 #include "ghl_m1_minerbo_pressure.h"
 #include "ghl_m1_minerbo_root.h"
 #include "ghl_m1_utils.h"
 #include <float.h>
 #include <string.h>
+
+// Recover J and F^i - P^ij V_j at the converged flux factor. Boosting
+// rounded pressures loses the small difference E - 2 F.V + P(V,V).
+bool ghl_m1_comoving_minerbo_projection(
+      const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims,
+      const ghl_m1_rad_state *state,
+      const ghl_m1_closure *closure,
+      const ghl_m1_collision_geometry *g,
+      double *J,
+      double projected[3]) {
+  const comoving_data d = comoving_inputs(metric, prims, state, g);
+  const ghl_m1_comoving_trial t = comoving_evaluate(metric, g, &d, 1.0 - closure->xi);
+  if(!(fabs(t.residual) <= 64.0 * DBL_EPSILON)) {
+    return false;
+  }
+  // The caller may have supplied a different pressure at the same xi.
+  double P[3][3];
+  comoving_pressure(metric, state, g, d, t, P);
+  for(int i = 0; i < 3; ++i) {
+    for(int j = 0; j < 3; ++j) {
+      const double tol = ghl_m1_tensor_term(
+            sqrt(metric->gammaUU[i][i]), sqrt(metric->gammaUU[j][j]),
+            4.0 * DBL_EPSILON * state->E);
+      if(!(fabs(P[i][j] - closure->P[i][j]) <= tol)) {
+        return false;
+      }
+    }
+  }
+  *J = state->E * (d.X / t.u);
+  for(int i = 0; i < 3; ++i) {
+    projected[i] = *J * (t.u * g->VU[i] + d.q * t.w[i]) + (d.q / t.k) * d.small_F[i];
+  }
+  return true;
+}
 
 static double minerbo_chi(const double xi) {
   const double xi2 = xi * xi;
@@ -771,6 +807,10 @@ static ghl_error_codes_t ghl_m1_compute_closure_minerbo_internal(
   }
 
   minerbo_workspace ws;
+  if(m1_params->comoving_minerbo) {
+    return comoving_minerbo(
+          m1_params, metric, prims, rad_state, flux_factor, closure, geometry, species);
+  }
   // The exact beam endpoint uses only spatial pressures. Its time
   // components can overflow even when the spatial dyad is finite.
   const bool null_beam = fabs(flux_factor - 1.0) <= 8.0 * DBL_EPSILON
@@ -803,7 +843,8 @@ static ghl_error_codes_t ghl_m1_compute_closure_minerbo_internal(
     }
     for(int i = 0; i < 3; ++i) {
       for(int j = i; j < 3; ++j) {
-        const double component = F_con[i] * (F_con[j] / rad_state->E);
+        const double component = ghl_m1_scaled_product_ratio(
+              F_con[i], F_con[j], 1.0, rad_state->E, false);
         beam.P[i][j] = beam.P[j][i] = component;
       }
     }
@@ -989,6 +1030,9 @@ static bool radiation_derivatives(
     return false;
   }
   minerbo_workspace ws;
+  if(closure->comoving_minerbo) {
+    return comoving_derivatives(metric, prims, state, closure->xi, geometry, dP);
+  }
   if(geometry) {
     ws.metric = metric;
     ws.W = geometry->W;

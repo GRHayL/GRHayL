@@ -1,10 +1,13 @@
 #include "ghl_radiation.h"
+
+#ifndef GHL_DISABLE_HDF5
+#include "NRPyLeakage_interactions.h"
 #include "NRPyLeakage_rate_helpers.h"
 
-#include "NRPyLeakage_interactions.h"
-
-/* Keep the generated name for the function that replaces nonfinite cgs values with the floor. */
+/* Keep the generated name for the function that replaces nonfinite cgs values with the
+ * floor. */
 #define EnsureFinite(x) nrpyl_finite_cgs_or_floor(x)
+#endif
 
 /*
  * (c) Leo Werneck
@@ -23,8 +26,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
 
 #ifdef GHL_DISABLE_HDF5
   return ghl_error_used_disabled_hdf5;
-#endif
-
+#else
   // Step 1: Select the active reactions and scattering targets.
   const ghl_nrpyleakage_config defaults = NRPyLeakage_default_config();
   if(config == NULL) {
@@ -221,6 +223,7 @@ ghl_error_codes_t NRPyLeakage_compute_neutrino_opacities_with_config(
   // The legacy opacity API floors nonfinite opacity components.
   return nrpyl_sanitize_opacities(kappa) ? ghl_error_nrpyleakage_nonfinite_output
                                          : ghl_success;
+#endif
 }
 
 /* Use the default leakage channels without medium corrections. */

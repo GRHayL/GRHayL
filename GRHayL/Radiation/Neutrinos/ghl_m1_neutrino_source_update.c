@@ -21,19 +21,13 @@ bool ghl_m1_neutrino_scaled_product_meets_threshold(
   return inclusive ? comparison >= 0 : comparison > 0;
 }
 
-/*
- * Compute (initial + dtau * source) / (1 + dtau * opacity).  The direct
- * expression is retained when all intermediates are representable so normal
- * range results keep their established evaluation order.
- */
+// Backward Euler update for emission and absorption at fixed rates.
 static bool ghl_m1_neutrino_compute_be_ratio(
       const double initial,
       const double source,
       const double dtau,
       const double opacity,
       double *restrict ratio) {
-  // The stiff predictor supplies validated moments, rates, and proper time.
-
   const double source_product = dtau * source;
   const double opacity_product = dtau * opacity;
   const double numerator = initial + source_product;
@@ -64,8 +58,6 @@ void ghl_m1_neutrino_compute_be_damping(
       const double dtau,
       const double opacity,
       double *restrict damped) {
-  // Callers supply a finite flux component and nonnegative stiffness factors.
-
   const double opacity_product = dtau * opacity;
   const double denominator = 1.0 + opacity_product;
   if(isfinite(denominator)) {
@@ -319,7 +311,8 @@ static ghl_error_codes_t ghl_m1_neutrino_try_thin_branch(
       ghl_m1_neutrino_diagnostics *restrict neutrino_diagnostics,
       ghl_m1_neutrino_state *restrict state_out,
       ghl_m1_neutrino_exchange *restrict exchange,
-      bool *restrict closure_fallback_used) {
+      bool *restrict closure_fallback_used,
+      bool *retry) {
 
   *closure_fallback_used = false;
   ghl_m1_closure transport_closure;
@@ -337,9 +330,10 @@ static ghl_error_codes_t ghl_m1_neutrino_try_thin_branch(
   const double dt_alpha = metric->lapse * dt;
 
   ghl_m1_neutrino_state candidate = *state_transport;
-  candidate.E += dt_alpha * EF_sources.S_E;
-  for(int i = 0; i < 3; ++i) {
-    candidate.F[i] += dt_alpha * EF_sources.S[i];
+  error = ghl_m1_neutrino_thin_trial(
+        m1_params, metric, prims, &EF_sources, dt_alpha, &candidate, retry);
+  if(error != ghl_success || *retry) {
+    return error;
   }
   error = ghl_m1_neutrino_repair_candidate(
         m1_params, nu_params, metric, &candidate, neutrino_diagnostics);
@@ -436,9 +430,6 @@ static ghl_error_codes_t ghl_m1_neutrino_try_thick_branch(
   error = ghl_m1_neutrino_derive_current_from_closure(
         m1_params, nu_params, metric, prims, &candidate, &endpoint_closure,
         &endpoint_current);
-  // The number update needs the current derived from the new E and F.
-  // A failed current evaluation must leave the input state unchanged.
-
   if(error != ghl_success) {
     return error;
   }
@@ -476,8 +467,6 @@ static ghl_error_codes_t ghl_m1_neutrino_try_thick_branch(
 
   error = ghl_m1_neutrino_build_exchange(
         state_transport, &candidate, rates, dL_rad_cc, metric, n_b_cons, exchange);
-  // Retain exchange validation and rollback at this endpoint too.
-
   if(error != ghl_success) {
     return error;
   }
@@ -685,8 +674,6 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
           ghl_error_m1_invalid_state, state_transport, state_out, exchange, diagnostics,
           false, neutrino_diagnostics, true);
   }
-  // Dispatch changes the algorithm, not the caller's closure acceptance
-  // policy. The default implicit policy retains its established semantics.
   const bool reject_spectral_closure_fallback
         = trial_dependent
           && selected.policy == ghl_m1_neutrino_source_branched_compatibility
@@ -742,12 +729,7 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
     return error;
   }
 
-  /*
-   * Compatibility branches are fail-closed on closure fallback unless
-   * the host explicitly opts into the fallback candidate.  The pre-check
-   * catches the input closure; implicit routes check the full Newton trace
-   * below because trial states can select a different endpoint status.
-   */
+  // Check the transport state here. The implicit solver also checks its Newton iterates.
   bool preclosure_fallback = false;
   if(!selected.allow_closure_fallback) {
     ghl_m1_closure preclosure;
@@ -768,8 +750,7 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
     }
   }
 
-  const bool thin_selected
-        = dt_alpha * rates->kappa_a_E < 1.0 && dt_alpha * rates->kappa_s < 1.0;
+  const bool thin_selected = dt_alpha * rates->kappa_tr < 1.0;
   bool closure_fallback_used = preclosure_fallback;
   ghl_m1_neutrino_source_path_t path = ghl_m1_neutrino_source_path_general_implicit;
 
@@ -811,10 +792,16 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
   }
 
   if(path == ghl_m1_neutrino_source_path_thin_explicit) {
+    bool retry = false;
     error = ghl_m1_neutrino_try_thin_branch(
           m1_params, nu_params, metric, prims_frozen, rates, state_transport, dt,
           n_b_cons, selected.thermalized_number_threshold,
-          &candidate_neutrino_diagnostics, state_out, exchange, &closure_fallback_used);
+          &candidate_neutrino_diagnostics, state_out, exchange, &closure_fallback_used,
+          &retry);
+    if(retry) {
+      path = ghl_m1_neutrino_source_path_general_implicit;
+      use_implicit = true;
+    }
   }
   else if(!use_implicit && path == ghl_m1_neutrino_source_path_thick_equilibrium) {
     error = ghl_m1_neutrino_try_thick_branch(
@@ -828,7 +815,7 @@ ghl_error_codes_t ghl_m1_solve_neutrino_source_update(
           n_b_cons, selected.thermalized_number_threshold,
           &candidate_neutrino_diagnostics, state_out, exchange, &closure_fallback_used);
   }
-  else {
+  if(use_implicit) {
     ghl_m1_implicit_solve_diagnostics implicit_diagnostics;
     ghl_m1_initialize_implicit_solve_diagnostics(&implicit_diagnostics);
     error = ghl_m1_solve_neutrino_implicit_homogeneous_update_with_number_policy(

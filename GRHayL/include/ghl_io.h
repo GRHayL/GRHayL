@@ -20,9 +20,7 @@ void ghl_Warn_Error(
       const char *format,
       ...);
 
-typedef enum  {
-  ghl_error_abort=-1, ghl_io_success=0
-} ghl_error_keys;
+typedef enum { ghl_error_abort = -1, ghl_io_success = 0 } ghl_error_keys;
 
 #define ghl_warn(...) \
   ghl_Warn_Error("Warning", ghl_io_success, __FILE__, __LINE__, __func__, __VA_ARGS__)

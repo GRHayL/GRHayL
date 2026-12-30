@@ -1,5 +1,5 @@
-#include "ghl_nrpyeos_tabulated.h"
 #include "ghl_con2prim.h"
+#include "ghl_nrpyeos_tabulated.h"
 
 /*
  * (c) 2022 Leo Werneck

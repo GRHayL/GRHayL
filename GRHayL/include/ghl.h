@@ -1,10 +1,10 @@
 #ifndef GHL_H_
 #define GHL_H_
 
-#include <stdbool.h>
-#include <math.h>
 #include "ghl_io.h"
 #include "ghl_metric_helpers.h"
+#include <math.h>
+#include <stdbool.h>
 
 #ifndef SQR
 #define SQR(x) ((x) * (x))
@@ -149,7 +149,7 @@ typedef struct ghl_c2p_nn_model ghl_c2p_nn_model;
  * Struct        : ghl_parameters
  * Description   : stores basic GRHayL parameters
  * Documentation : https://github.com/GRHayL/GRHayL/wiki/ghl_parameters
-*/
+ */
 typedef struct ghl_parameters {
   ghl_con2prim_id_t main_routine, backup_routine[3];
   bool evolve_entropy;
@@ -182,7 +182,7 @@ typedef struct ghl_parameters {
  * Struct        : ghl_primitive_quantities
  * Description   : stores pointwise information about the primitive variables
  * Documentation : https://github.com/GRHayL/GRHayL/wiki/ghl_primitive_quantities
-*/
+ */
 typedef struct ghl_primitive_quantities {
   double rho, press, eps;
   double u0, vU[3];
@@ -194,7 +194,7 @@ typedef struct ghl_primitive_quantities {
  * Struct        : ghl_conservative_quantities
  * Description   : stores pointwise information about the conservative variables
  * Documentation : https://github.com/GRHayL/GRHayL/wiki/ghl_conservative_quantities
-*/
+ */
 typedef struct ghl_conservative_quantities {
   double rho, tau, Y_e;
   double SD[3];
@@ -205,7 +205,7 @@ typedef struct ghl_conservative_quantities {
  * Struct        : ghl_metric_quantities
  * Description   : stores pointwise information about the spacetime
  * Documentation : https://github.com/GRHayL/GRHayL/wiki/ghl_metric_quantities
-*/
+ */
 typedef struct ghl_metric_quantities {
   double lapse, lapseinv, lapseinv2;
   double detgamma, sqrt_detgamma;
@@ -218,7 +218,7 @@ typedef struct ghl_metric_quantities {
  * Struct        : ghl_ADM_aux_quantities
  * Description   : stores auxiliary information based on ADM metric quantities
  * Documentation : https://github.com/GRHayL/GRHayL/wiki/ghl_ADM_aux_quantities
-*/
+ */
 typedef struct ghl_ADM_aux_quantities {
   double g4DD[4][4], g4UU[4][4];
 } ghl_ADM_aux_quantities;
@@ -227,7 +227,7 @@ typedef struct ghl_ADM_aux_quantities {
  * Struct        : ghl_extrinsic_curvature
  * Description   : stores pointwise information about the extrinsic curvature
  * Documentation : https://github.com/GRHayL/GRHayL/wiki/ghl_extrinsic_curvature
-*/
+ */
 typedef struct ghl_extrinsic_curvature {
   double K[3][3];
 } ghl_extrinsic_curvature;
@@ -359,8 +359,7 @@ typedef struct ghl_eos_parameters {
 
 const char *ghl_get_con2prim_routine_name(const ghl_con2prim_id_t key);
 
-void ghl_initialize_eos_functions(
-    const ghl_eos_t eos_type);
+void ghl_initialize_eos_functions(const ghl_eos_t eos_type);
 
 /* The three low-level parameter initializers below require matching EOS
  * dispatch to be installed first. Prefer a functions-and-params wrapper. */
@@ -391,7 +390,7 @@ ghl_error_codes_t ghl_initialize_hybrid_eos(
  * before reinitializing it or switching families. In HDF5-enabled builds this
  * low-level initializer requires tabulated dispatch to have been installed with
  * ghl_initialize_eos_functions(ghl_eos_tabulated); the functions-and-params
- * wrapper performs that step. Without HDF5, the initializer sets eos to
+ * wrapper performs that step. Without HDF5, the initializer instead publishes
  * an allocation-free empty object and returns ghl_error_used_disabled_hdf5.
  */
 ghl_error_codes_t ghl_initialize_tabulated_eos(
@@ -434,7 +433,7 @@ ghl_error_codes_t ghl_initialize_hybrid_eos_functions_and_params(
 /**
  * In HDF5-enabled builds, install tabulated dispatch and initialize a fresh,
  * non-owning EOS object. On failure, eos is an empty object tagged
- * ghl_eos_tabulated. Without HDF5, set eos to that empty object and return
+ * ghl_eos_tabulated. Without HDF5, publish that empty object and return
  * ghl_error_used_disabled_hdf5 without installing dispatch.
  */
 ghl_error_codes_t ghl_initialize_tabulated_eos_functions_and_params(
@@ -648,7 +647,7 @@ double ghl_clamp(double x, double x_min, double x_max);
 }
 #endif
 
-#include "ghl_eos_functions.h"
 #include "ghl_debug.h"
+#include "ghl_eos_functions.h"
 
 #endif // GHL_H

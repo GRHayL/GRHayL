@@ -1,8 +1,8 @@
 # Neutrino M1 Contract
 
 This page defines the host-neutral grey, one-group, three-species local
-contract. The source of truth is `GRHayL/include/ghl_m1.h` and the
-implementations named by the two Radiation make manifests.
+contract. The [installed M1 headers](api-build-boundary.md#installed-public-headers)
+declare the operations compiled from the shared and neutrino Radiation manifests.
 
 ## State and ordering
 
@@ -62,11 +62,10 @@ Canonical neutrino transport calls use the same primary numerical method:
 
 - metric light-cone wave speeds, with no optical-depth cap;
 - realizability repair by the `E^2(1-epsilon)/F^2` flux rescale;
-- a full four-dimensional primary closure with the radiation trace invariant
-  enforced on every published tensor. A finite tensor that fails pressure or
-  Eulerian covariance positivity, or an exact-zero-flux candidate that fails tensor validation, uses
-  the built-in Eulerian Minerbo admissibility fallback and is reported with
-  `four_point_compatibility=false`; and
+- [fluid-frame Minerbo closure](m1-four-dimensional-minerbo-closure.md)
+  with checks on trace, pressure positivity and Eulerian covariance positivity.
+  Only the original interpolation (`comoving_minerbo=false`) can return
+  the Eulerian fallback with `four_point_compatibility=false`.
 - four-point blended Rusanov transport, with no separate diffusion correction.
 
 `ghl_m1_compute_neutrino_diffusion_flux` is a public optional helper and is

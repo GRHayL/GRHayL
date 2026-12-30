@@ -13,15 +13,11 @@ extern "C" {
 
 /**
  * @file ghl_m1_stress_energy.h
- * @brief Pointwise composition of grey neutrino M1 stress-energy tensors for
- *        host spacetime coupling.
+ * @brief Pointwise stress-energy tensors for grey M1 neutrinos.
  *
- * Supply undensitized values at one point (metric,
- * fluid primitives, and per-species neutrino states) and return neutrino
- * stress-energy contributions. They are host-neutral: number-density floor
- * policy, densitization, species aggregation beyond the fixed grey
- * three-species sum, storage layout, and writing to the grid remain caller or
- * host responsibilities.
+ * Supply undensitized moments, fluid primitives and the metric at one point.
+ * The caller handles number floors, densitization, grid storage and species
+ * sums beyond the three grey species.
  */
 
 /**

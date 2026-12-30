@@ -1,12 +1,53 @@
 name: Ubuntu-clang
 
-on: workflow_call
+on:
+  push:
+    paths-ignore: ['docs/**', 'wiki/**', '**/*.md', '**/*.markdown', '**/*.rst', 'Makefile_old', '.gitattributes', '.gitignore', 'AUTHORS', 'LICENSE', 'implementations/**']
+    branches: main
+  pull_request:
+    paths-ignore: ['docs/**', 'wiki/**', '**/*.md', '**/*.markdown', '**/*.rst', 'Makefile_old', '.gitattributes', '.gitignore', 'AUTHORS', 'LICENSE', 'implementations/**']
+  # Run workflow on the 1st and 15th of every month at 7:33 AM PST (UTC-8)
+  schedule:
+    - cron: '33 15 1,15 * *'
 
 env:
   LLVM_PROFILE_FILE: ${{ github.workspace }}/coverage-profiles/%m.profraw
 
 jobs:
+  scattering:
+    uses: ./.github/workflows/prepare-scattering.yml
+
+  radiation-m1:
+    needs: scattering
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+        hdf5: [enabled, disabled]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/OS_setup
+        with:
+          compiler: clang
+      - uses: ./.github/actions/run_m1
+        with:
+          compiler: clang
+          hdf5: ${{ matrix.hdf5 }}
+          coverage: ${{ matrix.os == 'ubuntu-24.04' }}
+      - name: Replay cross-code and independent interaction references
+        if: matrix.os == 'ubuntu-24.04' && matrix.hdf5 == 'enabled'
+        run: bash Unit_Tests/run_neutrino_reference_replays.sh
+      - name: Generate Clang M1 coverage report
+        if: matrix.os == 'ubuntu-24.04'
+        uses: ./.github/actions/code-coverage
+        with:
+          compiler: clang
+          extra-objects: ./test/unit_test_m1_* ./test/unit_test_rusanov_flux
+          fail-on-upload-error: 'true'
+
   ET-Legacy:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -38,6 +79,7 @@ jobs:
           compiler: 'clang'
 
   c2p-routines:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -70,6 +112,7 @@ jobs:
           compiler: 'clang'
 
   c2p-failure:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -108,13 +151,15 @@ jobs:
       - name: Run NRPyLeakage tests without HDF5
         if: ${{ matrix.test-function == 'c2p_nn_guess' && matrix.os == 'ubuntu-24.04' }}
         run: |
-          LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH:-}" bash .github/run_nrpyleakage_tests.sh disabled enabled
+          export LD_LIBRARY_PATH="$PWD/lib:${LD_LIBRARY_PATH:-}"
+          bash .github/run_nrpyleakage_tests.sh disabled enabled
       - name: Generate coverage report
         uses: ./.github/actions/code-coverage
         with:
           compiler: 'clang'
 
   tabulated-eos:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -141,6 +186,7 @@ jobs:
           compiler: 'clang'
 
   piecewise-polytrope-eos:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -165,6 +211,7 @@ jobs:
           compiler: 'clang'
 
   grhayl-core:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -192,6 +239,7 @@ jobs:
           compiler: 'clang'
 
   flux:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -227,6 +275,7 @@ jobs:
           compiler: 'clang'
 
   reconstruction:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -257,6 +306,7 @@ jobs:
           compiler: 'clang'
 
   neutrinos:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -329,6 +379,7 @@ jobs:
           extra-objects: ${{ matrix.coverage-objects }}
 
   con-to-prim-tabulated:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -384,6 +435,7 @@ jobs:
           compiler: 'clang'
 
   code-failure:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -420,6 +472,7 @@ jobs:
           compiler: 'clang'
 
   induction-interpolators:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -457,6 +510,7 @@ jobs:
           compiler: 'clang'
 
   induction-flux:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:

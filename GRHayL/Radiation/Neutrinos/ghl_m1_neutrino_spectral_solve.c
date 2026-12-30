@@ -5,27 +5,28 @@
 #include <string.h>
 
 static ghl_m1_neutrino_state
-ghl_m1_spectral_unpack_state(const ghl_m1_spectral_context *c, const double x[5]) {
-  const ghl_m1_neutrino_state state
-        = { .E = x[0] * c->energy_scale,
-            .F
-            = { x[1] * c->energy_scale, x[2] * c->energy_scale, x[3] * c->energy_scale },
-            .N = c->rates->inelastic_scattering && c->rates->eta_N == 0.0
-                             && c->rates->kappa_a_N == 0.0
-                       ? c->conserved_number
-                       : x[4] * c->number_scale };
+ghl_m1_spectral_unpack_state(const ghl_m1_spectral_context *context, const double x[5]) {
+  const bool conserve_number = context->rates->inelastic_scattering
+                               && context->rates->eta_N == 0.0
+                               && context->rates->kappa_a_N == 0.0;
+  ghl_m1_neutrino_state state = { .E = x[0] * context->energy_scale,
+                                  .N = conserve_number ? context->conserved_number
+                                                       : x[4] * context->number_scale };
+  for(int i = 0; i < 3; ++i) {
+    state.F[i] = x[i + 1] * context->energy_scale;
+  }
   return state;
 }
 
 static void ghl_m1_spectral_pack_state(
-      const ghl_m1_spectral_context *c,
-      const ghl_m1_neutrino_state *s,
+      const ghl_m1_spectral_context *context,
+      const ghl_m1_neutrino_state *state,
       double x[5]) {
-  x[0] = s->E / c->energy_scale;
+  x[0] = state->E / context->energy_scale;
   for(int i = 0; i < 3; ++i) {
-    x[i + 1] = s->F[i] / c->energy_scale;
+    x[i + 1] = state->F[i] / context->energy_scale;
   }
-  x[4] = s->N / c->number_scale;
+  x[4] = state->N / context->number_scale;
 }
 
 ghl_error_codes_t ghl_m1_spectral_compute_residual(
@@ -64,8 +65,9 @@ ghl_error_codes_t ghl_m1_spectral_compute_residual(
      && c->prims->vU[1] + c->metric->betaU[1] == 0.0
      && c->prims->vU[2] + c->metric->betaU[2] == 0.0) {
     ghl_m1_neutrino_opacities opacity;
+    ghl_m1_tiny_opacities tiny = { 0 };
     error = ghl_m1_neutrino_spectral_opacities_validated(
-          c->nu, c->rates, state.E, state.N, &opacity);
+          c->nu, c->rates, state.E, state.N, &opacity, &tiny);
     if(error != ghl_success) {
       return error;
     }
@@ -77,12 +79,26 @@ ghl_error_codes_t ghl_m1_spectral_compute_residual(
         return error;
       }
     }
-    const double coefficient[5]
+    double coefficient[5]
           = { 1.0 + c->h * (opacity.kappa_a_E + inelastic.energy_relaxation),
               1.0 + c->h * (opacity.kappa_tr + inelastic.momentum_relaxation),
               1.0 + c->h * (opacity.kappa_tr + inelastic.momentum_relaxation),
               1.0 + c->h * (opacity.kappa_tr + inelastic.momentum_relaxation),
               1.0 + c->h * opacity.kappa_a_N };
+    if(tiny.energy.mantissa || tiny.scattering.mantissa || tiny.number.mantissa) {
+      const double energy = ghl_scaled_to_double_times(
+            tiny.energy.mantissa, tiny.energy.exponent, c->h);
+      const double drag
+            = energy
+              + ghl_scaled_to_double_times(
+                    tiny.scattering.mantissa, tiny.scattering.exponent, c->h);
+      coefficient[0] += energy;
+      for(int i = 1; i <= 3; ++i) {
+        coefficient[i] += drag;
+      }
+      coefficient[4] += ghl_scaled_to_double_times(
+            tiny.number.mantissa, tiny.number.exponent, c->h);
+    }
     const double rhs[5]
           = { c->base[0]
                     + c->h
@@ -356,7 +372,7 @@ static ghl_error_codes_t ghl_m1_spectral_solve_step(
        && c->prims->vU[2] + c->metric->betaU[2] == 0.0) {
       ghl_m1_neutrino_opacities opacity;
       if(ghl_m1_neutrino_spectral_opacities_validated(
-               c->nu, c->rates, initial->E, initial->N, &opacity)
+               c->nu, c->rates, initial->E, initial->N, &opacity, NULL)
                == ghl_success
          && isinf(c->h * opacity.kappa_tr)) {
         *endpoint = *initial;

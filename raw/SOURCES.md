@@ -11,8 +11,8 @@ The matching `Glob pattern` cell in [Source Map](../wiki/source-map.md#aggregate
 | `grhayl-core-and-headers` | Top-level library manifest, `GRHayL_Core` shared routines, and public headers. | living | ingested |
 | `grhayl-atmosphere-con2prim-eos` | Atmosphere, Con2Prim (including C++ Cerda-Duran and NN guess), hybrid/tabulated EOS sources, and the offline StellarCollapse table cleaner. | living | ingested |
 | `grhayl-flux-induction-reconstruction` | Flux/source, vector-potential induction, and PLM/PPM/WENO-z reconstruction sources. | living | ingested |
-| `grhayl-neutrinos-and-compose` | NRPyLeakage radiation sources, offline recoil factors from `tools/generate_nc_recoil_table.py` and CompOSE EOS conversion scripts. | living | ingested |
-| `grhayl-radiation-m1` | Grey M1 transport, neutrino sources, tabulated material adapter and offline inelastic scattering tables. | living | ingested |
+| `grhayl-neutrinos-and-compose` | NRPyLeakage radiation sources, tools for preparing and validating coherent and recoil grids, private header generation, and CompOSE EOS conversion scripts. | living | ingested |
+| `grhayl-radiation-m1` | Grey M1 transport, neutrino sources, tabulated material adapter and shared scattering table preparation. | living | ingested |
 | `grhaylib-cactus-implementation` | Direct-compile Cactus/Einstein Toolkit thorn CCL files, symlink layout, and initialization sources. | living | ingested |
 | `unit-tests-and-sample-tables` | C unit-test drivers, `data_gen/` reference generators, Python CompOSE tests, and sample HDF5 tables. | living | ingested |
 | `doxygen-raw-docs` | Hand-authored Doxygen pages, GRMHD derivation, stylesheets, and BibTeX inputs. | living | ingested |

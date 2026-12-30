@@ -57,8 +57,7 @@ static long double fd(int power, long double eta) {
     const long double fa = weight(a, power, eta), fm = weight(m, power, eta),
                       fb = weight(b, power, eta);
     const long double whole = (b - a) * (fa + 4.0L * fm + fb) / 6.0L;
-    // 2e-12 is the pre-existing spectral-test accuracy target; resolve the
-    // independent integral more tightly before testing the library result.
+    // Resolve the reference integral more tightly than the 2e-12 test tolerance.
     result += integrate(
           a, b, fa, fm, fb, whole, 2.e-14L * fmaxl(1.0L, fabsl(whole)), power, eta);
   }

@@ -9,7 +9,7 @@ componentwise and applies the same policy to `N`, `E`, and each covariant
 The current implementation is in
 [`ghl_m1_four_point_blended_rusanov.c`](../../../GRHayL/Radiation/ghl_m1_four_point_blended_rusanov.c),
 with the public contract and component ordering in
-[`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h).
+[`ghl_m1_flux.h`](../../../GRHayL/include/ghl_m1_flux.h).
 
 ## Inputs and high/low fluxes
 
@@ -154,7 +154,7 @@ convention. The Rusanov flux retains the full jump dissipation even at large
 optical depth. Supply disjoint output arrays. Both fluxes and the optional
 diagnostics are published together on success.
 
-Evidence (scientific/interface requirement): `ghl_m1.h::ghl_m1_compute_neutrino_four_point_transport_flux_pair`; corroboration: `ghl_m1_four_point_blended_rusanov.c::ghl_m1_compute_neutrino_four_point_volume_weighted_transport_flux_pair`.
+Evidence (scientific/interface requirement): `ghl_m1_flux.h::ghl_m1_compute_neutrino_four_point_transport_flux_pair`; corroboration: `ghl_m1_four_point_blended_rusanov.c::ghl_m1_compute_neutrino_four_point_volume_weighted_transport_flux_pair`.
 
 For a cell with an admissible low-order update,
 `ghl_m1_transport_cone_blend_factor` bounds the correction toward the
@@ -187,7 +187,7 @@ variable-volume evidence boundary.
 
 ## Sources
 
-- [Four-point transport declarations](../../../GRHayL/include/ghl_m1.h)
+- [Four-point transport declarations](../../../GRHayL/include/ghl_m1_flux.h)
 - [Four-point flux implementation](../../../GRHayL/Radiation/ghl_m1_four_point_blended_rusanov.c)
 - [Transport limiter and callback](../../../GRHayL/include/ghl_m1_transport.h)
 - [Cone and face-factor searches](../../../GRHayL/Radiation/ghl_m1_transport_limiter.c)

@@ -1,7 +1,9 @@
 #include "ghl_con2prim.h"
 
 void ghl_c2p_nn_free(ghl_c2p_nn_model *restrict model) {
-  if(model == NULL) return;
+  if(model == NULL) {
+    return;
+  }
 
   free(model->x_kind);
   free(model->x_lo);

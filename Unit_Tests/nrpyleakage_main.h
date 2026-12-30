@@ -1,6 +1,6 @@
 int main(int argc, char **argv) {
 
-  if( argc != 3 ) {
+  if(argc != 3) {
     ghl_info("Usage: %s <EOS table path> <test key>\n", argv[0]);
     ghl_info("Available test keys:\n");
     ghl_info("  0 : Generate data\n");
@@ -8,10 +8,10 @@ int main(int argc, char **argv) {
     exit(1);
   }
 
-  const char *tablepath  = argv[1];
-  const int test_key     = atoi(argv[2]);
+  const char *tablepath = argv[1];
+  const int test_key = atoi(argv[2]);
 
-  if( test_key != 0 && test_key != 1 ) {
+  if(test_key != 0 && test_key != 1) {
     ghl_info("Available test keys:\n");
     ghl_info("  0 : Generate data\n");
     ghl_info("  1 : Run unit test\n");
@@ -21,22 +21,20 @@ int main(int argc, char **argv) {
   const double rho_b_atm = 1e-12;
   const double rho_b_min = -1;
   const double rho_b_max = -1;
-  const double Y_e_atm   = 0.5;
-  const double Y_e_min   = -1;
-  const double Y_e_max   = -1;
-  const double T_atm     = 1e-2;
-  const double T_min     = -1;
-  const double T_max     = -1;
+  const double Y_e_atm = 0.5;
+  const double Y_e_min = -1;
+  const double Y_e_max = -1;
+  const double T_atm = 1e-2;
+  const double T_min = -1;
+  const double T_max = -1;
 
   ghl_eos_parameters eos = { 0 };
   ghl_error_codes_t error = ghl_initialize_tabulated_eos_functions_and_params(
-        tablepath,
-        rho_b_atm, rho_b_min, rho_b_max,
-        Y_e_atm, Y_e_min, Y_e_max,
-        T_atm, T_min, T_max, &eos);
+        tablepath, rho_b_atm, rho_b_min, rho_b_max, Y_e_atm, Y_e_min, Y_e_max, T_atm,
+        T_min, T_max, &eos);
   ghl_abort_if_error(error);
 
-  if( test_key ) {
+  if(test_key) {
     run_unit_test(&eos);
     ghl_info("Test finished successfully\n");
   }

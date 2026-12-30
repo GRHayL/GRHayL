@@ -86,20 +86,33 @@ ghl_error_codes_t ghl_m1_compute_thin_limit_characteristic_speed(
   }
   // A binary scale preserves the input ratios through cancellation.
   scale = scalbn(1.0, ilogb(scale));
+  const double norm = E / scale;
+  if(!(norm > 0.0 && isfinite(norm))) {
+    return ghl_success;
+  }
   double direction_cov[3];
   for(int i = 0; i < 3; ++i) {
     direction_cov[i] = rad_state->F[i] / scale;
   }
-  double norm;
-  if(ghl_m1_scaled_norm_ratio(metric_face->gammaUU, direction_cov, 1.0, &norm)
-           != ghl_success
-     || !(norm > 0.0)) {
+  // At the pencil-beam endpoint |F| = E. Any resolved angular width
+  // needs the light cone, even when the flux is almost transverse.
+  const double gap = ghl_m1_flux_squared_deficit(metric_face, rad_state);
+  if(!(gap <= 0.0 && gap >= -64.0 * DBL_EPSILON)) {
     return ghl_success;
   }
-  // A malformed metric or state can now yield a finite direction even
-  // when the flux lies far outside the realizability cone. Retain the
-  // conservative fallback, allowing roundoff at the beam boundary.
-  if(norm > (1.0 + 64.0 * DBL_EPSILON) * (E / scale)) {
+  const double (*g)[3] = metric_face->gammaUU;
+  double checked_norm;
+  if(g[0][1] == 0.0 && g[1][0] == 0.0 && g[0][2] == 0.0 && g[2][0] == 0.0
+     && g[1][2] == 0.0 && g[2][1] == 0.0 && g[0][0] > 0 && g[1][1] > 0 && g[2][2] > 0) {
+    checked_norm = hypot(
+          hypot(sqrt(g[0][0]) * direction_cov[0], sqrt(g[1][1]) * direction_cov[1]),
+          sqrt(g[2][2]) * direction_cov[2]);
+  }
+  else if(
+        ghl_m1_scaled_norm_ratio(g, direction_cov, 1.0, &checked_norm) != ghl_success) {
+    return ghl_success;
+  }
+  if(checked_norm != norm) {
     return ghl_success;
   }
   const double projection
@@ -119,9 +132,6 @@ ghl_error_codes_t ghl_m1_compute_thin_limit_characteristic_speed(
     // Apply the lapse before rounding a nearly transverse component.
     // Combine exponents so the intermediate direction need not fit.
     const double flux_norm = scale * norm;
-    if(!isfinite(flux_norm) || flux_norm <= 0.0) {
-      return ghl_success;
-    }
     ghl_m1_compensated_pair sum = { 0 };
     for(int i = 0; i < 3; ++i) {
       const double term = ghl_m1_scaled_product_ratio(
@@ -136,7 +146,7 @@ ghl_error_codes_t ghl_m1_compute_thin_limit_characteristic_speed(
   const double pencil_plus = fabs(projected_speed - metric_face->betaU[direction]);
   const double pencil_minus = fabs(-projected_speed - metric_face->betaU[direction]);
   const double candidate = fmax(pencil_plus, pencil_minus);
-  if(isfinite(candidate) && candidate < clight) {
+  if(candidate < clight) {
     *signal_speed = candidate;
   }
   return ghl_success;

@@ -27,22 +27,20 @@ extern "C" {
  * @param[out] vec_inv 1D array containing the dual of `vec`
  *
  */
-static inline void ghl_raise_lower_vector_4D(
-      const double g4[][4],
-      const double vec[4],
-      double vec_inv[4]) {
+static inline void
+ghl_raise_lower_vector_4D(const double g4[][4], const double vec[4], double vec_inv[4]) {
 
-  vec_inv[0] = g4[0][0] * vec[0] + g4[0][1] * vec[1]
-             + g4[0][2] * vec[2] + g4[0][3] * vec[3];
+  vec_inv[0]
+        = g4[0][0] * vec[0] + g4[0][1] * vec[1] + g4[0][2] * vec[2] + g4[0][3] * vec[3];
 
-  vec_inv[1] = g4[0][1] * vec[0] + g4[1][1] * vec[1]
-             + g4[1][2] * vec[2] + g4[1][3] * vec[3];
+  vec_inv[1]
+        = g4[0][1] * vec[0] + g4[1][1] * vec[1] + g4[1][2] * vec[2] + g4[1][3] * vec[3];
 
-  vec_inv[2] = g4[0][2] * vec[0] + g4[1][2] * vec[1]
-             + g4[2][2] * vec[2] + g4[2][3] * vec[3];
+  vec_inv[2]
+        = g4[0][2] * vec[0] + g4[1][2] * vec[1] + g4[2][2] * vec[2] + g4[2][3] * vec[3];
 
-  vec_inv[3] = g4[0][3] * vec[0] + g4[1][3] * vec[1]
-             + g4[2][3] * vec[2] + g4[3][3] * vec[3];
+  vec_inv[3]
+        = g4[0][3] * vec[0] + g4[1][3] * vec[1] + g4[2][3] * vec[2] + g4[3][3] * vec[3];
 }
 
 /**
@@ -72,17 +70,11 @@ static inline void ghl_raise_lower_vector_3D(
       const double vec[3],
       double vec_inv[3]) {
 
-  vec_inv[0] = gamma[0][0] * vec[0]
-             + gamma[0][1] * vec[1]
-             + gamma[0][2] * vec[2];
+  vec_inv[0] = gamma[0][0] * vec[0] + gamma[0][1] * vec[1] + gamma[0][2] * vec[2];
 
-  vec_inv[1] = gamma[0][1] * vec[0]
-             + gamma[1][1] * vec[1]
-             + gamma[1][2] * vec[2];
+  vec_inv[1] = gamma[0][1] * vec[0] + gamma[1][1] * vec[1] + gamma[1][2] * vec[2];
 
-  vec_inv[2] = gamma[0][2] * vec[0]
-             + gamma[1][2] * vec[1]
-             + gamma[2][2] * vec[2];
+  vec_inv[2] = gamma[0][2] * vec[0] + gamma[1][2] * vec[1] + gamma[2][2] * vec[2];
 }
 
 /**
@@ -112,10 +104,10 @@ static inline void ghl_raise_lower_vector_3D(
  *
  * @returns the value \f$  v^2 \f$
  */
-static inline double ghl_compute_vec2_from_vec4D(
-      const double g4[][4],
-      const double vec[4]) {
+static inline double
+ghl_compute_vec2_from_vec4D(const double g4[][4], const double vec[4]) {
 
+  // clang-format off
   return (g4[0][0] * vec[0] * vec[0] +
           g4[1][1] * vec[1] * vec[1] +
           g4[2][2] * vec[2] * vec[2] +
@@ -126,6 +118,7 @@ static inline double ghl_compute_vec2_from_vec4D(
                  g4[1][2] * vec[1] * vec[2] +
                  g4[1][3] * vec[1] * vec[3] +
                  g4[2][3] * vec[2] * vec[3]));
+  // clang-format on
 }
 
 /**
@@ -155,16 +148,17 @@ static inline double ghl_compute_vec2_from_vec4D(
  *
  * @returns the value \f$  v^2 \f$
  */
-static inline double ghl_compute_vec2_from_vec3D(
-      const double gamma[][3],
-      const double vec[3]) {
+static inline double
+ghl_compute_vec2_from_vec3D(const double gamma[][3], const double vec[3]) {
 
+  // clang-format off
   return (gamma[0][0] * vec[0] * vec[0] +
           gamma[1][1] * vec[1] * vec[1] +
           gamma[2][2] * vec[2] * vec[2] +
           2.0 * (gamma[0][1] * vec[0] * vec[1] +
                  gamma[0][2] * vec[0] * vec[2] +
                  gamma[1][2] * vec[1] * vec[2]));
+  // clang-format on
 }
 
 #ifdef __cplusplus

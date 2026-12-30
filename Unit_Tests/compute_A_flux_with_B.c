@@ -1,5 +1,6 @@
 #include "ghl_unit_tests.h"
-#define IPH(METRICm1,METRICp0,METRICp1,METRICp2) (-0.0625*((METRICm1) + (METRICp2)) + 0.5625*((METRICp0) + (METRICp1)))
+#define IPH(METRICm1, METRICp0, METRICp1, METRICp2) \
+  (-0.0625 * ((METRICm1) + (METRICp2)) + 0.5625 * ((METRICp0) + (METRICp1)))
 
 void ghl_test_compute_A_flux_with_B(
       const int dirlength,
@@ -23,9 +24,9 @@ void ghl_test_compute_A_flux_with_B(
       const double *restrict B2l,
       double *restrict A_rhs) {
 
-  const int xdir = (A_dir==1);
-  const int ydir = (A_dir==2);
-  const int zdir = (A_dir==3);
+  const int xdir = (A_dir == 1);
+  const int ydir = (A_dir == 2);
+  const int zdir = (A_dir == 3);
 
   // This offsets the index by +1 in the perpendicular directions
   const int v_offset[3] = { !xdir, !ydir, !zdir };
@@ -36,17 +37,20 @@ void ghl_test_compute_A_flux_with_B(
   // This offsets the index by +1 in the permuted direction (x->y->z)
   const int B2_offset[3] = { zdir, xdir, ydir };
 
-  const int imax = dirlength-2;
-  const int jmax = dirlength-2;
-  const int kmax = dirlength-2;
+  const int imax = dirlength - 2;
+  const int jmax = dirlength - 2;
+  const int kmax = dirlength - 2;
 
-  for(int k=2; k<kmax; k++) {
-    for(int j=2; j<jmax; j++) {
-      for(int i=2; i<imax; i++) {
-        const int index    = indexf(dirlength,i,j,k);
-        const int index_v  = indexf(dirlength,i+v_offset[0], j+v_offset[1], k+v_offset[2]);
-        const int index_B1 = indexf(dirlength,i+B1_offset[0],j+B1_offset[1],k+B1_offset[2]);
-        const int index_B2 = indexf(dirlength,i+B2_offset[0],j+B2_offset[1],k+B2_offset[2]);
+  for(int k = 2; k < kmax; k++) {
+    for(int j = 2; j < jmax; j++) {
+      for(int i = 2; i < imax; i++) {
+        const int index = indexf(dirlength, i, j, k);
+        const int index_v
+              = indexf(dirlength, i + v_offset[0], j + v_offset[1], k + v_offset[2]);
+        const int index_B1
+              = indexf(dirlength, i + B1_offset[0], j + B1_offset[1], k + B1_offset[2]);
+        const int index_B2
+              = indexf(dirlength, i + B2_offset[0], j + B2_offset[1], k + B2_offset[2]);
 
         ghl_HLL_vars vars;
 
@@ -56,6 +60,7 @@ void ghl_test_compute_A_flux_with_B(
         // With the IPH macro, we first interpolate to the points
         // (i, j+1/2, k-1), (i, j+1/2, k), (i, j+1/2, k+1), (i, j+1/2, k+2) and use
         // those to compute phi at (i, j+1/2, k+1/2).
+        // clang-format off
         const double psi6 =
           exp(6.0*IPH(
             IPH(phi_bssn[indexf(dirlength,i-!xdir  , j-xdir  -zdir,   k-!zdir)],
@@ -77,6 +82,7 @@ void ghl_test_compute_A_flux_with_B(
                 phi_bssn[indexf(dirlength,i,         j       +2*zdir, k+2*!zdir)],
                 phi_bssn[indexf(dirlength,i+!xdir,   j+xdir  +2*zdir, k+2*!zdir)],
                 phi_bssn[indexf(dirlength,i+2*!xdir, j+2*xdir+2*zdir, k+2*!zdir)])));
+        // clang-format on
 
         vars.v1rr = v1rr[index_v];
         vars.v1rl = v1rl[index_v];

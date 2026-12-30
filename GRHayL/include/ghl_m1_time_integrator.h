@@ -50,7 +50,7 @@ typedef struct ghl_m1_time_integrator_diagnostics {
  * the requested time error. Shared error/roundoff can escape step doubling.
  * Existing Newton controls are neither tightened nor replaced here.
  *
- * Every stage and shifted SDIRK base must be admissible. L-stability does NOT
+ * Every stage and shifted SDIRK base must be admissible. L-stability does not
  * imply positivity: stiff stages may be rejected and halved. Any observed
  * closure fallback is a hard error, even during rejected Newton trials.
  * Projection during iteration is reported; accepted endpoints satisfy the
@@ -58,17 +58,16 @@ typedef struct ghl_m1_time_integrator_diagnostics {
  *
  * No spectral evolution, pair channels, N update, or matter exchange is
  * supplied. Nonzero pair emissivities are rejected. Spectral descriptors in
- * rates are not activated: only frozen GREY coefficients are used. Hosts must
+ * rates are not activated: only frozen grey coefficients are used. Hosts must
  * integrate N/matter separately. Calling the public source-update wrapper
- * afterward would evolve E/F again and is NOT the prescribed coupling.
+ * afterward would advance E/F a second time.
  *
  * Zero duration still validates the initial state, rates and closure; it is
  * a successful no-op only when those checks pass. All pointers required.
  * U_out is unchanged on failure, even after accepted
  * partial steps. Diagnostics report attempted work on failure. Arrays may
  * alias. Resource exhaustion returns implicit_solve_failure; inadmissible
- * stages at the minimum step return implicit_admissibility. Original BE
- * solver and comparison tracks are unchanged.
+ * stages at the minimum step return implicit_admissibility.
  */
 ghl_error_codes_t ghl_m1_time_integrator_evolve_EF(
       const ghl_m1_parameters *m1_params,
@@ -97,7 +96,7 @@ typedef struct ghl_m1_source_integrator_controls {
  * @brief Optional complete frozen-background, constant-grey-rate source integration.
  *
  * Advances undensitized {E,F_i,N}, using BE or SDIRK2 stages and step doubling
- * for ALL state components and the signed charged-current lepton increment.
+ * for all state components and the signed charged-current lepton increment.
  * N uses each E/F stage's Gamma_N, not a final full-step BE correction.
  * Exchange uses the same accepted stages; matter E/F exchange is the negative
  * densitized radiation change. Numerical floors are never physical sources:
@@ -108,7 +107,7 @@ typedef struct ghl_m1_source_integrator_controls {
  * do not activate spectral evolution. Kirchhoff validation remains mandatory.
  * Any observed closure fallback is a hard error, including rejected trials.
  *
- * Lepton local-error scaling uses the increment on the CURRENT trial interval,
+ * Lepton local-error scaling uses the increment on the current trial interval,
  * not the large endpoint number or previously accumulated exchange. Near zero
  * exchange requires a caller-supplied nonzero lepton absolute tolerance.
  * Tolerances estimate asymptotic local time error, not certified global error;
@@ -119,8 +118,7 @@ typedef struct ghl_m1_source_integrator_controls {
  * nonnegative. Zero dt still validates inputs/current/bounds. State and exchange
  * change together only on success. Both remain unchanged on failure,
  * even after partial advancement. Diagnostics report attempted work. Input and
- * output state may alias. Existing BE APIs/defaults and host IMEX stages are
- * unchanged; do not apply another source update to this result.
+ * output state may alias. This call applies the full source update.
  */
 ghl_error_codes_t ghl_m1_time_integrator_evolve_source(
       const ghl_m1_parameters *m1_params,
@@ -148,8 +146,7 @@ ghl_error_codes_t ghl_m1_time_integrator_evolve_source(
  * fails atomically; the caller must choose an appropriate interval.
  *
  * The frozen-grey/single-species restrictions, input validation, exchange,
- * aliasing and output rules of evolve_source apply. Existing solver
- * defaults and host IMEX stages are unchanged. Diagnostics count substeps;
+ * aliasing and output rules of evolve_source apply. Diagnostics count substeps;
  * newton_iterations and largest_accepted_error remain zero (no estimate).
  */
 ghl_error_codes_t ghl_m1_time_integrator_evolve_source_ros2(

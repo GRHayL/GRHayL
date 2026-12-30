@@ -4,9 +4,9 @@ This leaf records the shared geometric and conservative mathematics used by
 the current M1 kernels. It is the E/F part of each grey neutrino state; the
 transported neutrino number density `N` has an additional current described in
 [number current and transport](m1-number-current-and-transport.md). The
-installed header is the API authority:
-[ghl_m1.h](../../../GRHayL/include/ghl_m1.h),
-[Radiation_integration_contract.md](../../../docs/raw/Radiation_integration_contract.md),
+[core header](../../../GRHayL/include/ghl_m1_core.h) declares the shared
+moments and closure. See the
+[Radiation_integration_contract.md](../../../docs/raw/Radiation_integration_contract.md)
 and the active [Radiation build manifest](../../../GRHayL/Radiation/make.code.defn).
 
 ## 3+1 geometry and fluid velocity
@@ -44,7 +44,7 @@ Here \(v^i=u^i/u^0\) is the coordinate three-velocity stored in the fluid
 primitive `vU`. The shared velocity helper computes \(V^i\), lowers it with
 \(\gamma_{ij}\), and computes \(W\) from the spatial norm; it rejects a
 non-timelike velocity. See
-[ghl_m1_compute_eulerian_velocity](../../../GRHayL/Radiation/ghl_m1_utils.h)
+[ghl_m1_compute_eulerian_velocity](../../../GRHayL/Radiation/ghl_m1_utils.c)
 and the metric field definitions in
 [ghl.h](../../../GRHayL/include/ghl.h).
 
@@ -202,7 +202,7 @@ particular, the photon equilibrium choice
 \(J_{\rm eq}=a_RT^4\), photon opacity prescriptions, and photon microphysics
 are not supplied by the current Radiation kernels. Neutrino `n_eq`, `J_eq`,
 emissivities, and opacities arrive in a frozen provider bundle; see
-[ghl_m1.h rate fields](../../../GRHayL/include/ghl_m1.h).
+[ghl_m1_neutrino.h rate fields](../../../GRHayL/include/ghl_m1_neutrino.h).
 
 An HLL flux is not implied by these continuum
 equations. The current canonical neutrino face method is four-point blended

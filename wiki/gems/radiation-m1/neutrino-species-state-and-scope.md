@@ -8,7 +8,7 @@ replace either API contract.
 ## Current model
 
 The public model is grey, one-group, and three-species. The enumeration and
-state definition are in [`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h):
+state definition are in [`ghl_m1_neutrino.h`](../../../GRHayL/include/ghl_m1_neutrino.h):
 
 | code species | physical content | electron-lepton weight |
 | --- | --- | ---: |
@@ -36,7 +36,7 @@ Here `N` is Eulerian radiation number density, `E` is Eulerian radiation
 energy density, and `F_i` is the covariant Eulerian energy flux. The host may
 store densitized variables, but pointwise Radiation calls receive undensitized
 states; the header documents the required `sqrt(det(gamma))` conversion
-([`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h)). The fixed transport
+([`ghl_m1_neutrino.h`](../../../GRHayL/include/ghl_m1_neutrino.h)). The fixed transport
 component order is also recorded by the
 [neutrino Rusanov implementation](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_rusanov_flux.c).
 

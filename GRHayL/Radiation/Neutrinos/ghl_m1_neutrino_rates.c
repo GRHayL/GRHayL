@@ -6,23 +6,11 @@
 #include <float.h>
 
 /*
- * Validation of a provider-supplied frozen
- * ghl_m1_neutrino_rates structure.
- *
- * Validation rules:
- *   - all fields finite;
- *   - emissivities, opacities, equilibrium values >= 0; mean_energy > 0;
- *   - species in {nue, anue, nux};
- *   - lepton_weight matches the species exactly:
- *       nu_e   -> +1
- *       nu_bar_e -> -1
- *       nu_x   ->  0
- *   - total and charged-current-subset Kirchhoff identities, transport-opacity
- *     sum, and J_eq = n_eq*mean_energy use the specified binary64 comparison;
- *
- * On validation failure with non-NULL diagnostics, the provider_validation_failures
- * counter is incremented and ghl_error_m1_microphysics_failure is returned.
- * The input rates remain unchanged.
+ * Check frozen material rates for finiteness, nonnegative emissivities,
+ * opacities and equilibrium moments, and positive mean energy. Check the
+ * lepton weight for each species (+1, -1, 0), the absorption/emission
+ * identities for total and charged-current rates, kappa_tr = kappa_a_E +
+ * kappa_s and J_eq = n_eq * mean_energy.
  */
 
 static bool rate_close(const double x, const double y) {
@@ -71,14 +59,18 @@ ghl_error_codes_t ghl_m1_validate_neutrino_rates(
   }
 
   const double weight = ghl_m1_species_lepton_weight(rates->species);
-  if(rates->lepton_weight != weight || !ghl_pair_inverse_valid(rates->pair_inverse)
+  const bool precomputed = ghl_m1_precomputed_inverse(rates);
+  const bool disabled
+        = rates->pair_inverse == ghl_pair_inverse_off && !rates->inverse_annihilation;
+  if((rates->scaled_inverse && !precomputed) || rates->lepton_weight != weight
+     || !ghl_pair_inverse_valid(rates->pair_inverse)
      || !ghl_pair_vacuum_valid(&rates->annihilation_vacuum)
-     || (rates->dilute_lte && rates->pair_inverse != rates->dilute_pair_inverse)
+     || (precomputed && rates->pair_inverse != rates->dilute_pair_inverse)
      || !isfinite(rates->inverse_number) || rates->inverse_number < 0.0
      || !isfinite(rates->inverse_energy) || rates->inverse_energy < 0.0
-     || (rates->dilute_lte
+     || (precomputed
          && (rates->species == ghl_m1_neutrino_nux || !rates->spectral.available))
-     || ((!rates->dilute_lte || rates->pair_inverse == ghl_pair_inverse_off)
+     || ((!precomputed || disabled)
          && (rates->inverse_number != 0.0 || rates->inverse_energy != 0.0))) {
     if(diagnostics != NULL) {
       diagnostics->provider_validation_failures++;

@@ -64,7 +64,7 @@ Search this table with `rg -n -i -F '<term>' wiki/catalog.md` when router titles
 | [M1 diagnostics](gems/radiation-m1/m1-diagnostics-and-verification.md) | Source paths, repairs and solver diagnostics. | ghl_m1_neutrino_diagnostics |
 | [M1 exchange](gems/radiation-m1/m1-exchange-equations.md) | Physical increments and matter normalization. | n_b_cons, dL_rad_cc |
 | [Radiation fluxes](gems/radiation-m1/m1-finite-volume-and-face-flux.md) | Physical and numerical flux assembly. | ghl_calculate_Rusanov_flux |
-| [Minerbo closure](gems/radiation-m1/m1-four-dimensional-minerbo-closure.md) | Pressure construction and admissibility. | xi, chi, Brent, Eulerian fallback |
+| [Minerbo closure](gems/radiation-m1/m1-four-dimensional-minerbo-closure.md) | Fluid-frame pressure and admissibility. | comoving_minerbo, xi, chi, Brent, Eulerian fallback |
 | [Blended Rusanov](gems/radiation-m1/m1-four-point-blended-rusanov.md) | Limiter, opacity suppression and conservative correction. | minmod_theta, mindiss |
 | [M1 face geometry](gems/radiation-m1/m1-geometry-and-wave-speed-policy.md) | Propagation speeds and proper distances. | metric light cone, thin limit |
 | [M1 host stages](gems/radiation-m1/m1-host-stage-and-volume-weighted-integration.md) | Prepared face inputs and species scheduling. | IMEX, V_cell, V_face |

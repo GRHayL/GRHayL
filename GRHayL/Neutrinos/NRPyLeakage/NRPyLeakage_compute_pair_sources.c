@@ -1,14 +1,14 @@
-#include "NRPyLeakage_pair_forward_blocking.h"
-#include "NRPyLeakage_pair_number_source.h"
 #include "NRPyLeakage_pair_range.h"
+#include "ghl_pair_forward_blocking.h"
+#include "ghl_pair_number_source.h"
 #include <float.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
 
-#include "NRPyLeakage_scaled_positive.h"
 #include "ghl_radiation.h"
+#include "ghl_scaled_positive.h"
 
 /*
  * Compute isotropic grey sources for electron neutrinos and antineutrinos.
@@ -273,10 +273,7 @@ ghl_error_codes_t NRPyLeakage_compute_pair_sources_with_number_scale(
                               mean_energy * (1. - split) };
     if(nrpyl_isnormal(gains[0]) && nrpyl_isnormal(gains[1])
        && nrpyl_isnormal(gains[2])) {
-      /*
-       * The logarithms recovered ordinary forward coefficients. Use the
-       * same reciprocal fast path as an ordinary material packet.
-       */
+      // The forward gains fit in double precision for the reciprocal calculation.
       memcpy(forward_number, eta_N, sizeof forward_number);
       memcpy(forward_energy, coefficients->eta_E, sizeof forward_energy);
       forward_number[0] = gains[0];

@@ -12,20 +12,22 @@ ghl_error_codes_t NRPyEOS_P_eps_and_T_from_rho_Ye_S(
       double *restrict T) {
 
   // Step 1: Set EOS table keys
-  const int keys[2] = {NRPyEOS_press_key,NRPyEOS_eps_key};
+  const int keys[2] = { NRPyEOS_press_key, NRPyEOS_eps_key };
 
   // Step 2: Declare output array
   double outvars[2];
 
   // Step 2: Perform the interpolation
   const double root_finding_precision = eos->root_finding_precision;
-  const ghl_error_codes_t error = NRPyEOS_from_rho_Ye_aux_find_T_and_interpolate_n_quantities(eos, 2, root_finding_precision,
-                                                                                rho, Y_e, S, NRPyEOS_entropy_key,
-                                                                                keys, outvars, T);
+  const ghl_error_codes_t error
+        = NRPyEOS_from_rho_Ye_aux_find_T_and_interpolate_n_quantities(
+              eos, 2, root_finding_precision, rho, Y_e, S, NRPyEOS_entropy_key, keys,
+              outvars, T);
 
   // Step 3: Check for errors
-  if(error)
+  if(error) {
     return error;
+  }
 
   // Step 4: Update output variables
   *P = outvars[0];

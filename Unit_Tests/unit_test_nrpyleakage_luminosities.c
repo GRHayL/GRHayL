@@ -15,25 +15,24 @@ static inline bool luminosity_pert_test_fail(
         trusted, computed, perturbed, rel_tol, abs_tol);
 }
 
-static inline void check_fermi_dirac_integral(
-    const int k,
-    const double z,
-    const double expected) {
+static inline void
+check_fermi_dirac_integral(const int k, const double z, const double expected) {
 
   double integral = 0.0;
-  const ghl_error_codes_t error =
-    NRPyLeakage_Fermi_Dirac_integrals(k, z, &integral);
+  const ghl_error_codes_t error = NRPyLeakage_Fermi_Dirac_integrals(k, z, &integral);
   if(error != ghl_success) {
-    ghl_error("NRPyLeakage_Fermi_Dirac_integrals(k=%d, z=%.17e) returned error code %d\n",
-              k, z, error);
+    ghl_error(
+          "NRPyLeakage_Fermi_Dirac_integrals(k=%d, z=%.17e) returned error code %d\n", k,
+          z, error);
   }
 
   const double atol = 1e-15;
   const double rtol = 1e-14;
   if(!isfinite(expected)
      || !(fabs(integral - expected) <= atol + rtol * fabs(expected))) {
-    ghl_error("Incorrect Fermi-Dirac integral for k=%d, z=%.17e: expected %.17e, got %.17e\n",
-              k, z, expected, integral);
+    ghl_error(
+          "Incorrect Fermi-Dirac integral for k=%d, z=%.17e: expected %.17e, got %.17e\n",
+          k, z, expected, integral);
   }
 }
 
@@ -42,15 +41,17 @@ static inline void test_fermi_dirac_integrals(void) {
   const double z_small = 1.0e-4;
 
   check_fermi_dirac_integral(0, z_large, log(exp(z_large) + 1.0));
-  check_fermi_dirac_integral(1, z_large,
-                             (0.5*z_large*z_large + 1.6449)/(1.0 + exp(-1.6855*z_large)));
-  check_fermi_dirac_integral(2, z_large,
-                             (((1.0/3.0)*z_large*z_large*z_large) + 3.2898999999999998*z_large)
-                             /(1.0 - exp(-1.8246*z_large)));
+  check_fermi_dirac_integral(
+        1, z_large, (0.5 * z_large * z_large + 1.6449) / (1.0 + exp(-1.6855 * z_large)));
+  check_fermi_dirac_integral(
+        2, z_large,
+        (((1.0 / 3.0) * z_large * z_large * z_large) + 3.2898999999999998 * z_large)
+              / (1.0 - exp(-1.8246 * z_large)));
 
   check_fermi_dirac_integral(0, z_small, log(exp(z_small) + 1.0));
-  check_fermi_dirac_integral(1, z_small,
-                             exp(z_small)/(0.21590000000000001*exp(0.88570000000000004*z_small) + 1.0));
+  check_fermi_dirac_integral(
+        1, z_small,
+        exp(z_small) / (0.21590000000000001 * exp(0.88570000000000004 * z_small) + 1.0));
 }
 
 static double bounded_perturbation(
@@ -86,8 +87,7 @@ static void check_input_pair(
   }
 }
 
-void
-generate_test_data(const ghl_eos_parameters *restrict eos) {
+void generate_test_data(const ghl_eos_parameters *restrict eos) {
 
   srand(100);
 
@@ -139,14 +139,14 @@ generate_test_data(const ghl_eos_parameters *restrict eos) {
       double rho = base_rho, Y_e = base_Y_e, T = base_T, W = base_W;
       ghl_neutrino_optical_depths tau = base_tau;
 
-      if( perturb ) {
-        alpha       *= (1+randf(-1,1)*1e-14);
-        gammaxx     *= (1+randf(-1,1)*1e-14);
-        gammaxy     *= (1+randf(-1,1)*1e-14);
-        gammaxz     *= (1+randf(-1,1)*1e-14);
-        gammayy     *= (1+randf(-1,1)*1e-14);
-        gammayz     *= (1+randf(-1,1)*1e-14);
-        gammazz     *= (1+randf(-1,1)*1e-14);
+      if(perturb) {
+        alpha *= (1 + randf(-1, 1) * 1e-14);
+        gammaxx *= (1 + randf(-1, 1) * 1e-14);
+        gammaxy *= (1 + randf(-1, 1) * 1e-14);
+        gammaxz *= (1 + randf(-1, 1) * 1e-14);
+        gammayy *= (1 + randf(-1, 1) * 1e-14);
+        gammayz *= (1 + randf(-1, 1) * 1e-14);
+        gammazz *= (1 + randf(-1, 1) * 1e-14);
         rho = bounded_perturbation(
               base_rho, randf(-1, 1) * 1e-14, eos->rho_min, eos->rho_max);
         Y_e = bounded_perturbation(
@@ -187,15 +187,13 @@ generate_test_data(const ghl_eos_parameters *restrict eos) {
 
       // Compute luminosities
       ghl_neutrino_luminosities lum;
-      ghl_error_codes_t error = NRPyLeakage_compute_neutrino_luminosities(eos, alpha,
-                                                                          gammaxx, gammaxy, gammaxz,
-                                                                          gammayy, gammayz, gammazz,
-                                                                          rho, Y_e, T, W,
-                                                                          &tau, &lum);
+      ghl_error_codes_t error = NRPyLeakage_compute_neutrino_luminosities(
+            eos, alpha, gammaxx, gammaxy, gammaxz, gammayy, gammayz, gammazz, rho, Y_e,
+            T, W, &tau, &lum);
       ghl_abort_if_error(error);
 
       // Output to file
-      if( !perturb ) {
+      if(!perturb) {
         fwrite(&alpha, sizeof(double), 1, fp[perturb]);
         fwrite(&gammaxx, sizeof(double), 1, fp[perturb]);
         fwrite(&gammaxy, sizeof(double), 1, fp[perturb]);
@@ -216,8 +214,7 @@ generate_test_data(const ghl_eos_parameters *restrict eos) {
   fclose(fp[1]);
 }
 
-void
-run_unit_test(const ghl_eos_parameters *restrict eos) {
+void run_unit_test(const ghl_eos_parameters *restrict eos) {
   if(!luminosity_pert_test_fail(0.0, DBL_MIN, 0.0)
      || luminosity_pert_test_fail(0.0, 0.0, 0.0)) {
     ghl_error("Luminosity comparison did not enforce exact-zero references\n");
@@ -239,11 +236,11 @@ run_unit_test(const ghl_eos_parameters *restrict eos) {
   int n1, n2;
 
   FILE *fp_unpert = fopen_with_check("nrpyleakage_luminosities_unperturbed.bin", "rb");
-  FILE *fp_pert   = fopen_with_check("nrpyleakage_luminosities_perturbed.bin", "rb");
+  FILE *fp_pert = fopen_with_check("nrpyleakage_luminosities_perturbed.bin", "rb");
 
   int err = 0;
   err += fread(&n1, sizeof(int), 1, fp_unpert);
-  err += fread(&n2, sizeof(int), 1, fp_pert  );
+  err += fread(&n2, sizeof(int), 1, fp_pert);
   if(err != 2 || n1 != 1024 || n2 != 1024) {
     fclose(fp_unpert);
     fclose(fp_pert);
@@ -253,8 +250,8 @@ run_unit_test(const ghl_eos_parameters *restrict eos) {
           err, n1, n2);
   }
 
-  const int npoints=n1;
-  for(int n=0;n<npoints;n++) {
+  const int npoints = n1;
+  for(int n = 0; n < npoints; n++) {
 
     // Read metric and primitive quantities from the unperturbed data file
     double alpha;
@@ -262,43 +259,44 @@ run_unit_test(const ghl_eos_parameters *restrict eos) {
     double rho, Y_e, T, W;
     ghl_neutrino_optical_depths tau;
 
-    err  = 0;
-    err += fread(&alpha  , sizeof(double)                 , 1, fp_unpert);
-    err += fread(&gammaxx, sizeof(double)                 , 1, fp_unpert);
-    err += fread(&gammaxy, sizeof(double)                 , 1, fp_unpert);
-    err += fread(&gammaxz, sizeof(double)                 , 1, fp_unpert);
-    err += fread(&gammayy, sizeof(double)                 , 1, fp_unpert);
-    err += fread(&gammayz, sizeof(double)                 , 1, fp_unpert);
-    err += fread(&gammazz, sizeof(double)                 , 1, fp_unpert);
-    err += fread(&rho    , sizeof(double)                 , 1, fp_unpert);
-    err += fread(&Y_e    , sizeof(double)                 , 1, fp_unpert);
-    err += fread(&T      , sizeof(double)                 , 1, fp_unpert);
-    err += fread(&W      , sizeof(double)                 , 1, fp_unpert);
-    err += fread(&tau    , sizeof(ghl_neutrino_optical_depths), 1, fp_unpert);
+    err = 0;
+    err += fread(&alpha, sizeof(double), 1, fp_unpert);
+    err += fread(&gammaxx, sizeof(double), 1, fp_unpert);
+    err += fread(&gammaxy, sizeof(double), 1, fp_unpert);
+    err += fread(&gammaxz, sizeof(double), 1, fp_unpert);
+    err += fread(&gammayy, sizeof(double), 1, fp_unpert);
+    err += fread(&gammayz, sizeof(double), 1, fp_unpert);
+    err += fread(&gammazz, sizeof(double), 1, fp_unpert);
+    err += fread(&rho, sizeof(double), 1, fp_unpert);
+    err += fread(&Y_e, sizeof(double), 1, fp_unpert);
+    err += fread(&T, sizeof(double), 1, fp_unpert);
+    err += fread(&W, sizeof(double), 1, fp_unpert);
+    err += fread(&tau, sizeof(ghl_neutrino_optical_depths), 1, fp_unpert);
 
-    if( err != 12 ) {
-      fclose(fp_unpert); fclose(fp_pert);
+    if(err != 12) {
+      fclose(fp_unpert);
+      fclose(fp_pert);
       ghl_error("Failed to read inputs from unperturbed data file\n");
     }
 
     // Compute luminosities
     ghl_neutrino_luminosities lum;
-    ghl_error_codes_t error = NRPyLeakage_compute_neutrino_luminosities(eos, alpha,
-                                                                        gammaxx, gammaxy, gammaxz,
-                                                                        gammayy, gammayz, gammazz,
-                                                                        rho, Y_e, T, W,
-                                                                        &tau, &lum);
+    ghl_error_codes_t error = NRPyLeakage_compute_neutrino_luminosities(
+          eos, alpha, gammaxx, gammaxy, gammaxz, gammayy, gammayz, gammazz, rho, Y_e, T,
+          W, &tau, &lum);
     ghl_abort_if_error(error);
 
     // Now read luminosities from unperturbed and perturbed data files
     ghl_neutrino_luminosities lum_trusted, lum_pert;
-    if( 1 != fread(&lum_trusted, sizeof(ghl_neutrino_luminosities), 1, fp_unpert) ) {
-      fclose(fp_unpert); fclose(fp_pert);
+    if(1 != fread(&lum_trusted, sizeof(ghl_neutrino_luminosities), 1, fp_unpert)) {
+      fclose(fp_unpert);
+      fclose(fp_pert);
       ghl_error("Failed to read luminosities from unperturbed data file\n");
     }
 
-    if( 1 != fread(&lum_pert, sizeof(ghl_neutrino_luminosities), 1, fp_pert) ) {
-      fclose(fp_unpert); fclose(fp_pert);
+    if(1 != fread(&lum_pert, sizeof(ghl_neutrino_luminosities), 1, fp_pert)) {
+      fclose(fp_unpert);
+      fclose(fp_pert);
       ghl_error("Failed to read luminosities from perturbed data file\n");
     }
 

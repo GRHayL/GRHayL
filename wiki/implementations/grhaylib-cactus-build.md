@@ -13,7 +13,7 @@
 
 `implementations/GRHayLib/README` describes GRHayLib as providing GRHayL core features and initializing the shared parameter and EOS structs used across downstream thorns, while noting that CarpetX support is currently host-only (device execution remains unfinished). Static CCL declarations establish the thorn build interface:
 
-- **`configuration.ccl`:** declares `PROVIDES GRHayL` and hard-codes `REQUIRES HDF5 GRHayL`. The [configuration script](../../implementations/GRHayLib/configure.sh) uses Python 3 to expand the [NEPS coefficients](../../tools/neps/README.md) under `SCRATCH_BUILD`. The [thorn build dependencies](../../implementations/GRHayLib/src/make.configuration.deps) regenerate the header when the coefficient files or emitter change.
+- **`configuration.ccl`:** declares `PROVIDES GRHayL` and hard-codes `REQUIRES HDF5 GRHayL`. The [configuration script](../../implementations/GRHayLib/configure.sh) and [thorn dependencies](../../implementations/GRHayLib/src/make.configuration.deps) use the [shared scattering rules](../../scripts/scattering/tables.mk).
 - **`interface.ccl`:** declares `implements: GRHayLib` and `INCLUDE HEADER: GRHayLib.h in GRHayLib.h`.
 - **`schedule.ccl`:** schedules `GRHayLib_initialize` at `CCTK_WRAGH` only when `ID_converter_ILGRMHD` is not active, and always schedules `GRHayLib_terminate` at `CCTK_TERMINATE`.
 
@@ -33,11 +33,23 @@ describes the mesh, time stepping and matter updates a calling thorn must supply
 
 Evidence (descriptive behavior): `implementations/GRHayLib/src/make.code.defn::Radiation/Neutrinos`; corroboration: `GRHayLib.h::ghl_radiation.h`.
 
+Use a prepared source archive or [prepare all six grids](../../tools/scattering/README.md)
+before configuring Cactus. The thorn's `configure.sh` copies verified headers
+or expands the compressed inputs into `$SCRATCH_BUILD/build/GRHayLib/include`
+and adds that directory to the include path. Its make dependencies require
+the coherent, recoil and inelastic headers when building the thorn library.
+
+Evidence (generated evidence): `implementations/GRHayLib/configure.sh::INCLUDE_DIRECTORY` and `make.configuration.deps::NRPYL_RECOIL`.
+
 Static CCL, header, and symlink parity can be checked in this repository, whereas Cactus compilation, scheduling, parameter parsing, and runtime execution require an external Cactus/Einstein Toolkit environment; upstream `Unit_Tests/` and `ET_Legacy` tests do not verify the thorn.
 
 Evidence (descriptive behavior): `implementations/GRHayLib/src/make.code.defn::initialize_and_shutdown.c`; corroboration: `GRHayLib.h::ghl_eos` and `README::CarpetX`.
 
 ## Sources
+
+- [Thorn configuration](../../implementations/GRHayLib/configure.sh)
+- [Thorn scattering dependencies](../../implementations/GRHayLib/src/make.configuration.deps)
+- [Grid preparation](../../tools/scattering/README.md)
 
 - [implementations/GRHayLib/README](../../implementations/GRHayLib/README) - thorn overview and host-only CarpetX note
 - [implementations/GRHayLib/doc/documentation.tex](../../implementations/GRHayLib/doc/documentation.tex) - ThornGuide documentation

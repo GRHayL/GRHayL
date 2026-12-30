@@ -56,16 +56,14 @@ ghl_error_codes_t ghl_m1_pair_prepare_log_rates(
   const int ann = ghl_m1_neutrino_pair_process_pair;
   const double gain = log_gain < log(DBL_MAX) ? exp(log_gain) : INFINITY;
   const double blocked_number = rates[0].eta_N_pair[ann];
-  const double number = isfinite(gain) && (isnormal(blocked_number) || log_gain == 0.0)
+  const double number = isfinite(gain) && isnormal(blocked_number)
                               ? blocked_number * gain
                               : exp(log_rates->log_number + log_weight);
   for(int s = 0; s < 2; ++s) {
     const double signed_split = s == 0 ? split : -split;
     const double blocked_energy = rates[s].eta_E_pair[ann];
     const double energy
-          = isfinite(gain)
-                        && (isnormal(blocked_energy)
-                            || (log_gain == 0.0 && signed_split == 0.0))
+          = isfinite(gain) && isnormal(blocked_energy)
                   ? blocked_energy * gain * (1.0 + signed_split)
                   : exp(log_rates->log_energy + log_weight + log1p(signed_split));
     if(!isfinite(number) || !isfinite(energy)) {
@@ -88,7 +86,8 @@ ghl_error_codes_t ghl_m1_pair_forward_factors(
     return ghl_success;
   }
   for(int s = 0; s < 2; ++s) {
-    if(rates[s].J_eq <= 0.0
+    if(!isfinite(rates[s].J_eq) || rates[s].J_eq < 0.0
+       || (!rates[s].dilute_lte && rates[s].J_eq == 0.0)
        || !(nu_params[s].pair_max_occupation >= 0.0
             && nu_params[s].pair_max_occupation <= 1.0)
        || (current[s].n_com > 0.0 && !(current[s].J > 0.0))) {
@@ -158,8 +157,8 @@ static bool ghl_m1_pair_number_extent_scaled(
  *
  *   y^2 + (delta + D/H)y - D(q/absorption + m/H) = 0.
  *
- * The gain q includes forward pair emission. Only enabled inverse plasmon
- * decay and bremsstrahlung enter absorption.
+ * The gain q includes forward pair emission. The selected reciprocal
+ * processes determine absorption.
  *
  * The positive root is evaluated in scaled form and the original difference
  * is restored exactly in the other endpoint.
@@ -185,7 +184,7 @@ static ghl_error_codes_t ghl_m1_pair_number_extent(
           = nrpyl_pair_inverse_enabled(rates[0].pair_inverse, c) ? emission[c] : 0.0;
   }
   const double *inverse = selected;
-  const bool dilute = rates[0].dilute_lte;
+  const bool dilute = ghl_m1_precomputed_inverse(rates);
   if(dilute ? rates[0].inverse_number == 0.0
             : (inverse[ghl_m1_neutrino_pair_process_plasmon] == 0.0
                && inverse[ghl_m1_neutrino_pair_process_bremsstrahlung] == 0.0)) {
@@ -261,7 +260,7 @@ static ghl_error_codes_t ghl_m1_pair_number_extent(
     }
     // The dilute coefficient already contains both LTE denominators.
     if(dilute) {
-      scaled_H = ghl_scaled_positive_from_double(rates[0].inverse_number);
+      scaled_H = ghl_m1_inverse_number(rates);
       if(smaller == 0.0 && scaled_q.mantissa == 0.0) {
         new_number[0] = N_e;
         new_number[1] = N_a;
@@ -294,7 +293,7 @@ static ghl_error_codes_t ghl_m1_pair_number_extent(
   return ghl_success;
 }
 
-/* Only inverse plasmon decay and bremsstrahlung contribute to energy extinction. */
+/* Each reciprocal channel contributes to the same energy extinction. */
 ghl_error_codes_t ghl_m1_neutrino_pair_energy_extinction(
       const ghl_m1_neutrino_rates *restrict rates,
       const double partner_n_com,
@@ -304,11 +303,30 @@ ghl_error_codes_t ghl_m1_neutrino_pair_energy_extinction(
      || partner_n_com < 0.0 || !ghl_pair_inverse_valid(rates->pair_inverse)) {
     return ghl_error_m1_invalid_state;
   }
-  if(rates->dilute_lte) {
+  if(ghl_m1_precomputed_inverse(rates)) {
     if(rates->pair_inverse != rates->dilute_pair_inverse
-       || (rates->pair_inverse == ghl_pair_inverse_off
+       || (rates->pair_inverse == ghl_pair_inverse_off && !rates->inverse_annihilation
            && rates->inverse_energy != 0.0)) {
       return ghl_error_m1_invalid_state;
+    }
+    if(rates->scaled_inverse || rates->block_brems || rates->inverse_annihilation) {
+      // Round only the final opacity. In cold matter even this product
+      // can be smaller than half the smallest binary64 subnormal.
+      double kappa;
+      if(rates->scaled_inverse) {
+        int exponent;
+        const double mantissa = frexp(rates->inverse_energy, &exponent);
+        kappa = ghl_scaled_to_double_times(
+              mantissa, exponent - DBL_MAX_EXP, partner_n_com);
+      }
+      else {
+        kappa = rates->inverse_energy * partner_n_com;
+      }
+      if(!isfinite(kappa) || kappa < 0.0) {
+        return ghl_error_m1_invalid_state;
+      }
+      *kappa_a_E = kappa;
+      return ghl_success;
     }
     return ghl_m1_pair_dilute_product(rates->inverse_energy, partner_n_com, kappa_a_E)
                  ? ghl_success
@@ -349,9 +367,8 @@ ghl_error_codes_t ghl_m1_pair_make_effective_rates(
       ghl_m1_neutrino_rates *restrict effective_rates,
       ghl_m1_pair_emission *restrict emission) {
   // The schedule derives partner_n_com from an accepted finite state and a
-  // verified positive Gamma_N. Active pair reactions have positive n_eq.
+  // verified positive Gamma_N.
   double eta_E = forward * pair_rates->eta_E_pair[ghl_m1_neutrino_pair_process_pair];
-  // Rate validation requires J_eq > 0 whenever a pair emissivity is active.
   for(int process = ghl_m1_neutrino_pair_process_plasmon;
       process < ghl_m1_neutrino_pair_process_count; ++process) {
     eta_E += pair_rates->eta_E_pair[process];
@@ -366,6 +383,15 @@ ghl_error_codes_t ghl_m1_pair_make_effective_rates(
                                       .partner = partner_n_com,
                                       .partner_eq = partner_n_eq,
                                       .forward = forward };
+  // Validated packets have zero inverse_energy outside the precomputed channels.
+  if(kappa_a_E < DBL_MIN && pair_rates->inverse_energy > 0.0 && partner_n_com > 0.0) {
+    emission->tiny_extinction = ghl_scaled_positive_multiply(
+          ghl_scaled_positive_from_double(pair_rates->inverse_energy),
+          ghl_scaled_positive_from_double(partner_n_com));
+    if(pair_rates->scaled_inverse) {
+      emission->tiny_extinction.exponent -= DBL_MAX_EXP;
+    }
+  }
   ghl_scaled_positive *scaled_emission = &emission->scaled;
   if(!isfinite(eta_E)) {
     *scaled_emission = ghl_scaled_positive_multiply(
@@ -389,7 +415,8 @@ ghl_error_codes_t ghl_m1_pair_make_effective_rates(
   effective_rates->kappa_s = 0.0;
   effective_rates->kappa_s_energy_squared = effective_rates->kappa_s_fixed = 0.0;
   effective_rates->opacities_are_energy_squared = false;
-  effective_rates->kappa_tr = kappa_a_E;
+  effective_rates->kappa_tr
+        = emission->tiny_extinction.mantissa != 0.0 ? 0.0 : kappa_a_E;
   effective_rates->eta_N_cc = 0.0;
   effective_rates->kappa_a_N_cc = 0.0;
   // The independent species stage already includes inelastic scattering.
@@ -527,6 +554,10 @@ static ghl_error_codes_t ghl_m1_pair_attempt_schedule(
       }
       if(error != ghl_success) {
         return error;
+      }
+      if(rates[0].block_brems) {
+        ghl_m1_block_brems(current, rates, corrected);
+        trial = corrected;
       }
       double new_number[ghl_m1_pair_species_count];
       error = ghl_m1_pair_number_extent(

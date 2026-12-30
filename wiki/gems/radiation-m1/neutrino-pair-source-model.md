@@ -45,7 +45,7 @@ to zero when no bound is known. A positive value `p_s` must bound the
 occupation at every energy throughout the call and cannot exceed one.
 The vacancy factor then uses `max(1 + d_s b_s, (1 - p_s)(1 + b_s))`.
 
-Evidence (descriptive behavior): `ghl_m1_neutrino_pair_source.c::ghl_m1_pair_forward_factors`; corroboration: `ghl_m1.h::ghl_m1_neutrino_parameters.pair_max_occupation`.
+Evidence (descriptive behavior): `ghl_m1_neutrino_pair_source.c::ghl_m1_pair_forward_factors`; corroboration: `ghl_m1_neutrino.h::ghl_m1_neutrino_parameters.pair_max_occupation`.
 
 Multiply the blocked number emissivity by both factors. The energy factors
 include an additional `1 ± d_e d_a energy_asymmetry` with the plus sign
@@ -59,17 +59,11 @@ The `dilute_lte` flag independently controls the reciprocal terms.
 
 Evidence (descriptive behavior): `ghl_m1_neutrino_pair_source.c::ghl_m1_pair_prepare_log_rates`; corroboration: `ghl_m1_neutrino_rate_backend.c::use_trial_vacancy`.
 
-### Why spectral HR98 bremsstrahlung was removed
-
-We removed the Hannestad–Raffelt (HR98) spectral treatment of electron-flavor
-nucleon bremsstrahlung because its computational cost dominated the M1
-collision calculation. Each change in the trial radiation moments required
-reconstructing both neutrino spectra and integrating emission and absorption
-over both energies. Caching the material rates could not eliminate that work.
-
 ### Grey bremsstrahlung selection
 
-M1 retains grey nucleon bremsstrahlung. Select the electron or heavy
+M1 uses grey nucleon bremsstrahlung. A spectral Hannestad–Raffelt (HR98)
+calculation would require reconstructing both spectra and integrating over
+both energies at each trial state. Select the electron or heavy
 [bremsstrahlung channel](neutrino-interaction-channels.md#channel-boundary).
 For electron flavors the optional inverse reaction uses the partner number
 density. It cannot resolve the spectral dependence of final-state blocking.
@@ -179,7 +173,7 @@ for the limits of the inverse-annihilation comparisons.
 
 ## Sources
 
-- [Pair parameters and rate fields](../../../GRHayL/include/ghl_m1.h)
+- [Pair parameters and rate fields](../../../GRHayL/include/ghl_m1_neutrino.h)
 - [Provider defaults](../../../GRHayL/Radiation/Neutrinos/ghl_neutrino_rate_provider.c)
 - [Channel selectors](../../../GRHayL/Radiation/Neutrinos/ghl_neutrino_rate_provider_private.h)
 - [Paired number and energy solves](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_pair_source.c)

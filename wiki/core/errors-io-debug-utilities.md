@@ -20,7 +20,7 @@ Evidence (descriptive behavior): `abort_if_error.c::ghl_abort_if_error`; corrobo
 ### Debug Printers And Min/Max/Clamp Utilities
 
 - **`ghl_debug.h`:** defines inline stderr printers with function/line wrapper macros. `ghl_debug_print_prims` prints thermodynamic fields, `vU[0..2]`, and `BU[0..2]` while omitting `u0`; `ghl_debug_print_cons` prints `D`/`rho`, `tau`, `SD0`, `SD1`, `SD2`, `entropy`, and `Y_e` in that order. `unit_test_con2prim_debug.c` invokes both without asserting printed text.
-- **`min_max_clamp.c`:** implements `ghl_imin`, `ghl_imax`, `ghl_iclamp`, and `ghl_clamp`. Tabulated EOS interpolators instead call a private always-inline `NRPyEOS_iclamp` in `NRPyEOS_tabulated_helpers.h` with identical `min(max(x, x_min), x_max)` order—keep both synchronized if clamp semantics change. Neither clamp validates `x_min <= x_max`, and no direct unit test asserts Core clamp functions.
+- **`min_max_clamp.c`:** implements `ghl_imin`, `ghl_imax`, `ghl_iclamp`, and `ghl_clamp`. Except for `NRPyEOS_findtemp_from_h`, tabulated EOS interpolators instead call a private always-inline `NRPyEOS_iclamp` in `NRPyEOS_tabulated_helpers.h` with identical `min(max(x, x_min), x_max)` order—keep both synchronized if clamp semantics change. Neither clamp validates `x_min <= x_max`, and no direct unit test asserts Core clamp functions.
 
 Evidence (descriptive behavior): `min_max_clamp.c::ghl_iclamp`; corroboration: `NRPyEOS_tabulated_helpers.h::NRPyEOS_iclamp` and `ghl_debug.h::ghl_debug_print_prims`.
 

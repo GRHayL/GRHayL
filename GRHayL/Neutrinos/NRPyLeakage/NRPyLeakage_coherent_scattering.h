@@ -45,6 +45,9 @@ static inline double nrpyl_coherent_opacity(
  * neutron-only charge A-Z; this deliberate difference is documented.
  * Grey moments: C_h T² F4/F2 (number), C_h T² F5/F3 (energy).
  * No form factors, ion correlations, recoil or emissivity are included.
+ * LS220 tabulates the alpha fraction separately. When alpha scattering is
+ * active, allow the mass fractions to sum to 1 + 1e-9 instead of using
+ * the tighter interpolation tolerance for free nucleons and heavy nuclei.
  * The coefficient is unchanged on error. Disabled channels require no EOS inputs.
  */
 static inline ghl_error_codes_t nrpyl_coherent_scattering_coefficients(
@@ -73,6 +76,7 @@ static inline ghl_error_codes_t nrpyl_coherent_scattering_coefficients(
   double X_a = alpha ? m->X_a : 0.0;
   const double gamma_64 = 64.0 * DBL_EPSILON / (1.0 - 64.0 * DBL_EPSILON);
   const double fraction_roundoff = 27.0 * gamma_64;
+  const double sum_tolerance = alpha ? 1.0e-9 : fraction_roundoff;
   if(!robust_isfinite(X_h) || X_h < -fraction_roundoff || X_h > 1.0 + fraction_roundoff
      || !robust_isfinite(X_a) || X_a < -fraction_roundoff
      || X_a > 1.0 + fraction_roundoff || !robust_isfinite(X_n) || X_n < 0.0 || X_n > 1.0
@@ -82,12 +86,7 @@ static inline ghl_error_codes_t nrpyl_coherent_scattering_coefficients(
   }
   X_h = fmin(1.0, fmax(0.0, X_h));
   X_a = fmin(1.0, fmax(0.0, X_a));
-  /*
-   * LS220's separately tabulated alpha fraction needs a larger sum
-   * tolerance than the interpolation envelope for free and heavy fractions.
-   */
-  const double tolerance = alpha ? 1.0e-9 : fraction_roundoff;
-  if(X_n + X_p + X_h + X_a > 1.0 + tolerance) {
+  if(X_n + X_p + X_h + X_a > 1.0 + sum_tolerance) {
     return ghl_error_nrpyleakage_medium_invalid;
   }
   double heavy_coefficient = 0.0;

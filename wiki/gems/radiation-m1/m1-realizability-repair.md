@@ -5,7 +5,7 @@ realizability cone before closure, transport, or source evaluation. The
 canonical implementation is
 [ghl_m1_realizability_repair.c](../../../GRHayL/Radiation/ghl_m1_realizability_repair.c),
 and the admission modes are declared in
-[ghl_m1.h](../../../GRHayL/include/ghl_m1.h).
+[ghl_m1_core.h](../../../GRHayL/include/ghl_m1_core.h).
 
 ## E/F cone
 
@@ -91,7 +91,7 @@ $$
 The separate `ghl_m1_apply_neutrino_number_floor` entry point applies only
 `N_floor`, leaves E/F unchanged, and leaves its number output unchanged on
 error; its optional flag records whether the number changed. See
-[ghl_m1.h](../../../GRHayL/include/ghl_m1.h) and
+[ghl_m1_neutrino.h](../../../GRHayL/include/ghl_m1_neutrino.h) and
 [neutrino repair](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_repair.c).
 
 `ghl_m1_repair_neutrino_state` applies the independent number floor
@@ -108,9 +108,9 @@ effective strict floor `64*DBL_EPSILON`. The endpoint backward-Euler number
 formula does not inject a floor;
 source-update code repairs or rejects at its explicit repair boundary.
 
-No finite-flux cutoff is used to avoid the closure's exact-zero branch. A
-zero-flux state is handled by the current closure implementation and its
-observable admissibility fallback policy.
+The default closure solves for the fluid-frame flux factor even when
+the Eulerian flux vanishes. Only the original interpolation can switch
+to the Eulerian fallback at zero flux.
 
 ## Transaction and accounting rules
 

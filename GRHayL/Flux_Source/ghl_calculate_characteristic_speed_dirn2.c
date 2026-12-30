@@ -101,8 +101,15 @@ ghl_error_codes_t ghl_calculate_characteristic_speed_dirn2_checked(ghl_primitive
   const double tmp30 = _Integer_2*_Rational_1_8*(-tmp13 + tmp26 + tmp6);
   const double tmp29 = fabs(-_Rational_1_2*tmp28 + tmp27);
   const double tmp31 = fabs(_Rational_1_2*tmp28 + tmp27);
-  *cmin_dirn2 = _Integer_2*tmp15 + _Rational_1_2*fabs(_Rational_1_2*tmp29 + _Rational_1_4*tmp24 + tmp30) + _Rational_1_4*tmp29 + _Rational_1_8*tmp24;
-  *cmax_dirn2 = -_Integer_2*tmp15 + _Rational_1_2*fabs(-_Rational_1_2*tmp31 - _Rational_1_4*tmp24 + tmp30) + _Rational_1_4*tmp31 + _Rational_1_8*tmp24;
+  const double cmin = _Integer_2*tmp15 + _Rational_1_2*fabs(_Rational_1_2*tmp29 + _Rational_1_4*tmp24 + tmp30) + _Rational_1_4*tmp29 + _Rational_1_8*tmp24;
+  const double cmax = -_Integer_2*tmp15 + _Rational_1_2*fabs(-_Rational_1_2*tmp31 - _Rational_1_4*tmp24 + tmp30) + _Rational_1_4*tmp31 + _Rational_1_8*tmp24;
+  *cmin_dirn2 = cmin;
+  *cmax_dirn2 = cmax;
+  // If both speeds vanish (for example v = 0, cs2 = 0, B = 0), equal tiny speeds make
+  // HLL fluxes average both sides. At 1e-100 the product of two sums does not underflow.
+  if(cmin + cmax < 1e-100) {
+    *cmin_dirn2 = *cmax_dirn2 = 1e-100;
+  }
   return ghl_success;
 }
 

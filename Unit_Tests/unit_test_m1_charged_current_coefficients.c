@@ -122,7 +122,7 @@ int main(void) {
               number_source, emission_N - rates[s].kappa_a_N * state.N,
               fabs(emission_N) + fabs(rates[s].kappa_a_N * state.N));
       }
-      // The existing number update has a closed-form positive stiff endpoint.
+      // The number update has a closed-form positive stiff endpoint.
       // Choose an exact power-of-two dimensionless stiffness, not a solver cap.
       const double dt = 0x1p20 / rates[s].kappa_a_N;
       const double initial_N = 0.5 * rates[s].n_eq;

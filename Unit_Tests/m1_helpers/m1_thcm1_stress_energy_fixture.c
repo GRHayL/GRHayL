@@ -120,6 +120,7 @@ static int m1_thcm1_stress_energy_fixture_evaluate(
           error, error_size, "stress-energy fixture initialization failed");
     return 0;
   }
+  params.comoving_minerbo = false;
   if(ghl_m1_compute_closure_with_primitives(
            &params, &metric, &prims, &radiation, &closure)
            != ghl_success

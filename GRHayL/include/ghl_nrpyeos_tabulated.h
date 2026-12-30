@@ -10,7 +10,7 @@
 
 #include <hdf5.h>
 
-#define H5_USE_16_API 1
+#define H5_USE_16_API        1
 
 // Unit conversion
 #define CODE_TO_CGS_DENSITY  6.17714470405638e+17 // [Density]    = M_sun / L^3
@@ -22,8 +22,10 @@
 #define CGS_TO_CODE_PRESSURE 1.80123683248503e-39 // 1/[Pressure] = (L T^2) / M_sun
 #define CGS_TO_CODE_ENERGY   1.11265005605362e-21 // 1/[Energy]   = 1 / c^2
 
-#define NRPYEOS_IDX1D(eos_, ir_, it_, iy_)      ((ir_) + eos_->N_rho * (it_ + eos_->N_T * (iy_)))
-#define NRPYEOS_IDX3D(eos_, ir_, it_, iy_, iv_) ((iv_) + NRPyEOS_ntablekeys * NRPYEOS_IDX1D(eos_, ir_, it_, iy_))
+#define NRPYEOS_IDX1D(eos_, ir_, it_, iy_) \
+  ((ir_) + eos_->N_rho * (it_ + eos_->N_T * (iy_)))
+#define NRPYEOS_IDX3D(eos_, ir_, it_, iy_, iv_) \
+  ((iv_) + NRPyEOS_ntablekeys * NRPYEOS_IDX1D(eos_, ir_, it_, iy_))
 
 // Table keys
 typedef enum {
@@ -372,7 +374,9 @@ ghl_error_codes_t NRPyEOS_tabulate_enthalpy_checked(ghl_eos_parameters *restrict
 // and later entries unchanged; use NRPyEOS_tabulate_enthalpy_checked instead.
 void NRPyEOS_tabulate_enthalpy(ghl_eos_parameters *restrict eos);
 
-void NRPyEOS_tabulated_adjust_sound_speed(ghl_eos_parameters *restrict eos, bool cs2_is_relativistic);
+void NRPyEOS_tabulated_adjust_sound_speed(
+      ghl_eos_parameters *restrict eos,
+      bool cs2_is_relativistic);
 
 #ifdef __cplusplus
 }

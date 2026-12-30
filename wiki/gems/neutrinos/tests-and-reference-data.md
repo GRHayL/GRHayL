@@ -69,15 +69,15 @@ Evidence (scientific/interface requirement): `Unit_Tests/neutrino_reference/stag
 The Ubuntu GCC and Clang jobs run the [focused suite](../../../.github/run_nrpyleakage_tests.sh).
 Clang also tests the default no-HDF5 build and a build without recoil that uses
 `NRPYL_DISABLE_DECAY_AVX2` for scalar decay. The Ubuntu Clang luminosity job uses
-QEMU for vector quadrature if the runner lacks AVX2. The aggregate runner,
-including macOS, and Ubuntu Intel run the physics, classifier and interaction
+QEMU for vector quadrature if the runner lacks AVX2. The local runner also runs the focused suite.
+Both macOS workflows and Ubuntu Intel run the physics, classifier and interaction
 checks without the focused reference data.
 
 The [coverage action](../../../.github/actions/code-coverage/action.yml) sends
 the compiler reports to [Codecov](../../../codecov.yml), which checks patch
 coverage across the repository.
 
-Evidence (CI behavior): `github-actions-Ubuntu-clang.yml::run_nrpyleakage_tests.sh`; corroboration: `run_tests.sh::neutrino_rates`, `codecov.yml::patch`.
+Evidence (CI behavior): `github-actions-Ubuntu-clang.yml::run_nrpyleakage_tests.sh`; corroboration: `run_tests.sh::run_nrpyleakage_tests.sh`, `codecov.yml::patch`.
 
 ## Sources
 

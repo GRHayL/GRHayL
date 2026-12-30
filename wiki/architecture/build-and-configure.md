@@ -11,10 +11,22 @@
 
 ### `configure` Options And Floating-Point Guards
 
-For M1, install Python 3 with the standard `lzma` module to
-[expand the NEPS tables](generated-boundaries.md#neutrino-scattering-tables).
+A prepared source archive includes all seven private headers. For Git
+checkouts, follow the [scattering data instructions](../../tools/scattering/README.md)
+to use a local bundle, an existing grid directory, or offline quadrature.
+The same inputs serve standalone builds and GRHayLib.
 
-`configure` probes host OS, commands, C compilers, `-lm`, OpenMP (for test and data-generator compilation/linking), and optional HDF5 support, then populates `tests` and `datagen` targets from `Unit_Tests/unit_test_*.c` and `Unit_Tests/data_gen/unit_test_data_*.c` filtered by HDF5 mode:
+For standalone regeneration, run `make prepare-tables` after configuration
+and before parallel compilation. The target uses `--coherent-only` with
+`--disable-nc-grey-recoil-form-factors`. Disabling HDF5 alone keeps the
+recoil grids. See [generated files](generated-boundaries.md#neutrino-scattering-tables)
+for header validation and locations.
+
+Evidence (generated evidence): `configure::NRPYL_PREPARE_FLAGS` and `scripts/scattering/tables.mk::prepare-tables`.
+
+`configure` probes the host OS, commands, C compiler, `-lm`, OpenMP for
+tests and generators, and optional HDF5 support. It selects test and
+generator sources under `Unit_Tests/` according to the HDF5 mode.
 
 | Flag | Effect |
 | --- | --- |
@@ -65,7 +77,7 @@ Claim status: contested; contradiction: CONTR-0002. See [CONTR-0002](../contradi
 
 `generate_makefile.sh` scans every repository `make.code.defn` outside `ET/`, pulls `implementations/GRHayLib/src/initialize_and_shutdown.c` into library sources, emits checkout-invalid `-I./include` (public headers live under `GRHayL/include/`), lacks a shebang despite Bash `[[ ... ]]` syntax, and performs no `--disable-hdf5` filtering. Inspect it only inside a disposable tree and never invoke `make` on its output.
 
-Repository code-formatting and editor settings live in `.clang-format` and `.editorconfig` (plus `.gitattributes` and `.gitignore`). Side-effect-free build-script checks safe in the shared tree:
+Repository code-formatting and editor settings live in `.clang-format` and `.editorconfig` (plus `.gitattributes` and `.gitignore`); `GRHayL/Flux_Source/.clang-format` turns formatting off for the generated C files there. CI checks the [format](ci-workflows.md#format-check) of all other C files, except for blocks between `// clang-format off` and `// clang-format on`, which keep the rows of a matrix, a stencil, a table, or a polynomial. Side-effect-free build-script checks safe in the shared tree:
 
 ```bash
 ./configure --help
@@ -75,9 +87,13 @@ for s in configure scripts/parser; do sh -n "$s" || exit; done
 for s in generate_makefile.sh .github/run_tests.sh; do bash -n "$s" || exit; done
 ```
 
-Evidence (descriptive behavior): `generate_makefile.sh::libgrhayl.a`; corroboration: `.clang-format` and `.editorconfig`.
+Evidence (descriptive behavior): `generate_makefile.sh::libgrhayl.a`; corroboration: `.clang-format`, `GRHayL/Flux_Source/.clang-format`, and `.editorconfig`.
 
 ## Sources
+
+- [Scattering data preparation](../../tools/scattering/README.md)
+- [Preparation dependencies](../../tools/scattering/requirements.txt)
+- [Grid preparation target](../../scripts/scattering/tables.mk)
 
 - [M1 provider backend](../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_rate_backend.c) - HDF5 selection
 - [configure](../../configure) - options, `--buildtype`, floating-point probes, HDF5 filtering, and `Makefile` generation
@@ -88,6 +104,7 @@ Evidence (descriptive behavior): `generate_makefile.sh::libgrhayl.a`; corroborat
 - [README.md](../../README.md) - build, install, and `--disable-hdf5` documentation
 - [THIRD_PARTY_NOTICES](../../THIRD_PARTY_NOTICES) - FDINT BSD-3 notice installed under `<prefix>/share/doc/grhayl`
 - [.clang-format](../../.clang-format) - C/C++ formatting configuration
+- [GRHayL/Flux_Source/.clang-format](../../GRHayL/Flux_Source/.clang-format) - no formatting of generated C
 - [.editorconfig](../../.editorconfig) - editor whitespace and indentation settings
 
 ## See Also

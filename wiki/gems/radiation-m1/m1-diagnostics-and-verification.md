@@ -6,14 +6,14 @@ downstream run, but they are not a substitute for a mesh-level verification
 campaign.
 
 Shared diagnostic structures and flags are declared in
-[`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h). The source paths that update
+[`ghl_m1_core.h`](../../../GRHayL/include/ghl_m1_core.h). The source paths that update
 them are included by
 [`Radiation/make.code.defn`](../../../GRHayL/Radiation/make.code.defn) and
 [`Radiation/Neutrinos/make.code.defn`](../../../GRHayL/Radiation/Neutrinos/make.code.defn).
 
 ## Transport diagnostics
 
-`ghl_m1_four_point_transport_diagnostics` reports, for the five components in
+[`ghl_m1_four_point_transport_diagnostics`](../../../GRHayL/include/ghl_m1_flux.h) reports, for the five components in
 `{N,E,Fx,Fy,Fz}`:
 
 - the componentwise limiter `phi`;
@@ -31,9 +31,10 @@ or a continuum error estimate. The implementation is
 The shared `ghl_m1_diagnostics` record can carry the closure reduced flux,
 root residual, root iteration count and status, squared Eulerian flux factor,
 Minerbo factor, realizability-repair flag, `Jthick` validity, and optional diffusion
-blend factors. A closure's `four_point_compatibility` field distinguishes the
-primary full four-dimensional tensor from the finite admissibility fallback;
-it is diagnostic metadata, not a runtime method selector.
+blend factors. The returned `comoving_minerbo` flag identifies the default
+fluid-frame closure. The `four_point_compatibility` flag is true for that
+closure and the original interpolation. Only the Eulerian fallback of the
+original interpolation sets it to false.
 
 The optional diffusion helper reports its blend factor when requested. A
 no-op caused by a thin optical depth, invalid thick-limit scalar, or invalid
@@ -138,7 +139,7 @@ must not be implied by a passing local executable.
 
 ## Sources
 
-- [Shared diagnostics](../../../GRHayL/include/ghl_m1.h)
+- [Shared diagnostics](../../../GRHayL/include/ghl_m1_core.h)
 - [Provider diagnostics](../../../GRHayL/include/ghl_neutrino_rate_provider.h) and [channel publication](../../../GRHayL/Radiation/Neutrinos/ghl_neutrino_rate_provider.c)
 - [Scattering coefficients](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_inelastic.c)
 - [Time integration diagnostics](../../../GRHayL/include/ghl_m1_time_integrator.h) and [implementation](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_time_integrator.c)

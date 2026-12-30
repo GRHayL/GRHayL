@@ -127,7 +127,7 @@ ghl_error_codes_t ghl_m1_transport_cone_blend_factor(
  *
  *   - whenever the search path runs, the final retained state
  *     upper[3] * (returned factor) is re-evaluated by probe exactly once at
- *     its actual final point and committed ONLY after that re-evaluation
+ *     its actual final point and committed only after that re-evaluation
  *     returns admissible when checked again, even for a nonmonotone test;
  *   - on any error theta[] and *factor are left unchanged;
  *   - *probe_evaluations counts the total number of probe() calls made.
@@ -153,13 +153,6 @@ ghl_error_codes_t ghl_m1_transport_retained_actual_face_factor(
       void *context,
       size_t *restrict probe_evaluations,
       double *restrict factor);
-
-/*
- * The number-density-only endpoint opacity helper
- * ghl_m1_compute_neutrino_transport_opacities is declared in ghl_m1.h beside
- * the state-aware and closure-based variants; ghl_m1.h is included above, so
- * including this header remains sufficient to call it.
- */
 
 #ifdef __cplusplus
 }

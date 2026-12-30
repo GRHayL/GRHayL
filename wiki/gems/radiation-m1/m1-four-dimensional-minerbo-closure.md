@@ -1,16 +1,49 @@
 # M1 four-dimensional Minerbo closure
 
-The current production closure maps an admissible undensitized E/F state and
-the local metric/fluid velocity to a contravariant spatial pressure tensor
-`P^{ij}`. Its primary construction is four-dimensional and covariant; it is
-not an analytic Eulerian-only formula or an HLL recipe. The implementation
-authority is
-[ghl_m1_closure.c](../../../GRHayL/Radiation/ghl_m1_closure.c), with public
-fields and statuses in [ghl_m1.h](../../../GRHayL/include/ghl_m1.h).
+Both [M1 initializers](../../../GRHayL/Radiation/ghl_m1_initialize.c) set
+`comoving_minerbo=true`. The [closure](../../../GRHayL/Radiation/ghl_m1_closure.c)
+uses the local velocity, spatial metric and undensitized Eulerian moments
+to recover the contravariant pressure `P^{ij}`.
+
+## Default fluid-frame Minerbo closure
+
+In an orthonormal fluid frame let \(J\) be the energy, \(H\) the flux,
+\(h=H/J\) and \(x=|h|\). The pressure \(L\) satisfies
+
+$$
+L/J = (1-bx^2)I/3 + b h h^T, \qquad b=(3-x+3x^2)/5.
+$$
+
+The [fluid-frame solver](../../../GRHayL/Radiation/ghl_m1_comoving_minerbo.h)
+uses the Lorentz transformation of the stress tensor to solve for the
+component of \(h\) along the fluid velocity at a trial \(x\). It brackets
+\(1-x\) and uses safeguarded Newton steps to match the flux magnitude.
+The returned `xi` is \(x\) and `chi` is \((1+2bx^2)/3\). At rest the
+anisotropic pressure is \(b F^i F^j/E\). For a null beam the pressure is
+\(F^i F^j/E\) in every frame. The solver scales these products to retain
+small transverse components. In moving matter the solver keeps a flux
+component in dimensional units when \(F_i/E\) would be subnormal or
+underflow to zero. It restores the linear terms in that component when
+forming the boosted pressure. An admitted vacuum has zero pressure.
+
+The solver checks convergence, the massless trace, pressure positivity and
+positivity of \(P^{ij}-F^iF^j/E\). A failed check returns an error without
+publishing a replacement tensor. A successful solve sets both
+`comoving_minerbo` and `four_point_compatibility` in the
+[closure record](../../../GRHayL/include/ghl_m1_core.h).
+
+## Original interpolation for reference comparisons
+
+Set `comoving_minerbo=false` only to reproduce the original interpolation
+described below. In moving matter the thin dyad follows the Eulerian flux
+direction even when that flux approaches zero and the comoving flux stays
+finite. Its flux Jacobian can have complex or superluminal eigenvalues.
+Pressure can also jump when the solver switches to its Eulerian fallback.
+Keep the fluid-frame default for transport.
 
 ## Spacetime data used by the closure
 
-The closure builds the ADM spacetime metric from the face/cell lapse, shift,
+The original interpolation builds the ADM spacetime metric from the lapse, shift,
 and spatial metric:
 
 $$
@@ -56,7 +89,7 @@ checks do not replace the caller's geometry prerequisites.
 
 ## Thin and thick four-dimensional tensors
 
-For a nonzero four-flux, the current code forms a normalized flux shape
+For a nonzero four-flux, the original interpolation forms a normalized flux shape
 \(\widehat F_\mu=F_\mu/F_{\rm scale}\), where `F_scale` is chosen from the
 largest absolute component. It then forms
 
@@ -184,7 +217,7 @@ intermediate square to overflow.
 
 ## Root and publication behavior
 
-For a prepared collision evaluation with the default root controls and
+For the original interpolation with prepared collision data, default root controls and
 `W <= 1.25`, the solver can first propose a root using the projected
 thin and thick pressure tensors. At rest it uses the flux factor.
 In moving matter it solves for the squared reduced flux with safeguarded
@@ -226,14 +259,13 @@ gate and preference for the zero endpoint are unchanged. This stabilizes
 the existing selection rule; it does not assume the scalar root is unique.
 
 The public `ghl_m1_closure` record exposes `chi`, the physical reduced flux
-`xi`, root residual, iteration count, solve status, and
-`four_point_compatibility`. `four_point_compatibility` is diagnostic: it is
-true for the primary full-four-dimensional construction and false for the
-exceptional admissibility fallback. It is not a runtime method selector.
+`xi`, root residual, iteration count, solve status and the selected
+`comoving_minerbo` setting. Only the Eulerian fallback sets
+`four_point_compatibility=false`.
 
 ## Exceptional admissibility fallback
 
-During publication, rejection by either the pressure or Eulerian covariance
+For the original interpolation, rejection by the pressure or Eulerian covariance
 positive-semidefiniteness check triggers the Eulerian Minerbo fallback. It
 constructs a pressure tensor from the metric-normalized Eulerian flux factor,
 validates it, and publishes it with
@@ -269,14 +301,16 @@ and can publish a successful solve; it does not enforce
 
 ## Closure-method boundary
 
-An analytic radiation-rest-frame boost relation or its Levermore-form rewrite
-is not the current production algorithm. Current GRHayL solves the full
-four-dimensional Minerbo consistency root described above. An HLL
-signal-speed construction is not a closure rule and does not define current
-neutrino transport.
+The default solver applies the Minerbo polynomial in the fluid rest frame.
+The original interpolation uses the same polynomial to weight separate
+thin and thick tensors. The metric light-cone speeds used by Rusanov
+transport are independent of this choice.
 
 ## Focused evidence
 
+- [M1 closure tests](../../../Unit_Tests/unit_test_m1_closure_fallback.c)
+  check fluid-frame boosts and derivatives with the default parameters
+  and select the original interpolation for the fallback tests.
 - [Seeded M1 invariants](../../../Unit_Tests/unit_test_m1_neutrino_seeded_invariants.c)
   exercises closure, moments, and tensor-derived quantities.
 - [M1 error handling](../../../Unit_Tests/unit_test_m1_error_handling.c)

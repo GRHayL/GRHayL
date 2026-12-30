@@ -312,9 +312,26 @@ ghl_error_codes_t ghl_m1_compute_neutrino_four_point_volume_weighted_transport_f
       const double delta_x,
       double flux_tilde[ghl_m1_neutrino_transport_component_count],
       ghl_m1_four_point_transport_diagnostics *restrict diagnostics) {
+  return ghl_m1_compute_neutrino_four_point_volume_weighted_transport_flux_with_proper_spacing(
+        m1_params, state_stencil, physical_flux_L, physical_flux_R, speed_L, speed_R,
+        kappa_face, delta_x, flux_tilde, diagnostics);
+}
+
+ghl_error_codes_t
+ghl_m1_compute_neutrino_four_point_volume_weighted_transport_flux_with_proper_spacing(
+      const ghl_m1_parameters *restrict m1_params,
+      const double state_stencil[4][ghl_m1_neutrino_transport_component_count],
+      const double physical_flux_L[ghl_m1_neutrino_transport_component_count],
+      const double physical_flux_R[ghl_m1_neutrino_transport_component_count],
+      const double speed_L,
+      const double speed_R,
+      const double kappa_face,
+      const double delta_l,
+      double flux_tilde[ghl_m1_neutrino_transport_component_count],
+      ghl_m1_four_point_transport_diagnostics *restrict diagnostics) {
   return ghl_m1_compute_neutrino_four_point_transport_core(
         m1_params, state_stencil, physical_flux_L, physical_flux_R, speed_L, speed_R,
-        kappa_face, delta_x, flux_tilde, NULL, diagnostics);
+        kappa_face, delta_l, flux_tilde, NULL, diagnostics);
 }
 
 static ghl_error_codes_t compute_densitized_transport_flux(
@@ -389,9 +406,26 @@ ghl_error_codes_t ghl_m1_compute_neutrino_four_point_transport_flux(
       const double delta_x,
       double flux_tilde[ghl_m1_neutrino_transport_component_count],
       ghl_m1_four_point_transport_diagnostics *restrict diagnostics) {
+  return ghl_m1_compute_neutrino_four_point_transport_flux_with_proper_spacing(
+        m1_params, metric_face, state_stencil, physical_flux_L, physical_flux_R, speed_L,
+        speed_R, kappa_face, delta_x, flux_tilde, diagnostics);
+}
+
+ghl_error_codes_t ghl_m1_compute_neutrino_four_point_transport_flux_with_proper_spacing(
+      const ghl_m1_parameters *restrict m1_params,
+      const ghl_metric_quantities *restrict metric_face,
+      const double state_stencil[4][ghl_m1_neutrino_transport_component_count],
+      const double physical_flux_L[ghl_m1_neutrino_transport_component_count],
+      const double physical_flux_R[ghl_m1_neutrino_transport_component_count],
+      const double speed_L,
+      const double speed_R,
+      const double kappa_face,
+      const double delta_l,
+      double flux_tilde[ghl_m1_neutrino_transport_component_count],
+      ghl_m1_four_point_transport_diagnostics *restrict diagnostics) {
   return compute_densitized_transport_flux(
         m1_params, metric_face, state_stencil, physical_flux_L, physical_flux_R, speed_L,
-        speed_R, kappa_face, delta_x, flux_tilde, NULL, diagnostics);
+        speed_R, kappa_face, delta_l, flux_tilde, NULL, diagnostics);
 }
 
 ghl_error_codes_t ghl_m1_compute_neutrino_four_point_volume_weighted_transport_flux_pair(
@@ -406,12 +440,30 @@ ghl_error_codes_t ghl_m1_compute_neutrino_four_point_volume_weighted_transport_f
       double flux_tilde[ghl_m1_neutrino_transport_component_count],
       double rusanov_flux_tilde[ghl_m1_neutrino_transport_component_count],
       ghl_m1_four_point_transport_diagnostics *restrict diagnostics) {
+  return ghl_m1_compute_neutrino_four_point_volume_weighted_transport_flux_pair_with_proper_spacing(
+        m1_params, state_stencil, physical_flux_L, physical_flux_R, speed_L, speed_R,
+        kappa_face, delta_x, flux_tilde, rusanov_flux_tilde, diagnostics);
+}
+
+ghl_error_codes_t
+ghl_m1_compute_neutrino_four_point_volume_weighted_transport_flux_pair_with_proper_spacing(
+      const ghl_m1_parameters *restrict m1_params,
+      const double state_stencil[4][ghl_m1_neutrino_transport_component_count],
+      const double physical_flux_L[ghl_m1_neutrino_transport_component_count],
+      const double physical_flux_R[ghl_m1_neutrino_transport_component_count],
+      const double speed_L,
+      const double speed_R,
+      const double kappa_face,
+      const double delta_l,
+      double flux_tilde[ghl_m1_neutrino_transport_component_count],
+      double rusanov_flux_tilde[ghl_m1_neutrino_transport_component_count],
+      ghl_m1_four_point_transport_diagnostics *restrict diagnostics) {
   if(rusanov_flux_tilde == NULL) {
     return ghl_error_m1_null_pointer;
   }
   return ghl_m1_compute_neutrino_four_point_transport_core(
         m1_params, state_stencil, physical_flux_L, physical_flux_R, speed_L, speed_R,
-        kappa_face, delta_x, flux_tilde, rusanov_flux_tilde, diagnostics);
+        kappa_face, delta_l, flux_tilde, rusanov_flux_tilde, diagnostics);
 }
 
 ghl_error_codes_t ghl_m1_compute_neutrino_four_point_transport_flux_pair(
@@ -427,10 +479,29 @@ ghl_error_codes_t ghl_m1_compute_neutrino_four_point_transport_flux_pair(
       double flux_tilde[ghl_m1_neutrino_transport_component_count],
       double rusanov_flux_tilde[ghl_m1_neutrino_transport_component_count],
       ghl_m1_four_point_transport_diagnostics *restrict diagnostics) {
+  return ghl_m1_compute_neutrino_four_point_transport_flux_pair_with_proper_spacing(
+        m1_params, metric_face, state_stencil, physical_flux_L, physical_flux_R, speed_L,
+        speed_R, kappa_face, delta_x, flux_tilde, rusanov_flux_tilde, diagnostics);
+}
+
+ghl_error_codes_t
+ghl_m1_compute_neutrino_four_point_transport_flux_pair_with_proper_spacing(
+      const ghl_m1_parameters *restrict m1_params,
+      const ghl_metric_quantities *restrict metric_face,
+      const double state_stencil[4][ghl_m1_neutrino_transport_component_count],
+      const double physical_flux_L[ghl_m1_neutrino_transport_component_count],
+      const double physical_flux_R[ghl_m1_neutrino_transport_component_count],
+      const double speed_L,
+      const double speed_R,
+      const double kappa_face,
+      const double delta_l,
+      double flux_tilde[ghl_m1_neutrino_transport_component_count],
+      double rusanov_flux_tilde[ghl_m1_neutrino_transport_component_count],
+      ghl_m1_four_point_transport_diagnostics *restrict diagnostics) {
   if(rusanov_flux_tilde == NULL) {
     return ghl_error_m1_null_pointer;
   }
   return compute_densitized_transport_flux(
         m1_params, metric_face, state_stencil, physical_flux_L, physical_flux_R, speed_L,
-        speed_R, kappa_face, delta_x, flux_tilde, rusanov_flux_tilde, diagnostics);
+        speed_R, kappa_face, delta_l, flux_tilde, rusanov_flux_tilde, diagnostics);
 }

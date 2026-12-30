@@ -5,7 +5,7 @@ energy, momentum, and composition changes consistently. This leaf distinguishes
 instantaneous source right-hand sides from integrated state increments. The
 current assembly is
 [ghl_m1_neutrino_exchange.c](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_exchange.c),
-with public fields in [ghl_m1.h](../../../GRHayL/include/ghl_m1.h).
+with public fields in [ghl_m1_neutrino.h](../../../GRHayL/include/ghl_m1_neutrino.h).
 
 ## Radiation increments
 

@@ -61,8 +61,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 static double mc(const double dm, const double dp, const double alpha) {
   const double dc = ((dm > 0.0 && dp > 0.0) || (dm < 0.0 && dp < 0.0)) * 0.5 * (dm + dp);
-  return copysign(
-      fmin(fabs(dc), alpha * fmin(fabs(dm), fabs(dp))), dc);
+  return copysign(fmin(fabs(dc), alpha * fmin(fabs(dm), fabs(dp))), dc);
 }
 
 void ghl_wenoz_reconstruction_right_left_faces(
@@ -78,11 +77,11 @@ void ghl_wenoz_reconstruction_right_left_faces(
   const double q3 = U[3];
   const double q4 = U[4];
 
-  const double w5alpha[3][3] = {{ 1.0 / 3.0, -7.0 / 6.0, 11.0 / 6.0},
-                                {-1.0 / 6.0,  5.0 / 6.0,  1.0 / 3.0},
-                                { 1.0 / 3.0,  5.0 / 6.0, -1.0 / 6.0}};
+  const double w5alpha[3][3] = { { 1.0 / 3.0, -7.0 / 6.0, 11.0 / 6.0 },
+                                 { -1.0 / 6.0, 5.0 / 6.0, 1.0 / 3.0 },
+                                 { 1.0 / 3.0, 5.0 / 6.0, -1.0 / 6.0 } };
 
-  const double w5gamma[3] = {0.1, 0.6, 0.3};
+  const double w5gamma[3] = { 0.1, 0.6, 0.3 };
   const double eps = 1e-100;
   const double thirteen_thirds = 13.0 / 3.0;
 

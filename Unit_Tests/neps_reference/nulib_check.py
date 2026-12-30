@@ -68,18 +68,27 @@ end subroutine
 )
 (build / "probe.c").write_text("""
 #include "ghl_radiation.h"
-int probe(int s,double T,double eta,double n,double J,double *out) {
-  ghl_m1_neutrino_rates r={0};
-  r.species=s;
-  r.lepton_weight=r.spectral.sign=s==0?1:s==1?-1:0;
-  r.n_eq=1; r.J_eq=r.mean_energy=4;
-  r.inelastic_scattering=r.spectral.available=true;
-  r.spectral.temperature_MeV=T; r.spectral.mu_e_MeV=T*eta;
+int probe(int species, double T, double eta, double n, double J, double *out) {
+  ghl_m1_neutrino_rates r = { 0 };
+  r.species = species;
+  r.lepton_weight = species == ghl_m1_neutrino_nue
+                          ? 1
+                          : (species == ghl_m1_neutrino_anue ? -1 : 0);
+  r.spectral.sign = r.lepton_weight;
+  r.n_eq = 1;
+  r.J_eq = r.mean_energy = 4;
+  r.inelastic_scattering = r.spectral.available = true;
+  r.spectral.temperature_MeV = T;
+  r.spectral.mu_e_MeV = T * eta;
   ghl_m1_neutrino_inelastic_coefficients c;
-  int e=ghl_m1_compute_neutrino_inelastic_coefficients(&r,J,n,&c);
-  if(e) return e;
-  out[0]=c.energy_relaxation; out[1]=c.momentum_relaxation;
-  out[2]=c.J_eq_number; out[3]=c.energy_source;
+  int e = ghl_m1_compute_neutrino_inelastic_coefficients(&r, J, n, &c);
+  if(e) {
+    return e;
+  }
+  out[0] = c.energy_relaxation;
+  out[1] = c.momentum_relaxation;
+  out[2] = c.J_eq_number;
+  out[3] = c.energy_source;
   return 0;
 }
 """)

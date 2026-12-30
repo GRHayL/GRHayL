@@ -62,6 +62,11 @@ static const double nrpyl_decay_weights[16] = {
   0.062314485627767036, 0.047579255841246303, 0.031126761969323728, 0.013576229705877088
 };
 
+// Resolve the electron mass scale near the endpoint in hot matter.
+static inline double nrpyl_decay_step(double T) {
+  return fmin(NRPyLeakage_cc_quadrature_step, T > 10. ? .5 : 2.);
+}
+
 static inline ghl_error_codes_t nrpyl_cc_decay_window(
       const double T,
       const double mu_e,
@@ -217,7 +222,7 @@ static inline ghl_error_codes_t nrpyl_cc_decay_moments_with_logs(
   double hi;
   int panels;
   const ghl_error_codes_t err = nrpyl_cc_decay_window(
-        T, mu_e, eta_nu, sign, q, NRPyLeakage_cc_quadrature_step, &hi, &panels);
+        T, mu_e, eta_nu, sign, q, nrpyl_decay_step(T), &hi, &panels);
   if(err != ghl_success) {
     return err;
   }
@@ -326,7 +331,7 @@ static inline bool nrpyl_decay_vector_window(double z0, double hi, bool avx2) {
 }
 
 /*
- * Eight Gauss-Legendre nodes on [0,1], with the scalar endpoint transform.
+ * Use the same Gauss-Legendre nodes and endpoint transform as the scalar path.
  * Dispatch calls this only for ordinary scalar leakage moments.
  */
 static inline __attribute__((target("avx2"), always_inline)) ghl_error_codes_t
@@ -339,12 +344,6 @@ nrpyl_cc_decay_avx2_integrate(
       const bool saturated_lepton,
       double emission[2],
       double inverse[2]) {
-  static const double nodes[8]
-        = { .0198550717512319, .1016667612931866, .2372337950418355, .4082826787521751,
-            .5917173212478249, .7627662049581645, .8983332387068134, .9801449282487681 };
-  static const double weights[8]
-        = { .0506142681451881, .1111905172266872, .1568533229389436, .1813418916891810,
-            .1813418916891810, .1568533229389436, .1111905172266872, .0506142681451881 };
   const double width = hi / panels;
   const __m256d one = _mm256_set1_pd(1.0), zero = _mm256_setzero_pd();
   const __m256d negative = _mm256_set1_pd(-0.0);
@@ -355,8 +354,8 @@ nrpyl_cc_decay_avx2_integrate(
   __m256d sum_number = zero, sum_energy = zero;
   for(int panel = 0; panel < panels; ++panel) {
     const double start = panel * width;
-    for(int i = 0; i < 8; i += 4) {
-      const __m256d u = _mm256_loadu_pd(nodes + i);
+    for(int i = 0; i < 16; i += 4) {
+      const __m256d u = _mm256_loadu_pd(nrpyl_decay_nodes + i);
       const __m256d offset = _mm256_set1_pd(width) * u * u;
       const __m256d x = _mm256_set1_pd(hi - start) - offset;
       const __m256d excess = _mm256_set1_pd(start) + offset;
@@ -364,7 +363,7 @@ nrpyl_cc_decay_avx2_integrate(
       const __m256d z = _mm256_set1_pd(lepton_edge_over_T) + excess, y = x - eta;
       const __m256d phase
             = (mass + excess) * _mm256_sqrt_pd(excess * (twice_mass + excess));
-      const __m256d pref = _mm256_loadu_pd(weights + i) * _mm256_set1_pd(2.0)
+      const __m256d pref = _mm256_loadu_pd(nrpyl_decay_weights + i) * _mm256_set1_pd(2.0)
                            * _mm256_set1_pd(width) * u * x * x * phase;
 
       // Set the sign bit to evaluate both exponentials at -abs(argument).
@@ -444,12 +443,6 @@ static __attribute__((target("avx2"), noinline)) ghl_error_codes_t nrpyl_cc_deca
       int panels,
       double emission[2],
       double inverse[2]) {
-  // The eight-node rule loses accuracy near a full panel at high T.
-  // Bound its dimensionless width without coarsening a finer user grid.
-  const int min_panels = (int)ceil(hi / 1.875);
-  if(panels < min_panels) {
-    panels = min_panels;
-  }
   // f(z) differs from one by at most exp(-32) over the full window.
   // The dispatcher already bounds both FD arguments and the window size.
   if(z0 + hi <= -32.0) {
@@ -560,7 +553,7 @@ ghl_error_codes_t nrpyl_cc_decay_joint_moments(
   double hi;
   int panels;
   const ghl_error_codes_t err = nrpyl_cc_decay_window(
-        T, mu_e, eta_nu, sign, q, NRPyLeakage_cc_quadrature_step, &hi, &panels);
+        T, mu_e, eta_nu, sign, q, nrpyl_decay_step(T), &hi, &panels);
   if(err != ghl_success) {
     return err;
   }

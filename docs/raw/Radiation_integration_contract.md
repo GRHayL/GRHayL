@@ -43,19 +43,23 @@ An active contribution uses the state-aware endpoint opacity and the coupled
 number/energy source solve. Set `transported_spectrum` per species to enable
 the closure. It defaults to off.
 
-The neutrino M1 implementation has one primary numerical path. Realizability
-repair uses the linear `E^2(1-epsilon)/F^2` rescale. Closure is fully
-four-dimensional. Every published pressure tensor satisfies
+Both M1 initializers set `comoving_minerbo=true`. Keep that setting for
+transport. The pressure axis follows the fluid-frame flux and the solver
+brackets one minus the fluid-frame flux factor. It rejects invalid tensors
+without changing frames. Realizability repair uses the linear
+`E^2(1-epsilon)/F^2` rescale. Every published pressure tensor satisfies
 `gamma_ij P^ij = E`, symmetry, pressure positive semidefiniteness, and
 Eulerian covariance positive semidefiniteness within scaled floating-point
 tolerances. The covariance is `C^ij = P^ij - F^i F^j/E`, with `F^i` obtained
-by raising the stored covariant flux. Finite candidates that fail pressure or
-covariance positivity, or exact-zero-flux candidates that fail tensor
-validation, use the
-built-in Eulerian Minerbo admissibility fallback; that result is marked
-`four_point_compatibility=false` and `solve_status=endpoint_fallback`. The
-fallback is not user-selectable, and nonfinite, invalid-root, and failed
-fallback states remain errors.
+by raising the stored covariant flux.
+
+Set `comoving_minerbo=false` only to compare with the original thin/thick
+interpolation. In moving matter its flux Jacobian can have complex or
+superluminal eigenvalues. Its pressure can jump at zero flux and at the
+Eulerian fallback boundary. This interpolation alone can return
+`four_point_compatibility=false` and `solve_status=endpoint_fallback`
+when a pressure or covariance check fails or the zero-flux tensor fails
+validation. A failed fallback returns an error.
 
 On the fallback path `chi` is the Eulerian Minerbo Eddington factor built from
 the Eulerian flux factor, `xi` remains the comoving reduced-flux magnitude of
@@ -63,31 +67,15 @@ the published tensor, and `root_residual` is zero because no scalar
 four-dimensional root was solved. Those three fields are therefore not related
 by the Minerbo `chi(xi)` relation that holds for the primary construction.
 
-Pressure or covariance positivity rejection and exact-zero-flux tensor
-validation can reach the fallback. The per-call
-`four_point_compatibility=false` indication covers these causes. The zero-flux
-case follows from the covariant thin dyad vanishing identically at exact zero
-Eulerian flux. A finite-flux primary tensor can instead fail the necessary
-angular-moment covariance condition, even while its pressure is positive
-semidefinite. Moving-fluid transverse radiation can reach this rejection;
-there is no universal fluid-speed cutoff. The library maintains no separate
-cause counters, and `solve_status` reports the solve outcome
-(`endpoint_fallback` on this path). Hosts should monitor
-`four_point_compatibility` when they require the primary construction.
-
-The local implicit source update uses the existing finite-difference Jacobian
-and Newton solver, including its line search and fallback substepping.
-At an exact-zero-flux start, an admissible source predictor may seed Newton
-away from the closure's directional discontinuity. It changes only the initial
-iterate; residuals and convergence normalization retain the original source
-base. There is no small-flux cutoff or relaxed solve tolerance.
+The local implicit source update uses Newton iteration with a line search
+and fallback substepping. At an exact-zero-flux start, an admissible source
+predictor may seed Newton. The residual and convergence normalization
+retain the original source base.
 
 The realizability margin, energy floor, closure root and residual tolerances,
 closure iteration limits, finite-difference step sizes, Newton iteration limits
 and tolerances, and four-point limiter/opacity-suppression parameters remain
-configurable numerical controls within their documented ranges. Legacy fields
-and arguments retained for source or ABI compatibility do not select another
-wave-speed, repair, closure, or diffusion method.
+configurable numerical controls within their documented ranges.
 
 ## Electron-flavor pair source update
 

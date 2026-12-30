@@ -1,13 +1,11 @@
 # M1 public API quick reference
 
-This leaf indexes the public shared-M1 surface declared in
-[`GRHayL/include/ghl_m1.h`](../../../GRHayL/include/ghl_m1.h): initialization
-and solver/closure controls, and the shared helper kernels the neutrino path
-and hosts may call. The installed header remains the complete declaration
-surface; this page routes it. Neutrino source/transport
-entry points are covered by the [neutrino M1 contract](neutrino-m1-contract.md) and
-the [Radiation M1 hub](../radiation-m1.md); rate-provider operations are owned by the
-[rate-provider contract](rate-provider-contract.md).
+Include [`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h) to use the shared M1
+kernels and inline neutrino adapters. The [installed header map](api-build-boundary.md#installed-public-headers)
+locates the declarations for each operation and the additional headers for
+specialized solvers and transport. See the [neutrino M1 contract](neutrino-m1-contract.md)
+for state and source conventions and the [provider guide](rate-provider-contract.md)
+for material rates.
 
 ## Source ownership
 
@@ -16,7 +14,7 @@ the [Radiation M1 hub](../radiation-m1.md); rate-provider operations are owned b
 The shared-M1 implementations live in `GRHayL/Radiation/` and are compiled
 through [`GRHayL/Radiation/make.code.defn`](../../../GRHayL/Radiation/make.code.defn);
 the [API and build boundary](api-build-boundary.md) gives the full manifest
-routing. The private headers `ghl_m1_closure_private.h`,
+routing. The private headers `ghl_m1_closure_private.h`, `ghl_m1_comoving_minerbo.h`,
 `ghl_m1_rusanov_private.h`, and `ghl_m1_utils.h` are build inputs, not
 installed declarations, and Radiation-private `_validated` kernel variants
 are not part of the installed surface.
@@ -24,10 +22,10 @@ are not part of the installed surface.
 ## Parameter initialization and solver/closure controls
 
 - `ghl_m1_initialize` and `ghl_m1_initialize_with_newton_tolerances`
-  initialize the canonical M1 method bundle: metric light-cone transport
-  speeds, the squared-ratio realizability rescale, and the primary full
-  four-dimensional closure with its flagged pressure/covariance admissibility
-  fallback.
+  select metric light-cone speeds, squared-ratio realizability repair and
+  fluid-frame Minerbo closure. Keep `comoving_minerbo=true` for transport.
+  The original interpolation (`false`) can produce complex or superluminal
+  characteristic speeds in moving matter.
 - `ghl_m1_set_newton_tolerances` updates the mixed relative/absolute Newton
   tolerances on an initialized bundle; `ghl_m1_set_closure_solver_controls`
   sets the bracketed scalar Minerbo root-solver interval tolerance and
@@ -171,10 +169,8 @@ shared operation, whose remaining prerequisites and output contract apply.
 - A completed `ghl_m1_compute_Jthick` call can still report an unusable
   thick-limit candidate through its validity flag; success means the
   arithmetic completed, not that the optional diffusion route is available.
-- A finite full-four-dimensional closure candidate that fails pressure or Eulerian covariance
-  positivity is replaced by the built-in Eulerian Minerbo admissibility
-  fallback flagged in the closure record; the fallback is diagnostic-only
-  metadata, not a user-selectable method.
+- Fluid-frame Minerbo rejects a failed pressure or covariance check. Only
+  the original interpolation can return a flagged Eulerian fallback.
 
 ## Test routes
 

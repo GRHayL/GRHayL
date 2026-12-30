@@ -15,15 +15,15 @@ ghl_error_codes_t ghl_test_compute_h_and_cs2(
 
   const double rho = prims->rho;
   const double Y_e = prims->Y_e;
-  const double T   = prims->temperature;
-  const double P   = prims->press;
+  const double T = prims->temperature;
+  const double P = prims->press;
   const double eps = prims->eps;
 
   const double rhomax = 1.6e-02;
-  const double Yemax  = 5.5e-01;
-  const double Tmax   = 2.5e+02;
+  const double Yemax = 5.5e-01;
+  const double Tmax = 2.5e+02;
 
-  *h = 1 + eps + P/rho;
-  *cs2 = (rho + T + Y_e)/(rhomax + Yemax + Tmax);
+  *h = 1 + eps + P / rho;
+  *cs2 = (rho + T + Y_e) / (rhomax + Yemax + Tmax);
   return ghl_success;
 }

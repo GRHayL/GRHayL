@@ -4,7 +4,7 @@ Radiation and matter exchange different conserved quantities. The current
 implementation keeps total radiation-number change, charged-current
 electron-lepton change, energy/momentum exchange, and `Y_e` bookkeeping as
 separate fields in the exchange packet. The public definitions are in
-[`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h).
+[`ghl_m1_neutrino.h`](../../../GRHayL/include/ghl_m1_neutrino.h).
 
 ## Signed species weights
 
@@ -77,7 +77,7 @@ composition increment only after the signed lepton input is valid in
 The default source policy uses charged-current exchange. An opt-in policy can
 derive a signed total-number composition increment, but that is a caller
 selection and does not redefine the default contract. The policy is declared
-in [`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h) and applied in
+in [`ghl_m1_core.h`](../../../GRHayL/include/ghl_m1_core.h) and applied in
 [`ghl_m1_neutrino_source_update.c`](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_source_update.c).
 
 ## Energy and momentum conservation

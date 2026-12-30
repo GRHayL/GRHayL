@@ -10,7 +10,8 @@ static bool scale_opacity(
       const long double ratio,
       const double square,
       double *value,
-      double *factor) {
+      double *factor,
+      ghl_scaled_positive *tiny) {
   if(baseline == 0.0) {
     *value = 0.0;
     *factor = 1.0;
@@ -35,6 +36,12 @@ static bool scale_opacity(
     return false;
   }
   *value = (double)scaled;
+  if(tiny && scaled < DBL_MIN) {
+    // The caller multiplies this part of the opacity into the source separately.
+    tiny->mantissa = frexp((double)(b * r * r), &tiny->exponent);
+    tiny->exponent += baseline_exponent + 2 * ratio_exponent;
+    *value = 0.0;
+  }
   *factor = (double)fminl(ldexpl(r * r, 2 * ratio_exponent), DBL_MAX);
   return true;
 }
@@ -53,7 +60,7 @@ ghl_error_codes_t ghl_m1_compute_neutrino_spectral_opacities(
     return error;
   }
   return ghl_m1_neutrino_spectral_opacities_validated(
-        nu_params, rates, J, n_com, opacities);
+        nu_params, rates, J, n_com, opacities, NULL);
 }
 
 ghl_error_codes_t ghl_m1_neutrino_spectral_opacities_validated(
@@ -61,7 +68,8 @@ ghl_error_codes_t ghl_m1_neutrino_spectral_opacities_validated(
       const ghl_m1_neutrino_rates *restrict rates,
       const double J,
       const double n_com,
-      ghl_m1_neutrino_opacities *restrict opacities) {
+      ghl_m1_neutrino_opacities *restrict opacities,
+      ghl_m1_tiny_opacities *tiny) {
   ghl_m1_neutrino_opacities result = { .kappa_a_N = rates->kappa_a_N,
                                        .kappa_a_E = rates->kappa_a_E,
                                        .kappa_s = rates->kappa_s,
@@ -118,17 +126,18 @@ ghl_error_codes_t ghl_m1_neutrino_spectral_opacities_validated(
   if(rates->opacities_are_energy_squared
      && (!scale_opacity(
                rates->kappa_a_N, ratio, square, &result.kappa_a_N,
-               &result.absorption_number_factor)
+               &result.absorption_number_factor, tiny ? &tiny->number : NULL)
          || !scale_opacity(
                rates->kappa_a_E, ratio, square, &result.kappa_a_E,
-               &result.absorption_energy_factor))) {
+               &result.absorption_energy_factor, tiny ? &tiny->energy : NULL))) {
     return ghl_error_m1_invalid_state;
   }
   const double elastic = rates->opacities_are_energy_squared
                                ? rates->kappa_s
                                : rates->kappa_s_energy_squared;
   if(!scale_opacity(
-           elastic, ratio, square, &result.kappa_s, &result.scattering_factor)) {
+           elastic, ratio, square, &result.kappa_s, &result.scattering_factor,
+           tiny ? &tiny->scattering : NULL)) {
     return ghl_error_m1_invalid_state;
   }
   if(rates->kappa_s_fixed > 0.0) {

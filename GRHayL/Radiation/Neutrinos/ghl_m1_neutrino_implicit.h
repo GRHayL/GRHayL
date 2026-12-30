@@ -49,12 +49,17 @@ static inline double ghl_m1_species_lepton_weight(ghl_m1_neutrino_species_t spec
  * The caller has validated the frozen material rates. Trial J and n_com
  * still require the same range checks as the public opacity entry.
  */
+typedef struct {
+  ghl_scaled_positive number, energy, scattering;
+} ghl_m1_tiny_opacities;
+
 ghl_error_codes_t ghl_m1_neutrino_spectral_opacities_validated(
       const ghl_m1_neutrino_parameters *restrict nu_params,
       const ghl_m1_neutrino_rates *restrict rates,
       double J,
       double n_com,
-      ghl_m1_neutrino_opacities *restrict opacities);
+      ghl_m1_neutrino_opacities *restrict opacities,
+      ghl_m1_tiny_opacities *tiny);
 
 static inline bool ghl_m1_uses_transported_opacity(
       const ghl_m1_neutrino_parameters *nu,
@@ -101,6 +106,10 @@ static inline double ghl_m1_neutrino_energy_source(
   return isfinite(absorption) ? emission - absorption : fma(-opacity, J, emission);
 }
 
+static inline bool ghl_m1_precomputed_inverse(const ghl_m1_neutrino_rates *rates) {
+  return rates->dilute_lte || rates->block_brems || rates->inverse_annihilation;
+}
+
 /*
  * Keep separate gains through the residual evaluation. The predictor only
  * needs the total, which can exceed binary64 even when Q is representable.
@@ -108,26 +117,31 @@ static inline double ghl_m1_neutrino_energy_source(
 typedef struct {
   const ghl_m1_neutrino_rates *rates;
   double partner, partner_eq, forward;
-  ghl_scaled_positive scaled;
+  ghl_scaled_positive scaled, tiny_extinction;
 } ghl_m1_pair_emission;
 
 static inline double ghl_m1_pair_energy_source(
       const ghl_m1_neutrino_rates *rates,
       const double J,
       const ghl_m1_pair_emission *pair) {
-  if(pair->rates && !pair->rates->dilute_lte) {
+  if(pair->rates && !ghl_m1_precomputed_inverse(pair->rates)) {
     return ghl_pair_moment_source(
           pair->rates->pair_inverse, pair->rates->eta_E_pair, pair->forward,
           pair->partner, J, pair->partner_eq, pair->rates->J_eq);
   }
   const ghl_scaled_positive *emission = &pair->scaled;
-  if(emission->mantissa == 0.0) {
+  if(emission->mantissa == 0.0 && pair->tiny_extinction.mantissa == 0.0) {
     return ghl_m1_neutrino_energy_source(rates->eta_E, rates->kappa_a_E, J);
   }
   const ghl_scaled_positive absorption = ghl_scaled_positive_multiply(
-        ghl_scaled_positive_from_double(rates->kappa_a_E),
+        pair->tiny_extinction.mantissa != 0.0
+              ? pair->tiny_extinction
+              : ghl_scaled_positive_from_double(rates->kappa_a_E),
         ghl_scaled_positive_from_double(J));
-  return ghl_scaled_positive_difference(*emission, absorption);
+  return ghl_scaled_positive_difference(
+        emission->mantissa != 0.0 ? *emission
+                                  : ghl_scaled_positive_from_double(rates->eta_E),
+        absorption);
 }
 
 /*
@@ -141,6 +155,7 @@ ghl_error_codes_t ghl_m1_neutrino_project_EF_sources(
       double W,
       const ghl_m1_neutrino_rates *restrict rates,
       double Q,
+      const ghl_scaled_positive *tiny_drag,
       ghl_m1_sources *restrict EF_sources);
 
 /*
@@ -219,7 +234,10 @@ static inline bool ghl_m1_pair_energy_active(const ghl_m1_neutrino_rates *rates)
 }
 
 static inline bool ghl_m1_pair_inverse_agrees(const ghl_m1_neutrino_rates rates[2]) {
-  return rates[0].pair_inverse == rates[1].pair_inverse;
+  return rates[0].pair_inverse == rates[1].pair_inverse
+         && rates[0].scaled_inverse == rates[1].scaled_inverse
+         && rates[0].block_brems == rates[1].block_brems
+         && rates[0].inverse_annihilation == rates[1].inverse_annihilation;
 }
 
 /*
@@ -304,33 +322,6 @@ typedef struct {
   bool use_analytic_jacobian;
   const ghl_m1_pair_emission *pair_emission;
 } ghl_m1_neutrino_implicit_context;
-
-/*
- * Diagnostic helpers that expose internal stages of the neutrino implicit
- * solve to its focused tests without installing them as public API.
- */
-ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual(
-      const ghl_m1_parameters *restrict m1_params,
-      const ghl_m1_neutrino_parameters *restrict nu_params,
-      const ghl_metric_quantities *restrict metric,
-      const ghl_primitive_quantities *restrict prims_frozen,
-      const ghl_m1_neutrino_rates *restrict rates,
-      const ghl_m1_neutrino_state *restrict state_in,
-      const double dt,
-      const double U[4],
-      double residual[4]);
-
-ghl_error_codes_t ghl_m1_neutrino_compute_implicit_jacobian(
-      const ghl_m1_parameters *restrict m1_params,
-      const ghl_m1_neutrino_parameters *restrict nu_params,
-      const ghl_metric_quantities *restrict metric,
-      const ghl_primitive_quantities *restrict prims_frozen,
-      const ghl_m1_neutrino_rates *restrict rates,
-      const ghl_m1_neutrino_state *restrict state_in,
-      const double dt,
-      const double U[4],
-      const double residual_0[4],
-      double jacobian[4][4]);
 
 ghl_error_codes_t ghl_m1_neutrino_build_trial_state(
       const ghl_metric_quantities *restrict metric,
@@ -600,6 +591,15 @@ bool ghl_m1_neutrino_scaled_product_meets_threshold(
       int right_count,
       bool inclusive);
 
+ghl_error_codes_t ghl_m1_neutrino_thin_trial(
+      const ghl_m1_parameters *params,
+      const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims,
+      const ghl_m1_sources *sources,
+      double dt_alpha,
+      ghl_m1_neutrino_state *candidate,
+      bool *retry);
+
 /*
  * Signed charged-current radiation lepton-number increment for validated
  * single-species rates. Ordinary backward Euler uses the un-repaired number
@@ -800,19 +800,7 @@ ghl_error_codes_t ghl_m1_neutrino_compute_implicit_jacobian_validated(
  * Returns false without touching jacobian when the regular-branch derivative
  * is unavailable or unrepresentable (non-regular closure branch, nonfinite
  * assembly); callers then use the finite-difference entry points above.
- */
-bool ghl_m1_neutrino_compute_implicit_jacobian_analytic(
-      const ghl_m1_neutrino_implicit_context *restrict context,
-      const double dt,
-      const double U[4],
-      double jacobian[4][4]);
-
-/*
- * Variant reusing the closure already solved for this exact trial state
- * (for example the one returned by the residual evaluation immediately
- * above in the Newton driver): pass the solved struct as closure_in, or NULL
- * to solve it internally. The bit-identical closure is reused, not rechecked;
- * callers must not pass a closure from any other state or branch.
+ * Pass the closure from this exact trial to reuse it, or NULL to solve it.
  */
 bool ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure(
       const ghl_m1_neutrino_implicit_context *restrict context,

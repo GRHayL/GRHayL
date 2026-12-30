@@ -34,9 +34,15 @@
  */
 void ghl_return_stress_energy(
       const ghl_stress_energy *restrict Tmunu,
-      double *restrict Ttt, double *restrict Ttx, double *restrict Tty,
-      double *restrict Ttz, double *restrict Txx, double *restrict Txy,
-      double *restrict Txz, double *restrict Tyy, double *restrict Tyz,
+      double *restrict Ttt,
+      double *restrict Ttx,
+      double *restrict Tty,
+      double *restrict Ttz,
+      double *restrict Txx,
+      double *restrict Txy,
+      double *restrict Txz,
+      double *restrict Tyy,
+      double *restrict Tyz,
       double *restrict Tzz) {
 
   *Ttt = Tmunu->T4[0][0];

@@ -2,7 +2,7 @@
 
 int main(int argc, char **argv) {
 
-  FILE* infile = fopen_with_check("metric_Bfield_initial_data.bin","rb");
+  FILE *infile = fopen_with_check("metric_Bfield_initial_data.bin", "rb");
 
   int arraylength;
   int key = fread(&arraylength, sizeof(int), 1, infile);
@@ -16,7 +16,7 @@ int main(int argc, char **argv) {
   // This section sets up the initial parameters that would normally
   // be provided by the simulation.
   const ghl_con2prim_id_t None = ghl_con2prim_id_None;
-  const ghl_con2prim_id_t backup_routine[3] = {None, None, None};
+  const ghl_con2prim_id_t backup_routine[3] = { None, None, None };
   const bool evolve_entropy = false;
   const bool evolve_temperature = false;
   const bool calc_prims_guess = true;
@@ -27,8 +27,8 @@ int main(int argc, char **argv) {
   const double rho_b_min = 1e-12;
   const double rho_b_max = 1e300;
   const double Gamma_th = 2.0;
-  const double rho_ppoly[1] = {0.0};
-  const double Gamma_ppoly[1] = {2.0};
+  const double rho_ppoly[1] = { 0.0 };
+  const double Gamma_ppoly[1] = { 2.0 };
   const double k_ppoly0 = 1.0;
 
   // Here, we initialize the structs that are (usually) static during
@@ -40,29 +40,27 @@ int main(int argc, char **argv) {
 
   ghl_eos_parameters eos = { 0 };
   ghl_initialize_hybrid_eos_functions_and_params(
-        rho_b_min, rho_b_min, rho_b_max,
-        neos, rho_ppoly, Gamma_ppoly,
-        k_ppoly0, Gamma_th, &eos);
-
+        rho_b_min, rho_b_min, rho_b_max, neos, rho_ppoly, Gamma_ppoly, k_ppoly0,
+        Gamma_th, &eos);
 
   // Allocate memory for the metric data
-  double *lapse = (double*) malloc(sizeof(double)*arraylength);
-  double *betax = (double*) malloc(sizeof(double)*arraylength);
-  double *betay = (double*) malloc(sizeof(double)*arraylength);
-  double *betaz = (double*) malloc(sizeof(double)*arraylength);
+  double *lapse = (double *)malloc(sizeof(double) * arraylength);
+  double *betax = (double *)malloc(sizeof(double) * arraylength);
+  double *betay = (double *)malloc(sizeof(double) * arraylength);
+  double *betaz = (double *)malloc(sizeof(double) * arraylength);
 
-  double *gxx = (double*) malloc(sizeof(double)*arraylength);
-  double *gxy = (double*) malloc(sizeof(double)*arraylength);
-  double *gxz = (double*) malloc(sizeof(double)*arraylength);
-  double *gyy = (double*) malloc(sizeof(double)*arraylength);
-  double *gyz = (double*) malloc(sizeof(double)*arraylength);
-  double *gzz = (double*) malloc(sizeof(double)*arraylength);
+  double *gxx = (double *)malloc(sizeof(double) * arraylength);
+  double *gxy = (double *)malloc(sizeof(double) * arraylength);
+  double *gxz = (double *)malloc(sizeof(double) * arraylength);
+  double *gyy = (double *)malloc(sizeof(double) * arraylength);
+  double *gyz = (double *)malloc(sizeof(double) * arraylength);
+  double *gzz = (double *)malloc(sizeof(double) * arraylength);
 
-  double *Bx = (double*) malloc(sizeof(double)*arraylength);
-  double *By = (double*) malloc(sizeof(double)*arraylength);
-  double *Bz = (double*) malloc(sizeof(double)*arraylength);
+  double *Bx = (double *)malloc(sizeof(double) * arraylength);
+  double *By = (double *)malloc(sizeof(double) * arraylength);
+  double *Bz = (double *)malloc(sizeof(double) * arraylength);
 
-  key  = fread(lapse, sizeof(double), arraylength, infile);
+  key = fread(lapse, sizeof(double), arraylength, infile);
   key += fread(betax, sizeof(double), arraylength, infile);
   key += fread(betay, sizeof(double), arraylength, infile);
   key += fread(betaz, sizeof(double), arraylength, infile);
@@ -79,70 +77,78 @@ int main(int argc, char **argv) {
   key += fread(Bz, sizeof(double), arraylength, infile);
 
   fclose(infile);
-  if(key != arraylength*13)
-    ghl_error("An error has occured with reading in metric data. Please check that data\n"
-                 "is up-to-date with current test version.\n");
+  if(key != arraylength * 13) {
+    ghl_error(
+          "An error has occured with reading in metric data. Please check that data\n"
+          "is up-to-date with current test version.\n");
+  }
 
   // Allocate memory for the initial conservative data
-  double *rho_star = (double*) malloc(sizeof(double)*arraylength);
-  double *tau = (double*) malloc(sizeof(double)*arraylength);
-  double *S_x = (double*) malloc(sizeof(double)*arraylength);
-  double *S_y = (double*) malloc(sizeof(double)*arraylength);
-  double *S_z = (double*) malloc(sizeof(double)*arraylength);
+  double *rho_star = (double *)malloc(sizeof(double) * arraylength);
+  double *tau = (double *)malloc(sizeof(double) * arraylength);
+  double *S_x = (double *)malloc(sizeof(double) * arraylength);
+  double *S_y = (double *)malloc(sizeof(double) * arraylength);
+  double *S_z = (double *)malloc(sizeof(double) * arraylength);
 
-  infile = fopen_with_check("apply_conservative_limits_input.bin","rb");
-  key  = fread(rho_star, sizeof(double), arraylength, infile);
+  infile = fopen_with_check("apply_conservative_limits_input.bin", "rb");
+  key = fread(rho_star, sizeof(double), arraylength, infile);
   key += fread(tau, sizeof(double), arraylength, infile);
   key += fread(S_x, sizeof(double), arraylength, infile);
   key += fread(S_y, sizeof(double), arraylength, infile);
   key += fread(S_z, sizeof(double), arraylength, infile);
 
   fclose(infile);
-  if(key != arraylength*5)
-    ghl_error("An error has occured with reading in initial data. Please check that data\n"
-                 "is up-to-date with current test version.\n");
+  if(key != arraylength * 5) {
+    ghl_error(
+          "An error has occured with reading in initial data. Please check that data\n"
+          "is up-to-date with current test version.\n");
+  }
 
   // Allocate memory for the trusted conservative data
-  double *rho_star_trusted = (double*) malloc(sizeof(double)*arraylength);
-  double *tau_trusted = (double*) malloc(sizeof(double)*arraylength);
-  double *S_x_trusted = (double*) malloc(sizeof(double)*arraylength);
-  double *S_y_trusted = (double*) malloc(sizeof(double)*arraylength);
-  double *S_z_trusted = (double*) malloc(sizeof(double)*arraylength);
+  double *rho_star_trusted = (double *)malloc(sizeof(double) * arraylength);
+  double *tau_trusted = (double *)malloc(sizeof(double) * arraylength);
+  double *S_x_trusted = (double *)malloc(sizeof(double) * arraylength);
+  double *S_y_trusted = (double *)malloc(sizeof(double) * arraylength);
+  double *S_z_trusted = (double *)malloc(sizeof(double) * arraylength);
 
-  infile = fopen_with_check("apply_conservative_limits_output.bin","rb");
-  key  = fread(rho_star_trusted, sizeof(double), arraylength, infile);
+  infile = fopen_with_check("apply_conservative_limits_output.bin", "rb");
+  key = fread(rho_star_trusted, sizeof(double), arraylength, infile);
   key += fread(tau_trusted, sizeof(double), arraylength, infile);
   key += fread(S_x_trusted, sizeof(double), arraylength, infile);
   key += fread(S_y_trusted, sizeof(double), arraylength, infile);
   key += fread(S_z_trusted, sizeof(double), arraylength, infile);
 
   fclose(infile);
-  if(key != arraylength*5)
-    ghl_error("An error has occured with reading in trusted data. Please check that data\n"
-                 "is up-to-date with current test version.\n");
+  if(key != arraylength * 5) {
+    ghl_error(
+          "An error has occured with reading in trusted data. Please check that data\n"
+          "is up-to-date with current test version.\n");
+  }
 
   // Allocate memory for the perturbed conservative data
-  double *rho_star_pert = (double*) malloc(sizeof(double)*arraylength);
-  double *tau_pert = (double*) malloc(sizeof(double)*arraylength);
-  double *S_x_pert = (double*) malloc(sizeof(double)*arraylength);
-  double *S_y_pert = (double*) malloc(sizeof(double)*arraylength);
-  double *S_z_pert = (double*) malloc(sizeof(double)*arraylength);
+  double *rho_star_pert = (double *)malloc(sizeof(double) * arraylength);
+  double *tau_pert = (double *)malloc(sizeof(double) * arraylength);
+  double *S_x_pert = (double *)malloc(sizeof(double) * arraylength);
+  double *S_y_pert = (double *)malloc(sizeof(double) * arraylength);
+  double *S_z_pert = (double *)malloc(sizeof(double) * arraylength);
 
-  infile = fopen_with_check("apply_conservative_limits_output_pert.bin","rb");
-  key  = fread(rho_star_pert, sizeof(double), arraylength, infile);
+  infile = fopen_with_check("apply_conservative_limits_output_pert.bin", "rb");
+  key = fread(rho_star_pert, sizeof(double), arraylength, infile);
   key += fread(tau_pert, sizeof(double), arraylength, infile);
   key += fread(S_x_pert, sizeof(double), arraylength, infile);
   key += fread(S_y_pert, sizeof(double), arraylength, infile);
   key += fread(S_z_pert, sizeof(double), arraylength, infile);
 
   fclose(infile);
-  if(key != arraylength*5)
-    ghl_error("An error has occured with reading in perturbed data. Please check that data\n"
-                 "is up-to-date with current test version.\n");
+  if(key != arraylength * 5) {
+    ghl_error(
+          "An error has occured with reading in perturbed data. Please check that data\n"
+          "is up-to-date with current test version.\n");
+  }
 
-  const double poison = 0.0/0.0;
+  const double poison = 0.0 / 0.0;
 
-  for(int i=0;i<arraylength;i++) {
+  for(int i = 0; i < arraylength; i++) {
     // Define the various GRHayL structs for the unit tests
     ghl_con2prim_diagnostics diagnostics;
     diagnostics.tau_fix = true;
@@ -167,34 +173,29 @@ int main(int argc, char **argv) {
 
     // Read initial data accompanying trusted output
     ghl_initialize_metric(
-          lapse[i],
-          betax[i], betay[i], betaz[i],
-          gxx[i], gxy[i], gxz[i],
-          gyy[i], gyz[i], gzz[i],
-          &metric_adm);
+          lapse[i], betax[i], betay[i], betaz[i], gxx[i], gxy[i], gxz[i], gyy[i], gyz[i],
+          gzz[i], &metric_adm);
 
     ghl_ADM_aux_quantities metric_aux;
     ghl_compute_ADM_auxiliaries(&metric_adm, &metric_aux);
 
     ghl_initialize_primitives(
-          poison, poison, poison,
-          poison, poison, poison,
-          Bx[i], By[i], Bz[i],
-          poison, poison, poison,
-          &prims);
+          poison, poison, poison, poison, poison, poison, Bx[i], By[i], Bz[i], poison,
+          poison, poison, &prims);
 
     ghl_initialize_conservatives(
-          rho_star[i], tau[i],
-          S_x[i], S_y[i], S_z[i],
-          poison, poison, &cons);
+          rho_star[i], tau[i], S_x[i], S_y[i], S_z[i], poison, poison, &cons);
     const ghl_conservative_quantities cons_before = cons;
 
-    //This applies inequality fixes on the conservatives
-    if(i == arraylength-1 || i == arraylength-2)
+    // This applies inequality fixes on the conservatives
+    if(i == arraylength - 1 || i == arraylength - 2) {
       params.psi6threshold = 0.0;
-    ghl_apply_conservative_limits(&params, &eos, &metric_adm, &prims, &cons, &diagnostics);
-    if(i == arraylength-1 || i == arraylength-2)
+    }
+    ghl_apply_conservative_limits(
+          &params, &eos, &metric_adm, &prims, &cons, &diagnostics);
+    if(i == arraylength - 1 || i == arraylength - 2) {
       params.psi6threshold = Psi6threshold;
+    }
 
     const bool tau_changed = cons.tau != cons_before.tau;
     const bool momentum_changed = cons.SD[0] != cons_before.SD[0]
@@ -209,17 +210,15 @@ int main(int argc, char **argv) {
 
     ghl_conservative_quantities cons_trusted, cons_pert;
     ghl_initialize_conservatives(
-          rho_star_trusted[i], tau_trusted[i],
-          S_x_trusted[i], S_y_trusted[i], S_z_trusted[i],
-          poison, poison, &cons_trusted);
+          rho_star_trusted[i], tau_trusted[i], S_x_trusted[i], S_y_trusted[i],
+          S_z_trusted[i], poison, poison, &cons_trusted);
 
     ghl_initialize_conservatives(
-          rho_star_pert[i], tau_pert[i],
-          S_x_pert[i], S_y_pert[i], S_z_pert[i],
-          poison, poison, &cons_pert);
+          rho_star_pert[i], tau_pert[i], S_x_pert[i], S_y_pert[i], S_z_pert[i], poison,
+          poison, &cons_pert);
 
-
-    ghl_pert_test_fail_conservatives(params.evolve_entropy, &cons_trusted, &cons, &cons_pert);
+    ghl_pert_test_fail_conservatives(
+          params.evolve_entropy, &cons_trusted, &cons, &cons_pert);
   }
 
   ghl_metric_quantities sticky_metric;
@@ -319,16 +318,82 @@ int main(int argc, char **argv) {
      || psi6_cons.tau != corrected_psi6_tau) {
     ghl_error("isolated high-psi6 tau correction was not diagnosed\n");
   }
+
+  // Zero field uses the weak-field momentum limit even if press_atm = 0.
+  ghl_eos_parameters no_pressure = eos;
+  no_pressure.press_atm = 0;
+  ghl_initialize_conservatives(1.0, 1.0, 10.0, 0.0, 0.0, 0.0, 0.0, &momentum_cons);
+  ghl_apply_conservative_limits(
+        &params, &no_pressure, &sticky_metric, &sticky_prims, &momentum_cons,
+        &momentum_diagnostics);
+  if(!(momentum_cons.SD[0] < 10.0)) {
+    ghl_error("Zero field with press_atm = 0 skipped the momentum limit\n");
+  }
+
+  // In gamma_ij = 4 delta_ij, J = 8. For D = 4 and B^x = 1/8 the
+  // binding and magnetic terms give tau_min = -1 + 1/4 and |S| = S_x/2.
+  ghl_metric_quantities curved;
+  ghl_initialize_metric(1, 0, 0, 0, 4, 0, 0, 4, 0, 4, &curved);
+  ghl_eos_parameters table = { .eos_type = ghl_eos_tabulated, .eps_min = -0.25 };
+  ghl_primitive_quantities field = { .BU = { 0.125 } };
+  ghl_conservative_quantities bound = { .rho = 4, .tau = -1, .SD = { 13 } };
+  for(int pass = 0; pass < 2; ++pass) {
+    ghl_initialize_diagnostics(&sticky_diagnostics);
+    ghl_apply_conservative_limits(
+          &params, &table, &curved, &field, &bound, &sticky_diagnostics);
+    if(bound.tau != -0.75 || bound.SD[0] != 6.5 * sqrt(0.999999)
+       || sticky_diagnostics.tau_fix != (pass == 0)
+       || sticky_diagnostics.Stilde_fix != (pass == 0)) {
+      ghl_error("Tabulated energy or momentum limit failed on pass %d\n", pass);
+    }
+  }
+
+  // Invalid input stays unchanged for primitive recovery to reject. The
+  // Hybrid floor would otherwise raise tau = -1.
+  const double invalid[][4]
+        = { { 0, -1, 3, 0 }, { 1, NAN, 3, 0 }, { 1, -1, NAN, 0 }, { 1, -1, 3, NAN } };
+  for(int i = 0; i < 4; ++i) { // D, tau, S_x, B^x
+    bound = (ghl_conservative_quantities){ .rho = invalid[i][0],
+                                           .tau = invalid[i][1],
+                                           .SD = { invalid[i][2] } };
+    const ghl_conservative_quantities before = bound;
+    field.BU[0] = invalid[i][3];
+    ghl_initialize_diagnostics(&sticky_diagnostics);
+    ghl_apply_conservative_limits(
+          &params, &eos, &curved, &field, &bound, &sticky_diagnostics);
+    if(memcmp(&bound, &before, sizeof(bound)) || sticky_diagnostics.tau_fix
+       || sticky_diagnostics.Stilde_fix) {
+      ghl_error("Limiter changed invalid state %d\n", i);
+    }
+  }
+
   ghl_info("ghl_apply_conservative_limits function test has passed!\n");
   free(lapse);
-  free(betax); free(betay); free(betaz);
-  free(gxx); free(gxy); free(gxz);
-  free(gyy); free(gyz); free(gzz);
-  free(Bx); free(By); free(Bz);
-  free(rho_star); free(tau);
-  free(S_x); free(S_y); free(S_z);
-  free(rho_star_trusted); free(tau_trusted);
-  free(S_x_trusted); free(S_y_trusted); free(S_z_trusted);
-  free(rho_star_pert); free(tau_pert);
-  free(S_x_pert); free(S_y_pert); free(S_z_pert);
+  free(betax);
+  free(betay);
+  free(betaz);
+  free(gxx);
+  free(gxy);
+  free(gxz);
+  free(gyy);
+  free(gyz);
+  free(gzz);
+  free(Bx);
+  free(By);
+  free(Bz);
+  free(rho_star);
+  free(tau);
+  free(S_x);
+  free(S_y);
+  free(S_z);
+  free(rho_star_trusted);
+  free(tau_trusted);
+  free(S_x_trusted);
+  free(S_y_trusted);
+  free(S_z_trusted);
+  free(rho_star_pert);
+  free(tau_pert);
+  free(S_x_pert);
+  free(S_y_pert);
+  free(S_z_pert);
 }

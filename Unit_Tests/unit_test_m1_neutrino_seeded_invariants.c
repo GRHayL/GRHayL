@@ -424,6 +424,7 @@ static void evaluate_pointwise_fixture(
   if(error != ghl_success) {
     ghl_error("pointwise fixture initializer failed\n");
   }
+  params.comoving_minerbo = false;
   const ghl_m1_rad_state rad = { .E = input[0], .F = { input[1], input[2], input[3] } };
   ghl_m1_closure closure = { 0 };
   ghl_m1_comoving moments;
@@ -769,6 +770,7 @@ static void check_shared_closure_boundary_contracts(void) {
      != ghl_success) {
     ghl_error("shared closure boundary parameter initialization failed\n");
   }
+  params.comoving_minerbo = false;
 
   ghl_metric_quantities metric;
   m1_setup_flat_metric(&metric);
@@ -1064,6 +1066,7 @@ static void check_nonzero_flux_admissibility_fallback(void) {
         ghl_m1_initialize(1.0e-8, 1.0e-30, 1.0, 1.0e-6, 1.0e-10, 100, 1.0e-10, &params)
               == ghl_success,
         "nonzero fallback initialization", -1, -1);
+  params.comoving_minerbo = false;
   ghl_metric_quantities metric;
   m1_setup_flat_metric(&metric);
   ghl_primitive_quantities prims = { .vU = { 0.0, 0.8, 0.0 }, .u0 = 5.0 / 3.0 };
@@ -1112,6 +1115,7 @@ static void check_closure_arithmetic_boundaries(void) {
         ghl_m1_initialize(0.1, 1.0e-12, 1.0, 1.0e-6, 1.0e-10, 100, 1.0e-10, &params)
               == ghl_success,
         "closure arithmetic initializer", -1, -1);
+  params.comoving_minerbo = false;
 
   const ghl_m1_closure sentinel
         = { .chi = 7.0 / 11.0,

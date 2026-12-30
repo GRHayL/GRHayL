@@ -8,7 +8,7 @@
  * @brief Select electron-flavor inverse pair reactions.
  *
  * Zero enables inverse plasmon decay and bremsstrahlung for number and energy.
- * Electron-positron annihilation contributes only forward emission.
+ * The leakage evaluator includes only forward electron-positron annihilation.
  * Combine inverse-reaction flags with `|`. Forward emission follows the
  * interaction selection in `ghl_nrpyleakage_config`.
  */
@@ -61,6 +61,8 @@ typedef struct ghl_nrpyleakage_medium {
   bool disable_pair_vacancy, disable_pair_energy_asymmetry;
   /** Opt in to nucleon decay and inverse decay using the EOS reaction gap. */
   bool use_decay;
+  /** Applies only to grey M1 rates. */
+  bool m1_brems_blocking, m1_inverse_annihilation;
 } ghl_nrpyleakage_medium;
 
 /**

@@ -1,31 +1,17 @@
-#ifndef M1_SOURCE_UPDATE_FAULT_INJECTION_H
-#define M1_SOURCE_UPDATE_FAULT_INJECTION_H
+#if defined(__linux__)
+#define _GNU_SOURCE
+#include "m1_source_checks.h"
 
-#include "m1_test_utils.h"
-
-#include "../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_implicit.h"
-#include "../GRHayL/Radiation/ghl_m1_utils.h"
-#include "ghl.h"
-#include "ghl_m1.h"
-#include "ghl_m1_time_integrator.h"
-
-#include <dlfcn.h>
+#include <math.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
-/*
- * The library's validated public inputs cannot force every defensive return
- * in the source update. Interpose selected helper results in this executable
- * so the shared library must reject them without changing the outputs.
- * These cases run only on Linux under __linux__: they require ELF symbol
- * interposition and dlsym(RTLD_NEXT). macOS builds omit the interposition
- * cases; ordinary source-update checks still execute there.
- * M1 exposes no public hook pointers for these cases: mutable/global hooks
- * would conflict with the caller's state in the public API. ELF
- * interposition is the accepted Linux-only injection mechanism; the ordinary
- * (non-interposition) source-update tests remain portable to macOS.
- */
+#include "ghl_m1_time_integrator.h"
+#include <dlfcn.h>
+#include <stdlib.h>
+
+// Use ELF interposition to force failures after validation. Each failed
+// update must leave the input state intact and return zero exchange.
 
 typedef enum {
   fault_none,
@@ -652,4 +638,77 @@ test_neutrino_repair_delegate_failure(const ghl_m1_parameters *restrict m1_param
   stage = fault_none;
 }
 
+static bool reject_pair_stage_current;
+
+ghl_error_codes_t ghl_m1_neutrino_derive_current_with_velocity(
+      const ghl_m1_parameters *m1_params,
+      const ghl_m1_neutrino_parameters *nu,
+      const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims,
+      const ghl_m1_neutrino_state *state,
+      const ghl_m1_closure *closure_in,
+      ghl_m1_neutrino_current *current,
+      ghl_m1_closure *closure_out,
+      double V[3],
+      double VD[3],
+      double *W) {
+  if(reject_pair_stage_current && closure_out != NULL) {
+    return ghl_error_m1_invalid_state;
+  }
+  typedef ghl_error_codes_t (*derive_fn)(
+        const ghl_m1_parameters *, const ghl_m1_neutrino_parameters *,
+        const ghl_metric_quantities *, const ghl_primitive_quantities *,
+        const ghl_m1_neutrino_state *, const ghl_m1_closure *, ghl_m1_neutrino_current *,
+        ghl_m1_closure *, double[3], double[3], double *);
+  derive_fn derive
+        = (derive_fn)dlsym(RTLD_NEXT, "ghl_m1_neutrino_derive_current_with_velocity");
+  if(derive == NULL) {
+    abort();
+  }
+  return derive(
+        m1_params, nu, metric, prims, state, closure_in, current, closure_out, V, VD, W);
+}
+
+static void test_pair_stage_current_failure(const ghl_m1_parameters *m1_params) {
+  ghl_metric_quantities metric;
+  m1_setup_flat_metric(&metric);
+  const ghl_primitive_quantities fluid = { .u0 = 1.25, .vU = { 0.6 } };
+  const ghl_m1_neutrino_parameters nu[2] = { { 0 }, { 0 } };
+  const ghl_m1_neutrino_state input[2] = { { .E = 1.75, .F = { 1.25 }, .N = 1.0 },
+                                           { .E = 1.75, .F = { 1.25 }, .N = 0.8 } };
+  const double lte[2] = { 1.0, 1.0 };
+  const double eta_N[3] = { 0.1, 0.0, 0.0 }, eta_E[2][3] = { { 0 } };
+  ghl_m1_neutrino_rates rates[2];
+  make_pair_oracle_rates(rates, lte, lte, eta_N, eta_E);
+  ghl_m1_neutrino_state out[2];
+  ghl_m1_neutrino_exchange exchange[2];
+  ghl_m1_neutrino_source_diagnostics diagnostics[2];
+  ghl_m1_neutrino_diagnostics nd[2] = { { 0 }, { 0 } };
+  // Only the moving pair stage requests the closure alongside the current.
+  // A failure there must roll back both independent source updates.
+  reject_pair_stage_current = true;
+  const ghl_error_codes_t error = ghl_m1_solve_neutrino_pair_source_update(
+        m1_params, nu, &metric, &fluid, rates, input, input, 0.1, 1.0, out, exchange,
+        diagnostics, nd);
+  reject_pair_stage_current = false;
+  M1_TEST_REQUIRE_ERROR(
+        error, ghl_error_m1_invalid_state, "pair stage current failure", 4851);
+  for(int s = 0; s < 2; ++s) {
+    M1_TEST_REQUIRE(
+          diagnostics[s].path == ghl_m1_neutrino_source_path_hard_failure
+                && memcmp(&out[s], &input[s], sizeof out[s]) == 0,
+          "pair current failure changed a radiation state", 4851);
+    require_zero_exchange(&exchange[s], "pair current failure exchange", 4851);
+  }
+}
+
+void check_source_faults(const ghl_m1_parameters *m1_params) {
+  test_pair_final_exchange_failures(m1_params);
+  test_pair_stage_current_failure(m1_params);
+  test_source_update_fault_injections(m1_params);
+  test_time_integrator_closure_failure(m1_params);
+  test_neutrino_repair_delegate_failure(m1_params);
+  test_jacobian_velocity_failure(m1_params);
+  test_repaired_endpoint_closure(m1_params);
+}
 #endif

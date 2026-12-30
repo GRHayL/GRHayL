@@ -1,11 +1,11 @@
 # Radiation M1 Compatibility Evidence Boundary
 
 This page limits claims to the library operations present in the checkout.
-The neutrino M1 implementation has one primary numerical path, with
-a flagged Eulerian Minerbo admissibility fallback for finite candidates that
-fail pressure or Eulerian covariance positivity, or fail tensor validation at
-exact zero flux. The pointwise operations and source-update contract below
-describe that path; they do not establish a downstream grid evolution.
+The pointwise, stress-energy and instantaneous-source comparisons select
+the original interpolation with `comoving_minerbo=false` to match the
+reference calculations. The flagged Eulerian fallback described below
+belongs to that interpolation. Transport defaults to
+[fluid-frame Minerbo](m1-four-dimensional-minerbo-closure.md).
 
 Within the retained pointwise corpus, each named record whose THC reference
 output fails the runtime pressure-trace or Eulerian covariance positivity

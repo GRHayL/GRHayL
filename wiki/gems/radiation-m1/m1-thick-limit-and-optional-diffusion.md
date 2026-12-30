@@ -41,6 +41,8 @@ supplies:
 - transport opacity `chi_tr`, diffusion coefficient `D_face`, and proper
   normal length `delta_l`.
 
+In static matter with zero shift, use `ghl_m1_compute_static_diffusion_flux` and supply the coordinate gradient of `log(lapse)`. It uses `grad J + 4 J grad log(lapse)` at the face, which vanishes in thermal equilibrium when `lapse^4 J` is constant. For discrete gradients, equilibrium cancellation requires compatible face reconstructions.
+
 The diffusion kernel does not construct a face coefficient from cell rates. If
 the host wants the available harmonic choice, it can use
 [`ghl_m1_compute_harmonic_diffusion_coefficient`](../../../GRHayL/Radiation/ghl_m1_utils.c)
@@ -81,8 +83,10 @@ The asymptotic coordinate energy flux is
 
 ```text
 f_asym_tilde = sqrt_detgamma
-               * (alpha F_asym - beta^d max(E_star, E_floor)).
+               * (alpha F_asym - beta^d max(E_star, E_min)).
 ```
+
+Here `E_min` is zero for positive-state admission and `E_floor` for floor-based admission.
 
 The published corrected energy flux is
 
@@ -152,7 +156,7 @@ operation for that caller-prepared corrected flux; its local boundary and
 arithmetic checks remain the appropriate coverage. The shared source and API are
 [`ghl_m1_diffusion_flux.c`](../../../GRHayL/Radiation/ghl_m1_diffusion_flux.c),
 [`ghl_m1_Jthick.c`](../../../GRHayL/Radiation/ghl_m1_Jthick.c), and
-[`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h).
+[`ghl_m1_flux.h`](../../../GRHayL/include/ghl_m1_flux.h).
 
 The photon-era speed-cap and diffusion discussion is background for why these
 helpers exist, but current neutrino callers

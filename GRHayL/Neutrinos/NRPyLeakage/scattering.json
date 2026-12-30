@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "tables": {
+    "coherent": {
+      "symbol": "nrpyl_coherent_exact_ratio",
+      "shape": [2049, 2],
+      "sha256": "3b3438cb1a57f39d22bc2012482e0df0b46132a62899a68aee73324adb4bd317",
+      "defines": {}
+    },
+    "recoil": {
+      "symbol": "nrpyl_nc_factor",
+      "shape": [161, 241, 2, 2, 2],
+      "sha256": "30821ee592d6bb603a4e9b37f5b25d777016a1bdbf651c080eb8caf23e398497",
+      "defines": {
+        "NRPYL_NC_RECOIL_T_COUNT": "161",
+        "NRPYL_NC_RECOIL_INV_LOG_T_STEP": "25.7457907990404",
+        "NRPYL_NC_RECOIL_ETA_COUNT": "241",
+        "NRPYL_NC_RECOIL_INV_ETA_STEP": "3"
+      }
+    },
+    "cold": {
+      "symbol": "nrpyl_nc_factor_cold",
+      "shape": [4, 285, 2, 2, 2],
+      "sha256": "920ed30253b09020ede6087dc2f48ea4ef2fe85d2807ebf8cc8e659de825ecaa",
+      "defines": {
+        "NRPYL_NC_RECOIL_COLD_T_COUNT": "4",
+        "NRPYL_NC_RECOIL_COLD_T_MIN": "0.01",
+        "NRPYL_NC_RECOIL_COLD_ETA_MAX": "47.333333333333336",
+        "NRPYL_NC_RECOIL_COLD_ETA_PAD": "22",
+        "NRPYL_NC_RECOIL_COLD_ETA_COUNT": "285",
+        "NRPYL_NC_RECOIL_COLD_INV_T_STEP": "33.333333333333329"
+      }
+    },
+    "cold_degenerate": {
+      "symbol": "nrpyl_nc_factor_cold_degenerate",
+      "shape": [4, 77, 2, 2, 2],
+      "sha256": "51527b45b4dd2db12c65192f52d0018366ff967cbe4551afb78926aca4a40462",
+      "defines": {
+        "NRPYL_NC_RECOIL_COLD_DEGENERATE_T_COUNT": "4",
+        "NRPYL_NC_RECOIL_COLD_DEGENERATE_MU_MAX": "24.666666666666668",
+        "NRPYL_NC_RECOIL_COLD_DEGENERATE_MU_COUNT": "77",
+        "NRPYL_NC_RECOIL_COLD_DEGENERATE_INV_MU_STEP": "3"
+      }
+    },
+    "warm_extended": {
+      "symbol": "nrpyl_nc_factor_warm_extended",
+      "shape": [2, 24, 123, 2, 2, 2],
+      "sha256": "8ae3dd16a226155a5dedca7f5274fea6c7e7d32617ab24c7e94bb5bb8caf5d44",
+      "defines": {
+        "NRPYL_NC_RECOIL_WARM_EXTENDED_T_MAX": "0.22606837525844431",
+        "NRPYL_NC_RECOIL_WARM_EXTENDED_ETA_MAX": "116",
+        "NRPYL_NC_RECOIL_WARM_EXTENDED_ETA_FIRST": "228",
+        "NRPYL_NC_RECOIL_WARM_EXTENDED_ETA_COUNT": "123"
+      }
+    },
+    "warm_material": {
+      "symbol": "nrpyl_nc_factor_warm_material",
+      "shape": [2, 49, 624, 2, 2, 2],
+      "sha256": "527e02bcd60de1eac2af5c15a2c841cd37af9c2cc921067fd19568ee49dfac06",
+      "defines": {
+        "NRPYL_NC_RECOIL_WARM_MATERIAL_T_MAX": "0.6166666666666667",
+        "NRPYL_NC_RECOIL_WARM_MATERIAL_ETA_MAX": "246.66666666666666",
+        "NRPYL_NC_RECOIL_WARM_MATERIAL_ETA_FIRST": "119",
+        "NRPYL_NC_RECOIL_WARM_MATERIAL_ETA_COUNT": "624"
+      }
+    }
+  }
+}

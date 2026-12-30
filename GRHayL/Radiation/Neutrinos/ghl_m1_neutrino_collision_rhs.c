@@ -126,17 +126,20 @@ static ghl_error_codes_t ghl_m1_neutrino_collision_rhs_core(
     }
   }
 
-  // Pair emission and the reciprocal plasmon/brems reactions add the same
+  if(rates[0].block_brems) {
+    ghl_m1_block_brems(current, rates, corrected);
+    trial = corrected;
+  }
+  // Pair emission and the reciprocal reactions add the same
   // signed number source to both electron flavors.
   if(pair_number_active) {
     double pair_number_source;
-    if(trial[0].dilute_lte) {
+    if(ghl_m1_precomputed_inverse(trial)) {
       const double gain
             = ghl_m1_pair_forward_number(trial[0].eta_N_pair, forward[0], 1.0);
       // Rate validation and the two current builders already established
       // finite nonnegative factors. Keep the product scaled through subtraction.
-      ghl_scaled_positive loss
-            = ghl_scaled_positive_from_double(trial[0].inverse_number);
+      ghl_scaled_positive loss = ghl_m1_inverse_number(trial);
       for(int s = 0; s < 2; ++s) {
         loss = ghl_scaled_positive_multiply(
               loss, ghl_scaled_positive_from_double(current[s].n_com));
@@ -185,7 +188,7 @@ static ghl_error_codes_t ghl_m1_neutrino_collision_rhs_core(
       const ghl_error_codes_t source_error = ghl_m1_neutrino_project_EF_sources(
             moments, geometry->VD, geometry->W, &effective_rates,
             ghl_m1_pair_energy_source(&effective_rates, moments->J, &emission),
-            &pair_EF);
+            &emission.tiny_extinction, &pair_EF);
       if(source_error != ghl_success) {
         return source_error;
       }
@@ -337,8 +340,8 @@ bool ghl_m1_neutrino_collision_matter_probe(
       const ghl_m1_neutrino_collision_prepared *base,
       ghl_m1_neutrino_collision_rhs rhs[3]) {
   if(!params || !nu || !metric || !prims || !state || !rates || !base || !rhs
-     || !base->geometry.valid || !base->geometry.moments_valid
-     || base->geometry.W > 1.25) {
+     || params->comoving_minerbo || !base->geometry.valid
+     || !base->geometry.moments_valid || base->geometry.W > 1.25) {
     return false;
   }
   ghl_m1_neutrino_collision_prepared trial = *base;

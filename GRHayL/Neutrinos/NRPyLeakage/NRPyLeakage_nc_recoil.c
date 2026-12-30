@@ -3,13 +3,13 @@
 #include <stddef.h>
 
 #if NRPyLeakage_enable_nc_recoil_form_factors
-#include "NRPyLeakage_nc_recoil_cold_degenerate.h"
-#include "NRPyLeakage_nc_recoil_cold_table.h"
-#include "NRPyLeakage_nc_recoil_form_factors_table.h"
 #include "NRPyLeakage_nc_recoil_private.h"
-#include "NRPyLeakage_nc_recoil_warm_extended.h"
-#include "NRPyLeakage_nc_recoil_warm_material.h"
 #include "NRPyLeakage_rate_helpers.h"
+#include "ghl_nrpyl_cold.h"
+#include "ghl_nrpyl_cold_degenerate.h"
+#include "ghl_nrpyl_recoil.h"
+#include "ghl_nrpyl_warm_extended.h"
+#include "ghl_nrpyl_warm_material.h"
 
 #ifndef NRPyLeakage_WM_ga
 #define NRPyLeakage_WM_ga NRPyLeakage_alpha
@@ -222,9 +222,11 @@ static inline ghl_error_codes_t nc_recoil_factors(
       const double minimum_T,
       const bool prepared,
       double factors[3][2][2]) {
-  // The table assumes the default GRHayL constants.
-  if(factors == NULL || NRPyLeakage_WM_ga != 1.25 || NRPyLeakage_WM_sinthw2 != 0.23
-     || NRPyLeakage_WM_mass_MeV != 939.0) {
+  // The tabulated recoil factors use these weak couplings and nucleon mass.
+  const bool axial_match = NRPyLeakage_WM_ga == 1.25;
+  const bool mixing_match = NRPyLeakage_WM_sinthw2 == 0.23;
+  const bool mass_match = NRPyLeakage_WM_mass_MeV == 939.0;
+  if(factors == NULL || !axial_match || !mixing_match || !mass_match) {
     return ghl_error_nrpyleakage_blocking;
   }
   const double eta[2] = { eta_nue, eta_anue };

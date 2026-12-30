@@ -114,11 +114,8 @@ static ghl_error_codes_t ghl_m1_compute_comoving_moments_internal(
   const bool beam = fabs(flux_factor - 1.0) <= 8.0 * DBL_EPSILON
                     && ghl_m1_is_null_beam(metric, rad_state)
                     && ghl_m1_matches_beam_pressure(rad_state, closure, F_con);
-  // Match the high-W equilibrium branch in the pressure closure. At
-  // moderate boosts, snapping nearby states to H=0 erases the small
-  // scattering flux that the implicit stage must resolve.
   const bool at_rest = VU[0] == 0.0 && VU[1] == 0.0 && VU[2] == 0.0;
-  if(W > 2.0 && !beam) {
+  if(!at_rest && !beam) {
     const double isotropic_J = ghl_m1_isotropic_energy_from_flux(rad_state, VD, W);
     bool isotropic = isotropic_J > 0.0;
     // A transverse perturbation of P can leave J and F unchanged.
@@ -144,11 +141,19 @@ static ghl_error_codes_t ghl_m1_compute_comoving_moments_internal(
   }
 
   double J, projected[3];
-  const bool fallback = !beam && W > 2.0 && flux_factor > 0.5
-                        && ghl_m1_compensated_dot3(rad_state->F, VU) > 0.5 * rad_state->E
-                        && ghl_m1_eulerian_minerbo_projection(
-                              metric, prims, rad_state, closure, VU, W, flux_factor,
-                              F_con, &J, projected);
+  bool projected_pressure = false;
+  if(!beam && W > 2.0 && flux_factor > 0.5
+     && ghl_m1_compensated_dot3(rad_state->F, VU) > 0.5 * rad_state->E) {
+    const ghl_m1_collision_geometry g = {
+      .W = W, .W2 = W * W, .VU = { VU[0], VU[1], VU[2] }, .VD = { VD[0], VD[1], VD[2] }
+    };
+    projected_pressure = (m1_params->comoving_minerbo
+                          && ghl_m1_comoving_minerbo_projection(
+                                metric, prims, rad_state, closure, &g, &J, projected))
+                         || ghl_m1_eulerian_minerbo_projection(
+                               metric, prims, rad_state, closure, VU, W, flux_factor,
+                               F_con, &J, projected);
+  }
   // For a null beam P^ij = F^i F^j/E. Contract the dyad before
   // rounding its components: J = E W^2 (1 - F.V/E)^2.
   double beam_factor = 0.0;
@@ -156,7 +161,7 @@ static ghl_error_codes_t ghl_m1_compute_comoving_moments_internal(
     beam_factor = ghl_m1_beam_factor(metric, prims, rad_state, VU);
     J = rad_state->E * SQR(W * beam_factor);
   }
-  else if(!fallback) {
+  else if(!projected_pressure) {
     const double FdotV = ghl_m1_compensated_dot3(rad_state->F, VU);
 
     double P_DD[3][3];
@@ -216,7 +221,7 @@ static ghl_error_codes_t ghl_m1_compute_comoving_moments_internal(
     else if(beam) {
       candidate.HU[i] = W * fma(beam_factor, F_con[i], -J * VU[i]);
     }
-    else if(fallback) {
+    else if(projected_pressure) {
       candidate.HU[i] = W * fma(-J, VU[i], projected[i]);
     }
     else {

@@ -5,7 +5,7 @@ terms and the neutrino number current then require the radiation moments in the
 fluid frame. This leaf gives the current contractions and signs; it does not
 restate the complete public API contract. The implementation is
 [ghl_m1_comoving_moments.c](../../../GRHayL/Radiation/ghl_m1_comoving_moments.c),
-with declarations in [ghl_m1.h](../../../GRHayL/include/ghl_m1.h).
+with declarations in [ghl_m1_core.h](../../../GRHayL/include/ghl_m1_core.h).
 
 ## Fluid-frame projector and moments
 
@@ -59,6 +59,16 @@ and
 $$
 H^i=W\left(F^i-P^{ij}V_j-JV^i\right).
 $$
+
+For a large boost along the flux, rounding the pressure before the
+contraction can give \(|H|>J\). The
+[fluid-frame projection](../../../GRHayL/Radiation/ghl_m1_closure.c)
+evaluates the boost at the supplied `xi` and checks both the residual
+and the pressure tensor. For a matching solution it uses
+\(J=(E-F_i V^i)/(1+p)\), where \(p\) is the dot product of the fluid
+velocity and the rest-frame flux divided by \(J\). It also evaluates
+\(F^i-P^{ij}V_j\) from that solution. This requires no second root solve.
+A different supplied pressure retains its own contraction.
 
 Lowering gives \(H_i=\gamma_{ij}H^j\). The normal projection used by the
 source formulas is

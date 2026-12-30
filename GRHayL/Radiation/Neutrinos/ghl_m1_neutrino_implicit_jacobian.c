@@ -154,15 +154,6 @@ bool ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure(
 }
 
 /* Compute the closure before evaluating the Jacobian. */
-bool ghl_m1_neutrino_compute_implicit_jacobian_analytic(
-      const ghl_m1_neutrino_implicit_context *restrict context,
-      const double dt,
-      const double U[4],
-      double jacobian[4][4]) {
-  return ghl_m1_neutrino_compute_implicit_jacobian_analytic_with_closure(
-        context, dt, U, NULL, jacobian);
-}
-
 /*
  * Finite-difference Jacobian for the neutrino implicit E/F_i residual.
  * The step-size and one-sided fallback policies are shared by the M1 Jacobian.
@@ -303,37 +294,4 @@ ghl_error_codes_t ghl_m1_neutrino_compute_implicit_jacobian_validated(
       double jacobian[4][4]) {
   return ghl_m1_neutrino_compute_implicit_jacobian_core(
         context, dt, U_base, U, residual_0, false, jacobian);
-}
-
-ghl_error_codes_t ghl_m1_neutrino_compute_implicit_jacobian(
-      const ghl_m1_parameters *restrict m1_params,
-      const ghl_m1_neutrino_parameters *restrict nu_params,
-      const ghl_metric_quantities *restrict metric,
-      const ghl_primitive_quantities *restrict prims_frozen,
-      const ghl_m1_neutrino_rates *restrict rates,
-      const ghl_m1_neutrino_state *restrict state_in,
-      const double dt,
-      const double U[4],
-      const double residual_0[4],
-      double jacobian[4][4]) {
-
-  if(metric == NULL || state_in == NULL) {
-    return ghl_error_m1_null_pointer;
-  }
-
-  if(!isfinite(metric->sqrt_detgamma) || metric->sqrt_detgamma <= 0.0) {
-    return ghl_error_m1_invalid_metric;
-  }
-
-  if(nu_params == NULL) {
-    return ghl_error_m1_null_pointer;
-  }
-
-  const double sqrt_detgamma = metric->sqrt_detgamma;
-  const double U_base[4]
-        = { state_in->E * sqrt_detgamma, state_in->F[0] * sqrt_detgamma,
-            state_in->F[1] * sqrt_detgamma, state_in->F[2] * sqrt_detgamma };
-
-  return ghl_m1_neutrino_compute_implicit_jacobian_with_base(
-        m1_params, metric, prims_frozen, rates, dt, U_base, U, residual_0, jacobian);
 }

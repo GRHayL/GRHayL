@@ -144,9 +144,9 @@ The solver options are \texttt{Noble2D}, \texttt{Noble1D},
 and \texttt{Newman1D\_entropy}. \texttt{None} ends the backup list.
 \texttt{Font1D} requires a Hybrid EOS, while the Newman methods require a
 Tabulated EOS. \texttt{Noble1D} and both Noble entropy methods require a
-Simple or Hybrid EOS. Both \texttt{Noble1D\_entropy} and
-\texttt{Noble1D\_entropy2} additionally require \texttt{neos=1} and
-\texttt{Gamma\_th=Gamma\_ppoly\_in[0]} for Hybrid EOS. All entropy methods
+Simple or Hybrid EOS. For Hybrid EOS, both Noble entropy methods and
+\texttt{Palenzuela1D\_entropy} additionally require \texttt{neos=1} and
+\texttt{Gamma\_th=Gamma\_ppoly\_in[0]}. All entropy methods
 require \texttt{evolve\_entropy="yes"}. These restrictions apply to the
 primary routine and every backup slot.
 
@@ -156,7 +156,11 @@ The \texttt{calc\_primitive\_guess} parameter automatically sets the
 guess to this default in the multi-method function, so set this to
 "no" to use a user-defined guess. Manual use of the con2prim
 routines require the user to either provide a guess or use the
-ghl\_guess\_primitives() function.
+ghl\_guess\_primitives() function. With a Tabulated EOS and
+\texttt{evolve\_temperature="no"}, the multi-method function starts from the
+temperature of its input, if that is positive and finite, instead of a guessed one. The
+Palenzuela routines then hold it fixed within the EOS bounds, while
+\texttt{Noble2D} and the Newman routines compute a new temperature.
 
 For Tabulated EOS, \texttt{enable\_backup\_nn\_primitive\_guess="yes"}
 enables retries with a neural-network primitive guess after a selected

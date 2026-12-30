@@ -4,6 +4,29 @@
 #include "ghl_m1_neutrino_implicit.h"
 #include <float.h>
 
+static inline double projected_component(
+      const ghl_metric_quantities *metric,
+      const ghl_m1_closure *closure,
+      const double flux[3],
+      const double V_con[3],
+      const double remainder[3],
+      int i,
+      int exponent) {
+  ghl_m1_compensated_pair numerator = { 0 };
+  for(int j = 0; j < 3; ++j) {
+    ghl_m1_add_product(&numerator, metric->gammaUU[i][j], flux[j]);
+    const double pressure = scalbn(closure->P[i][j], -exponent);
+    for(int k = 0; k < 3; ++k) {
+      ghl_m1_add_triple_product(&numerator, -pressure, metric->gammaDD[j][k], V_con[k]);
+      if(remainder[k] != 0.0) {
+        ghl_m1_add_triple_product(
+              &numerator, -pressure, metric->gammaDD[j][k], remainder[k]);
+      }
+    }
+  }
+  return numerator.hi + numerator.lo;
+}
+
 /* Return E - F.V and F^i - P^ij V_j in common binary units. */
 double ghl_m1_neutrino_projected_flux(
       const ghl_metric_quantities *metric,
@@ -44,20 +67,8 @@ double ghl_m1_neutrino_projected_flux(
   }
   else {
     for(int i = 0; i < 3; ++i) {
-      ghl_m1_compensated_pair numerator = { 0 };
-      for(int j = 0; j < 3; ++j) {
-        ghl_m1_add_product(&numerator, metric->gammaUU[i][j], flux[j]);
-        const double pressure = scalbn(closure->P[i][j], -exponent);
-        for(int k = 0; k < 3; ++k) {
-          ghl_m1_add_triple_product(
-                &numerator, -pressure, metric->gammaDD[j][k], V_con[k]);
-          if(remainder[k] != 0.0) {
-            ghl_m1_add_triple_product(
-                  &numerator, -pressure, metric->gammaDD[j][k], remainder[k]);
-          }
-        }
-      }
-      F_con[i] = numerator.hi + numerator.lo;
+      F_con[i]
+            = projected_component(metric, closure, flux, V_con, remainder, i, exponent);
     }
   }
   return denominator;
@@ -117,11 +128,11 @@ ghl_error_codes_t ghl_m1_neutrino_build_current_with_pressure(
   const ghl_m1_rad_state rad = ghl_m1_neutrino_project_rad_state(state);
   const bool beam
         = closure != NULL && ghl_m1_get_beam_flux(metric, &rad, closure, F_con);
+  int exponent = 0;
   if(beam) {
     Gamma_N = 1.0 / (W * ghl_m1_beam_factor(metric, prims, &rad, V_con));
   }
   else if(counterflow) {
-    int exponent;
     frexp(state->E, &exponent);
     // Use the same unrounded F - P.V as the comoving boost. Near
     // streaming the rounded pressure can make the current spacelike.
@@ -181,6 +192,35 @@ ghl_error_codes_t ghl_m1_neutrino_build_current_with_pressure(
       candidate.number_transport_velocity[i] = (W * V_con[i] + reduced_flux) / Gamma_N;
     }
     candidate.number_flux[i] = state->N * candidate.number_transport_velocity[i];
+    if((counterflow || beam) && state->N > 0.0
+       && fabs(candidate.number_transport_velocity[i]) < DBL_MIN) {
+      if(!beam && V_con[i] == 0.0) {
+        // Transverse to the fluid, the flux is simply n_com H^i/J.
+        if(comoving->HU[i] != 0.0) {
+          candidate.number_flux[i] = ghl_m1_scaled_product_ratio(
+                n_com, comoving->HU[i], 1.0, comoving->J, false);
+        }
+      }
+      else if(beam || fabs(F_con[i]) >= DBL_MIN || exponent <= 0) {
+        candidate.number_flux[i] = ghl_m1_scaled_product_ratio(
+              state->N, F_con[i], 1.0, beam ? state->E : denominator, false);
+      }
+      else {
+        // The common energy scale may have erased this component of F - P.V.
+        // Recover it in its original units before multiplying by N.
+        double remainder[3];
+        for(int j = 0; j < 3; ++j) {
+          remainder[j] = ghl_m1_velocity_remainder(metric, prims, V_con, j);
+        }
+        const double component
+              = projected_component(metric, closure, state->F, V_con, remainder, i, 0);
+        int e;
+        const double fraction = frexp(component, &e) / denominator;
+        candidate.number_transport_velocity[i] = scalbn(fraction, e - exponent);
+        candidate.number_flux[i]
+              = ghl_scaled_to_double_times(fraction, e - exponent, state->N);
+      }
+    }
     // H^i/J can underflow even when n_com H^i/J is normal. Retain
     // that contribution separately from the fluid advection term.
     if(!beam && !counterflow && comoving->HU[i] != 0.0 && fabs(reduced_flux) < DBL_MIN) {

@@ -160,7 +160,8 @@ checks these explicit-double paths without relying on implicit contraction.
 
 ## Build and run
 
-From the repository root, for a build without HDF5:
+[Prepare the scattering inputs](../../tools/scattering/README.md) before
+building from Git. For a build without HDF5, run from the repository root
 
 ```sh
 ./configure --noomp --disable-hdf5 --prefix="$PWD"
@@ -344,13 +345,13 @@ grammar and operation-specific contracts before comparison.
 
 ## CI
 
-The [Ubuntu GCC workflow](../../.github/workflows/github-actions-Ubuntu-gcc.yml)
-runs the [M1 action](../../.github/actions/run_m1/action.yml) in both HDF5 modes
-with GCC and Clang on Ubuntu and macOS and with Intel on Ubuntu. The Ubuntu
-24.04 GCC and Clang jobs with HDF5 also run the interaction reference replays.
-GCC checks 100% line and branch coverage before uploading the M1 report.
-Clang exports coverage for the library and test executables in both HDF5
-modes. Codecov finalization waits for the M1 matrix. The [runner](../../.github/run_m1_tests.sh) passes its arguments
+Each [compiler workflow](../../wiki/architecture/ci-workflows.md#job-routing-across-test-groups)
+runs the [M1 action](../../.github/actions/run_m1/action.yml) in both HDF5
+modes. Ubuntu 24.04 GCC and Clang also run the interaction reference
+replays with HDF5. See the [coverage checks](../../wiki/architecture/ci-workflows.md#composite-actions-coverage-caveats-and-codecovyml)
+for the GCC thresholds and LLVM reports.
+
+The [runner](../../.github/run_m1_tests.sh) passes its arguments
 to `./configure -r`, builds with `make m1-tests` and runs the M1 executables.
 It downloads the raw Radiation fixtures at the revision in
 `.github/radiation-testdata-ref`. Set `M1_FIXTURE_DIR` to replay a local
@@ -371,18 +372,17 @@ the supported enabled implementation. The transport test resets the actual
 stencil row extent; its focused UBSan evidence uses counters separate from the
 coverage measurement.
 
-The source-update fault-injection cases in
-`Unit_Tests/m1_source_update_fault_injection.h` and the repair post-norm cases
-in `Unit_Tests/unit_test_m1_error_handling.c` use Linux ELF interposition and
-`dlsym(RTLD_NEXT)`. Untargeted calls delegate to the real library. Their callers
-guard them with `__linux__`; macOS builds execute the ordinary checks without
-these interposition cases. The FD-Jacobian owner also exercises pair quadratic
-range rejection, scaled endpoint-number recovery, and the generic Newton
-driver's own admissibility and metric checks after successful callbacks.
-M1 exposes no public hook pointers for these cases: mutable/global hooks would
-conflict with the caller-owned state in the public API. ELF interposition is
-the accepted Linux-only injection mechanism; the ordinary source-update
-coverage remains portable to macOS.
+The source-update, rate-provider and error-handling drivers link their
+checks from `Unit_Tests/m1_helpers/`. The drivers set the random seeds and
+call each group in order. The source-update and repair checks in
+`m1_source_faults.c` and `m1_repair_faults.c` use Linux ELF interposition
+and `dlsym(RTLD_NEXT)` to force failures after input validation and verify
+that the solver preserves the original state. Other platforms run the
+portable physics and error checks.
+
+The finite-difference Jacobian test also checks pair quadratic range
+rejection, scaled endpoint-number recovery, and the Newton solver's
+admissibility and metric checks after successful callbacks.
 
 ## Separate workflows and evidence limits
 
@@ -414,7 +414,6 @@ independently of the solver tolerances.
 `unit_test_m1_spectral_opacity` covers explicit energy-squared kernels,
 mixed elastic targets, material recoil, exact LTE and empty anchors, and
 transactional errors on inconsistent or unrepresentable coefficients.
-Quadrature-tail reconstruction tests were retired with that removed treatment.
 The opacity test also checks overflow, underflow and invalid moments.
 `unit_test_m1_spectral_numerical` checks Fermi–Dirac inversion against independent quadrature.
 

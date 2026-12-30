@@ -22,6 +22,6 @@ void NRPyEOS_get_K_and_Gamma(
       double *restrict Gamma) {
 
   const int polytropic_index = ghl_hybrid_find_polytropic_index(eos, rho_in);
-  *K     = eos->K_ppoly[polytropic_index];
+  *K = eos->K_ppoly[polytropic_index];
   *Gamma = eos->Gamma_ppoly[polytropic_index];
 }

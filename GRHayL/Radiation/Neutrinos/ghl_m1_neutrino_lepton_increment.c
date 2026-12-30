@@ -4,24 +4,10 @@
 #include <float.h>
 
 /*
- * Matter Delta Y_e recommendation. dL_rad_cc is already
- * species-signed:
- *   Delta Y_e_matter = -Delta L_rad_cc / baryon_density_conserved
- *
- * Sign consequences:
- *   - emitting nu_e     (dL_rad_cc > 0, lw = +1) -> Delta Y_e < 0
- *   - absorbing nu_e    (dL_rad_cc < 0, lw = +1) -> Delta Y_e > 0
- *   - emitting nu_bar_e (dL_rad_cc < 0) -> Delta Y_e > 0
- *   - absorbing nu_bar_e(dL_rad_cc > 0) -> Delta Y_e < 0
- *   - nu_x (lw = 0) gives Delta Y_e = 0 when dL_rad_cc = 0; the caller
- *     must supply zero charged-current exchange for this species.
- *
- * The provider supplies the lepton weight via ghl_m1_neutrino_rates and is
- * responsible for ensuring species consistency. baryon_density_conserved
- * must be the positive undensitized Eulerian baryon number density, W*rho/m_b.
- * A host storing a densitized baryon-mass variable must convert its
- * normalization before calling this helper.
- *
+ * Delta Y_e = -dL_rad_cc / (W rho / m_b). The radiation increment already
+ * includes the species lepton sign. Emission lowers Y_e for nu_e and raises
+ * it for anti-nu_e. Heavy species have zero charged-current exchange.
+ * Supply the undensitized Eulerian baryon number density in the denominator.
  */
 
 ghl_error_codes_t ghl_m1_compute_neutrino_lepton_increment(

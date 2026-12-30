@@ -4,22 +4,10 @@
 #include <float.h>
 
 /*
- * Internal residual helper for the grey three-species neutrino M1 implicit
- * E/F_i source solve. The coupling uses frozen rates and frozen primitives;
- * it does not call Con2Prim or opacity callbacks.
- *
- * The implicit unknowns are U[4] = (tildeE, tildeF_i), the densitized radiation
- * energy and covariant flux. For a supplied substep base U_base, the residual is
- *
- *   residual[0]    = tildeE    - U_base[0]   - dt_alpha * sqrt(gamma) * S_E
- *   residual[1..3] = tildeF_i  - U_base[1+i] - dt_alpha * sqrt(gamma) * S_i
- *
- * where S_E and S_i are the undensitized neutrino interaction sources
- * (ghl_m1_compute_neutrino_interaction_sources) evaluated at the trial
- * undensitized rad_state with FROZEN matter primitives and FROZEN rates.
- *
- * Frozen rates make eta_N, eta_E, kappa_a_N, kappa_a_E, kappa_s, kappa_tr,
- * n_eq, and J_eq constant throughout the Newton solve.
+ * Backward Euler residual for U = sqrt(gamma) (E, F_i):
+ *   R = U - U_base - dt_alpha * sqrt(gamma) * (S_E, S_i).
+ * Evaluate the undensitized sources at the trial radiation state with
+ * the material rates and fluid primitives held fixed.
  */
 
 static ghl_error_codes_t ghl_m1_neutrino_build_trial_state_core(
@@ -256,36 +244,4 @@ ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual_with_base_diagnostic
                                                      .rates = rates };
   return ghl_m1_neutrino_compute_implicit_residual_core(
         &context, dt, U_base, U, true, closure_fallback_observed, NULL, residual);
-}
-
-ghl_error_codes_t ghl_m1_neutrino_compute_implicit_residual(
-      const ghl_m1_parameters *restrict m1_params,
-      const ghl_m1_neutrino_parameters *restrict nu_params,
-      const ghl_metric_quantities *restrict metric,
-      const ghl_primitive_quantities *restrict prims_frozen,
-      const ghl_m1_neutrino_rates *restrict rates,
-      const ghl_m1_neutrino_state *restrict state_in,
-      const double dt,
-      const double U[4],
-      double residual[4]) {
-
-  if(metric == NULL || state_in == NULL) {
-    return ghl_error_m1_null_pointer;
-  }
-
-  if(!residual_volume_is_valid(metric)) {
-    return ghl_error_m1_invalid_metric;
-  }
-
-  const double sqrt_detgamma = metric->sqrt_detgamma;
-  const double U_base[4]
-        = { state_in->E * sqrt_detgamma, state_in->F[0] * sqrt_detgamma,
-            state_in->F[1] * sqrt_detgamma, state_in->F[2] * sqrt_detgamma };
-
-  if(nu_params == NULL) {
-    return ghl_error_m1_null_pointer;
-  }
-
-  return ghl_m1_neutrino_compute_implicit_residual_with_base(
-        m1_params, metric, prims_frozen, rates, dt, U_base, U, residual);
 }

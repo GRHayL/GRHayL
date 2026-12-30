@@ -72,8 +72,7 @@ ghl_error_codes_t NRPyEOS_hdf5_read_dataset(
     goto cleanup_and_return;
   }
 
-  herr_t status = H5Dread(dataset_id, hdf5_dtype,
-                         H5S_ALL, H5S_ALL, H5P_DEFAULT, array);
+  herr_t status = H5Dread(dataset_id, hdf5_dtype, H5S_ALL, H5S_ALL, H5P_DEFAULT, array);
   if(status < 0) {
     error = ghl_error_hdf5_dataset_could_not_read;
     goto cleanup_and_return;
@@ -93,7 +92,7 @@ cleanup_and_return:
     H5Dclose(dataset_id);
   }
 
- return error;
+  return error;
 }
 
 ghl_error_codes_t NRPyEOS_hdf5_read_int_dataset(
@@ -102,7 +101,7 @@ ghl_error_codes_t NRPyEOS_hdf5_read_int_dataset(
       const size_t expected_size,
       void **data) {
   return NRPyEOS_hdf5_read_dataset(
-    file_id, GHL_HDF5_INT, dataset_name, expected_size, data);
+        file_id, GHL_HDF5_INT, dataset_name, expected_size, data);
 }
 
 ghl_error_codes_t NRPyEOS_hdf5_read_double_dataset(
@@ -111,7 +110,7 @@ ghl_error_codes_t NRPyEOS_hdf5_read_double_dataset(
       const size_t expected_size,
       void **data) {
   return NRPyEOS_hdf5_read_dataset(
-    file_id, GHL_HDF5_DOUBLE, dataset_name, expected_size, data);
+        file_id, GHL_HDF5_DOUBLE, dataset_name, expected_size, data);
 }
 
 #endif

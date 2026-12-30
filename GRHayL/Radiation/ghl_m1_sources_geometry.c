@@ -139,8 +139,10 @@ static void add_pressure_contraction(
   }
   for(int i = 0; i < 3; ++i) {
     for(int j = 0; j < 3; ++j) {
-      if((fabs(factor) > 1.0 || source->volume > 1.0) && P[i][j] != 0.0
-         && tensor[i][j] != 0.0 && fabs(P[i][j] * tensor[i][j]) < DBL_MIN) {
+      const double product = P[i][j] * tensor[i][j];
+      if(!isfinite(product)
+         || ((fabs(factor) > 1.0 || source->volume > 1.0) && P[i][j] != 0.0
+             && tensor[i][j] != 0.0 && fabs(product) < DBL_MIN)) {
         int ep, et, ef, eg;
         const double mantissa = frexp(P[i][j], &ep) * frexp(tensor[i][j], &et)
                                 * frexp(factor, &ef) * frexp(source->volume, &eg);

@@ -210,7 +210,7 @@ static inline double nrpyl_matter_energy_source(
   return NRPyLeakage_units_cgs_to_geom_Q * (-Q_eff_nue - Q_eff_anue - 4.0 * Q_eff_nux);
 }
 
-/** Replace a nonfinite opacity with the established positive floor. */
+/** Replace a nonfinite opacity with the positive opacity floor. */
 static inline double nrpyl_finite_opacity_or_floor(const double value) {
   return robust_isfinite(value) ? value : nrpyl_opacity_floor_geom();
 }

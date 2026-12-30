@@ -241,21 +241,6 @@ static result evaluate(
   return r;
 }
 
-/* Offsets address actual bool members; no assumptions about struct padding. */
-#define CHANNEL(field) { #field, offsetof(ghl_nrpyleakage_config, field) }
-static const struct {
-  const char *name;
-  size_t offset;
-} channels[] = { CHANNEL(beta_nue),         CHANNEL(beta_anue),
-                 CHANNEL(pair_nue_anue),    CHANNEL(pair_nux_anux),
-                 CHANNEL(plasmon_nue_anue), CHANNEL(plasmon_nux_anux),
-                 CHANNEL(brems_nui_anui),   CHANNEL(scatter_neutrons),
-                 CHANNEL(scatter_protons),  CHANNEL(coherent_scattering) };
-#undef CHANNEL
-static void select_channel(ghl_nrpyleakage_config *config, size_t i, bool enabled) {
-  *(bool *)((char *)config + channels[i].offset) = enabled;
-}
-
 static void check_defaults(double T, const double *reference) {
   const ghl_nrpyleakage_config config = NRPyLeakage_default_config();
   const ghl_eos_parameters eos = { .eos_type = ghl_eos_tabulated };
@@ -446,10 +431,27 @@ static void check_selections(void) {
         require(zero[j] == 0., "all-disabled output is not zero");
       }
     }
+    ghl_nrpyleakage_config one, without;
+    const struct {
+      const char *name;
+      bool *enable, *disable;
+    } channels[] = {
+      { "beta_nue", &one.beta_nue, &without.beta_nue },
+      { "beta_anue", &one.beta_anue, &without.beta_anue },
+      { "pair_nue_anue", &one.pair_nue_anue, &without.pair_nue_anue },
+      { "pair_nux_anux", &one.pair_nux_anux, &without.pair_nux_anux },
+      { "plasmon_nue_anue", &one.plasmon_nue_anue, &without.plasmon_nue_anue },
+      { "plasmon_nux_anux", &one.plasmon_nux_anux, &without.plasmon_nux_anux },
+      { "brems_nui_anui", &one.brems_nui_anui, &without.brems_nui_anui },
+      { "scatter_neutrons", &one.scatter_neutrons, &without.scatter_neutrons },
+      { "scatter_protons", &one.scatter_protons, &without.scatter_protons },
+      { "coherent_scattering", &one.coherent_scattering, &without.coherent_scattering },
+    };
     for(size_t i = 0; i < sizeof(channels) / sizeof(channels[0]); ++i) {
-      ghl_nrpyleakage_config one = { 0 }, without = all;
-      select_channel(&one, i, true);
-      select_channel(&without, i, false);
+      one = none;
+      without = all;
+      *channels[i].enable = true;
+      *channels[i].disable = false;
       double single[17], remainder[17];
       r = evaluate(&one, &medium, false, 3.);
       flatten(&r, single);

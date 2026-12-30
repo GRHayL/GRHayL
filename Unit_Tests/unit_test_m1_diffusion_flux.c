@@ -45,20 +45,79 @@ static void check_thin_limit_speed(const ghl_metric_quantities *metric) {
         == ghl_error_m1_invalid_metric);
   M1_TEST_CHECK(speed == -1.0);
 
+  // A unit beam in a valid transverse direction must not be narrowed using
+  // an indefinite metric, even when the normal light-cone speed is finite.
+  for(int axis = 0; axis < 3; ++axis) {
+    bad = *metric;
+    bad.gammaUU[axis][axis] = -1.;
+    const int normal = (axis + 1) % 3;
+    ghl_m1_rad_state transverse_beam = { .E = 1. };
+    transverse_beam.F[(axis + 2) % 3] = 1.;
+    ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
+          &bad, &transverse_beam, (ghl_m1_direction_t)normal, &speed));
+    check_close(speed, 1., "indefinite transverse metric");
+  }
+
   const double expected[] = { 0.6, 0.8, 0.0 };
   for(int d = 0; d < 3; ++d) {
     ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
           metric, &beam, (ghl_m1_direction_t)d, &speed));
     check_close(speed, expected[d], "thin-limit beam projection");
   }
-  const ghl_m1_rad_state invalid_or_isotropic[]
-        = { { .E = NAN, .F = { 1.0 } },     { .E = 0.0 },
-            { .E = 1.0, .F = { NAN } },     { .E = 1.0 },
-            { .E = 1.0, .F = { DBL_MAX } }, { .E = 1.0, .F = { 1.0 } } };
-  for(size_t i = 0; i < sizeof invalid_or_isotropic / sizeof invalid_or_isotropic[0];
-      ++i) {
+  // Shearing each coordinate plane gives a unit axial beam a transverse speed of 1/2.
+  for(int axis = 0; axis < 2; ++axis) {
+    for(int normal = axis + 1; normal < 3; ++normal) {
+      double g[3][3] = { { 1. }, { 0., 1. }, { 0., 0., 1. } };
+      g[axis][axis] = 1.25;
+      g[axis][normal] = -.5;
+      ghl_metric_quantities shear;
+      ghl_initialize_metric(
+            1., 0., 0., 0., g[0][0], g[0][1], g[0][2], g[1][1], g[1][2], g[2][2],
+            &shear);
+      ghl_m1_rad_state ray = { .E = 1. };
+      ray.F[axis] = 1.;
+      ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
+            &shear, &ray, (ghl_m1_direction_t)normal, &speed));
+      check_close(speed, .5, "beam speed in sheared coordinates");
+    }
+  }
+  // An invalid lower triangle can leave the beam contraction unchanged but
+  // fail the full metric check. Keep the normal light-cone bound in that case.
+  for(int row = 1; row < 3; ++row) {
+    for(int col = 0; col < row; ++col) {
+      bad = *metric;
+      bad.gammaUU[row][col] = 2.;
+      ghl_m1_rad_state ray = { .E = 1. };
+      ray.F[3 - row - col] = 1.;
+      ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
+            &bad, &ray, (ghl_m1_direction_t)row, &speed));
+      check_close(speed, 1., "indefinite lower triangle");
+    }
+  }
+  // The light-cone speed still fits if a malformed upper triangle
+  // overflows the raised beam component.
+  bad = *metric;
+  bad.gammaUU[0][1] = DBL_MAX;
+  const ghl_m1_rad_state transverse_pencil = { .E = 1.5, .F = { 0., 1.5 } };
+  ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
+        &bad, &transverse_pencil, ghl_m1_dirn0, &speed));
+  check_close(speed, 1., "overflow in raised beam direction");
+  const ghl_m1_rad_state finite_width = { .E = 1, .F = { 0, .99, 0 } };
+  ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
+        metric, &finite_width, ghl_m1_dirn0, &speed));
+  check_close(speed, 1.0, "finite-width transverse speed");
+  const ghl_m1_rad_state unit_speed_states[]
+        = { { .E = NAN, .F = { 1.0 } },
+            { .E = 0.0 },
+            { .E = 1.0, .F = { NAN } },
+            { .E = 1.0 },
+            { .E = 1.0, .F = { DBL_MAX } },
+            { .E = 1.0, .F = { 1.0 } },
+            { .E = DBL_MAX, .F = { 0., DBL_MIN } },
+            { .E = DBL_MIN, .F = { 0., DBL_MAX } } };
+  for(size_t i = 0; i < sizeof unit_speed_states / sizeof unit_speed_states[0]; ++i) {
     ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
-          metric, &invalid_or_isotropic[i], ghl_m1_dirn0, &speed));
+          metric, &unit_speed_states[i], ghl_m1_dirn0, &speed));
     M1_TEST_CHECK(speed == 1.0);
   }
 
@@ -102,7 +161,7 @@ static void check_thin_limit_speed(const ghl_metric_quantities *metric) {
   bad = *metric;
   bad.gammaUU[0][0] = 0x1p-1040;
   bad.lapse = 0x1p600;
-  ghl_m1_rad_state faint = { .E = 2, .F = { 1, 1 } };
+  ghl_m1_rad_state faint = { .E = 1, .F = { 1, 1 } };
   ghl_abort_if_error(ghl_m1_compute_thin_limit_characteristic_speed(
         &bad, &faint, ghl_m1_dirn0, &speed));
   M1_TEST_CHECK(speed == 0x1p-440);
@@ -908,6 +967,13 @@ int main(int argc, char **argv) {
      || !m1_nearly_equal(D_face, 1.0 / (3.0e-200), 3.0e-12, 0.0)) {
     fail_test("harmonic coefficient overflowed before finite division");
   }
+  const double subnormal_product_opacity = 2.7777777777777778e161;
+  if(ghl_m1_compute_harmonic_diffusion_coefficient(
+           subnormal_product_opacity, subnormal_product_opacity, &D_face)
+           != ghl_success
+     || !m1_nearly_equal(D_face / 1.2e-162, 1.0, 2.0e-15, 0.0)) {
+    fail_test("subnormal intermediate product distorted the harmonic coefficient");
+  }
   D_face = 17.0;
   if(ghl_m1_compute_harmonic_diffusion_coefficient(0.0, 2.0, &D_face)
            != ghl_error_m1_invalid_state
@@ -1022,6 +1088,177 @@ int main(int argc, char **argv) {
 
   check_diffusion_transport_boundaries(
         &params, &flat_metric, &static_prims, &static_state);
+  // Static thermal equilibrium has constant lapse^4 J.
+  const double grad_log_lapse[3] = { 0.1, 0, 0 };
+  const double equilibrium_grad[3] = { -0.4, 0, 0 };
+  ghl_abort_if_error(ghl_m1_compute_static_diffusion_flux(
+        &params, &flat_metric, ghl_m1_dirn0, 0, 1, 1, true, 1, true, equilibrium_grad,
+        grad_log_lapse, 100, 1.0 / 300, 1, &corrected, NULL));
+  check_close(corrected, 0, "static equilibrium energy flux");
+  const double uniform_J[3] = { 0 };
+  ghl_abort_if_error(ghl_m1_compute_static_diffusion_flux(
+        &params, &flat_metric, ghl_m1_dirn0, 0, 1, 1, true, 1, true, uniform_J,
+        grad_log_lapse, 100, 1.0 / 300, 1, &corrected, NULL));
+  check_close(corrected, -0.4 / 300, "static acceleration energy flux");
+  const struct {
+    double flux, energy, opacity, diffusion, width;
+  } invalid_face[] = { { NAN, 1, 1, 1, 1 }, { 1, NAN, 1, 1, 1 }, { 1, 1, NAN, 1, 1 },
+                       { 1, 1, -1, 1, 1 },  { 1, 1, 1, NAN, 1 }, { 1, 1, 1, -1, 1 },
+                       { 1, 1, 1, 1, NAN }, { 1, 1, 1, 1, 0 } };
+  for(size_t i = 0; i < sizeof invalid_face / sizeof *invalid_face; ++i) {
+    corrected = 17;
+    a_face = 19;
+    if(ghl_m1_compute_static_diffusion_flux(
+             &params, &flat_metric, ghl_m1_dirn0, invalid_face[i].flux,
+             invalid_face[i].energy, 1, true, 1, true, uniform_J, grad_log_lapse,
+             invalid_face[i].opacity, invalid_face[i].diffusion, invalid_face[i].width,
+             &corrected, &a_face)
+             != ghl_error_m1_invalid_state
+       || corrected != 17 || a_face != 19) {
+      fail_test("invalid static face data changed outputs");
+    }
+  }
+
+  for(int missing = 0; missing < 5; ++missing) {
+    corrected = 17;
+    a_face = 19;
+    if(ghl_m1_compute_static_diffusion_flux(
+             missing == 0 ? NULL : &params, missing == 1 ? NULL : &flat_metric,
+             ghl_m1_dirn0, 0, 1, 1, true, 1, true, missing == 2 ? NULL : uniform_J,
+             missing == 3 ? NULL : grad_log_lapse, 100, 1.0 / 300, 1,
+             missing == 4 ? NULL : &corrected, &a_face)
+             != ghl_error_m1_null_pointer
+       || corrected != 17 || a_face != 19) {
+      fail_test("missing static diffusion argument changed outputs");
+    }
+  }
+
+  M1_TEST_CHECK(
+        ghl_m1_compute_static_diffusion_flux(
+              &params, &flat_metric, (ghl_m1_direction_t)3, 0, 1, 1, true, 1, true,
+              uniform_J, grad_log_lapse, 100, 1.0 / 300, 1, &corrected, &a_face)
+        == ghl_error_m1_invalid_state);
+  M1_TEST_CHECK(corrected == 17 && a_face == 19);
+  // Thin faces and faces without two thick states keep the hyperbolic flux.
+  const struct {
+    double opacity, left, right;
+    bool left_valid, right_valid, return_blend;
+  } faces[] = { { 0, 1, 1, true, true, false },    { 0, 1, 1, true, true, true },
+                { 100, 1, 1, false, true, false }, { 100, 1, 1, true, false, true },
+                { 100, NAN, 1, true, true, true }, { 100, 1, NAN, true, true, true },
+                { 100, 0, 1, true, true, true },   { 100, 1, 0, true, true, true } };
+  for(size_t i = 0; i < sizeof faces / sizeof *faces; ++i) {
+    a_face = 19;
+    ghl_abort_if_error(ghl_m1_compute_static_diffusion_flux(
+          &params, &flat_metric, ghl_m1_dirn0, 0.7, 1, faces[i].left,
+          faces[i].left_valid, faces[i].right, faces[i].right_valid, uniform_J,
+          grad_log_lapse, faces[i].opacity, 1.0 / 300, 1, &corrected,
+          faces[i].return_blend ? &a_face : NULL));
+    check_close(corrected, 0.7, "static hyperbolic flux");
+    if(faces[i].return_blend) {
+      check_close(a_face, 1, "static hyperbolic blend");
+    }
+  }
+  const double bad_gradient[3] = { 0, NAN, 0 };
+  for(int i = 0; i < 2; ++i) {
+    corrected = 17;
+    a_face = 19;
+    if(ghl_m1_compute_static_diffusion_flux(
+             &params, &flat_metric, ghl_m1_dirn0, 0, 1, 1, true, 1, true,
+             i == 0 ? bad_gradient : uniform_J, i == 1 ? bad_gradient : grad_log_lapse,
+             100, 1.0 / 300, 1, &corrected, &a_face)
+             != ghl_error_m1_invalid_state
+       || corrected != 17 || a_face != 19) {
+      fail_test("invalid static diffusion gradient changed outputs");
+    }
+  }
+  const double unit_gradient[3] = { 1, 0, 0 };
+  const double large_J = .45 * DBL_MAX;
+  ghl_abort_if_error(ghl_m1_compute_static_diffusion_flux(
+        &params, &flat_metric, ghl_m1_dirn0, 0, large_J, large_J, true, large_J, true,
+        uniform_J, unit_gradient, 100, 1.0 / 300, 1, &corrected, NULL));
+  check_close(corrected / large_J, -4.0 / 300, "scaled static acceleration flux");
+
+  // The force is finite but doubling it would exceed the flux range.
+  const double large_gradient[3] = { DBL_MAX, 0., 0. };
+  corrected = 17.;
+  M1_TEST_CHECK(
+        ghl_m1_compute_static_diffusion_flux(
+              &params, &flat_metric, ghl_m1_dirn0, 0., 1., 1., true, 1., true,
+              large_gradient, uniform_J, 1000., 2., 1., &corrected, NULL)
+        == ghl_error_m1_invalid_state);
+  M1_TEST_CHECK(corrected == 17.);
+  // A tiny lapse underflows alpha*F_diff before the volume restores it.
+  ghl_metric_quantities stretched;
+  ghl_initialize_metric(
+        0x1p-1000, 0., 0., 0., 1., 0., 0., 0x1p100, 0., 0x1p100, &stretched);
+  ghl_abort_if_error(ghl_m1_compute_static_diffusion_flux(
+        &params, &stretched, ghl_m1_dirn0, 0., 1., 1., true, 1., true, unit_gradient,
+        uniform_J, 1000., 0x1p-80, 1., &corrected, NULL));
+  M1_TEST_CHECK(corrected == -0x1p-980);
+  // The same volume also restores a subnormal diffusion coefficient.
+  stretched.lapse = .5;
+  ghl_abort_if_error(ghl_m1_compute_static_diffusion_flux(
+        &params, &stretched, ghl_m1_dirn0, 0., 1., 1., true, 1., true, unit_gradient,
+        uniform_J, 1000., 0x1p-1033, 1., &corrected, NULL));
+  M1_TEST_CHECK(corrected == -0x1p-934);
+  // Exact cancellation with the shift should give zero flux in this direction.
+  stretched = flat_metric;
+  stretched.betaU[0] = -.25;
+  ghl_abort_if_error(ghl_m1_compute_static_diffusion_flux(
+        &params, &stretched, ghl_m1_dirn0, 0., 1., 1., true, 1., true, unit_gradient,
+        uniform_J, 1000., .25, 1., &corrected, NULL));
+  M1_TEST_CHECK(corrected == 0.);
+  // The shift flux exceeds DBL_MAX. A tiny diffusion flux cannot offset
+  // it, and a large acceleration flux in the same direction adds to it.
+  stretched.betaU[0] = 2.;
+  const struct {
+    double J, D;
+    const double *grad_lapse;
+  } overflowing[] = { { 1., DBL_MIN / 2., uniform_J }, { DBL_MAX, 1., unit_gradient } };
+  for(size_t i = 0; i < sizeof overflowing / sizeof *overflowing; ++i) {
+    corrected = 17.;
+    M1_TEST_CHECK(
+          ghl_m1_compute_static_diffusion_flux(
+                &params, &stretched, ghl_m1_dirn0, 0., DBL_MAX, overflowing[i].J, true,
+                overflowing[i].J, true, unit_gradient, overflowing[i].grad_lapse, 1000.,
+                overflowing[i].D, 1., &corrected, NULL)
+          == ghl_error_m1_invalid_state);
+    M1_TEST_CHECK(corrected == 17.);
+  }
+  // A nonfinite inverse metric cannot raise the diffusion gradient.
+  stretched = flat_metric;
+  stretched.gammaUU[0][0] = NAN;
+  M1_TEST_CHECK(
+        ghl_m1_compute_static_diffusion_flux(
+              &params, &stretched, ghl_m1_dirn0, 0., 1., 1., true, 1., true,
+              unit_gradient, uniform_J, 1000., 1., 1., &corrected, NULL)
+        == ghl_error_m1_invalid_state);
+  M1_TEST_CHECK(corrected == 17.);
+  // A large lapse gradient and a small diffusion coefficient give a finite flux.
+  const double steep_lapse[3] = { 0x1p1023, 0, 0 };
+  ghl_abort_if_error(ghl_m1_compute_static_diffusion_flux(
+        &params, &flat_metric, ghl_m1_dirn0, 0, .125, .125, true, .125, true, uniform_J,
+        steep_lapse, 1000, 0x1p-1022, 1, &corrected, &a_face));
+  check_close(corrected, -1, "static flux across a steep lapse gradient");
+  check_close(a_face, 0, "opaque static face blend");
+
+  ghl_metric_quantities shifted = flat_metric;
+  shifted.betaU[0] = .5;
+  ghl_m1_parameters positive = params;
+  positive.state_admission = ghl_m1_state_admission_positive;
+  const double energy = .01 * params.E_floor;
+  positive.zeta_min = 0.;
+  ghl_abort_if_error(ghl_m1_compute_static_diffusion_flux(
+        &positive, &shifted, ghl_m1_dirn0, 0., energy, 1., true, 1., true, uniform_J,
+        uniform_J, .25, 0., 1., &corrected, &a_face));
+  check_close(corrected / energy, .5 * expm1(-.25), "partially opaque static shift");
+  check_close(a_face, exp(-.25), "partially opaque static blend");
+  ghl_abort_if_error(ghl_m1_compute_diffusion_flux(
+        &positive, &shifted, ghl_m1_dirn0, -.5 * energy, energy, energy, true, energy,
+        true, uniform_J, 1, V_static, 100, 1.0 / 300, 1, &corrected, NULL));
+  check_close(corrected / energy, -.5, "subfloor shift energy flux");
+
   check_thin_limit_speed(&flat_metric);
   if(jthick_fixture_path != NULL) {
     ghl_m1_parameters fixture_params = { 0 };

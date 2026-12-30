@@ -11,51 +11,40 @@ on:
     - cron: '33 15 1,15 * *'
 
 jobs:
+  scattering:
+    uses: ./.github/workflows/prepare-scattering.yml
+
   radiation-m1:
-    needs: changed-paths
-    if: needs.changed-paths.outputs.run-other-compilers == 'true'
-    env:
-      LLVM_PROFILE_FILE: ${{ github.workspace }}/coverage-profiles/%m.profraw
+    needs: [scattering, changed-paths]
+    if: needs.changed-paths.outputs.run-m1 == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04, macos-15, macos-26]
-        compiler: [gcc, clang, intel]
+        os: [ubuntu-22.04, ubuntu-24.04]
         hdf5: [enabled, disabled]
-        exclude:
-          - {os: macos-15, compiler: intel}
-          - {os: macos-26, compiler: intel}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/OS_setup
         with:
-          compiler: ${{ matrix.compiler }}
+          compiler: gcc
       - uses: ./.github/actions/run_m1
         with:
-          compiler: ${{ matrix.compiler }}
+          compiler: gcc
           hdf5: ${{ matrix.hdf5 }}
-          coverage: ${{ matrix.os == 'ubuntu-24.04' && (matrix.compiler == 'clang' || (matrix.compiler == 'gcc' && matrix.hdf5 == 'enabled')) }}
-
+          coverage: ${{ matrix.os == 'ubuntu-24.04' && matrix.hdf5 == 'enabled' }}
       - name: Replay cross-code and independent interaction references
-        if: matrix.os == 'ubuntu-24.04' && matrix.compiler != 'intel' && matrix.hdf5 == 'enabled'
+        if: matrix.os == 'ubuntu-24.04' && matrix.hdf5 == 'enabled'
         run: bash Unit_Tests/run_neutrino_reference_replays.sh
-      - name: Generate Clang M1 coverage report
-        if: matrix.os == 'ubuntu-24.04' && matrix.compiler == 'clang'
-        uses: ./.github/actions/code-coverage
-        with:
-          compiler: clang
-          extra-objects: ./test/unit_test_m1_* ./test/unit_test_rusanov_flux
-          fail-on-upload-error: 'true'
       - name: Measure M1 coverage
         id: coverage
-        if: matrix.os == 'ubuntu-24.04' && matrix.compiler == 'gcc' && matrix.hdf5 == 'enabled'
+        if: matrix.os == 'ubuntu-24.04' && matrix.hdf5 == 'enabled'
         run: |
           python3 -m pip install gcovr==8.9
           status=0
           python3 -m gcovr -r . --gcov-ignore-errors no_working_dir_found \
-            --filter 'GRHayL/(Radiation/|include/ghl_m1\.h$|GRHayL_Core/abort_if_error\.c$)' \
-            --xml m1-coverage.xml --print-summary --fail-under-line 100 --fail-under-branch 100 || status=$?
+            --filter 'GRHayL/(Radiation/|include/ghl_m1[^/]*\.h$|GRHayL_Core/abort_if_error\.c$)' \
+            --xml m1-coverage.xml --print-summary --fail-under-line 100 --fail-under-function 100 --fail-under-branch 100 || status=$?
           if [[ -f m1-coverage.xml ]]; then
             sed -i 's|filename="build/include/ghl/|filename="GRHayL/include/|g' m1-coverage.xml
           fi
@@ -71,7 +60,7 @@ jobs:
   changed-paths:
     runs-on: ubuntu-24.04
     outputs:
-      run-other-compilers: ${{ steps.paths.outputs.run-other-compilers }}
+      run-m1: ${{ steps.paths.outputs.run-m1 }}
     steps:
       - uses: actions/checkout@v4
         if: github.event_name != 'schedule'
@@ -85,7 +74,7 @@ jobs:
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
-            echo 'run-other-compilers=true' >> "$GITHUB_OUTPUT"
+            echo 'run-m1=true' >> "$GITHUB_OUTPUT"
             exit
           fi
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
@@ -93,7 +82,7 @@ jobs:
           elif git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
             range=("$PUSH_BEFORE" "$GITHUB_SHA")
           else
-            echo 'run-other-compilers=true' >> "$GITHUB_OUTPUT"
+            echo 'run-m1=true' >> "$GITHUB_OUTPUT"
             exit
           fi
           # Ubuntu GCC also runs on GRHayLib-only changes.
@@ -103,30 +92,13 @@ jobs:
             ':(exclude,top)Makefile_old' ':(exclude,top).gitattributes' \
             ':(exclude,top).gitignore' ':(exclude,top)AUTHORS' ':(exclude,top)LICENSE')
           if [[ -n "$changed" ]]; then
-            echo 'run-other-compilers=true' >> "$GITHUB_OUTPUT"
+            echo 'run-m1=true' >> "$GITHUB_OUTPUT"
           else
-            echo 'run-other-compilers=false' >> "$GITHUB_OUTPUT"
+            echo 'run-m1=false' >> "$GITHUB_OUTPUT"
           fi
 
-  macos-gcc:
-    name: MacOS-gcc
-    needs: changed-paths
-    if: needs.changed-paths.outputs.run-other-compilers == 'true'
-    uses: ./.github/workflows/github-actions-MacOS-gcc.yml
-
-  ubuntu-clang:
-    name: Ubuntu-clang
-    needs: changed-paths
-    if: needs.changed-paths.outputs.run-other-compilers == 'true'
-    uses: ./.github/workflows/github-actions-Ubuntu-clang.yml
-
-  ubuntu-intel:
-    name: Ubuntu-intel
-    needs: changed-paths
-    if: needs.changed-paths.outputs.run-other-compilers == 'true'
-    uses: ./.github/workflows/github-actions-Ubuntu-intel.yml
-
   ET-Legacy:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -158,6 +130,7 @@ jobs:
           compiler: 'gcc'
 
   c2p-routines:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -190,6 +163,7 @@ jobs:
           compiler: 'gcc'
 
   c2p-failure:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -215,6 +189,7 @@ jobs:
           compiler: 'gcc'
 
   tabulated-eos:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -241,6 +216,7 @@ jobs:
           compiler: 'gcc'
 
   piecewise-polytrope-eos:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -265,6 +241,7 @@ jobs:
           compiler: 'gcc'
 
   grhayl-core:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -292,6 +269,7 @@ jobs:
           compiler: 'gcc'
 
   flux:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -327,6 +305,7 @@ jobs:
           compiler: 'gcc'
 
   reconstruction:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -357,6 +336,7 @@ jobs:
           compiler: 'gcc'
 
   neutrinos:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -430,6 +410,7 @@ jobs:
           compiler: 'gcc'
 
   con-to-prim-tabulated:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -485,6 +466,7 @@ jobs:
           compiler: 'gcc'
 
   code-failure:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -521,6 +503,7 @@ jobs:
           compiler: 'gcc'
 
   induction-interpolators:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -558,6 +541,7 @@ jobs:
           compiler: 'gcc'
 
   induction-flux:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -591,6 +575,7 @@ jobs:
           compiler: 'gcc'
 
   compose-regularized-eos:
+    needs: scattering
     runs-on: ubuntu-24.04
 
     steps:
@@ -634,14 +619,11 @@ jobs:
 
   codecov-finalize:
     name: Codecov final status
-    # GRHayLib-only changes skip the reusable workflows. Still report coverage.
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     needs:
       - changed-paths
+      - scattering
       - radiation-m1
-      - macos-gcc
-      - ubuntu-clang
-      - ubuntu-intel
       - ET-Legacy
       - c2p-routines
       - c2p-failure
@@ -657,12 +639,58 @@ jobs:
       - induction-flux
       - compose-regularized-eos
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
     permissions:
+      actions: read
       contents: read
       id-token: write
 
     steps:
       - uses: actions/checkout@v4
+      - name: Wait for every coverage workflow
+        if: needs.changed-paths.outputs.run-m1 == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          current_run=$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")
+          created_at=$(jq -r .created_at <<<"$current_run")
+          head_sha=$(jq -r .head_sha <<<"$current_run")
+          window_start=$(date -u -d "$created_at - 5 minutes" +%Y-%m-%dT%H:%M:%SZ)
+
+          # A disabled workflow has no run to wait for. Still check any run already started.
+          disabled=$(gh api "/repos/$GITHUB_REPOSITORY/actions/workflows?per_page=100" \
+            --jq '[.workflows[] | select(.state | startswith("disabled_")) | .name]')
+          pending=""
+          for _ in $(seq 1 300); do
+            runs=$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs" \
+              --method GET \
+              -f head_sha="$head_sha" \
+              -f event="$GITHUB_EVENT_NAME" \
+              -f per_page=100)
+            pending=$(jq -r --arg start "$window_start" --argjson disabled "$disabled" '
+              .workflow_runs as $runs
+              | ["MacOS-gcc", "MacOS-clang", "Ubuntu-clang", "Ubuntu-intel"]
+              | map(. as $name
+                  | [$runs[] | select(.name == $name and .created_at >= $start)]
+                  | max_by(.id)
+                  | if . == null and ($disabled | index($name)) then empty
+                    elif .status != "completed" then $name
+                    elif .conclusion != "success" then error($name + " failed: " + .conclusion)
+                    else empty end)
+              | join(", ")
+            ' <<<"$runs")
+            if [[ -z "$pending" ]]; then
+              break
+            fi
+            echo "Waiting for coverage workflows: $pending"
+            sleep 30
+          done
+
+          if [[ -n "$pending" ]]; then
+            echo "Timed out waiting for coverage workflows: $pending" >&2
+            exit 1
+          fi
       - name: Publish final Codecov status
         uses: codecov/codecov-action@v5
         with:

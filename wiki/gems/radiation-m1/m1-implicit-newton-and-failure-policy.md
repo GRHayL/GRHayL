@@ -116,7 +116,7 @@ and Jacobian inspection helpers are private implementation/test boundaries
 declared in
 [`ghl_m1_neutrino_implicit.h`](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_implicit.h).
 The shared Newton driver, diagnostic callbacks, and diagnostic structs are
-the public surface in [`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h).
+the public surface in [`ghl_m1_core.h`](../../../GRHayL/include/ghl_m1_core.h).
 
 ## Newton step and acceptance
 
@@ -143,7 +143,7 @@ convergence normalization. There is no small-flux cutoff and no relaxed
 tolerance for this case.
 
 The shared controls and diagnostics are in
-[`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h): Newton iterations,
+[`ghl_m1_core.h`](../../../GRHayL/include/ghl_m1_core.h): Newton iterations,
 line-search backtracks, projection use, maximum residual, and weighted merit
 are reported rather than silently discarded.
 
@@ -200,8 +200,8 @@ a pair when deciding whether to publish.
 
 ## Current source authority and evidence
 
-The public source-update declarations and policies are in
-[`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h); source ownership is specified
+The public source-update declarations are in
+[`ghl_m1_source.h`](../../../GRHayL/include/ghl_m1_source.h); source ownership is specified
 by the [M1 integration contract](../../../docs/raw/Radiation_integration_contract.md).
 The [coupled spectral solver](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_spectral_solve.c) implements the scaled E/F/N residual, its Jacobian and the joint substeps.
 The focused tests are

@@ -15,11 +15,11 @@ bool (*ghl_hybrid_enforce_bounds__rho)(
       const ghl_eos_parameters *restrict eos,
       double *restrict rho);
 
-int  (*ghl_hybrid_find_polytropic_index)(
+int (*ghl_hybrid_find_polytropic_index)(
       const ghl_eos_parameters *restrict eos,
       const double rho_in);
 
-int  (*ghl_hybrid_find_polytropic_index_from_P)(
+int (*ghl_hybrid_find_polytropic_index_from_P)(
       const ghl_eos_parameters *restrict eos,
       const double P_in);
 
@@ -29,8 +29,7 @@ void (*ghl_hybrid_get_K_and_Gamma)(
       double *restrict K,
       double *restrict Gamma);
 
-void (*ghl_hybrid_set_K_ppoly_and_eps_integ_consts)(
-      ghl_eos_parameters *restrict eos);
+void (*ghl_hybrid_set_K_ppoly_and_eps_integ_consts)(ghl_eos_parameters *restrict eos);
 
 void (*ghl_hybrid_compute_P_cold)(
       const ghl_eos_parameters *restrict eos,
@@ -57,7 +56,7 @@ double (*ghl_hybrid_compute_entropy_function)(
       const double rho,
       const double press);
 
-  // Function prototypes
+// Function prototypes
 ghl_error_codes_t (*ghl_tabulated_read_table_set_EOS_params)(
       const char *nuceos_table_name,
       ghl_eos_parameters *restrict eos);
@@ -261,9 +260,7 @@ ghl_error_codes_t (*ghl_tabulated_compute_P_eps_T_from_S)(
       double *restrict eps,
       double *restrict T);
 
-int (*ghl_tabulated_get_index_T)(
-      const ghl_eos_parameters *restrict eos,
-      const double T);
+int (*ghl_tabulated_get_index_T)(const ghl_eos_parameters *restrict eos, const double T);
 
 ghl_error_codes_t (*ghl_tabulated_compute_Ye_of_rho_beq_constant_T)(
       const double T,
@@ -293,8 +290,7 @@ ghl_error_codes_t (*ghl_tabulated_compute_eps_from_rho)(
       const double rho,
       double *restrict eps);
 
-void (*ghl_tabulated_free_beq_quantities)(
-      ghl_eos_parameters *restrict eos);
+void (*ghl_tabulated_free_beq_quantities)(ghl_eos_parameters *restrict eos);
 
 void (*ghl_calculate_HLLE_fluxes_dirn0)(
       const ghl_primitive_quantities *restrict prims_r,
@@ -327,25 +323,25 @@ void (*ghl_tabulated_enforce_bounds_rho_Ye_T)(
       const ghl_eos_parameters *restrict eos,
       double *restrict rho,
       double *restrict Y_e,
-      double *restrict T );
+      double *restrict T);
 
 void (*ghl_tabulated_enforce_bounds_rho_Ye_eps)(
       const ghl_eos_parameters *restrict eos,
       double *restrict rho,
       double *restrict Y_e,
-      double *restrict eps );
+      double *restrict eps);
 
 void (*ghl_tabulated_enforce_bounds_rho_Ye_S)(
       const ghl_eos_parameters *restrict eos,
       double *restrict rho,
       double *restrict Y_e,
-      double *restrict S );
+      double *restrict S);
 
 void (*ghl_tabulated_enforce_bounds_rho_Ye_P)(
       const ghl_eos_parameters *restrict eos,
       double *restrict rho,
       double *restrict Y_e,
-      double *restrict P );
+      double *restrict P);
 
 ghl_error_codes_t (*ghl_tabulated_compute_deps_dP_from_rho)(
       const ghl_eos_parameters *restrict eos,

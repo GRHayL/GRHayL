@@ -17,13 +17,13 @@ features needed for GRMHD simulations.
 The core GRHayL "chalice" provides core connective tissue in the form of C structs
 and very simple functions that act only on these structs. Adding onto GRHayL_Core are
 several gems which provide specific features. These currently include Atmosphere, Con2Prim,
-EOS, Flux_Source, Induction, Neutrinos, and Reconstruction. Each gem implements
+EOS, Flux_Source, Induction, Neutrinos, Radiation, and Reconstruction. Each gem implements
 infrastructure-agnostic functions for computing quantities for GRMHD simulations.
 
 More information about the details of the library functions are provided in the
 [online wiki](https://github.com/GRHayL/GRHayL/wiki).
 
-### Standalone NRPyLeakage interactions
+### Neutrinos and Radiation
 
 NRPyLeakage supports optional coherent nuclear scattering, free-nucleon recoil,
 static blocking, shifted capture, and explicit grey pair sources. It also
@@ -31,15 +31,17 @@ provides local material coefficients for a caller's transport scheme.
 [Interaction options and API examples](wiki/gems/neutrinos/api-and-data.md#interaction-selection) ·
 [TestData and reference tests](Unit_Tests/nrpyleakage_reference.md)
 
-### Building M1 radiation transport
-
-Run `./configure -r` and `make` from the repository root. The M1 provider
-uses the NRPyLeakage material API in this tree. The build uses Python 3
-with the standard `lzma` module to expand the [NEPS coefficients](tools/neps/README.md)
-offline. The compiled library needs no external scattering tables.
-See the [M1 tests and fixtures](wiki/gems/radiation-m1/tests-and-fixtures.md).
+The Radiation gem provides M1 radiation transport. Neutrino
+transport uses the NRPyLeakage material API. See the [M1 tests and fixtures](wiki/gems/radiation-m1/tests-and-fixtures.md).
 
 ## Building and Installing `GRHayL`
+
+The library compiles the scattering coefficients into private arrays.
+Prepared sources build directly. For a Git checkout, [prepare the grids
+offline](tools/scattering/README.md#prepare-the-data-once) once, including
+for builds without HDF5. Use a local bundle, reuse existing grids, or run
+`make prepare-tables` after configuration with NumPy and SciPy installed.
+The build and the installed library need no network access.
 
 `GRHayL` includes a `configure` script which sets up a Makefile. For a full list of options,
 use the `-h` option for a list of all compilation flags.

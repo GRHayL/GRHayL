@@ -29,9 +29,11 @@ void NRPyEOS_set_K_ppoly_and_eps_integ_consts(ghl_eos_parameters *restrict eos) 
    * we only need to set up K_{0} := K_ppoly[0] and C_{0} := eps_integ_const[0].
    * K_{0} is a user input, so we need to do nothing. C_{0}, on the other hand,
    * is fixed by demanding that eps(rho) -> 0 as rho -> 0. Thus, C_{0} = 0.
-  */
+   */
   eos->eps_integ_const[0] = 0.0;
-  if(eos->neos==1) return;
+  if(eos->neos == 1) {
+    return;
+  }
 
   /********************
    * Setting up K_{j} *
@@ -51,13 +53,13 @@ void NRPyEOS_set_K_ppoly_and_eps_integ_consts(ghl_eos_parameters *restrict eos) 
    * | K_{j} = K_{j-1} * rho^(Gamma_{j-1} - Gamma_{j}) |
    *  -------------------------------------------------
    */
-  for(int j=1; j<eos->neos; j++) {
+  for(int j = 1; j < eos->neos; j++) {
     // Set a useful auxiliary variable to keep things more compact:
     // First, (Gamma_{j-1} - Gamma_{j}):
-    const double Gamma_diff = eos->Gamma_ppoly[j-1] - eos->Gamma_ppoly[j];
+    const double Gamma_diff = eos->Gamma_ppoly[j - 1] - eos->Gamma_ppoly[j];
 
     // Implement the boxed equation above, using our auxiliary variable:
-    eos->K_ppoly[j] = eos->K_ppoly[j-1] * pow(eos->rho_ppoly[j-1],Gamma_diff);
+    eos->K_ppoly[j] = eos->K_ppoly[j - 1] * pow(eos->rho_ppoly[j - 1], Gamma_diff);
   }
 
   /********************
@@ -80,21 +82,23 @@ void NRPyEOS_set_K_ppoly_and_eps_integ_consts(ghl_eos_parameters *restrict eos) 
    * |       - ( K_{j+0}*rho_{j-1}^(Gamma_{j+0}-1) )/(Gamma_{j+0}-1) |
    *  ---------------------------------------------------------------
    */
-  for(int j=1; j<eos->neos; j++) {
+  for(int j = 1; j < eos->neos; j++) {
     // Set a few useful auxiliary variables to keep things more compact:
     // First, (Gamma_{j-1}-1):
-    const double Gammajm1m1 = eos->Gamma_ppoly[j-1] - 1.0;
+    const double Gammajm1m1 = eos->Gamma_ppoly[j - 1] - 1.0;
 
     // Then, (Gamma_{j+0}-1):
-    const double Gammajp0m1 = eos->Gamma_ppoly[j+0] - 1.0;
+    const double Gammajp0m1 = eos->Gamma_ppoly[j + 0] - 1.0;
 
     // Next, ( K_{j-1}*rho_{j-1}^(Gamma_{j-1}-1) )/(Gamma_{j-1}-1):
-    const double aux_epsm1  = eos->K_ppoly[j-1]*pow(eos->rho_ppoly[j-1],Gammajm1m1)/Gammajm1m1;
+    const double aux_epsm1
+          = eos->K_ppoly[j - 1] * pow(eos->rho_ppoly[j - 1], Gammajm1m1) / Gammajm1m1;
 
     // Finally, ( K_{j+0}*rho_{j+0}^(Gamma_{j+0}-1) )/(Gamma_{j+0}-1):
-    const double aux_epsp0  = eos->K_ppoly[j+0]*pow(eos->rho_ppoly[j-1],Gammajp0m1)/Gammajp0m1;
+    const double aux_epsp0
+          = eos->K_ppoly[j + 0] * pow(eos->rho_ppoly[j - 1], Gammajp0m1) / Gammajp0m1;
 
     // Implement the boxed equation above, using our auxiliary variables:
-    eos->eps_integ_const[j] = eos->eps_integ_const[j-1] + aux_epsm1 - aux_epsp0;
+    eos->eps_integ_const[j] = eos->eps_integ_const[j - 1] + aux_epsm1 - aux_epsp0;
   }
 }

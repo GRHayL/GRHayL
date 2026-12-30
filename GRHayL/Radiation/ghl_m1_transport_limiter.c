@@ -30,7 +30,9 @@ static ghl_error_codes_t ghl_m1_transport_validate_cone_metric(
       if(!isfinite(metric->gammaUU[i][j])) {
         return ghl_error_m1_invalid_metric;
       }
-      A_scale = fmax(A_scale, fabs(metric->gammaUU[i][j]));
+      if(fabs(metric->gammaUU[i][j]) > A_scale) {
+        A_scale = fabs(metric->gammaUU[i][j]);
+      }
       if(metric->gammaUU[i][j] != (i == j ? 1.0 : 0.0)) {
         identity = 0;
       }
@@ -263,10 +265,10 @@ ghl_error_codes_t ghl_m1_transport_cone_blend_factor(
     return ghl_error_m1_implicit_admissibility;
   }
 
-  // An admissible candidate uses the full correction; a candidate whose state
-  // is nonfinite or whose norm overflows is simply inadmissible and engages
-  // the search rather than failing the factor.
-  if(ghl_m1_transport_state_admissible(
+  // An identical candidate already passed the anchor check. Otherwise test
+  // its cone before searching for an admissible intermediate state.
+  if((candidate_F == low_F && candidate_E == low_E)
+     || ghl_m1_transport_state_admissible(
            beam_factor, energy_floor, metric, is_identity, candidate_E, candidate_F)) {
     *theta = 1.0;
     return ghl_success;

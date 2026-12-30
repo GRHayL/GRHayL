@@ -1,6 +1,6 @@
 #include "NRPyEOS_stellarcollapse.h"
-#include "ghl_nrpyeos_tabulated.h"
 #include "ghl_io.h"
+#include "ghl_nrpyeos_tabulated.h"
 
 #ifndef GHL_DISABLE_HDF5
 #include <limits.h>
@@ -108,7 +108,7 @@ static ghl_error_codes_t check_axis(
   err = call;                           \
   if(err != ghl_success) {              \
     goto cleanup;                       \
-  }                                     \
+  }
 
 ghl_error_codes_t NRPyEOS_stellarcollapse_read_table(
       const char *filepath,
@@ -125,7 +125,8 @@ ghl_error_codes_t NRPyEOS_stellarcollapse_read_table(
   // We use calloc here because of the cleanup on failure. free() works fine
   // on NULL pointers, but table->data[n] would be uninitialized with malloc(),
   // which would cause free() to segfault if we encounter an error.
-  NRPyEOS_stellarcollapse_t *table = (NRPyEOS_stellarcollapse_t *)calloc(1, sizeof(NRPyEOS_stellarcollapse_t));
+  NRPyEOS_stellarcollapse_t *table
+        = (NRPyEOS_stellarcollapse_t *)calloc(1, sizeof(NRPyEOS_stellarcollapse_t));
   if(table == NULL) {
     H5Fclose(file_id);
     return ghl_error_out_of_memory;
@@ -137,9 +138,9 @@ ghl_error_codes_t NRPyEOS_stellarcollapse_read_table(
     H5Fclose(file_id);
     return err;
   }
-  ghl_info("Table '%s' contains %srelativistic sound speed\n",
-           filepath,
-           table->cs2_is_relativistic ? "" : "non-");
+  ghl_info(
+        "Table '%s' contains %srelativistic sound speed\n", filepath,
+        table->cs2_is_relativistic ? "" : "non-");
 
   // Scalar quantities
   int *nr_ptr = NULL;
@@ -147,10 +148,14 @@ ghl_error_codes_t NRPyEOS_stellarcollapse_read_table(
   int *nt_ptr = NULL;
   double *es_ptr = NULL;
 
-  GHL_GOTO_CLEANUP_IF_ERROR(NRPyEOS_hdf5_read_int_dataset(file_id, "pointsrho", 1, (void **)&nr_ptr));
-  GHL_GOTO_CLEANUP_IF_ERROR(NRPyEOS_hdf5_read_int_dataset(file_id, "pointstemp", 1, (void **)&nt_ptr));
-  GHL_GOTO_CLEANUP_IF_ERROR(NRPyEOS_hdf5_read_int_dataset(file_id, "pointsye", 1, (void **)&ny_ptr));
-  GHL_GOTO_CLEANUP_IF_ERROR(NRPyEOS_hdf5_read_double_dataset(file_id, "energy_shift", 1, (void **)&es_ptr));
+  GHL_GOTO_CLEANUP_IF_ERROR(
+        NRPyEOS_hdf5_read_int_dataset(file_id, "pointsrho", 1, (void **)&nr_ptr));
+  GHL_GOTO_CLEANUP_IF_ERROR(
+        NRPyEOS_hdf5_read_int_dataset(file_id, "pointstemp", 1, (void **)&nt_ptr));
+  GHL_GOTO_CLEANUP_IF_ERROR(
+        NRPyEOS_hdf5_read_int_dataset(file_id, "pointsye", 1, (void **)&ny_ptr));
+  GHL_GOTO_CLEANUP_IF_ERROR(
+        NRPyEOS_hdf5_read_double_dataset(file_id, "energy_shift", 1, (void **)&es_ptr));
 
   table->n_rho = *nr_ptr;
   table->n_temperature = *nt_ptr;
@@ -162,9 +167,12 @@ ghl_error_codes_t NRPyEOS_stellarcollapse_read_table(
         table->n_rho, table->n_temperature, table->n_ye, &size));
 
   // Basic tabulated quantities
-  GHL_GOTO_CLEANUP_IF_ERROR(NRPyEOS_hdf5_read_double_dataset(file_id, "logrho", table->n_rho, (void **)&table->log10_rho));
-  GHL_GOTO_CLEANUP_IF_ERROR(NRPyEOS_hdf5_read_double_dataset(file_id, "logtemp", table->n_temperature, (void **)&table->log10_temperature));
-  GHL_GOTO_CLEANUP_IF_ERROR(NRPyEOS_hdf5_read_double_dataset(file_id, "ye", table->n_ye, (void **)&table->ye));
+  GHL_GOTO_CLEANUP_IF_ERROR(NRPyEOS_hdf5_read_double_dataset(
+        file_id, "logrho", table->n_rho, (void **)&table->log10_rho));
+  GHL_GOTO_CLEANUP_IF_ERROR(NRPyEOS_hdf5_read_double_dataset(
+        file_id, "logtemp", table->n_temperature, (void **)&table->log10_temperature));
+  GHL_GOTO_CLEANUP_IF_ERROR(NRPyEOS_hdf5_read_double_dataset(
+        file_id, "ye", table->n_ye, (void **)&table->ye));
 
   const double log10_to_ln = log(10.0);
   GHL_GOTO_CLEANUP_IF_ERROR(check_axis(
@@ -178,7 +186,8 @@ ghl_error_codes_t NRPyEOS_stellarcollapse_read_table(
 
   // Tabulated data
   for(int n = 0; n < NRPyEOS_sc_n_quantities; n++) {
-    GHL_GOTO_CLEANUP_IF_ERROR(NRPyEOS_hdf5_read_double_dataset(file_id, dataset_names[n], size, (void **)&table->data[n]));
+    GHL_GOTO_CLEANUP_IF_ERROR(NRPyEOS_hdf5_read_double_dataset(
+          file_id, dataset_names[n], size, (void **)&table->data[n]));
   }
 
 cleanup:

@@ -215,6 +215,8 @@ static void streaming_limits(void) {
   ghl_m1_parameters p;
   ghl_abort_if_error(
         ghl_m1_initialize(1.e-10, 1.e-10, 1.e-6, 1.e-8, 1.e-10, 40, 1.e-10, &p));
+  // Exercise the original thin dyad at the limits of the double range.
+  p.comoving_minerbo = false;
   CHECK(ghl_m1_set_state_admission(ghl_m1_state_admission_positive, NULL)
         == ghl_error_m1_null_pointer);
   CHECK(ghl_m1_set_state_admission((ghl_m1_state_admission_t)99, &p)
@@ -347,14 +349,26 @@ static void streaming_limits(void) {
   ghl_abort_if_error(
         ghl_m1_compute_geometry_sources(&p, &g, &dx, &dy, &dz, &K, &rad, &c, &source));
   CHECK(source.S_E == 4. * 0x1p-1074);
+  // The coordinate pressure-curvature product exceeds the double range.
+  ghl_initialize_metric(1, 0, 0, 0, 1, 0, 0, 1, 0, 0x1p-200, &g);
+  rad = (ghl_m1_rad_state){ .E = 0x1p700 };
+  const ghl_primitive_quantities static_fluid = { .u0 = 1 };
+  ghl_abort_if_error(
+        ghl_m1_compute_closure_with_primitives(&p, &g, &static_fluid, &rad, &c));
+  K.K[0][0] = 0x1p400;
+  ghl_abort_if_error(
+        ghl_m1_compute_geometry_sources(&p, &g, &dy, &dy, &dy, &K, &rad, &c, &source));
+  CHECK(fabs(source.S_E / (0x1p1000 / 3.) - 1.) < 4 * DBL_EPSILON);
+
   // A transverse flux component can disappear in F/|F| but survive
   // multiplication by the lapse or energy.
   ghl_initialize_metric(0x1p100, 0., 0., 0., 1., 0., 0., 1., 0., 1., &g);
-  rad = (ghl_m1_rad_state){ .E = 0x1p100, .F = { 0x1p99, DBL_MIN } };
+  rad = (ghl_m1_rad_state){ .E = 0x1p99, .F = { 0x1p99, DBL_MIN } };
   double speed;
   ghl_abort_if_error(
         ghl_m1_compute_thin_limit_characteristic_speed(&g, &rad, 1, &speed));
   CHECK(speed == 2. * DBL_MIN);
+  rad.E = 0x1p100;
   g.lapse = 1.;
   const ghl_primitive_quantities rest = { .u0 = 1. };
   ghl_abort_if_error(ghl_m1_compute_closure_with_primitives(&p, &g, &rest, &rad, &c));
@@ -474,16 +488,102 @@ static void check_supplied_pressure(void) {
   CHECK(com.J == 1 && com.HU[0] == 1);
   // A resolved trace offset forbids both beam substitution and trace repair.
   c.P[0][0] += 32 * DBL_EPSILON;
-  ghl_abort_if_error(ghl_m1_compute_comoving_moments(&p, &g, &v, &rad, &c, &com));
-  const double u = v.vU[0];
-  CHECK(fabs(com.J - (SQR(1 - u) + 32 * DBL_EPSILON * u * u) / ((1 - u) * (1 + u)))
-        < 1.e-18);
+  // Respect the supplied tensor with either a stale or a matching flux factor.
+  for(int i = 0; i < 2; ++i) {
+    c.xi = i;
+    ghl_abort_if_error(ghl_m1_compute_comoving_moments(&p, &g, &v, &rad, &c, &com));
+    const double u = v.vU[0];
+    CHECK(fabs(com.J - (SQR(1 - u) + 32 * DBL_EPSILON * u * u) / ((1 - u) * (1 + u)))
+          < 1.e-18);
+  }
+  // Near streaming, the rounded Pxx loses the small difference that determines J.
+  const ghl_primitive_quantities fast = { .vU = { sqrt(1. - 1.e-6) } };
+  const ghl_m1_rad_state ray = { .E = 1., .F = { 1. - 0x1p-34, 9. * 0x1p-20 } };
+  ghl_abort_if_error(ghl_m1_compute_closure_with_primitives(&p, &g, &fast, &ray, &c));
+  ghl_abort_if_error(ghl_m1_compute_comoving_moments(&p, &g, &fast, &ray, &c, &com));
+  const double q = (1. - fast.vU[0]) * (1. + fast.vU[0]);
+  CHECK(fabs(hypot(sqrt(q) * com.HU[0], com.HU[1]) / com.J - c.xi) < 1.e-12);
+
   g.gammaUU[0][0] = 4;
   rad.E = DBL_MAX;
   CHECK(!ghl_m1_eulerian_minerbo_projection(&g, &v, &rad, &c, v.vU, 3, 1, rad.F, &J, H));
 }
 
+static void counterflow_number_flux(void) {
+  ghl_metric_quantities metric;
+  m1_setup_flat_metric(&metric);
+  ghl_m1_parameters params;
+  ghl_abort_if_error(
+        ghl_m1_initialize(1.e-10, 1.e-10, 1.e-6, 1.e-8, 1.e-10, 40, 1.e-10, &params));
+  const ghl_primitive_quantities fluid = { .u0 = 1.25, .vU = { 0.6 } };
+  const ghl_m1_neutrino_parameters nu = { 0 };
+  const ghl_m1_neutrino_state state
+        = { .E = 0x1p400, .N = 0x1p600, .F = { -0x1p399, 0x1p-700, 0 } };
+  const ghl_m1_rad_state rad = ghl_m1_neutrino_project_rad_state(&state);
+  ghl_m1_closure closure;
+  ghl_abort_if_error(ghl_m1_compute_closure_with_primitives(
+        &params, &metric, &fluid, &rad, &closure));
+  double flux[3], velocity[3];
+  ghl_abort_if_error(ghl_m1_compute_neutrino_number_flux_from_closure(
+        &params, &nu, &metric, &fluid, &state, &closure, flux, velocity));
+  // For longitudinal h = Hx/J, Pxy/Fy = (v + b h)/(1 + v b h).
+  // Fy/E underflows, but its dimensional contribution must survive.
+  const double v = fluid.vU[0], h = -0.87146207809609174;
+  const double b = (3. + h + 3. * h * h) / 5.;
+  const double ratio = (v + b * h) / (1. + v * b * h);
+  const double expected = (state.N / state.E) * state.F[1] * (1. - v * ratio)
+                          / (1. - v * (state.F[0] / state.E));
+  CHECK(fabs(flux[1] / expected - 1.0) < 16 * DBL_EPSILON);
+  // A subnormal transverse velocity can contribute a normal number flux.
+  ghl_primitive_quantities tilted = fluid;
+  tilted.vU[1] = 0x1p-1060;
+  ghl_abort_if_error(ghl_m1_compute_closure_with_primitives(
+        &params, &metric, &tilted, &rad, &closure));
+  ghl_abort_if_error(ghl_m1_compute_neutrino_number_flux_from_closure(
+        &params, &nu, &metric, &tilted, &state, &closure, flux, velocity));
+  const double transverse
+        = state.F[1] - v * closure.P[1][0] - tilted.vU[1] * closure.P[1][1];
+  const double reference
+        = (state.N / state.E) * transverse / (1. - v * (state.F[0] / state.E));
+  CHECK(fabs(flux[1] / reference - 1.) < 16 * DBL_EPSILON);
+
+  // With E below one the transverse numerator can itself be subnormal.
+  // Use the unscaled transverse momentum to check the large-N flux.
+  tilted.vU[0] = .875;
+  tilted.u0 = 1. / sqrt(1. - SQR(tilted.vU[0]));
+  const double fy[] = { 0x1p-1040, .75 * DBL_MIN, DBL_MIN, 1.125 * DBL_MIN };
+  for(size_t i = 0; i < sizeof fy / sizeof fy[0]; ++i) {
+    const ghl_m1_neutrino_state faint
+          = { .E = .9375, .N = 0x1p600, .F = { -.875, fy[i] } };
+    const ghl_m1_rad_state moment = ghl_m1_neutrino_project_rad_state(&faint);
+    ghl_abort_if_error(ghl_m1_compute_closure_with_primitives(
+          &params, &metric, &tilted, &moment, &closure));
+    ghl_abort_if_error(ghl_m1_compute_neutrino_number_flux_from_closure(
+          &params, &nu, &metric, &tilted, &faint, &closure, flux, velocity));
+    const long double numerator = fy[i] - (long double)tilted.vU[0] * closure.P[1][0]
+                                  - (long double)tilted.vU[1] * closure.P[1][1];
+    const long double denom = faint.E - (long double)tilted.vU[0] * faint.F[0]
+                              - (long double)tilted.vU[1] * fy[i];
+    const double expected_flux = faint.N * numerator / denom;
+    CHECK(fabs(flux[1] - expected_flux) <= 4 * (faint.N * 0x1p-1074));
+  }
+  // For a pencil beam the number flux is N F^i/E, even when F^i/E underflows.
+  ghl_m1_neutrino_state beam = state;
+  beam.F[0] = -beam.E;
+  const ghl_m1_rad_state pencil = ghl_m1_neutrino_project_rad_state(&beam);
+  params.epsilon_c = 0.;
+  ghl_abort_if_error(ghl_m1_compute_closure_with_primitives(
+        &params, &metric, &fluid, &pencil, &closure));
+  for(int empty = 0; empty < 2; ++empty) {
+    beam.N = empty ? 0. : state.N;
+    ghl_abort_if_error(ghl_m1_compute_neutrino_number_flux_from_closure(
+          &params, &nu, &metric, &fluid, &beam, &closure, flux, velocity));
+    CHECK(flux[0] == -beam.N && flux[1] == (beam.N / beam.E) * beam.F[1]);
+  }
+}
+
 int main(void) {
+  counterflow_number_flux();
   check_range_limits();
   check_supplied_pressure();
   streaming_limits();

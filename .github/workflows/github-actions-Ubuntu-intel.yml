@@ -1,9 +1,39 @@
 name: Ubuntu-intel
 
-on: workflow_call
+on:
+  push:
+    paths-ignore: ['docs/**', 'wiki/**', '**/*.md', '**/*.markdown', '**/*.rst', 'Makefile_old', '.gitattributes', '.gitignore', 'AUTHORS', 'LICENSE', 'implementations/**']
+    branches: main
+  pull_request:
+    paths-ignore: ['docs/**', 'wiki/**', '**/*.md', '**/*.markdown', '**/*.rst', 'Makefile_old', '.gitattributes', '.gitignore', 'AUTHORS', 'LICENSE', 'implementations/**']
+  # Run workflow on the 1st and 15th of every month at 7:33 AM PST (UTC-8)
+  schedule:
+    - cron: '33 15 1,15 * *'
 
 jobs:
+  scattering:
+    uses: ./.github/workflows/prepare-scattering.yml
+
+  radiation-m1:
+    needs: scattering
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+        hdf5: [enabled, disabled]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/OS_setup
+        with:
+          compiler: intel
+      - uses: ./.github/actions/run_m1
+        with:
+          compiler: intel
+          hdf5: ${{ matrix.hdf5 }}
+
   ET-Legacy:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -35,6 +65,7 @@ jobs:
 #          compiler: 'intel'
 
   c2p-routines:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -67,6 +98,7 @@ jobs:
 #          compiler: 'intel'
 
   c2p-failure:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -92,6 +124,7 @@ jobs:
           compiler: 'intel'
 
   tabulated-eos:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -118,6 +151,7 @@ jobs:
 #          compiler: 'intel'
 
   piecewise-polytrope-eos:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -142,6 +176,7 @@ jobs:
 #          compiler: 'intel'
 
   grhayl-core:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -169,6 +204,7 @@ jobs:
 #          compiler: 'intel'
 
   flux:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -204,6 +240,7 @@ jobs:
 #          compiler: 'intel'
 
   reconstruction:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -234,6 +271,7 @@ jobs:
           compiler: 'intel'
 
   neutrinos:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -276,6 +314,7 @@ jobs:
 #          compiler: 'intel'
 
   con-to-prim-tabulated:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -331,6 +370,7 @@ jobs:
 #          compiler: 'intel'
 
   code-failure:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -367,6 +407,7 @@ jobs:
 #          compiler: 'intel'
 
   induction-interpolators:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:
@@ -404,6 +445,7 @@ jobs:
 #          compiler: 'intel'
 
   induction-flux:
+    needs: scattering
     strategy:
       fail-fast: false
       matrix:

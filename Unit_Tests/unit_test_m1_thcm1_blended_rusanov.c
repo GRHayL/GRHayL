@@ -1713,6 +1713,72 @@ static void check_cone_interpolation_range(const ghl_m1_parameters *params) {
   check_close(theta, 0.5, "overflowing energy difference cone crossing");
 }
 
+static void check_proper_spacing_transport(const ghl_m1_parameters *params) {
+  const double stencil[4][5] = { { 1.0, 1.0, 0.0, 0.0, 0.0 },
+                                 { 1.0, 1.0, 0.0, 0.0, 0.0 },
+                                 { 1.0, 2.0, 0.0, 0.0, 0.0 },
+                                 { 1.0, 2.0, 0.0, 0.0, 0.0 } };
+  /* Rest-frame radiation has zero energy flux and mixed pressure E/3. */
+  const double left[5] = { 0.0, 0.0, 1.0 / 3.0, 0.0, 0.0 };
+  const double right[5] = { 0.0, 0.0, 2.0 / 3.0, 0.0, 0.0 };
+  const double coordinate_scales[] = { 1.0, 2.0 };
+  for(size_t n = 0; n < sizeof(coordinate_scales) / sizeof(coordinate_scales[0]); ++n) {
+    const double scale = coordinate_scales[n];
+    ghl_metric_quantities metric;
+    ghl_initialize_metric(
+          1.0, 0.0, 0.0, 0.0, 1.0 / (scale * scale), 0.0, 0.0, 1.0, 0.0, 1.0, &metric);
+    double delta_l;
+    if(ghl_m1_compute_face_normal_delta_l(&metric, ghl_m1_dirn0, scale, &delta_l)
+       != ghl_success) {
+      fail_test("proper spacing calculation failed on rescaled flat mesh");
+    }
+    double flux[5];
+    ghl_m1_four_point_transport_diagnostics diagnostics;
+    if(ghl_m1_compute_neutrino_four_point_transport_flux_with_proper_spacing(
+             params, &metric, stencil, left, right, scale, scale, 2.0, delta_l, flux,
+             &diagnostics)
+             != ghl_success
+       || diagnostics.opacity_suppression != 0.5 || flux[1] != -0.25) {
+      fail_test("proper-spacing pointwise energy flux depends on coordinate scale");
+    }
+
+    double paired[5], anchor[5];
+    if(ghl_m1_compute_neutrino_four_point_transport_flux_pair_with_proper_spacing(
+             params, &metric, stencil, left, right, scale, scale, 2.0, delta_l, paired,
+             anchor, &diagnostics)
+             != ghl_success
+       || diagnostics.opacity_suppression != 0.5 || paired[1] != flux[1]
+       || anchor[1] != -0.5) {
+      fail_test("incorrect pointwise paired flux on rescaled flat mesh");
+    }
+    double weighted_stencil[4][5], weighted_left[5], weighted_right[5];
+    for(int component = 0; component < 5; ++component) {
+      weighted_left[component] = left[component] * metric.sqrt_detgamma;
+      weighted_right[component] = right[component] * metric.sqrt_detgamma;
+      for(int cell = 0; cell < 4; ++cell) {
+        weighted_stencil[cell][component]
+              = stencil[cell][component] * metric.sqrt_detgamma;
+      }
+    }
+    if(ghl_m1_compute_neutrino_four_point_volume_weighted_transport_flux_with_proper_spacing(
+             params, weighted_stencil, weighted_left, weighted_right, scale, scale, 2.0,
+             delta_l, flux, &diagnostics)
+             != ghl_success
+       || diagnostics.opacity_suppression != 0.5 || flux[1] != -0.25) {
+      fail_test(
+            "proper-spacing volume-weighted energy flux depends on coordinate scale");
+    }
+    if(ghl_m1_compute_neutrino_four_point_volume_weighted_transport_flux_pair_with_proper_spacing(
+             params, weighted_stencil, weighted_left, weighted_right, scale, scale, 2.0,
+             delta_l, paired, anchor, &diagnostics)
+             != ghl_success
+       || diagnostics.opacity_suppression != 0.5 || paired[1] != flux[1]
+       || anchor[1] != -0.5) {
+      fail_test("incorrect volume-weighted paired flux on rescaled flat mesh");
+    }
+  }
+}
+
 int main(int argc, char **argv) {
   const char *fixture_dir = NULL;
   if(argc == 3 && strcmp(argv[1], "--fixture-dir") == 0 && argv[2][0] != '\0') {
@@ -1728,6 +1794,7 @@ int main(int argc, char **argv) {
     fail_test("M1 initialization failed");
   }
 
+  check_proper_spacing_transport(&params);
   check_cone_interpolation_range(&params);
 
   double phi = NAN;

@@ -11,11 +11,7 @@ extern "C" {
  * @ingroup recon_internal
  * @brief Integer constants for indexing stencil arrays
  */
-enum reconstruction_stencil {
-  MINUS2, MINUS1,
-  PLUS_0, PLUS_1,
-  PLUS_2
-};
+enum reconstruction_stencil { MINUS2, MINUS1, PLUS_0, PLUS_1, PLUS_2 };
 
 // PPM functions
 void ghl_ppm_reconstruction(
@@ -67,28 +63,19 @@ void ghl_steepen_var(
       double *restrict rhor,
       double *restrict rhol);
 
-double ghl_slope_limit(
-      const double dU,
-      const double dUp1);
+double ghl_slope_limit(const double dU, const double dUp1);
 
 // PLM functions
-double ghl_minmod(
-      const double a,
-      const double b);
+double ghl_minmod(const double a, const double b);
 
-double ghl_maxmod(
-      const double a,
-      const double b);
+double ghl_maxmod(const double a, const double b);
 
 void ghl_minmod_reconstruction(
       const double U[4],
       double *restrict Ur,
       double *restrict Ul);
 
-void ghl_mc_reconstruction(
-      const double U[4],
-      double *restrict Ur,
-      double *restrict Ul);
+void ghl_mc_reconstruction(const double U[4], double *restrict Ur, double *restrict Ul);
 
 void ghl_superbee_reconstruction(
       const double U[4],

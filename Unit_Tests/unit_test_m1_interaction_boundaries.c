@@ -761,6 +761,8 @@ static void check_moment_interfaces(
                 == ghl_error_m1_invalid_state
           && ratio == -1.0);
   }
+  ghl_m1_parameters legacy = *params;
+  legacy.comoving_minerbo = false;
   // E^2 fits for both beams. Their comoving flux norm or squared energy
   // leaves range during the root solve. Restarting in units of E must
   // reproduce the unit-energy root and pressure.
@@ -776,9 +778,9 @@ static void check_moment_interfaces(
           = { .E = energy, .F = { beams[b].flux_factor * energy } };
     ghl_m1_closure ordinary, large;
     ghl_abort_if_error(ghl_m1_compute_closure_with_primitives(
-          params, metric, &moving, &unit_beam, &ordinary));
+          &legacy, metric, &moving, &unit_beam, &ordinary));
     ghl_abort_if_error(ghl_m1_compute_closure_with_primitives(
-          params, metric, &moving, &large_beam, &large));
+          &legacy, metric, &moving, &large_beam, &large));
     CHECK(ordinary.solve_status == ghl_m1_closure_solve_converged);
     CHECK(large.solve_status == ordinary.solve_status);
     CHECK(fabs(large.xi - ordinary.xi) < 128. * DBL_EPSILON);
@@ -794,7 +796,7 @@ static void check_moment_interfaces(
   ghl_m1_rad_state tail = { .E = 1.0, .F = { 0.4, 1.e-161, 1.e-161 } };
   ghl_m1_closure_decomposition_diagnostic unit;
   ghl_abort_if_error(ghl_m1_compute_closure_decomposition_diagnostic(
-        params, metric, prims, &tail, &unit));
+        &legacy, metric, prims, &tail, &unit));
   CHECK(unit.Pthin_DD[1][2] == unit.Pthin_DD[2][1] && unit.Pthin_DD[1][2] > 0.0);
 
   // The three diagonal terms can overflow when summed before division.
@@ -802,7 +804,7 @@ static void check_moment_interfaces(
   ghl_m1_rad_state extreme = { .E = DBL_MAX, .F = { 0.4 * DBL_MAX, 0., 0. } };
   ghl_m1_closure_decomposition_diagnostic large;
   const ghl_error_codes_t trace_status = ghl_m1_compute_closure_decomposition_diagnostic(
-        params, metric, prims, &extreme, &large);
+        &legacy, metric, prims, &extreme, &large);
   if(trace_status == ghl_success) {
     CHECK(isfinite(large.Pthick_trace_over_3));
     CHECK(fabs(large.Pthick_trace_over_3 / extreme.E - unit.Pthick_trace_over_3)
@@ -951,19 +953,21 @@ static void check_spectral_source_updates(
   // The moving zero-flux state selects a fallback pressure tensor even
   // with a vanishing collision source. Check all Cartesian directions.
   ghl_m1_neutrino_source_options policy = opts;
+  ghl_m1_parameters legacy = *m1;
+  legacy.comoving_minerbo = false;
   policy.thermalized_number_threshold = -1.0;
   for(int axis = 0; axis < 3; ++axis) {
     ghl_primitive_quantities moving = { .u0 = 1.0 / sqrt(0.96) };
     moving.vU[axis] = .2;
     policy.allow_closure_fallback = true;
     ghl_abort_if_error(ghl_m1_solve_neutrino_source_update(
-          &policy, m1, nu, metric, &moving, &rates, &state, &state, 0.1, 1.0, &out,
+          &policy, &legacy, nu, metric, &moving, &rates, &state, &state, 0.1, 1.0, &out,
           &exchange, &dispatch, &diag));
     CHECK(dispatch.closure_fallback_used);
     policy.allow_closure_fallback = false;
     CHECK(ghl_m1_solve_neutrino_source_update(
-                &policy, m1, nu, metric, &moving, &rates, &state, &state, 0.1, 1.0, &out,
-                &exchange, &dispatch, &diag)
+                &policy, &legacy, nu, metric, &moving, &rates, &state, &state, 0.1, 1.0,
+                &out, &exchange, &dispatch, &diag)
           == ghl_error_m1_implicit_solve_failure);
     CHECK(dispatch.closure_fallback_used && out.N == state.N && out.E == state.E);
     CHECK(!memcmp(out.F, state.F, sizeof out.F) && exchange.dE_rad == 0.0);

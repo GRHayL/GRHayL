@@ -77,28 +77,11 @@ typedef struct roots_params {
  * @param[in,out] a first number
  * @param[in,out] b second number
  */
-static inline void
-swap(
-    double *restrict a,
-    double *restrict b) {
+static inline void swap(double *restrict a, double *restrict b) {
 
   const double c = *a;
   *a = *b;
   *b = c;
-}
-
-/**
- * @ingroup c2p_internal
- * @brief Returns the sign of a double
- *
- * @param[in] x value
- *
- * @returns +1 if x > 0, -1 if x < 0, and 0 if x == 0
- */
-static inline int
-sign(const double x) {
-
-  return (x>0) - (x<0);
 }
 
 /*

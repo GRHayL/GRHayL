@@ -1,6 +1,42 @@
 #ifndef GHL_M1_NEUTRINO_PAIR_EXTINCTION_H_
 #define GHL_M1_NEUTRINO_PAIR_EXTINCTION_H_
 #include "ghl_m1_neutrino_implicit.h"
+#include "ghl_pair_forward_blocking.h"
+
+/* Approximate each occupation at the mean energy of a bremsstrahlung
+ * neutrino, diluted by its trial comoving number relative to LTE. */
+static inline void ghl_m1_block_brems(
+      const ghl_m1_neutrino_current current[2],
+      const ghl_m1_neutrino_rates rates[2],
+      ghl_m1_neutrino_rates corrected[2]) {
+  const double a = NRPyLeakage_Brems_C2 / NRPyLeakage_Brems_C1;
+  const int br = ghl_m1_neutrino_pair_process_bremsstrahlung;
+  double log_vacancy = 0;
+  for(int s = 0; s < 2; ++s) {
+    const double dilution = ghl_pair_dilution(current[s].n_com, rates[s].n_eq);
+    log_vacancy += ghl_pair_log_vacancy(rates[s].spectral.eta - a, dilution, 0);
+  }
+  const double vacancy = exp(log_vacancy);
+  for(int s = 0; s < 2; ++s) {
+    if(!rates[0].log_annihilation.active) {
+      corrected[s] = rates[s];
+    }
+    const double n = rates[s].eta_N_pair[br], e = rates[s].eta_E_pair[br];
+    corrected[s].eta_N_pair[br]
+          = isnormal(vacancy) || n == 0 ? n * vacancy : exp(log(n) + log_vacancy);
+    corrected[s].eta_E_pair[br]
+          = isnormal(vacancy) || e == 0 ? e * vacancy : exp(log(e) + log_vacancy);
+  }
+}
+
+static inline ghl_scaled_positive
+ghl_m1_inverse_number(const ghl_m1_neutrino_rates *rates) {
+  ghl_scaled_positive n = ghl_scaled_positive_from_double(rates->inverse_number);
+  if(rates->scaled_inverse) {
+    n.exponent -= DBL_MAX_EXP;
+  }
+  return n;
+}
 
 /*
  * A dilute coefficient already includes the two equilibrium denominators.
@@ -38,6 +74,7 @@ static inline ghl_error_codes_t ghl_m1_pair_extinction_arithmetic(
 
 static inline void ghl_m1_pair_zero_fields(ghl_m1_neutrino_rates *restrict rates) {
   rates->log_annihilation.active = false;
+  rates->block_brems = rates->inverse_annihilation = rates->scaled_inverse = false;
   rates->inverse_number = rates->inverse_energy = 0.0;
   for(int process = 0; process < ghl_m1_neutrino_pair_process_count; ++process) {
     rates->eta_N_pair[process] = 0.0;

@@ -1,41 +1,41 @@
 #include "ghl_unit_tests.h"
 
-//#define GENERATE_ASCII_DATA
+// #define GENERATE_ASCII_DATA
 #define Y_E 0
 #define EPS 1
 
 static int rhs_call_count;
 
-static inline
-void
-ghl_pert_test_fail_computed_values(
-    FILE *fp_unperturbed,
-    FILE *fp_perturbed,
-    const double t,
-    const double Y_e,
-    const double eps,
-    const double T ) {
+static inline void ghl_pert_test_fail_computed_values(
+      FILE *fp_unperturbed,
+      FILE *fp_perturbed,
+      const double t,
+      const double Y_e,
+      const double eps,
+      const double T) {
 
   double t_unperturbed, Y_e_unperturbed, eps_unperturbed, T_unperturbed;
   double t_perturbed, Y_e_perturbed, eps_perturbed, T_perturbed;
 
   // Read time, Y_e, eps, temperature from first file
   int err = 0;
-  err += fread(&t_unperturbed  , sizeof(double), 1, fp_unperturbed);
+  err += fread(&t_unperturbed, sizeof(double), 1, fp_unperturbed);
   err += fread(&Y_e_unperturbed, sizeof(double), 1, fp_unperturbed);
   err += fread(&eps_unperturbed, sizeof(double), 1, fp_unperturbed);
-  err += fread(&T_unperturbed  , sizeof(double), 1, fp_unperturbed);
-  if( err != 4 )
+  err += fread(&T_unperturbed, sizeof(double), 1, fp_unperturbed);
+  if(err != 4) {
     ghl_error("Failed to read unperturbed data from file\n");
+  }
 
   // Read time, Y_e, eps, temperature from second file
   err = 0;
-  err += fread(&t_perturbed  , sizeof(double), 1, fp_perturbed);
+  err += fread(&t_perturbed, sizeof(double), 1, fp_perturbed);
   err += fread(&Y_e_perturbed, sizeof(double), 1, fp_perturbed);
   err += fread(&eps_perturbed, sizeof(double), 1, fp_perturbed);
-  err += fread(&T_perturbed  , sizeof(double), 1, fp_perturbed);
-  if( err != 4 )
+  err += fread(&T_perturbed, sizeof(double), 1, fp_perturbed);
+  if(err != 4) {
     ghl_error("Failed to read perturbed data from file\n");
+  }
 
   // Perform validation
   if(ghl_pert_test_fail(t_unperturbed, t, t_perturbed)) {
@@ -71,19 +71,19 @@ rhs(const ghl_eos_parameters *restrict eos,
     const double eps,
     const double T,
     double *restrict rhs_gfs) {
-  ghl_neutrino_optical_depths tau = {{0,0},{0,0},{0,0}};
+  ghl_neutrino_optical_depths tau = { { 0, 0 }, { 0, 0 }, { 0, 0 } };
   ghl_neutrino_opacities kappa;
   double R_source, Q_source;
   rhs_call_count++;
-  const ghl_error_codes_t error =
-    NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms(eos, rho, Y_e, T,
-                                                                  &tau, &kappa, &R_source, &Q_source);
+  const ghl_error_codes_t error
+        = NRPyLeakage_compute_neutrino_opacities_and_GRMHD_source_terms(
+              eos, rho, Y_e, T, &tau, &kappa, &R_source, &Q_source);
   if(error != ghl_success) {
     return error;
   }
 
-  rhs_gfs[Y_E] = R_source/rho;
-  rhs_gfs[EPS] = Q_source/rho;
+  rhs_gfs[Y_E] = R_source / rho;
+  rhs_gfs[EPS] = Q_source / rho;
   return ghl_success;
 }
 
@@ -102,7 +102,8 @@ static inline ghl_error_codes_t rk4_step_ode(
   // k4 = dt rhs(y(t)+k3)
   //
   // y(t+dt) = y(t) + (1/6)( k1 + 2(k2 + k3) + k4 )
-  double Y_e, eps, k1[2]={0,0}, k2[2]={0,0}, k3[2]={0,0}, k4[2]={0,0};
+  double Y_e, eps, k1[2] = { 0, 0 }, k2[2] = { 0, 0 }, k3[2] = { 0, 0 },
+                   k4[2] = { 0, 0 };
 
   // RK4 - substep 1
   *T = eos->T_max;
@@ -119,8 +120,8 @@ static inline ghl_error_codes_t rk4_step_ode(
 
   // RK4 - substep 2;
   *T = eos->T_max;
-  Y_e = gfs[Y_E] + 0.5*dt*k1[Y_E];
-  eps = gfs[EPS] + 0.5*dt*k1[EPS];
+  Y_e = gfs[Y_E] + 0.5 * dt * k1[Y_E];
+  eps = gfs[EPS] + 0.5 * dt * k1[EPS];
   error = ghl_tabulated_compute_T_from_eps(eos, rho, Y_e, eps, T);
   if(error != ghl_success) {
     return error;
@@ -132,8 +133,8 @@ static inline ghl_error_codes_t rk4_step_ode(
 
   // RK4 - substep 3;
   *T = eos->T_max;
-  Y_e = gfs[Y_E] + 0.5*dt*k2[Y_E];
-  eps = gfs[EPS] + 0.5*dt*k2[EPS];
+  Y_e = gfs[Y_E] + 0.5 * dt * k2[Y_E];
+  eps = gfs[EPS] + 0.5 * dt * k2[EPS];
   error = ghl_tabulated_compute_T_from_eps(eos, rho, Y_e, eps, T);
   if(error != ghl_success) {
     return error;
@@ -145,8 +146,8 @@ static inline ghl_error_codes_t rk4_step_ode(
 
   // RK4 - substep 4;
   *T = eos->T_max;
-  Y_e = gfs[Y_E] + dt*k3[Y_E];
-  eps = gfs[EPS] + dt*k3[EPS];
+  Y_e = gfs[Y_E] + dt * k3[Y_E];
+  eps = gfs[EPS] + dt * k3[EPS];
   error = ghl_tabulated_compute_T_from_eps(eos, rho, Y_e, eps, T);
   if(error != ghl_success) {
     return error;
@@ -157,8 +158,9 @@ static inline ghl_error_codes_t rk4_step_ode(
   }
 
   // RK4 - update step
-  for(int i=0;i<2;i++)
-    gfs[i] += (dt/6.0)*( k1[i] + 2.0*( k2[i] + k3[i] ) + k4[i] );
+  for(int i = 0; i < 2; i++) {
+    gfs[i] += (dt / 6.0) * (k1[i] + 2.0 * (k2[i] + k3[i]) + k4[i]);
+  }
   return ghl_success;
 }
 
@@ -214,19 +216,20 @@ static ghl_error_codes_t generate_one_fixture(
   return ghl_success;
 }
 
-void
-generate_test_data(const ghl_eos_parameters *restrict eos) {
+void generate_test_data(const ghl_eos_parameters *restrict eos) {
 
-  const double t_final = 0.5*NRPyLeakage_units_cgs_to_geom_T;
-  const double dt      = 0.001*NRPyLeakage_units_cgs_to_geom_T;
-  const int n_steps    = (int)(t_final/dt+0.5);
+  const double t_final = 0.5 * NRPyLeakage_units_cgs_to_geom_T;
+  const double dt = 0.001 * NRPyLeakage_units_cgs_to_geom_T;
+  const int n_steps = (int)(t_final / dt + 0.5);
 
-  for(int perturb=0;perturb<=1;perturb++) {
+  for(int perturb = 0; perturb <= 1; perturb++) {
     char filename[64];
-    if( perturb )
+    if(perturb) {
       sprintf(filename, "nrpyleakage_optically_thin_gas_perturbed.bin");
-    else
+    }
+    else {
       sprintf(filename, "nrpyleakage_optically_thin_gas_unperturbed.bin");
+    }
 
     ghl_abort_if_error(
           generate_one_fixture(eos, perturb, filename, t_final, dt, n_steps));
@@ -314,19 +317,20 @@ static void check_lookup_failures(const ghl_eos_parameters *restrict eos) {
   }
 }
 
-void
-run_unit_test(const ghl_eos_parameters *restrict eos) {
+void run_unit_test(const ghl_eos_parameters *restrict eos) {
   check_lookup_failures(eos);
   int n1, n2;
 
-  FILE *fp_unpert = fopen_with_check("nrpyleakage_optically_thin_gas_unperturbed.bin", "rb");
-  FILE *fp_pert   = fopen_with_check("nrpyleakage_optically_thin_gas_perturbed.bin", "rb");
+  FILE *fp_unpert
+        = fopen_with_check("nrpyleakage_optically_thin_gas_unperturbed.bin", "rb");
+  FILE *fp_pert = fopen_with_check("nrpyleakage_optically_thin_gas_perturbed.bin", "rb");
 
   int err = 0;
   err += fread(&n1, sizeof(int), 1, fp_unpert);
-  err += fread(&n2, sizeof(int), 1, fp_pert  );
+  err += fread(&n2, sizeof(int), 1, fp_pert);
   if(err != 2 || n1 != 500 || n2 != 500) {
-    fclose(fp_unpert); fclose(fp_pert);
+    fclose(fp_unpert);
+    fclose(fp_pert);
     ghl_error(
           "Invalid nrpyleakage_optically_thin_gas_{unperturbed,perturbed}.bin length "
           "(err: %d, n1: %d, n2: %d; expected 500)\n",
@@ -335,19 +339,20 @@ run_unit_test(const ghl_eos_parameters *restrict eos) {
 
   const int n_steps = n1;
   double dt, t_final, initial_rho, initial_T, gfs[2];
-  err  = 0;
-  err += fread(&dt         , sizeof(double), 1, fp_unpert);
-  err += fread(&t_final    , sizeof(double), 1, fp_unpert);
+  err = 0;
+  err += fread(&dt, sizeof(double), 1, fp_unpert);
+  err += fread(&t_final, sizeof(double), 1, fp_unpert);
   err += fread(&initial_rho, sizeof(double), 1, fp_unpert);
-  err += fread(&initial_T  , sizeof(double), 1, fp_unpert);
-  err += fread(&gfs[Y_E]   , sizeof(double), 1, fp_unpert);
-  err += fread(&gfs[EPS]   , sizeof(double), 1, fp_unpert);
-  if( err != 6 ) {
-    fclose(fp_unpert); fclose(fp_pert);
+  err += fread(&initial_T, sizeof(double), 1, fp_unpert);
+  err += fread(&gfs[Y_E], sizeof(double), 1, fp_unpert);
+  err += fread(&gfs[EPS], sizeof(double), 1, fp_unpert);
+  if(err != 6) {
+    fclose(fp_unpert);
+    fclose(fp_pert);
     ghl_error("Failed to read initial data from unperturbed data file\n");
   }
   double t = 0.0;
-  for(int n=0;n<n_steps;n++) {
+  for(int n = 0; n < n_steps; n++) {
     double T;
     ghl_abort_if_error(rk4_step_ode(eos, dt, initial_rho, gfs, &T));
     t += dt;

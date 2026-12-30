@@ -2,16 +2,8 @@
 #include "ghl_m1.h"
 #include "ghl_m1_neutrino_spectral_solve.h"
 
-/*
- * Local homogeneous source solve for one neutrino species. It solves
- * E/F_i first, derives the endpoint Gamma_N from the fresh shared current,
- * applies the selected endpoint-number policy, and constructs one signed
- * charged-current exchange packet in temporary storage.
- *
- * The solve follows the shared Newton/line-search/substep pattern but uses
- * frozen rates and primitives instead of Con2Prim or opacity callbacks. After
- * required pointers are validated, a failure leaves state_in and a zero packet
- * as outputs. Never return a partial source update after exhausting retries.
+/* Solve E and F_i with frozen primitives and rates. Use the endpoint
+ * number current to advance N and compute charged-current lepton exchange.
  */
 
 static ghl_error_codes_t ghl_m1_neutrino_publish_hard_failure(
@@ -30,6 +22,88 @@ bool ghl_m1_scaled_positive_from_double(
   }
   *scaled = ghl_scaled_positive_from_double(value);
   return true;
+}
+
+// Isotropic interactions preserve the sign of the flux transverse to the flow.
+static bool transverse_flux_reverses(
+      const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims,
+      const double initial_flux[3],
+      const double trial_flux[3]) {
+  double velocity[3], velocity_cov[3];
+  for(int i = 0; i < 3; ++i) {
+    velocity[i] = prims->vU[i] + metric->betaU[i];
+  }
+  ghl_raise_lower_vector_3D(metric->gammaDD, velocity, velocity_cov);
+
+  // Use the largest component so the velocity ratio has magnitude at most one.
+  int axis = 0;
+  for(int i = 1; i < 3; ++i) {
+    if(fabs(velocity_cov[i]) > fabs(velocity_cov[axis])) {
+      axis = i;
+    }
+  }
+  if(velocity_cov[axis] == 0.0) {
+    return false;
+  }
+
+  for(int i = 0; i < 3; ++i) {
+    if(i == axis) {
+      continue;
+    }
+    const double ratio = velocity_cov[i] / velocity_cov[axis];
+    const double before = fma(-ratio, initial_flux[axis], initial_flux[i]);
+    const double after = fma(-ratio, trial_flux[axis], trial_flux[i]);
+    if(signbit(before) != signbit(after)) {
+      // Ignore sign changes within the roundoff of the projection.
+      const double initial_scale
+            = fmax(fabs(initial_flux[i]), fabs(ratio * initial_flux[axis]));
+      const double trial_scale
+            = fmax(fabs(trial_flux[i]), fabs(ratio * trial_flux[axis]));
+      if(fabs(before) > 32 * DBL_EPSILON * initial_scale
+         && fabs(after) > 32 * DBL_EPSILON * trial_scale) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+ghl_error_codes_t ghl_m1_neutrino_thin_trial(
+      const ghl_m1_parameters *params,
+      const ghl_metric_quantities *metric,
+      const ghl_primitive_quantities *prims,
+      const ghl_m1_sources *sources,
+      double dt_alpha,
+      ghl_m1_neutrino_state *candidate,
+      bool *retry) {
+  *retry = false;
+  const double initial_energy = candidate->E;
+  const double initial_flux[3] = { candidate->F[0], candidate->F[1], candidate->F[2] };
+  candidate->E += dt_alpha * sources->S_E;
+  for(int i = 0; i < 3; ++i) {
+    candidate->F[i] += dt_alpha * sources->S[i];
+  }
+  if(!isfinite(candidate->E) || !isfinite(candidate->F[0]) || !isfinite(candidate->F[1])
+     || !isfinite(candidate->F[2])) {
+    return ghl_error_m1_invalid_state;
+  }
+  if(prims->vU[0] != -metric->betaU[0] || prims->vU[1] != -metric->betaU[1]
+     || prims->vU[2] != -metric->betaU[2]) {
+    // The fluid boost can make the explicit step unstable at subunit transport depth.
+    // Check the trial before a floor or flux repair can hide the overshoot.
+    const ghl_m1_rad_state rad = ghl_m1_neutrino_project_rad_state(candidate);
+    const ghl_error_codes_t err
+          = ghl_m1_validate_realizability_state(params, metric, &rad, 64.0, NULL);
+    if(err != ghl_success && err != ghl_error_m1_invalid_state) {
+      return err;
+    }
+    *retry = err != ghl_success || (initial_energy > 0.0 && candidate->E == 0.0);
+    if(!*retry) {
+      *retry = transverse_flux_reverses(metric, prims, initial_flux, candidate->F);
+    }
+  }
+  return ghl_success;
 }
 
 ghl_error_codes_t ghl_m1_try_neutrino_explicit_thin_update_with_diagnostics(
@@ -83,10 +157,8 @@ ghl_error_codes_t ghl_m1_try_neutrino_explicit_thin_update_with_diagnostics(
     return ghl_success;
   }
 
-  // This is the two-inequality four-point reference branch selector. A thick packet is a
-  // successful non-selection so the validation host can retain its implicit
-  // source solve without changing the default GRHayL algorithm.
-  if(!(dt_alpha * rates->kappa_a_E < 1.0) || !(dt_alpha * rates->kappa_s < 1.0)) {
+  // Use the implicit solve when the transport optical depth reaches unity.
+  if(!(dt_alpha * rates->kappa_tr < 1.0)) {
     return ghl_success;
   }
   *thin_inequalities_hold = 1;
@@ -109,9 +181,14 @@ ghl_error_codes_t ghl_m1_try_neutrino_explicit_thin_update_with_diagnostics(
   }
 
   ghl_m1_neutrino_state candidate = *state_in;
-  candidate.E += dt_alpha * EF_sources.S_E;
-  for(int direction = 0; direction < 3; ++direction) {
-    candidate.F[direction] += dt_alpha * EF_sources.S[direction];
+  bool retry;
+  error = ghl_m1_neutrino_thin_trial(
+        m1_params, metric, prims, &EF_sources, dt_alpha, &candidate, &retry);
+  if(retry) {
+    *thin_inequalities_hold = 0;
+  }
+  if(error != ghl_success || retry) {
+    return error;
   }
 
   /*
@@ -606,12 +683,14 @@ ghl_error_codes_t ghl_m1_neutrino_attempt_EF_newton_step_with_predictor(
      || metric->sqrt_detgamma <= 0.0) {
     return ghl_error_m1_invalid_metric;
   }
-  const ghl_m1_neutrino_implicit_context context = { .m1_params = m1_params,
-                                                     .metric = metric,
-                                                     .prims_frozen = prims_frozen,
-                                                     .rates = rates,
-                                                     .use_analytic_jacobian = true,
-                                                     .pair_emission = pair_emission };
+  const ghl_m1_neutrino_implicit_context context
+        = { .m1_params = m1_params,
+            .metric = metric,
+            .prims_frozen = prims_frozen,
+            .rates = rates,
+            .use_analytic_jacobian
+            = !pair_emission || pair_emission->tiny_extinction.mantissa == 0.0,
+            .pair_emission = pair_emission };
   // The candidate goes through the original checked nonlinear solve.
   // Projection or failure retries the original starting point.
   if(U_predictor != NULL) {

@@ -1414,7 +1414,8 @@ static void check_strongly_blocked_channel_limit(void) {
         ratio_tolerance * 6.60463190730837778e3);
 }
 
-/* Separate tests check the angular dependence, rate provider and source for pointlike alpha particles. */
+/* Separate tests check the angular dependence, rate provider and source for pointlike
+ * alpha particles. */
 static void check_point_alpha_state(double rho, double reference) {
   const double Xn = .3, Xp = .2;
   ghl_nrpyleakage_medium m = { .use_coherent_scattering = true,

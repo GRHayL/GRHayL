@@ -38,6 +38,9 @@ extern "C" {
  * @ref ghl_calculate_characteristic_speed_dirn0,
  * @ref ghl_calculate_characteristic_speed_dirn1, and
  * @ref ghl_calculate_characteristic_speed_dirn2.
+ * The fluxes divide by the product of c1_min + c1_max and c2_min + c2_max. Speeds
+ * from these routines keep each sum at or above 1e-100. Speeds from other sources
+ * must also be large enough that this product does not underflow.
  */
 typedef struct ghl_HLL_vars {
   double B1r;    /**< Value of B1 on the right side */
@@ -49,13 +52,17 @@ typedef struct ghl_HLL_vars {
   double c2_min; /**< Minimal characteristic speed in direction 2 */
   double c2_max; /**< Maximal characteristic speed in direction 2 */
   double v1rr;   /**< Value of v1 on the right side of both reconstructions */
-  double v1rl;   /**< Value of v1 on the right (left) side of the first (second) reconstruction */
-  double v1lr;   /**< Value of v1 on the left (right) side of the first (second) reconstruction */
-  double v1ll;   /**< Value of v1 on the left side of both reconstructions */
-  double v2rr;   /**< Value of v2 on the right side of both reconstructions */
-  double v2rl;   /**< Value of v2 on the right (left) side of the first (second) reconstruction */
-  double v2lr;   /**< Value of v2 on the left (right) side of the first (second) reconstruction */
-  double v2ll;   /**< Value of v2 on the left side of both reconstructions */
+  double
+        v1rl; /**< Value of v1 on the right (left) side of the first (second) reconstruction */
+  double
+        v1lr; /**< Value of v1 on the left (right) side of the first (second) reconstruction */
+  double v1ll; /**< Value of v1 on the left side of both reconstructions */
+  double v2rr; /**< Value of v2 on the right side of both reconstructions */
+  double
+        v2rl; /**< Value of v2 on the right (left) side of the first (second) reconstruction */
+  double
+        v2lr; /**< Value of v2 on the left (right) side of the first (second) reconstruction */
+  double v2ll; /**< Value of v2 on the left side of both reconstructions */
 } ghl_HLL_vars;
 
 /**
@@ -80,12 +87,9 @@ typedef struct ghl_induction_interp_vars {
 
 //------------------ Functions ---------------------
 
-double ghl_HLL_flux_with_B(
-      const double psi6,
-      const ghl_HLL_vars *restrict vars);
+double ghl_HLL_flux_with_B(const double psi6, const ghl_HLL_vars *restrict vars);
 
-double ghl_HLL_flux_with_Btilde(
-      const ghl_HLL_vars *restrict vars);
+double ghl_HLL_flux_with_Btilde(const ghl_HLL_vars *restrict vars);
 
 void ghl_interpolate_with_cell_centered_ADM(
       const ghl_metric_quantities metric_stencil[2][2][2],

@@ -16,6 +16,7 @@
 static bool check_observer_contract;
 typedef struct {
   int completed;
+  int backtracks;
   ghl_error_codes_t result;
 } completion_record;
 
@@ -27,12 +28,12 @@ static void check_completion_event(
       const double residual[4],
       const ghl_m1_newton_diagnostics *diagnostics) {
   (void)residual;
-  (void)diagnostics;
   completion_record *record = context;
   M1_TEST_REQUIRE(U != NULL, "observer lost current iterate", 780);
   if(stage == ghl_m1_solver_stage_completed_solve) {
     record->completed++;
     record->result = status;
+    record->backtracks = diagnostics == NULL ? 0 : diagnostics->backtracks;
   }
 }
 
@@ -107,16 +108,6 @@ static void make_trigger_state(
   };
 }
 
-static void make_U(
-      const ghl_metric_quantities *restrict metric,
-      const ghl_m1_neutrino_state *restrict state,
-      double U[4]) {
-  U[0] = state->E * metric->sqrt_detgamma;
-  for(int direction = 0; direction < 3; ++direction) {
-    U[direction + 1] = state->F[direction] * metric->sqrt_detgamma;
-  }
-}
-
 static double coupled_fd_delta(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_metric_quantities *restrict metric,
@@ -139,7 +130,7 @@ static void compute_residual(
       const double U[4],
       double residual[4],
       const int case_index) {
-  const ghl_error_codes_t error = ghl_m1_neutrino_compute_implicit_residual(
+  const ghl_error_codes_t error = m1_test_implicit_residual(
         m1_params, nu_params, metric, prims, rates, state_in, dt, U, residual);
   M1_TEST_REQUIRE_ERROR(error, ghl_success, "implicit residual", case_index);
 }
@@ -156,7 +147,7 @@ static void compute_jacobian(
       const double residual[4],
       double jacobian[4][4],
       const int case_index) {
-  const ghl_error_codes_t error = ghl_m1_neutrino_compute_implicit_jacobian(
+  const ghl_error_codes_t error = m1_test_implicit_jacobian(
         m1_params, nu_params, metric, prims, rates, state_in, dt, U, residual, jacobian);
   M1_TEST_REQUIRE_ERROR(error, ghl_success, "implicit Jacobian", case_index);
 }
@@ -173,7 +164,7 @@ static void check_jacobian_against_independent_difference(
       const bool expect_one_sided,
       const int case_index) {
   double U_base[4];
-  make_U(metric, state_in, U_base);
+  m1_test_densitize(metric, state_in, U_base);
   const double U[4] = { U_base[0], U_base[1], U_base[2], U_base[3] };
   double residual_0[4];
   compute_residual(
@@ -193,7 +184,7 @@ static void check_jacobian_against_independent_difference(
   double U_perturbed[4] = { U[0], U[1], U[2], U[3] };
   U_perturbed[column] += delta;
   double residual_perturbed[4] = { 0.0, 0.0, 0.0, 0.0 };
-  ghl_error_codes_t error = ghl_m1_neutrino_compute_implicit_residual(
+  ghl_error_codes_t error = m1_test_implicit_residual(
         m1_params, nu_params, metric, prims, rates, state_in, dt, U_perturbed,
         residual_perturbed);
 
@@ -255,7 +246,7 @@ static void check_centered_full_fy_column(
       const ghl_m1_neutrino_rates *restrict rates,
       const ghl_m1_neutrino_state *restrict state_in) {
   double U_base[4];
-  make_U(metric, state_in, U_base);
+  m1_test_densitize(metric, state_in, U_base);
   const double U[4] = { U_base[0], U_base[1], U_base[2], U_base[3] };
   double residual_0[4];
   compute_residual(
@@ -314,7 +305,7 @@ static void check_full_zero_flux_columns(
       const ghl_m1_neutrino_state *restrict state_in,
       const double dt) {
   double U_base[4];
-  make_U(metric, state_in, U_base);
+  m1_test_densitize(metric, state_in, U_base);
   const double U[4] = { U_base[0], U_base[1], U_base[2], U_base[3] };
   double residual[4];
   compute_residual(
@@ -341,7 +332,7 @@ static void check_scaled_case(
       const double dt,
       const double reference_derivative) {
   double U_base[4];
-  make_U(metric, state_in, U_base);
+  m1_test_densitize(metric, state_in, U_base);
   const double U[4] = { U_base[0], U_base[1], U_base[2], U_base[3] };
   double residual[4];
   compute_residual(
@@ -363,7 +354,7 @@ static void check_validated_context_equivalence(
       const ghl_m1_neutrino_rates *restrict rates,
       const ghl_m1_neutrino_state *restrict state_in) {
   double U_base[4];
-  make_U(metric, state_in, U_base);
+  m1_test_densitize(metric, state_in, U_base);
   const double U[4] = { U_base[0], U_base[1], U_base[2], U_base[3] };
   double checked_residual[4];
   compute_residual(
@@ -420,7 +411,7 @@ static void check_invalid_fd_step_rejection(
       const ghl_m1_neutrino_rates *restrict rates,
       const ghl_m1_neutrino_state *restrict state_in) {
   double U[4];
-  make_U(metric, state_in, U);
+  m1_test_densitize(metric, state_in, U);
   double residual[4];
   compute_residual(
         m1_params, nu_params, metric, prims, rates, state_in, 0.5, U, residual, 380);
@@ -431,22 +422,18 @@ static void check_invalid_fd_step_rejection(
         ghl_m1_neutrino_compute_implicit_jacobian_with_base(
               m1_params, metric, prims, rates, 0.5, U, U, nonfinite_residual, jacobian),
         ghl_error_m1_invalid_state, "nonfinite reference residual", 381);
-  ghl_m1_parameters zero_step_params = *m1_params;
-  zero_step_params.fd_epsilon_rel = 0.0;
-  zero_step_params.fd_epsilon_abs = 0.0;
-  M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_compute_implicit_jacobian_with_base(
-              &zero_step_params, metric, prims, rates, 0.5, U, U, residual, jacobian),
-        ghl_error_m1_invalid_state, "zero finite-difference step", 380);
-
-  ghl_m1_parameters nonfinite_step_params = *m1_params;
-  nonfinite_step_params.fd_epsilon_rel = INFINITY;
-  nonfinite_step_params.fd_epsilon_abs = 0.0;
-  M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_compute_implicit_jacobian_with_base(
-              &nonfinite_step_params, metric, prims, rates, 0.5, U, U, residual,
-              jacobian),
-        ghl_error_m1_invalid_state, "nonfinite finite-difference step", 380);
+  const double steps[] = { 0., INFINITY };
+  ghl_m1_parameters trial = *m1_params;
+  trial.fd_epsilon_abs = 0.;
+  for(int i = 0; i < 2; ++i) {
+    trial.fd_epsilon_rel = steps[i];
+    M1_TEST_REQUIRE_ERROR(
+          ghl_m1_neutrino_compute_implicit_jacobian_with_base(
+                &trial, metric, prims, rates, 0.5, U, U, residual, jacobian),
+          ghl_error_m1_invalid_state,
+          i == 0 ? "zero finite-difference step" : "nonfinite finite-difference step",
+          380);
+  }
 
   ghl_metric_quantities overflow_metric = *metric;
   overflow_metric.lapse = 2.0;
@@ -456,18 +443,17 @@ static void check_invalid_fd_step_rejection(
         ghl_error_m1_invalid_state, "overflowing dt-lapse product", 380);
 
   ghl_metric_quantities invalid_volume_metric = *metric;
-  invalid_volume_metric.sqrt_detgamma = 0.0;
-  M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_compute_implicit_residual(
-              m1_params, nu_params, &invalid_volume_metric, prims, rates, state_in, 0.5,
-              U, residual),
-        ghl_error_m1_invalid_metric, "zero public residual volume", 380);
-  invalid_volume_metric.sqrt_detgamma = NAN;
-  M1_TEST_REQUIRE_ERROR(
-        ghl_m1_neutrino_compute_implicit_residual(
-              m1_params, nu_params, &invalid_volume_metric, prims, rates, state_in, 0.5,
-              U, residual),
-        ghl_error_m1_invalid_metric, "nonfinite public residual volume", 380);
+  const double volumes[] = { 0., NAN };
+  for(int i = 0; i < 2; ++i) {
+    invalid_volume_metric.sqrt_detgamma = volumes[i];
+    M1_TEST_REQUIRE_ERROR(
+          m1_test_implicit_residual(
+                m1_params, nu_params, &invalid_volume_metric, prims, rates, state_in,
+                0.5, U, residual),
+          ghl_error_m1_invalid_metric,
+          i == 0 ? "zero public residual volume" : "nonfinite public residual volume",
+          380);
+  }
 
   M1_TEST_REQUIRE_ERROR(
         ghl_m1_neutrino_compute_implicit_jacobian_with_base(
@@ -602,9 +588,9 @@ static void check_public_convergence(
         "solver reported a residual above its requested tolerance", 400);
 
   double U_base[4];
-  make_U(metric, state_in, U_base);
+  m1_test_densitize(metric, state_in, U_base);
   double U_final[4];
-  make_U(metric, &state_out, U_final);
+  m1_test_densitize(metric, &state_out, U_final);
   double residual[4];
   compute_residual(
         m1_params, nu_params, metric, prims, rates, state_in, 1.0, U_final, residual,
@@ -1367,6 +1353,16 @@ static void test_newton_retry_boundaries(
               m1_params, metric, &trial_callbacks, &post_projection_context, base_state,
               output, &diagnostics),
         ghl_error_m1_invalid_state, "Newton post-projection callback failure", 773);
+  M1_TEST_REQUIRE(
+        diagnostics.used_projection, "failed projected trial was not recorded", 773);
+  post_projection_context = rejected;
+  post_projection_context.projected = ghl_error_m1_invalid_state;
+  M1_TEST_REQUIRE_ERROR(
+        checked_newton(
+              m1_params, metric, &trial_callbacks, &post_projection_context, base_state,
+              output, NULL),
+        ghl_error_m1_invalid_state,
+        "post-projection callback failure without diagnostics", 773);
 
   trial_sequence post_projection_success_context = rejected;
   post_projection_success_context.projected = ghl_success;
@@ -2506,8 +2502,6 @@ static void test_neutrino_implicit_partial_branches(
         "zero equilibrium energy reported a consistent ratio", 803);
 }
 
-#include "m1_pair_range_tests.h"
-
 typedef struct {
   completion_record completion;
   int inadmissible_trials;
@@ -2625,7 +2619,7 @@ static void check_analytic_frozen_jacobian(const ghl_m1_parameters *m1_params) {
     const double U[4] = { 1.0, 0.10, 0.23, -0.08 };
     double analytic[4][4];
     M1_TEST_REQUIRE(
-          ghl_m1_neutrino_compute_implicit_jacobian_analytic(&context, dt, U, analytic),
+          m1_test_implicit_jacobian_analytic(&context, dt, U, analytic),
           "regular moving state did not yield an analytic Jacobian", m);
     for(int column = 0; column < 4; ++column) {
       double plus[4], minus[4], rp[4], rm[4];
@@ -2653,10 +2647,11 @@ static void check_analytic_frozen_jacobian(const ghl_m1_parameters *m1_params) {
     }
   }
 
-  const ghl_m1_neutrino_implicit_context context = { .m1_params = m1_params,
-                                                     .metric = &metrics[0],
-                                                     .prims_frozen = &prims,
-                                                     .rates = &rates };
+  ghl_m1_parameters legacy = *m1_params;
+  legacy.comoving_minerbo = false;
+  const ghl_m1_neutrino_implicit_context context = {
+    .m1_params = &legacy, .metric = &metrics[0], .prims_frozen = &prims, .rates = &rates
+  };
   const double zero_flux[4] = { 1.0, 0.0, 0.0, 0.0 };
   double jacobian[4][4] = { { 42.0 } }, before[4][4];
   memcpy(before, jacobian, sizeof(before));
@@ -2668,7 +2663,7 @@ static void check_analytic_frozen_jacobian(const ghl_m1_parameters *m1_params) {
               .prims_frozen = missing == 3 ? NULL : &prims,
               .rates = missing == 4 ? NULL : &rates };
     M1_TEST_REQUIRE(
-          !ghl_m1_neutrino_compute_implicit_jacobian_analytic(
+          !m1_test_implicit_jacobian_analytic(
                 missing == 0 ? NULL : &trial, dt, missing == 5 ? NULL : U,
                 missing == 6 ? NULL : jacobian)
                 && memcmp(before, jacobian, sizeof before) == 0,
@@ -2677,16 +2672,14 @@ static void check_analytic_frozen_jacobian(const ghl_m1_parameters *m1_params) {
   const double invalid_step[] = { -dt, NAN };
   for(size_t i = 0; i < sizeof invalid_step / sizeof invalid_step[0]; ++i) {
     M1_TEST_REQUIRE(
-          !ghl_m1_neutrino_compute_implicit_jacobian_analytic(
-                &context, invalid_step[i], U, jacobian)
+          !m1_test_implicit_jacobian_analytic(&context, invalid_step[i], U, jacobian)
                 && memcmp(before, jacobian, sizeof before) == 0,
           "invalid time step published a frozen Jacobian", (int)i);
   }
   const double invalid_trial[][4] = { { NAN, 0.0, 0.0, 0.0 }, { 1.0, 2.0, 0.0, 0.0 } };
   for(size_t i = 0; i < sizeof invalid_trial / sizeof invalid_trial[0]; ++i) {
     M1_TEST_REQUIRE(
-          !ghl_m1_neutrino_compute_implicit_jacobian_analytic(
-                &context, dt, invalid_trial[i], jacobian)
+          !m1_test_implicit_jacobian_analytic(&context, dt, invalid_trial[i], jacobian)
                 && memcmp(before, jacobian, sizeof before) == 0,
           "invalid radiation trial published a frozen Jacobian", (int)i);
   }
@@ -2695,12 +2688,11 @@ static void check_analytic_frozen_jacobian(const ghl_m1_parameters *m1_params) {
   ghl_m1_neutrino_implicit_context stiff = context;
   stiff.rates = &opaque;
   M1_TEST_REQUIRE(
-        !ghl_m1_neutrino_compute_implicit_jacobian_analytic(&stiff, 4.0, U, jacobian)
+        !m1_test_implicit_jacobian_analytic(&stiff, 4.0, U, jacobian)
               && memcmp(before, jacobian, sizeof before) == 0,
         "unrepresentable frozen Jacobian changed its output", 0);
   M1_TEST_REQUIRE(
-        !ghl_m1_neutrino_compute_implicit_jacobian_analytic(
-              &context, dt, zero_flux, jacobian)
+        !m1_test_implicit_jacobian_analytic(&context, dt, zero_flux, jacobian)
               && memcmp(before, jacobian, sizeof(before)) == 0,
         "nonregular closure published an analytic Jacobian", 2);
   double residual[4];
@@ -2714,6 +2706,53 @@ static void check_analytic_frozen_jacobian(const ghl_m1_parameters *m1_params) {
         ghl_success, "fallback finite-difference Jacobian", 2);
 }
 
+static ghl_error_codes_t steep_newton_residual(
+      const void *restrict context,
+      const double U[4],
+      double residual[4]) {
+  int *evaluations = (int *)context;
+  (*evaluations)++;
+  residual[0] = U[0] - 2.0;
+  residual[1] = 1.0 + U[1] + 2048.0 * U[1] * U[1];
+  residual[2] = U[2];
+  residual[3] = U[3];
+  return ghl_success;
+}
+
+static ghl_error_codes_t steep_newton_jacobian(
+      const void *restrict context,
+      const double U[4],
+      const double residual[4],
+      double jacobian[4][4]) {
+  scripted_identity_jacobian(context, U, residual, jacobian);
+  jacobian[1][1] = 1.0 + 4096.0 * U[1];
+  return ghl_success;
+}
+
+static void test_failed_line_search_diagnostics(
+      const ghl_m1_parameters *params,
+      const ghl_metric_quantities *metric) {
+  int evaluations = 0;
+  completion_record observed = { 0 };
+  const ghl_m1_newton_callbacks callbacks = { .residual = steep_newton_residual,
+                                              .jacobian = steep_newton_jacobian,
+                                              .observer = check_completion_event,
+                                              .observer_context = &observed };
+  const double base[4] = { 2.0, 0.0, 0.0, 0.0 };
+  double output[4];
+  ghl_m1_newton_diagnostics diagnostics;
+  M1_TEST_REQUIRE_ERROR(
+        ghl_m1_newton_solve_4d(
+              params, metric, &callbacks, &evaluations, base, output, &diagnostics),
+        ghl_error_m1_implicit_solve_failure, "failed line search", 770);
+  const int rejected_trials = evaluations - 1;
+  M1_TEST_REQUIRE(
+        rejected_trials > 0 && diagnostics.backtracks == rejected_trials
+              && observed.completed == 1 && observed.backtracks == rejected_trials
+              && diagnostics.iterations == 0 && diagnostics.residual_max_norm == 1.0,
+        "failed line search lost its rejected trials or last accepted iterate", 770);
+}
+
 int main(void) {
   ghl_m1_parameters m1_params;
   ghl_error_codes_t error = ghl_m1_initialize_with_newton_tolerances(
@@ -2724,9 +2763,8 @@ int main(void) {
 
   ghl_metric_quantities metric;
   m1_setup_flat_metric(&metric);
+  test_failed_line_search_diagnostics(&m1_params, &metric);
   check_analytic_frozen_jacobian(&m1_params);
-  test_pair_quadratic_range_rejection(&m1_params);
-  test_projected_number_range_rejection();
   test_newton_independent_trial_admissibility(&m1_params, &metric);
   test_newton_callback_metric_rejection(&m1_params, &metric);
   test_neutrino_schedule_driver();
@@ -2743,6 +2781,8 @@ int main(void) {
   test_newton_coverage_boundaries(&m1_params, &metric);
   check_observer_contract = false;
   ghl_primitive_quantities prims;
+  // The reference residual and zero-flux columns use the original interpolation.
+  m1_params.comoving_minerbo = false;
   make_primitives(&prims);
   prims.vU[1] = 0.2;
   ghl_m1_neutrino_parameters nu_params;
@@ -2753,7 +2793,7 @@ int main(void) {
   ghl_m1_neutrino_state partial_zero_state;
   make_trigger_state(1.0, false, &partial_zero_state);
   double partial_U[4];
-  make_U(&metric, &partial_zero_state, partial_U);
+  m1_test_densitize(&metric, &partial_zero_state, partial_U);
   double partial_residual[4];
   compute_residual(
         &m1_params, &nu_params, &metric, &prims, &rates, &partial_zero_state, 1.0,
@@ -2780,7 +2820,7 @@ int main(void) {
   // Keep this explicit reference check separate so a zero column cannot be
   // hidden by a common-rescaling assertion.
   double reference_U[4];
-  make_U(&metric, &partial_zero_state, reference_U);
+  m1_test_densitize(&metric, &partial_zero_state, reference_U);
   double reference_residual[4];
   compute_residual(
         &m1_params, &nu_params, &metric, &prims, &rates, &partial_zero_state, 1.0,

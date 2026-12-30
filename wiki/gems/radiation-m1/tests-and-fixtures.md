@@ -22,6 +22,10 @@ force source-update failures on Linux.
 
 Run these commands at the repository root with the
 [build prerequisites](api-build-boundary.md#material-api-prerequisite).
+The runner downloads
+test fixtures separately from these build inputs.
+
+Evidence (generated evidence): `tools/scattering/generate_scattering_tables.py::main` and `run_m1_tests.sh::m1-tests`.
 
 Choose the command for the desired HDF5 mode. Use separate clean builds
 when comparing modes. The runner passes `-r` to `configure`, which permits
@@ -57,20 +61,22 @@ disabled backend and synthetic cases. In that mode the charged-current
 coefficient test reports that its physical checks are unavailable and exits
 successfully.
 
-Evidence (descriptive behavior): `unit_test_m1_rate_provider.c::test_production_alpha_scattering`; corroboration: `unit_test_m1_charged_current_coefficients.c::main`.
+Evidence (descriptive behavior): `m1_provider_table.c::test_production_alpha_scattering`; corroboration: `unit_test_m1_charged_current_coefficients.c::main`.
 
 See [CI job routing](../../architecture/ci-workflows.md#job-routing-across-test-groups)
 for the M1 matrix and the additional Clang selection.
 
 ### Neutrino interaction reference replays
 
-The Ubuntu 24.04 GCC and Clang builds with HDF5 run the same script as
-local builds. It downloads the [pinned Neutrinos data](../../../.github/neutrino-replay-testdata-ref)
-and the independent NEPS panels from the [Radiation revision](../../../.github/radiation-testdata-ref).
-It stages the [NuLib and NuRates comparisons](../../../Unit_Tests/neutrino_reference/README.md)
-in a temporary directory and verifies the panels against the [SHA-256 manifest](../../../Unit_Tests/neutrino_reference/SHA256SUMS).
+The Ubuntu 24.04 GCC and Clang builds with HDF5 run the
+[reference script](../../../Unit_Tests/run_neutrino_reference_replays.sh).
+It stages the [Neutrinos data](../../../.github/neutrino-replay-testdata-ref)
+and [Radiation data](../../../.github/radiation-testdata-ref) in a temporary
+directory. It converts the [NuLib comparison CSV files](../../../Unit_Tests/neutrino_reference/README.md)
+to binary records for the archived readers. The staging script checks every
+staged binary against the [SHA-256 manifest](../../../Unit_Tests/neutrino_reference/SHA256SUMS).
 
-Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::radiation-m1`.
+Evidence (CI behavior): `github-actions-Ubuntu-gcc.yml::radiation-m1` and `run_neutrino_reference_replays.sh::stage_leakage.py` and `stage_leakage.py::sha256`.
 
 For local runs, configure with HDF5 and neutral-current recoil enabled.
 The script sets the Linux loader path to `build/lib` and builds the tests.
@@ -82,7 +88,16 @@ bash Unit_Tests/run_neutrino_reference_replays.sh
 
 For offline runs set `NEUTRINO_FIXTURE_DIR` to the pinned `Neutrinos/`
 directory and `M1_FIXTURE_DIR` to the pinned `radiation/` directory.
-The script also accepts the independent NEPS files in `NEUTRINO_FIXTURE_DIR`.
+For each independent NEPS file, the transported alpha comparison and the
+electron-pair occupation reference, the script searches `M1_FIXTURE_DIR`
+first and `NEUTRINO_FIXTURE_DIR` second. If `M1_FIXTURE_DIR` is set, a
+missing file stops the replay. Otherwise it downloads missing files.
+At the original Radiation revision, `transported_alpha_nulib_comparison.bin`
+comes from an earlier `Neutrinos/` revision. Include this file locally
+for an offline replay.
+
+Evidence (descriptive behavior): `run_neutrino_reference_replays.sh::transported_alpha_nulib_comparison.bin`.
+
 The script leaves both directories unchanged. It runs the additional
 comparisons only. The [M1 suite](../../../.github/run_m1_tests.sh) checks
 transported opacity and the [leakage suite](../../../.github/run_nrpyleakage_tests.sh)
@@ -169,7 +184,7 @@ Evidence (descriptive behavior): `run_m1_tests.sh::unit_test_m1_diffusion_flux`.
 | Test source | Direct behavior exercised | Inputs and fixture route |
 | --- | --- | --- |
 | [`unit_test_m1_collision_rhs.c`](../../../Unit_Tests/unit_test_m1_collision_rhs.c) | Simultaneous ordinary/pair collision sources, charged-current lepton separation, equal-and-opposite matter exchange, and all-species error atomicity. | Local analytic/invariant checks; no host or continuum claim. |
-| [`unit_test_m1_closure_fallback.c`](../../../Unit_Tests/unit_test_m1_closure_fallback.c) | Eulerian Minerbo admissibility fallback: exact symmetry of published primary and fallback pressure tensors, finite-flux and exact-zero-flux publication, sampled aligned/antialigned primary-path expectations, and transverse covariance admissibility and fallback metadata. | No stored fixture. The flat, unit-energy transverse sweep checks covariance using principal minors and accepts primary or fallback publication; it does not impose a universal fluid-speed cutoff. |
+| [`unit_test_m1_closure_fallback.c`](../../../Unit_Tests/unit_test_m1_closure_fallback.c) | Boosted fluid-frame Minerbo pressure and derivatives with the initialized parameters. Tests of the original interpolation check exact symmetry of published primary and fallback pressure tensors, finite-flux and exact-zero-flux publication, sampled aligned/antialigned primary-path expectations, and transverse covariance admissibility and fallback metadata. | No stored fixture. The flat, unit-energy transverse sweep checks covariance using principal minors and accepts primary or fallback publication; it does not impose a universal fluid-speed cutoff. |
 | [`unit_test_m1_diffusion_flux.c`](../../../Unit_Tests/unit_test_m1_diffusion_flux.c) | `Jthick`, harmonic diffusion coefficient, face-normal proper distance, shared diffusion flux, and the public neutrino diffusion wrapper. It covers active/inactive gates, moving/curved metrics, invalid inputs, overflow rejection, and transactional/no-op behavior. | External `jthick_thcm1.bin` stores the paired `Jthick` inputs/outputs; `--fixture PATH` selects it and the ordinary runner supplies it under `M1_FIXTURE_DIR`. No text copy is tracked in this checkout. The optional Fick helper remains local coverage. |
 | [`unit_test_m1_error_handling.c`](../../../Unit_Tests/unit_test_m1_error_handling.c) | Shared M1 initialization, closure, repair, stress, diagnostics, geometry/matter sources, fixture parsing, invalid-state/error-code mappings, overflow handling, and unchanged-output rejection. | No external fixture. The test owns deterministic boundary cases. |
 | [`unit_test_m1_fd_jacobian.c`](../../../Unit_Tests/unit_test_m1_fd_jacobian.c) | Finite-difference residual/Jacobian construction, public implicit convergence, Newton input and callback validation, admissible projection, retry/backtracking, small-correction no-root and energy-floor rejection, and transactional failure paths. | No stored fixture. The test supplies frozen rates and local states. |
@@ -210,8 +225,11 @@ values from current GRHayL outputs.
 
 ## Sources
 
+- [Scattering grid preparation](../../../tools/scattering/generate_scattering_tables.py)
+- [Preparation dependencies](../../../tools/scattering/requirements.txt)
 - [M1 runner](../../../.github/run_m1_tests.sh)
 - [NRPyLeakage runner](../../../.github/run_nrpyleakage_tests.sh)
+- [Binary staging](../../../Unit_Tests/neutrino_reference/stage_leakage.py)
 - [Local comparisons](../../../Unit_Tests/run_neutrino_reference_replays.sh)
 - [Independent scattering harness](../../../Unit_Tests/neps_reference/build_and_run.sh)
 - [Archived interaction comparisons](../../../Unit_Tests/unit_test_m1_archived_interactions.c)

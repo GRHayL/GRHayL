@@ -123,6 +123,7 @@ ghl_error_codes_t ghl_m1_initialize_with_newton_tolerances(
   m1_params->mindiss = 0.0;
   m1_params->state_admission = ghl_m1_state_admission_configured_floor;
   m1_params->host_owns_source_retries = false;
+  m1_params->comoving_minerbo = true;
 
   return ghl_success;
 }

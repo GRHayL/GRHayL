@@ -59,13 +59,12 @@ extern double (*ghl_hybrid_compute_entropy_function)(
       const double rho,
       const double press);
 
-  // Function prototypes
+// Function prototypes
 extern ghl_error_codes_t (*ghl_tabulated_read_table_set_EOS_params)(
       const char *nuceos_table_name,
       ghl_eos_parameters *restrict eos);
 
-extern void (*ghl_tabulated_free_memory)(
-      ghl_eos_parameters *restrict eos);
+extern void (*ghl_tabulated_free_memory)(ghl_eos_parameters *restrict eos);
 
 extern ghl_error_codes_t (*ghl_tabulated_compute_P_from_T)(
       const ghl_eos_parameters *restrict eos,
@@ -270,11 +269,11 @@ extern int (*ghl_tabulated_get_index_T)(
 
 extern ghl_error_codes_t (*ghl_tabulated_compute_Ye_of_rho_beq_constant_T)(
       const double T,
-      ghl_eos_parameters *restrict eos );
+      ghl_eos_parameters *restrict eos);
 
 extern ghl_error_codes_t (*ghl_tabulated_compute_Ye_P_eps_of_rho_beq_constant_T)(
       const double T,
-      ghl_eos_parameters *restrict eos );
+      ghl_eos_parameters *restrict eos);
 
 extern ghl_error_codes_t (*ghl_tabulated_compute_Ye_from_rho)(
       const ghl_eos_parameters *restrict eos,
@@ -296,8 +295,7 @@ extern ghl_error_codes_t (*ghl_tabulated_compute_eps_from_rho)(
       const double rho,
       double *restrict eps);
 
-extern void (*ghl_tabulated_free_beq_quantities)(
-      ghl_eos_parameters *restrict eos);
+extern void (*ghl_tabulated_free_beq_quantities)(ghl_eos_parameters *restrict eos);
 
 /** @deprecated Compatibility storage only: GRHayL never assigns this pointer,
  *  and its const-primitive signature is incompatible with the direct routines.
@@ -339,25 +337,25 @@ extern void (*ghl_tabulated_enforce_bounds_rho_Ye_T)(
       const ghl_eos_parameters *restrict eos,
       double *restrict rho,
       double *restrict Y_e,
-      double *restrict T );
+      double *restrict T);
 
 extern void (*ghl_tabulated_enforce_bounds_rho_Ye_eps)(
       const ghl_eos_parameters *restrict eos,
       double *restrict rho,
       double *restrict Y_e,
-      double *restrict eps );
+      double *restrict eps);
 
 extern void (*ghl_tabulated_enforce_bounds_rho_Ye_S)(
       const ghl_eos_parameters *restrict eos,
       double *restrict rho,
       double *restrict Y_e,
-      double *restrict S );
+      double *restrict S);
 
 extern void (*ghl_tabulated_enforce_bounds_rho_Ye_P)(
       const ghl_eos_parameters *restrict eos,
       double *restrict rho,
       double *restrict Y_e,
-      double *restrict P );
+      double *restrict P);
 
 extern ghl_error_codes_t (*ghl_tabulated_compute_deps_dP_from_rho)(
       const ghl_eos_parameters *restrict eos,
@@ -372,6 +370,5 @@ extern ghl_error_codes_t (*ghl_tabulated_compute_dP_drho_from_rho)(
 #ifdef __cplusplus
 }
 #endif
-
 
 #endif // GHL_EOS_FUNCTIONS_H_

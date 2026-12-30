@@ -261,6 +261,8 @@ static ghl_error_codes_t dispatch_spectral(
 
 static void check_collision_limits(void) {
   ghl_m1_parameters p = make_params();
+  // The original closure must handle the vacuum without forming H/J.
+  p.comoving_minerbo = false;
   ghl_abort_if_error(ghl_m1_set_state_admission(ghl_m1_state_admission_positive, &p));
   const ghl_metric_quantities g = identity_metric();
   ghl_primitive_quantities fluid = make_prims();

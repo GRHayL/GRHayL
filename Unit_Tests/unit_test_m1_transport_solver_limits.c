@@ -32,10 +32,14 @@ static void check_axial_flux(void) {
     }
   }
 
-  CHECK(!ghl_m1_axial_flux(NULL, epsilon, &flux));
-  CHECK(!ghl_m1_axial_flux(state, epsilon, NULL));
-  CHECK(!ghl_m1_axial_valid(state, 0.));
-  CHECK(!ghl_m1_axial_valid(state, 1.));
+  // Supply the invalid arguments at runtime even when the compiler inlines the flux.
+  const double *volatile missing = NULL;
+  ghl_m1_axial_split *volatile no_flux = NULL;
+  const volatile double lower = 0., upper = 1.;
+  CHECK(!ghl_m1_axial_flux(missing, epsilon, &flux));
+  CHECK(!ghl_m1_axial_flux(state, epsilon, no_flux));
+  CHECK(!ghl_m1_axial_valid(state, lower));
+  CHECK(!ghl_m1_axial_valid(state, upper));
   static const double invalid[][5] = { { NAN },
                                        { -1 },
                                        { 0, NAN },
@@ -93,10 +97,13 @@ static void check_axial_sweep(void) {
         = { { 1, 2 }, { 1, 2 }, { 1, 2 }, { 2, 4 }, { 3, 6 }, { 3, 6 }, { 3, 6 } };
   CHECK(ghl_m1_axial_swept_correction(step, .5, delta));
   CHECK(delta[0] == .5 && delta[1] == 1.);
-  CHECK(!ghl_m1_axial_swept_correction(NULL, .5, delta));
-  CHECK(!ghl_m1_axial_swept_correction(step, .5, NULL));
-  CHECK(!ghl_m1_axial_swept_correction(step, -.5, delta));
-  CHECK(!ghl_m1_axial_swept_correction(step, 1.5, delta));
+  const double (*volatile missing)[2] = NULL;
+  double *volatile no_delta = NULL;
+  const volatile double below = -.5, above = 1.5;
+  CHECK(!ghl_m1_axial_swept_correction(missing, .5, delta));
+  CHECK(!ghl_m1_axial_swept_correction(step, .5, no_delta));
+  CHECK(!ghl_m1_axial_swept_correction(step, below, delta));
+  CHECK(!ghl_m1_axial_swept_correction(step, above, delta));
   CHECK(delta[0] == .5 && delta[1] == 1.);
   for(int p = 0; p <= 1; ++p) {
     CHECK(ghl_m1_axial_swept_correction(step, p, delta));
@@ -135,6 +142,10 @@ static void check_cone_limits(void) {
   ghl_metric_quantities metric;
   ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
   double theta, norm;
+  // An identical anchor and candidate on the beam boundary need no limiting.
+  ghl_abort_if_error(ghl_m1_transport_cone_blend_factor(
+        &params, &metric, 0., 2., beam, 2., beam, &theta));
+  CHECK(theta == 1.);
   for(int scale = 1; scale <= 2; ++scale) {
     metric.gammaUU[0][0] = scale * scale;
     ghl_abort_if_error(ghl_m1_compute_covariant_flux_norm(&metric, beam, &norm));

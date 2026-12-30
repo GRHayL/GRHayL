@@ -24,7 +24,7 @@ static bool ghl_m1_face_velocity_is_valid(
   return fabs(SQR(1.0 / W_face) - SQR(1.0 / W_expected)) <= 2.0 * DBL_EPSILON;
 }
 
-ghl_error_codes_t ghl_m1_compute_diffusion_flux(
+static ghl_error_codes_t compute_diffusion_flux(
       const ghl_m1_parameters *restrict m1_params,
       const ghl_metric_quantities *restrict metric_face,
       const ghl_m1_direction_t direction,
@@ -35,6 +35,7 @@ ghl_error_codes_t ghl_m1_compute_diffusion_flux(
       const double Jthick_R,
       const bool Jthick_R_is_valid,
       const double gradJthick_face[3],
+      const double grad_log_lapse[3],
       const double W_face,
       const double V_face[3],
       const double chi_tr_face,
@@ -76,7 +77,8 @@ ghl_error_codes_t ghl_m1_compute_diffusion_flux(
     }
     return ghl_success;
   }
-  if(!ghl_m1_face_velocity_is_valid(metric_face, W_face, V_face)) {
+  if(grad_log_lapse == NULL
+     && !ghl_m1_face_velocity_is_valid(metric_face, W_face, V_face)) {
     *corrected_flux_tildeE = corrected_flux_candidate;
     if(a_face != NULL) {
       *a_face = a_candidate;
@@ -103,6 +105,22 @@ ghl_error_codes_t ghl_m1_compute_diffusion_flux(
   const int d = (int)direction;
   const double Jthick_face = ghl_rusanov_average_finite(Jthick_L, Jthick_R);
 
+  const double *grad_J = gradJthick_face;
+  double static_force[3];
+  if(grad_log_lapse != NULL) {
+    for(int i = 0; i < 3; ++i) {
+      // For static matter the acceleration is a_i = partial_i log(alpha).
+      static_force[i]
+            = fabs(grad_log_lapse[i]) <= DBL_MAX / 4.0
+                    ? fma(Jthick_face, 4.0 * grad_log_lapse[i], gradJthick_face[i])
+                    : fma(4.0 * Jthick_face, grad_log_lapse[i], gradJthick_face[i]);
+      if(!isfinite(grad_log_lapse[i])) {
+        return ghl_error_m1_invalid_state;
+      }
+    }
+    gradJthick_face = static_force;
+  }
+
   const double W2 = SQR(W_face);
   const double F_adv = (4.0 * W2 * V_face[d] / 3.0) * Jthick_face;
   // Accumulate (gamma^di + V^d V^i) grad_i J in one sum. The
@@ -110,11 +128,16 @@ ghl_error_codes_t ghl_m1_compute_diffusion_flux(
   ghl_m1_compensated_pair projection = { 0.0, 0.0 };
   for(int i = 0; i < 3; ++i) {
     ghl_m1_add_product(&projection, metric_face->gammaUU[d][i], gradJthick_face[i]);
-    ghl_m1_add_triple_product(&projection, V_face[d], V_face[i], gradJthick_face[i]);
+    if(V_face[d] != 0.0) {
+      ghl_m1_add_triple_product(&projection, V_face[d], V_face[i], gradJthick_face[i]);
+    }
   }
   const double gradient = projection.hi + projection.lo;
   const double F_diff = W_face * D_face * gradient;
-  const double scalar_shift = fmax(E_star, m1_params->E_floor);
+  const double scalar_shift = fmax(
+        E_star, m1_params->state_admission == ghl_m1_state_admission_positive
+                      ? 0.0
+                      : m1_params->E_floor);
   // Subtract comparable advective and diffusive fluxes directly.
   // When diffusion is small, cancel the shift before adding it.
   const double alpha = metric_face->lapse;
@@ -154,16 +177,29 @@ ghl_error_codes_t ghl_m1_compute_diffusion_flux(
          && fabs(alpha * (F_adv - F_diff)) < DBL_MIN && isnormal(F_diff))) {
     // The lapse, volume and blend can restore a flux outside double range.
     // Keep the compensated projection when it fits.
-    long double grad = gradient;
+    long double grad = gradient, static_diffusion = 0.0L;
     if(!isfinite(gradient)) {
       grad = 0.0L;
       for(int i = 0; i < 3; ++i) {
+        const double force = gradJthick_face[i];
+        if(grad_log_lapse != NULL && !isfinite(force)) {
+          // Include D and the inverse metric before restoring the force exponent.
+          int ej, el, ed, eg;
+          const double j = frexp(Jthick_face, &ej);
+          const double l = frexp(grad_log_lapse[i], &el);
+          const double scaled_force = fma(4 * j, l, scalbn(grad_J[i], -ej - el));
+          const double coeff
+                = frexp(D_face, &ed) * frexp(metric_face->gammaUU[d][i], &eg);
+          static_diffusion
+                += scalbnl((long double)coeff * scaled_force, ej + el + ed + eg);
+          continue;
+        }
         grad += (metric_face->gammaUU[d][i] + (long double)V_face[d] * V_face[i])
-                * gradJthick_face[i];
+                * force;
       }
     }
     const long double adv = (4.0L / 3.0L) * W_face * W_face * V_face[d] * Jthick_face;
-    const long double diff = (long double)W_face * D_face * grad;
+    const long double diff = (long double)W_face * D_face * grad + static_diffusion;
     const long double shift = (long double)beta * scalar_shift;
     const long double thick = fabsl(diff) >= 0.5L * fabsl(adv)
                                     ? alpha * (adv - diff) - shift
@@ -180,6 +216,57 @@ ghl_error_codes_t ghl_m1_compute_diffusion_flux(
     *a_face = a_candidate;
   }
   return ghl_success;
+}
+
+ghl_error_codes_t ghl_m1_compute_diffusion_flux(
+      const ghl_m1_parameters *restrict m1_params,
+      const ghl_metric_quantities *restrict metric_face,
+      const ghl_m1_direction_t direction,
+      const double hll_flux_tildeE,
+      const double E_star,
+      const double Jthick_L,
+      const bool Jthick_L_is_valid,
+      const double Jthick_R,
+      const bool Jthick_R_is_valid,
+      const double gradJthick_face[3],
+      const double W_face,
+      const double V_face[3],
+      const double chi_tr_face,
+      const double D_face,
+      const double delta_l,
+      double *restrict corrected_flux_tildeE,
+      double *restrict a_face) {
+  return compute_diffusion_flux(
+        m1_params, metric_face, direction, hll_flux_tildeE, E_star, Jthick_L,
+        Jthick_L_is_valid, Jthick_R, Jthick_R_is_valid, gradJthick_face, NULL, W_face,
+        V_face, chi_tr_face, D_face, delta_l, corrected_flux_tildeE, a_face);
+}
+
+ghl_error_codes_t ghl_m1_compute_static_diffusion_flux(
+      const ghl_m1_parameters *restrict m1_params,
+      const ghl_metric_quantities *restrict metric_face,
+      const ghl_m1_direction_t direction,
+      const double hll_flux_tildeE,
+      const double E_star,
+      const double Jthick_L,
+      const bool Jthick_L_is_valid,
+      const double Jthick_R,
+      const bool Jthick_R_is_valid,
+      const double gradJthick_face[3],
+      const double grad_log_lapse[3],
+      const double chi_tr_face,
+      const double D_face,
+      const double delta_l,
+      double *restrict corrected_flux_tildeE,
+      double *restrict a_face) {
+  if(grad_log_lapse == NULL) {
+    return ghl_error_m1_null_pointer;
+  }
+  const double rest[3] = { 0 };
+  return compute_diffusion_flux(
+        m1_params, metric_face, direction, hll_flux_tildeE, E_star, Jthick_L,
+        Jthick_L_is_valid, Jthick_R, Jthick_R_is_valid, gradJthick_face, grad_log_lapse,
+        1.0, rest, chi_tr_face, D_face, delta_l, corrected_flux_tildeE, a_face);
 }
 
 ghl_error_codes_t ghl_m1_compute_neutrino_diffusion_flux(

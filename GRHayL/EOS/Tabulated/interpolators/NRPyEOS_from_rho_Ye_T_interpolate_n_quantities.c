@@ -1,5 +1,5 @@
-#include "ghl_nrpyeos_tabulated.h"
 #include "NRPyEOS_tabulated_helpers.h"
+#include "ghl_nrpyeos_tabulated.h"
 /*
  * (c) 2022 Leo Werneck
  */
@@ -14,13 +14,15 @@ ghl_error_codes_t NRPyEOS_from_rho_Ye_T_interpolate_n_quantities(
 
   // This function will interpolate n table quantities from
   // (rho,Ye,T). It replaces EOS_Omni calls with keytemp = 1
-  if(n > NRPyEOS_ntablekeys)
+  if(n > NRPyEOS_ntablekeys) {
     return ghl_error_exceed_table_vars;
+  }
 
   // Check table bounds for input variables
   const ghl_error_codes_t error = NRPyEOS_checkbounds(eos, rho, T, Y_e);
-  if(error)
+  if(error) {
     return error;
+  }
 
   if(!n) {
     return ghl_success;
@@ -28,12 +30,12 @@ ghl_error_codes_t NRPyEOS_from_rho_Ye_T_interpolate_n_quantities(
 
   // Get interpolation spots
   int idx[8];
-  double delx,dely,delz;
+  double delx, dely, delz;
   const double lr = log(rho);
   const double lt = log(T);
   NRPyEOS_get_interp_spots(eos, lr, lt, Y_e, &delx, &dely, &delz, idx);
 
-  for(int i=0; i<n; i++) {
+  for(int i = 0; i < n; i++) {
     // Now perform the interpolations
     int key = tablevars_keys[i];
     double tablevar_out;
@@ -44,7 +46,8 @@ ghl_error_codes_t NRPyEOS_from_rho_Ye_T_interpolate_n_quantities(
     // log(P) and log(eps+eps0). We must check for them here
     if(key == NRPyEOS_press_key || key == NRPyEOS_enthalpy_key) {
       tablevar_out = exp(tablevar_out);
-    } else if(key == NRPyEOS_eps_key) {
+    }
+    else if(key == NRPyEOS_eps_key) {
       tablevar_out = exp(tablevar_out) - eos->energy_shift;
     }
 

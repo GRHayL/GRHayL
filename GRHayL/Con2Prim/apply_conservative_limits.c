@@ -52,6 +52,40 @@ void ghl_apply_conservative_limits(
 
   const double B2 = ghl_compute_vec2_from_vec3D(metric_adm->gammaDD, prims->BU);
 
+  // Leave invalid input unchanged. Primitive recovery returns an error for it.
+  if(!isfinite(cons->rho + cons->tau) || !isfinite(sdots) || !isfinite(B2)
+     || cons->rho <= 0.0) {
+    return;
+  }
+
+  /**
+   * ## Tabulated EOS
+   *
+   * Binding energy allows \f$ \tilde{\tau} < 0 \f$. For \f$ P \ge 0 \f$ and
+   * \f$ h > 0 \f$ the energy obeys \f$ \tilde{\tau} \ge \tilde{D}
+   * \epsilon_\mathrm{min} + \frac{\sqrt{\gamma} B^2}{2} \f$. The dominant energy
+   * condition gives \f$ |\tilde{S}| \le \tilde{D} + \tilde{\tau} \f$. Apply these
+   * two bounds at every field strength and volume. The remaining steps apply to the
+   * Simple and Hybrid EOSs.
+   */
+  if(eos->eos_type == ghl_eos_tabulated) {
+    const double tau_min
+          = cons->rho * eos->eps_min + 0.5 * metric_adm->sqrt_detgamma * B2;
+    if(cons->tau < tau_min) {
+      cons->tau = tau_min;
+      diagnostics->tau_fix = true;
+    }
+    const double S2_max = SQR(cons->rho + cons->tau);
+    if(sdots > S2_max) {
+      const double factor = sqrt(0.999999 * S2_max / sdots);
+      cons->SD[0] *= factor;
+      cons->SD[1] *= factor;
+      cons->SD[2] *= factor;
+      diagnostics->Stilde_fix = true;
+    }
+    return;
+  }
+
   /**
    * To prevent possible [floating-point underflow](https://en.wikipedia.org/wiki/Arithmetic_underflow)
    * or division by zero errors, we check if \f$ B^2 < 10^{-150} \f$. For the
@@ -61,26 +95,28 @@ void ghl_apply_conservative_limits(
   double BdotS, hatBdotS, half_psi6_B2, tau_fluid_term3;
   if(B2 < 1e-150) {
     BdotS = hatBdotS = half_psi6_B2 = tau_fluid_term3 = 0.0;
-  } else {
+  }
+  else {
     const double Bmag = sqrt(B2);
     /**
      * \f[
      * \Omega \equiv \mathrm{\texttt{BdotS}} = B^i \tilde{S}_i
      * \f]
      */
-    BdotS = prims->BU[0]*cons->SD[0] + prims->BU[1]*cons->SD[1] + prims->BU[2]*cons->SD[2];
+    BdotS = prims->BU[0] * cons->SD[0] + prims->BU[1] * cons->SD[1]
+            + prims->BU[2] * cons->SD[2];
     /**
      * \f[
      * \hat{\Omega} \equiv \mathrm{\texttt{hatBdotS}} = \frac{\Omega}{|B|}
      * \f]
      */
-    hatBdotS = BdotS/Bmag;
+    hatBdotS = BdotS / Bmag;
     /**
      * \f[
      * W_m \equiv \mathrm{\texttt{Wm}} = \frac{\sqrt{\hat{\Omega}^2 + \tilde{D}^2}}{\sqrt{\gamma}}
      * \f]
      */
-    const double Wm = sqrt(SQR(hatBdotS) + SQR(cons->rho))/metric_adm->sqrt_detgamma;
+    const double Wm = sqrt(SQR(hatBdotS) + SQR(cons->rho)) / metric_adm->sqrt_detgamma;
     /**
      * \f[
      * S_m^2 \equiv \mathrm{\texttt{Sm2}}
@@ -88,15 +124,15 @@ void ghl_apply_conservative_limits(
      *          {\left(W_m + B^2\right)^2}
      * \f]
      */
-    const double Sm2 = (SQR(Wm)*sdots + SQR(BdotS)*(B2+2.0*Wm))/SQR(Wm+B2);
+    const double Sm2 = (SQR(Wm) * sdots + SQR(BdotS) * (B2 + 2.0 * Wm)) / SQR(Wm + B2);
     /**
      * \f[
      * W_\mathrm{min} \equiv \mathrm{\texttt{Wmin}}
      *   = \frac{\sqrt{S_m^2 + \tilde{D}^2}}{\sqrt{\gamma}}
      * \f]
      */
-    const double Wmin = sqrt(Sm2 + SQR(cons->rho))/metric_adm->sqrt_detgamma;
-    half_psi6_B2 = 0.5*metric_adm->sqrt_detgamma*B2;
+    const double Wmin = sqrt(Sm2 + SQR(cons->rho)) / metric_adm->sqrt_detgamma;
+    half_psi6_B2 = 0.5 * metric_adm->sqrt_detgamma * B2;
     /**
      * \f[
      * \tilde{\tau}_3 \equiv \mathrm{\texttt{tau_fluid_term3}}
@@ -132,7 +168,7 @@ void ghl_apply_conservative_limits(
   cons->tau = fmax(cons->tau, eos->tau_atm);
   diagnostics->tau_fix |= (cons->tau != tau_before_floor);
 
-  //tau fix, applicable when B==0 and B!=0:
+  // tau fix, applicable when B==0 and B!=0:
   if(cons->tau < half_psi6_B2) {
     cons->tau = eos->tau_atm + half_psi6_B2;
     diagnostics->tau_fix = true;
@@ -144,7 +180,7 @@ void ghl_apply_conservative_limits(
    * The logic for modifying \f$ \tilde{S}_i \f$ changes depending on the size of
    * the magnetic field:
    *
-   * If \f$ B^2 < \frac{P_\mathrm{atm}}{10^{32}} \f$ and
+   * If \f$ B^2 = 0 \f$ or \f$ B^2 < \frac{P_\mathrm{atm}}{10^{32}} \f$, and
    * \f$ \tilde{S}^2 > 0.999999\,\tilde{\tau}(\tilde{\tau} + 2\tilde{D}) \f$
    * then
    *
@@ -153,59 +189,60 @@ void ghl_apply_conservative_limits(
    *                                                   + 2\tilde{D})}{\tilde{S}^2}}
    * \f]
    */
-  if(B2 < eos->press_atm*1e-32) {
-    const double rhot = 0.999999*cons->tau*(cons->tau+2.0*cons->rho);
+  if(B2 == 0.0 || B2 < eos->press_atm * 1e-32) {
+    const double rhot = 0.999999 * cons->tau * (cons->tau + 2.0 * cons->rho);
 
     if(sdots > rhot) {
-      const double rfactm1 = sqrt(rhot/sdots);
-      cons->SD[0]*=rfactm1;
-      cons->SD[1]*=rfactm1;
-      cons->SD[2]*=rfactm1;
+      const double rfactm1 = sqrt(rhot / sdots);
+      cons->SD[0] *= rfactm1;
+      cons->SD[1] *= rfactm1;
+      cons->SD[2] *= rfactm1;
       diagnostics->Stilde_fix = true;
     }
-  /**
-   * Otherwise, If \f$ \sqrt{\gamma} > \psi^6_\mathrm{threshold} \f$ then
-   *
-   * \f[
-   * \tilde{\tau}_\mathrm{fluid,min}
-   *   = \tilde{\tau} - \frac{\sqrt{\gamma}B^2}{2} - \tilde{\tau}_3
-   * \f]
-   *
-   * If \f$ \tilde{\tau}_\mathrm{fluid,min} < 1.001 \tilde{\tau}_\mathrm{atm} \f$ then
-   *
-   * \f[
-   * \tilde{\tau}_\mathrm{fluid,min} = 1.001 \tilde{\tau}_\mathrm{atm}
-   * \f]
-   *
-   * \f[
-   * \tilde{\tau} = \tilde{\tau}_\mathrm{fluid,min} + \frac{\sqrt{\gamma}B^2}{2} + \tilde{\tau}_3
-   * \f]
-   *
-   * Finally, if \f$ \tilde{S}^2 > 0.999999\,\tilde{\tau}_\mathrm{fluid,min}
-   *                               (\tilde{\tau}_\mathrm{fluid,min} + 2\tilde{D}) \f$
-   * then
-   *
-   * \f[
-   * \tilde{S}_i = \tilde{S}_i\sqrt{\frac{0.999999\,\tilde{\tau}_\mathrm{fluid,min}
-   *               (\tilde{\tau}_\mathrm{fluid,min} + 2\tilde{D})}{\tilde{S}^2}}
-   * \f]
-   */
-  } else if(metric_adm->sqrt_detgamma>params->psi6threshold) {
+    /**
+     * Otherwise, If \f$ \sqrt{\gamma} > \psi^6_\mathrm{threshold} \f$ then
+     *
+     * \f[
+     * \tilde{\tau}_\mathrm{fluid,min}
+     *   = \tilde{\tau} - \frac{\sqrt{\gamma}B^2}{2} - \tilde{\tau}_3
+     * \f]
+     *
+     * If \f$ \tilde{\tau}_\mathrm{fluid,min} < 1.001 \tilde{\tau}_\mathrm{atm} \f$ then
+     *
+     * \f[
+     * \tilde{\tau}_\mathrm{fluid,min} = 1.001 \tilde{\tau}_\mathrm{atm}
+     * \f]
+     *
+     * \f[
+     * \tilde{\tau} = \tilde{\tau}_\mathrm{fluid,min} + \frac{\sqrt{\gamma}B^2}{2} + \tilde{\tau}_3
+     * \f]
+     *
+     * Finally, if \f$ \tilde{S}^2 > 0.999999\,\tilde{\tau}_\mathrm{fluid,min}
+     *                               (\tilde{\tau}_\mathrm{fluid,min} + 2\tilde{D}) \f$
+     * then
+     *
+     * \f[
+     * \tilde{S}_i = \tilde{S}_i\sqrt{\frac{0.999999\,\tilde{\tau}_\mathrm{fluid,min}
+     *               (\tilde{\tau}_\mathrm{fluid,min} + 2\tilde{D})}{\tilde{S}^2}}
+     * \f]
+     */
+  }
+  else if(metric_adm->sqrt_detgamma > params->psi6threshold) {
     double tau_fluid_min = cons->tau - half_psi6_B2 - tau_fluid_term3;
-    if (tau_fluid_min < eos->tau_atm*1.001) {
-      tau_fluid_min = eos->tau_atm*1.001;
+    if(tau_fluid_min < eos->tau_atm * 1.001) {
+      tau_fluid_min = eos->tau_atm * 1.001;
       const double tau_before_fix = cons->tau;
       cons->tau = tau_fluid_min + half_psi6_B2 + tau_fluid_term3;
       diagnostics->tau_fix |= (cons->tau != tau_before_fix);
     }
 
-    const double rhot = 0.999999*tau_fluid_min*(tau_fluid_min+2.0*cons->rho);
+    const double rhot = 0.999999 * tau_fluid_min * (tau_fluid_min + 2.0 * cons->rho);
 
     if(sdots > rhot) {
-      const double rfactm1 = sqrt(rhot/sdots);
-      cons->SD[0]*=rfactm1;
-      cons->SD[1]*=rfactm1;
-      cons->SD[2]*=rfactm1;
+      const double rfactm1 = sqrt(rhot / sdots);
+      cons->SD[0] *= rfactm1;
+      cons->SD[1] *= rfactm1;
+      cons->SD[2] *= rfactm1;
       diagnostics->Stilde_fix = true;
     }
   }

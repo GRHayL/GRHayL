@@ -59,10 +59,11 @@ y_next = y + 3*k1/2 + k2/2
 ```
 
 Here `f` is the coordinate-time source on frozen matter/rates. The analytic
-W approximation `A` freezes the thin/thick closure mixing weight and caps the
-thin-pressure flux derivative's `E/|F|` factor at one. The thick-pressure
-derivative is analytic. Closure is still recomputed for the actual source at
-each stage and endpoint; freezing the mixing in `A` does not freeze it in `f`.
+W approximation `A` uses the original thin and thick pressure derivatives
+with weights frozen at the initial `chi`. It caps the thin-pressure flux
+derivative's `E/|F|` factor at one. This matrix approximates the source
+Jacobian even when the host selects fluid-frame Minerbo. The actual source
+`f` uses the selected closure at each stage and endpoint.
 This is a fresh tensor-algebra implementation of the approximation motivated
 by the corrected THC approach, not an imported THC source implementation.
 

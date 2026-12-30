@@ -82,9 +82,8 @@ ghl_error_codes_t NRPyEOS_stellarcollapse_check_dimensions(
  * @retval ghl_error_could_not_open_file Could not open input file.
  * @retval ghl_error_out_of_memory Could not allocate memory for the EOS table.
  */
-ghl_error_codes_t NRPyEOS_stellarcollapse_read_table(
-      const char *filepath,
-      NRPyEOS_stellarcollapse_t **sc);
+ghl_error_codes_t
+NRPyEOS_stellarcollapse_read_table(const char *filepath, NRPyEOS_stellarcollapse_t **sc);
 
 /**
  * @brief Frees the memory allocated for a stellar collapse EOS table.

@@ -141,6 +141,7 @@ static int m1_thcm1_source_fixture_evaluate_one(
           error, error_size, "source fixture input initialization failed");
     return 0;
   }
+  m1_params.comoving_minerbo = false;
   for(int i = 0; i < 3; ++i) {
     prims.vU[i] = input[M1_THCM1_SOURCE_V0 + i];
   }

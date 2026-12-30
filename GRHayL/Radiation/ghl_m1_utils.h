@@ -134,7 +134,8 @@ ghl_m1_is_null_beam(const ghl_metric_quantities *metric, const ghl_m1_rad_state 
 
 /*
  * A comoving isotropic field has J = 3 E / (4 W^2 - 1) and
- * F_i = (E + J/3) V_i. Check the unboosted data at roundoff.
+ * F_i = (E + J/3) V_i. At moderate boosts require equality to avoid
+ * discarding a small scattering flux that the implicit step must resolve.
  */
 static inline double ghl_m1_isotropic_energy_from_flux(
       const ghl_m1_rad_state *rad,
@@ -150,9 +151,10 @@ static inline double ghl_m1_isotropic_energy_from_flux(
   if(!isfinite(enthalpy) || !(J > 0.0)) {
     return 0.0;
   }
+  const double tolerance = W > 2.0 ? 4.0 * DBL_EPSILON : 0.0;
   for(int i = 0; i < 3; ++i) {
     const double flux = enthalpy * VD[i];
-    if(!isfinite(flux) || fabs(rad->F[i] - flux) > 4.0 * DBL_EPSILON * fabs(flux)) {
+    if(!isfinite(flux) || fabs(rad->F[i] - flux) > tolerance * fabs(flux)) {
       return 0.0;
     }
   }
@@ -190,7 +192,8 @@ static inline bool ghl_m1_matches_beam_pressure(
       const double F_con[3]) {
   for(int i = 0; i < 3; ++i) {
     for(int j = i; j < 3; ++j) {
-      const double Pij = F_con[i] * (F_con[j] / state->E);
+      const double Pij
+            = ghl_m1_scaled_product_ratio(F_con[i], F_con[j], 1.0, state->E, false);
       if(!isfinite(Pij)
          || fabs(Pij - closure->P[i][j]) > 8.0 * DBL_EPSILON * fabs(Pij)) {
         return false;
@@ -358,15 +361,8 @@ ghl_error_codes_t ghl_m1_newton_solve_4d_with_initial_guess(
       double U_out[4],
       ghl_m1_newton_diagnostics *restrict diagnostics);
 
-/*
- * Physical E/F and number fluxes use alpha*current - beta*state. A finite
- * coordinate flux can survive overflow of both products; the public
- * physical-flux regression in unit_test_m1_error_handling exercises this.
- * The fast path retains ordinary rounding; the fallback aligns binary
- * exponents before multiplying and restores the scale after subtraction.
- * All mantissas and FMA residuals remain double; callers reject a nonfinite
- * final flux before writing any output.
- */
+// Coordinate fluxes contain alpha*current - beta*state. If either product
+// overflows, align the binary exponents before subtracting.
 static inline double ghl_m1_difference_of_products(
       const double a,
       const double b,
@@ -579,12 +575,16 @@ static inline ghl_error_codes_t ghl_m1_scaled_norm_ratio(
     if(!isfinite(x[i])) {
       return ghl_error_m1_invalid_state;
     }
-    x_scale = fmax(x_scale, fabs(x[i]));
+    if(fabs(x[i]) > x_scale) {
+      x_scale = fabs(x[i]);
+    }
     for(int j = 0; j < 3; ++j) {
       if(!isfinite(A[i][j])) {
         return ghl_error_m1_invalid_metric;
       }
-      A_scale = fmax(A_scale, fabs(A[i][j]));
+      if(fabs(A[i][j]) > A_scale) {
+        A_scale = fabs(A[i][j]);
+      }
     }
   }
   if(x_scale == 0.0) {

@@ -83,7 +83,7 @@ BreakBeforeInlineASMColon: OnlyMultiline
 BreakBeforeTernaryOperators: true
 BreakConstructorInitializers: BeforeColon
 BreakInheritanceList: BeforeColon
-BreakStringLiterals: true
+BreakStringLiterals: false # keeps printed tables readable and messages searchable
 ColumnLimit: 89
 CommentPragmas: "^ IWYU pragma:"
 CompactNamespaces: false
@@ -145,6 +145,8 @@ LambdaBodyIndentation: Signature
 LineEnding: DeriveLF
 MacroBlockBegin: ""
 MacroBlockEnd: ""
+Macros:
+  - "GHL_CASE_ERROR(code, msg)=case code: ghl_Error(msg); break"
 MaxEmptyLinesToKeep: 1
 NamespaceIndentation: None
 ObjCBinPackProtocolList: Auto
@@ -167,7 +169,7 @@ PointerAlignment: Right
 PPIndentWidth: -1
 QualifierAlignment: Left
 ReferenceAlignment: Right
-ReflowComments: true
+ReflowComments: false # true also rewraps the older lines of an edited comment
 RemoveBracesLLVM: false
 RemoveParentheses: Leave
 RemoveSemicolon: true

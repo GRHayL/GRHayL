@@ -1,8 +1,8 @@
 #include "ghl_nrpyeos_tabulated.h"
 
 int NRPyEOS_tabulated_get_index_T(
-    const ghl_eos_parameters *restrict eos,
-    const double T) {
+      const ghl_eos_parameters *restrict eos,
+      const double T) {
   if(!isfinite(T) || T <= 0.0) {
     return -1;
   }

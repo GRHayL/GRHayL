@@ -72,29 +72,29 @@ void ghl_interpolate_with_vertex_centered_ADM(
   ghl_ADM_vertex_interp(metric_stencil, gammaUU_interp);
 
   double A_to_phitilde[3], A_to_Ax[3], A_to_Ay[3], A_to_Az[3];
-  ghl_A_i_avg(Ax_stencil, Ay_stencil, Az_stencil, A_to_phitilde, A_to_Ax, A_to_Ay, A_to_Az);
+  ghl_A_i_avg(
+        Ax_stencil, Ay_stencil, Az_stencil, A_to_phitilde, A_to_Ax, A_to_Ay, A_to_Az);
 
   // Compute \partial_t phitilde = -\partial_i (  \alpha psi^6 A^i - phitilde \beta^i)
   // A^x term (interpolated to (i, j+1/2, k+1/2) )
   // \sqrt{-g} A^x = \alpha \sqrt{\gamma} A^x (RHS of \partial_i psi6phi)
-  interp_vars->sqrtg_Ai[0] = gammaUU_interp[0][0]*A_to_Ax[0]
-                           + gammaUU_interp[0][1]*A_to_Ax[1]
-                           + gammaUU_interp[0][2]*A_to_Ax[2];
+  interp_vars->sqrtg_Ai[0] = gammaUU_interp[0][0] * A_to_Ax[0]
+                             + gammaUU_interp[0][1] * A_to_Ax[1]
+                             + gammaUU_interp[0][2] * A_to_Ax[2];
 
   // A^y term (interpolated to (i+1/2, j, k+1/2) )
   // \sqrt{-g} A^y = \alpha \sqrt{\gamma} A^y (RHS of \partial_i psi6phi)
-  interp_vars->sqrtg_Ai[1] = gammaUU_interp[1][0]*A_to_Ay[0]
-                           + gammaUU_interp[1][1]*A_to_Ay[1]
-                           + gammaUU_interp[1][2]*A_to_Ay[2];
+  interp_vars->sqrtg_Ai[1] = gammaUU_interp[1][0] * A_to_Ay[0]
+                             + gammaUU_interp[1][1] * A_to_Ay[1]
+                             + gammaUU_interp[1][2] * A_to_Ay[2];
 
   // A^z term (interpolated to (i+1/2, j+1/2, k) )
   // \sqrt{-g} A^z = \alpha \sqrt{\gamma} A^z (RHS of \partial_i psi6phi)
-  interp_vars->sqrtg_Ai[2] = gammaUU_interp[2][0]*A_to_Az[0]
-                           + gammaUU_interp[2][1]*A_to_Az[1]
-                           + gammaUU_interp[2][2]*A_to_Az[2];
+  interp_vars->sqrtg_Ai[2] = gammaUU_interp[2][0] * A_to_Az[0]
+                             + gammaUU_interp[2][1] * A_to_Az[1]
+                             + gammaUU_interp[2][2] * A_to_Az[2];
 
-  const ghl_metric_quantities *restrict metric_at_phitilde
-        = &metric_stencil[1][1][1];
+  const ghl_metric_quantities *restrict metric_at_phitilde = &metric_stencil[1][1][1];
 
   // Next set \alpha \Phi - \beta^j A_j at (i+1/2,j+1/2,k+1/2)
   // \alpha \Phi = \alpha \tilde{\Phi} / psi^6

@@ -513,12 +513,14 @@ static void moving_reference(void) {
         "moving same-model ODE reference_spread=%.9g BE_error=%.9g SDIRK2_error=%.9g\n",
         spread, be_error, sd_error);
   CHECK(sd_error + 2 * spread < be_error);
-  // Zero-flux moving state invokes the documented Eulerian closure fallback;
-  // the accuracy-only calculation must reject it without returning an endpoint.
+  // The original interpolation uses the Eulerian fallback at zero flux
+  // in moving matter. The integrator must reject that endpoint.
+  ghl_m1_parameters legacy = p;
+  legacy.comoving_minerbo = false;
   const double fallback_state[4] = { 1, 0, 0, 0 }, sentinel[4] = { -1, -2, -3, -4 };
   memcpy(sd, sentinel, sizeof sd);
   CHECK(ghl_m1_time_integrator_evolve_EF(
-              &p, &g, &prim, &rates, .1, fallback_state, sd, &c, &d)
+              &legacy, &g, &prim, &rates, .1, fallback_state, sd, &c, &d)
         == ghl_error_m1_implicit_admissibility);
   CHECK(d.closure_fallback_observed && memcmp(sd, sentinel, sizeof sd) == 0);
 }
@@ -821,16 +823,18 @@ static void complete_moving(void) {
   printf(
         "complete moving N: BE_error=%.9g SDIRK_error=%.9g uncertainty=%.9g\n", be_error,
         sd_error, uncertainty);
-  in.F[0] = 0; /* known inadmissible-primary closure fallback */
+  ghl_m1_parameters legacy = p;
+  legacy.comoving_minerbo = false;
+  in.F[0] = 0; // Trigger the Eulerian fallback in moving matter.
   const ghl_m1_neutrino_state saved = out;
   const ghl_m1_neutrino_exchange saved_ex = ex;
   CHECK(ghl_m1_time_integrator_evolve_source(
-              &p, &nu, &g, &prim, &rates, .1, 2, &in, &out, &ex, &c, &d)
+              &legacy, &nu, &g, &prim, &rates, .1, 2, &in, &out, &ex, &c, &d)
         == ghl_error_m1_implicit_admissibility);
   CHECK(d.closure_fallback_observed && memcmp(&out, &saved, sizeof out) == 0);
   CHECK(memcmp(&ex, &saved_ex, sizeof ex) == 0);
   CHECK(ghl_m1_time_integrator_evolve_source_ros2(
-              &p, &nu, &g, &prim, &rates, .1, 2, &in, &out, &ex, &d)
+              &legacy, &nu, &g, &prim, &rates, .1, 2, &in, &out, &ex, &d)
         == ghl_error_m1_implicit_admissibility);
   CHECK(d.closure_fallback_observed && memcmp(&out, &saved, sizeof out) == 0);
   CHECK(memcmp(&ex, &saved_ex, sizeof ex) == 0);
@@ -1148,6 +1152,8 @@ static void ros2_arithmetic_failures(void) {
 
 static void check_ros2_flux_norm_overflow(void) {
   ghl_m1_parameters params = p;
+  // The original thin pressure normalizes the slightly superunit flux.
+  params.comoving_minerbo = false;
   params.epsilon_c = 0.0;
   ghl_metric_quantities metric;
   ghl_initialize_metric(1., 0., 0., 0., 1., 0., 0., 1., 0., 1., &metric);
@@ -1180,7 +1186,7 @@ static void check_ros2_comoving_range(void) {
   const ghl_m1_neutrino_parameters nu = { 0 };
   const ghl_m1_neutrino_rates packet
         = { .species = ghl_m1_neutrino_nux, .n_eq = 1., .J_eq = 1., .mean_energy = 1. };
-  const double energy = .2 * DBL_MAX;
+  const double energy = .4 * DBL_MAX;
   const ghl_m1_neutrino_state initial = { .E = energy, .F = { .1 * energy }, .N = 1. };
   const ghl_m1_rad_state radiation = { .E = energy, .F = { .1 * energy } };
   const ghl_m1_neutrino_state saved = { .E = -1., .N = -2. };

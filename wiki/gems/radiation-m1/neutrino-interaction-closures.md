@@ -108,7 +108,7 @@ The heating rate is `Q=energy_relaxation (J_eq_number-J)`. During cooling,
 `Q + momentum_relaxation J >= 0`. The field `momentum_bound_applied`
 records this correction.
 
-Evidence (descriptive behavior): `ghl_m1_neutrino_inelastic.c::evaluate_coefficients`; corroboration: `ghl_m1.h::momentum_bound_applied`.
+Evidence (descriptive behavior): `ghl_m1_neutrino_inelastic.c::evaluate_coefficients`; corroboration: `ghl_m1_neutrino.h::momentum_bound_applied`.
 
 Exact vacuum gives zero coefficients. The [heavy omission policy](rate-provider-contract.md#inelastic-scattering-on-electrons-and-positrons)
 can also skip an out-of-domain heavy spectrum, the zero-temperature Fermi
@@ -161,7 +161,7 @@ This makes the empty-bath emission and LTE relaxation slope consistent.
 The ordinary leakage capture opacity and the older beta/Kirchhoff
 diagnostic retain their original conventions. If `disable_stimulated_absorption` is set or `capture_relaxation_eligible` is false, ordinary absorption sets the slope and its LTE product sets the emission intercept. Disabling nucleon blocking removes eligibility. Disabling the reaction shift does so for beta capture, with an exception for decay alone. Transported opacities are a separate trial-state approximation.
 
-Evidence (descriptive behavior): `ghl_m1_neutrino_rate_backend.c::ghl_m1_neutrino_rate_backend_assemble_with_medium`; corroboration: `ghl_m1.h::kappa_a_N_cc`.
+Evidence (descriptive behavior): `ghl_m1_neutrino_rate_backend.c::ghl_m1_neutrino_rate_backend_assemble_with_medium`; corroboration: `ghl_m1_neutrino.h::kappa_a_N_cc`.
 
 ### State-based transport and collision interfaces
 
@@ -192,7 +192,7 @@ weights and converts the charged-current lepton rate to its matter variable
 using the baryon normalization. Count each collision contribution once,
 including when mixing explicit and implicit stages.
 
-Evidence (scientific/interface requirement): `ghl_m1.h::ghl_m1_neutrino_collision_rhs`; corroboration: `ghl_m1.h::ghl_m1_compute_neutrino_collision_rhs`.
+Evidence (scientific/interface requirement): `ghl_m1_neutrino.h::ghl_m1_neutrino_collision_rhs`; corroboration: `ghl_m1_collision.h::ghl_m1_compute_neutrino_collision_rhs`.
 
 Admit the state with a successful RHS call before computing the Jacobian.
 The prepared variant
@@ -202,7 +202,7 @@ Use `ghl_m1_compute_neutrino_collision_radiation_jacobian` or reuse that
 preparation with `ghl_m1_compute_neutrino_collision_radiation_jacobian_prepared`
 only for the identical successful RHS inputs.
 
-Evidence (scientific/interface requirement): `ghl_m1.h::ghl_m1_compute_neutrino_collision_rhs_prepared`; corroboration: `ghl_m1.h::ghl_m1_compute_neutrino_collision_radiation_jacobian_prepared`.
+Evidence (scientific/interface requirement): `ghl_m1_collision.h::ghl_m1_compute_neutrino_collision_rhs_prepared`; corroboration: `ghl_m1_collision.h::ghl_m1_compute_neutrino_collision_radiation_jacobian_prepared`.
 
 For a numerical derivative with respect to a matter variable,
 `ghl_m1_neutrino_collision_matter_probe` accepts the base preparation and
@@ -212,7 +212,7 @@ for small velocity changes on a regular closure branch. If it returns
 false, evaluate the full collision RHS at the perturbed state. Always
 use the full RHS for a residual or update.
 
-Evidence (scientific/interface requirement): `ghl_m1.h::ghl_m1_neutrino_collision_matter_probe`; corroboration: `ghl_m1_neutrino_collision_rhs.c::matter_moment_tangent`.
+Evidence (scientific/interface requirement): `ghl_m1_collision.h::ghl_m1_neutrino_collision_matter_probe`; corroboration: `ghl_m1_neutrino_collision_rhs.c::matter_moment_tangent`.
 
 Each radiation derivative column holds rates and geometry fixed and varies one
 radiation component, species first and then `(N,E,Fx,Fy,Fz)`. Check
@@ -256,8 +256,9 @@ Evidence (descriptive behavior): `ghl_m1_neutrino_time_integrator.c::ghl_m1_sour
 
 For a positive interval, `ghl_m1_time_integrator_evolve_source_ros2` uses
 two fixed ROS2-W half steps. Each freezes an approximate analytic Jacobian
-and reuses one LU factorization for two stages. It refreshes the closure
-and number current at stage states and endpoints. There is no time-error
+based on the original thin and thick pressure derivatives and reuses one LU
+factorization for two stages. The source evaluation refreshes the selected
+closure and number current at stage states and endpoints. There is no time-error
 estimate or adaptation.
 
 All three interfaces validate zero-duration calls. Any observed closure
@@ -270,30 +271,31 @@ Evidence (descriptive behavior): `ghl_m1_neutrino_time_integrator.c::ros2_step`;
 
 ## Sources
 
-- [M1 header](../../../GRHayL/include/ghl_m1.h) for state-based opacities, RHS preparation and Jacobian columns.
+- [Neutrino rates and state-based opacities](../../../GRHayL/include/ghl_m1_neutrino.h)
+- [Collision right-hand sides and Jacobian columns](../../../GRHayL/include/ghl_m1_collision.h)
 - [Trial opacity assembly](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_spectral_opacity.c)
 - [Transported-opacity selection](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_implicit.h)
 - [NEPS lookup and drag bound](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_inelastic.c)
-- [NEPS workspace](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_inelastic.h) and [table expansion](../../../tools/neps/emit_tables.py)
-- [Coefficient regeneration](../../../tools/neps/README.md) and [grid](../../../tools/neps/v1/grid.json)
+- [NEPS workspace](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_inelastic.h) and [table expansion](../../../scripts/scattering/prepare_tables.py)
+- [Coefficient regeneration](../../../tools/scattering/README.md#neps-coefficients) and [grid and array dimensions](../../../GRHayL/Radiation/Neutrinos/neps/manifest.json)
 - [Range-safe extinction products](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_pair_extinction.h)
 - [Pair extinction](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_pair_source.c)
 - [Coupled collision RHS](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_collision_rhs.c)
 - [Analytic columns](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_collision_jacobian.c)
-- [Endpoint opacity implementation](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_transport_opacity.c) for density-only inputs and rejected channels.
-- [Provider header](../../../GRHayL/include/ghl_neutrino_rate_provider.h) for flavor flags and the combined rate and coefficient API.
-- [Provider initialization](../../../GRHayL/Radiation/Neutrinos/ghl_neutrino_rate_provider.c) for default flags, cache identity and coefficient evaluation.
-- [Rate assembly](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_rate_backend.c) for stimulated charged-current coefficients.
-- [Charged-current coefficient convention](../../../docs/raw/Radiation_charged_current_model.md) for the detailed-balance derivation.
-- [Transported opacity model](../../../docs/raw/Radiation_transported_spectrum.md) for the spectral assumptions and domain.
+- [Density-only transport opacity](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_transport_opacity.c)
+- [Provider flags and coefficients](../../../GRHayL/include/ghl_neutrino_rate_provider.h)
+- [Provider defaults and cache](../../../GRHayL/Radiation/Neutrinos/ghl_neutrino_rate_provider.c)
+- [Stimulated capture rates](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_rate_backend.c)
+- [Charged-current detailed balance](../../../docs/raw/Radiation_charged_current_model.md)
+- [Transported spectrum](../../../docs/raw/Radiation_transported_spectrum.md)
 - [Archived inverse-annihilation comparisons](../../../Unit_Tests/unit_test_nrpyleakage_archived_kernels.c)
-- [Independent scattering replay](../../../Unit_Tests/neps_reference/README.md) for the nuX_NuRates comparison.
-- [Local integration header](../../../GRHayL/include/ghl_m1_time_integrator.h) for the optional evolution interfaces.
-- [Time integration code](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_time_integrator.c) for method selection and rejected inputs.
-- [Time integration regression](../../../Unit_Tests/unit_test_m1_time_integrator.c) for continuous and discrete reference cases.
+- [Independent nuX_NuRates replay](../../../Unit_Tests/neps_reference/README.md)
+- [Local integration API](../../../GRHayL/include/ghl_m1_time_integrator.h)
+- [Integration methods](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_time_integrator.c)
+- [Continuous and discrete reference cases](../../../Unit_Tests/unit_test_m1_time_integrator.c)
 
 ## See Also
 
-- Depends on: [Shared interaction microphysics](../../../wiki/gems/neutrinos/optional-interaction-physics.md)
+- Depends on: [Shared interaction microphysics](../neutrinos/optional-interaction-physics.md)
 - See also: [Interaction channels and validation](neutrino-interaction-channels.md)
 - See also: [Rate provider](rate-provider-contract.md)

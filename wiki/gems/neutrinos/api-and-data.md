@@ -11,7 +11,7 @@ The installed radiation headers expose the historical leakage calls, configurabl
 
 ### Radiation Data Containers
 
-`GRHayL/include/ghl_radiation.h` includes `ghl.h`, declares the radiation containers, and then includes `ghl_nrpyleakage.h`:
+`GRHayL/include/ghl_radiation.h` includes `ghl.h`, declares the radiation containers, and then includes `ghl_nrpyleakage.h` (which itself includes `ghl_radiation.h`, so either header can come first):
 
 - `ghl_neutrino_luminosities` holds scalar `nue`, `anue`, and `nux` fields in that declaration order.
 - `ghl_neutrino_opacities` holds two-element arrays `nue[2]`, `anue[2]`, and `nux[2]`.
@@ -19,7 +19,7 @@ The installed radiation headers expose the historical leakage calls, configurabl
 
 Opacity and optical-depth slot `[0]` is number-weighted and slot `[1]` is energy-weighted. Luminosity replay records include raw structs, so field order also matters to those files. See [Tests And Reference Data](tests-and-reference-data.md) for the separate reference data file families.
 
-Evidence (scientific/interface requirement): `ghl_radiation.h::ghl_neutrino_opacities`; corroboration: `ghl_radiation.h::ghl_neutrino_luminosities`.
+Evidence (scientific/interface requirement): `ghl_radiation.h::ghl_neutrino_opacities`; corroboration: `ghl_radiation.h::ghl_neutrino_luminosities` and `ghl_nrpyleakage.h`.
 
 ### Public NRPyLeakage Entry Points And Portability Boundary
 

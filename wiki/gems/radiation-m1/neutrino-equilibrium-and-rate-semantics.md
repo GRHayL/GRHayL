@@ -50,7 +50,7 @@ J_eq = n_eq * mean_energy.
 ```
 
 The exact public field meanings are documented in
-[`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h), while provider
+[`ghl_m1_neutrino.h`](../../../GRHayL/include/ghl_m1_neutrino.h), while provider
 ownership and backend selection are in
 [`ghl_neutrino_rate_provider.h`](../../../GRHayL/include/ghl_neutrino_rate_provider.h).
 
@@ -81,7 +81,7 @@ losses. Dividing again by rounded LTE targets would corrupt the
 A disabled inverse contributes zero. Forward annihilation keeps its own
 [logarithmic blocking calculation](neutrino-pair-source-model.md#forward-annihilation-and-blocking).
 
-Evidence (scientific/interface requirement): `ghl_m1.h::ghl_m1_neutrino_rates.inverse_number`; corroboration: `unit_test_m1_interaction_boundaries.c::check_dilute_plasmon`.
+Evidence (scientific/interface requirement): `ghl_m1_neutrino.h::ghl_m1_neutrino_rates.inverse_number`; corroboration: `unit_test_m1_interaction_boundaries.c::check_dilute_plasmon`.
 
 ### Fermi–Dirac reconstruction
 
@@ -193,7 +193,7 @@ can give a nonzero pair source at the same targets.
 
 ## Sources
 
-- [M1 rate fields](../../../GRHayL/include/ghl_m1.h)
+- [M1 rate fields](../../../GRHayL/include/ghl_m1_neutrino.h)
 - [Material LTE moments](../../../GRHayL/include/ghl_nrpyleakage_material.h)
 - [Backend assembly](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_rate_backend.c)
 - [Scalar rate validation](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_rates.c)

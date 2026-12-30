@@ -5,13 +5,13 @@ local E/F-plus-number update order. It uses the provider’s frozen rate bundle;
 it does not define weak-interaction microphysics. The relevant implementation
 is [ghl_m1_neutrino_sources.c](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_sources.c)
 and the public declarations are in
-[ghl_m1.h](../../../GRHayL/include/ghl_m1.h).
+[ghl_m1_collision.h](../../../GRHayL/include/ghl_m1_collision.h).
 
 The closure-reuse entry point
 `ghl_m1_compute_neutrino_interaction_sources_from_closure` consumes a closure
 for the supplied metric, primitives, and state without solving closure again.
 It publishes E/F and number sources together, leaving them unchanged on error.
-Its declaration is in [ghl_m1.h](../../../GRHayL/include/ghl_m1.h), and its
+Its declaration is in [ghl_m1_collision.h](../../../GRHayL/include/ghl_m1_collision.h), and its
 [implementation](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_sources.c)
 shares the frozen-rate current/source construction below.
 
@@ -98,7 +98,7 @@ projections. The number source uses the current `Gamma_N`, not the fluid `W`.
 
 ## Explicit conservative RHS sources
 
-[`ghl_m1_compute_neutrino_explicit_rhs_sources`](../../../GRHayL/include/ghl_m1.h)
+[`ghl_m1_compute_neutrino_explicit_rhs_sources`](../../../GRHayL/include/ghl_m1_collision.h)
 combines the already densitized E/F geometry sources with optional frozen-rate
 interactions. With `include_interaction_sources` enabled, the E/F results are
 the geometry sources plus \(\alpha\sqrt{\gamma}(S_E,S_i)\), and the number
@@ -208,7 +208,7 @@ couple number to E/F during the solve. See the
 5. rederive the published endpoint current and assemble diagnostics/exchange.
 
 The opt-in branched compatibility policy can select an explicit thin E/F step
-when `dt_alpha*kappa_a_E < 1` and `dt_alpha*kappa_s < 1`. Its number update is
+when `dt_alpha*kappa_tr < 1`. A finite moving-fluid trial outside the admissible E/F region uses the implicit solve. Its number update is
 still the endpoint-Gamma backward-Euler formula, unless the separate
 [thermalized-number policy](m1-source-update-branches-and-rollback.md#number-projection-is-separate)
 selects projection. At exact Eulerian rest, the thick and scattering-dominated

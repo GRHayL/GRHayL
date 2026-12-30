@@ -49,7 +49,7 @@ the face operands and densitization; the
 source publication.
 
 For a manual explicit source stage,
-[`ghl_m1_compute_neutrino_explicit_rhs_sources`](../../../GRHayL/include/ghl_m1.h)
+[`ghl_m1_compute_neutrino_explicit_rhs_sources`](../../../GRHayL/include/ghl_m1_collision.h)
 returns densitized cell E/F geometry sources and, when
 `include_interaction_sources` is true, adds
 `alpha * sqrt_detgamma` times the frozen-rate E/F and number interactions.
@@ -65,13 +65,13 @@ and [implementation](../../../GRHayL/Radiation/Neutrinos/ghl_m1_neutrino_sources
 ## Pointwise versus prepared faces
 
 Use
-[`ghl_m1_compute_neutrino_four_point_transport_flux`](../../../GRHayL/include/ghl_m1.h)
+[`ghl_m1_compute_neutrino_four_point_transport_flux`](../../../GRHayL/include/ghl_m1_flux.h)
 when the face metric supplies the one pointwise `sqrt_detgamma` factor. Its
 state and physical-flux operands are undensitized and its output is a
 densitized face flux.
 
 Use
-[`ghl_m1_compute_neutrino_four_point_volume_weighted_transport_flux`](../../../GRHayL/include/ghl_m1.h)
+[`ghl_m1_compute_neutrino_four_point_volume_weighted_transport_flux`](../../../GRHayL/include/ghl_m1_flux.h)
 when the host's finite-volume measure is part of the nonlinear stencil
 operation. Prepare every stencil state and both physical fluxes as
 

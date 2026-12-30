@@ -521,8 +521,16 @@ def generate_speeds(destination: Path, face: FaceSymbols) -> None:
         speed_reads = [line for line in reads if not line.startswith("const double P_")]
         preamble = eos_reads(True) + "\n".join(speed_reads) + "\n"
         body = speed_body + code(
-            [cmin, cmax], [f"*cmin_dirn{direction}", f"*cmax_dirn{direction}"]
+            [cmin, cmax], ["const double cmin", "const double cmax"]
         )
+        body += f"""  *cmin_dirn{direction} = cmin;
+  *cmax_dirn{direction} = cmax;
+  // If both speeds vanish (for example v = 0, cs2 = 0, B = 0), equal tiny speeds make
+  // HLL fluxes average both sides. At 1e-100 the product of two sums does not underflow.
+  if(cmin + cmax < 1e-100) {{
+    *cmin_dirn{direction} = *cmax_dirn{direction} = 1e-100;
+  }}
+"""
         write_function(
             destination / f"{name}.c",
             name,
@@ -662,8 +670,10 @@ def generate_fluxes(destination: Path, face: FaceSymbols) -> None:
             if "entropy" in variant:
                 names.append("cons->entropy")
                 expressions.append(outputs[5])
+                # S is per unit volume; a tabulated EOS supplies it per baryon.
                 extra_reads += [
-                    f"const double S_{side} = prims_{side}->entropy;"
+                    f"const double S_{side} = prims_{side}->entropy"
+                    + (f"*rhob_{side};" if "tabulated" in variant else ";")
                     for side in ("r", "l")
                 ]
             if "tabulated" in variant:

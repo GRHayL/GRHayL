@@ -30,7 +30,8 @@ Evidence (descriptive behavior): `unit_test_nrpyleakage_physics.c`; corroboratio
 
 [M1 tests and fixtures](../gems/radiation-m1/tests-and-fixtures.md) separate
 local analytic and invariant checks, discrete THC_M1 comparisons and
-optional interaction replays. They cover closure, stress, face transport,
+interaction replays. See [CI coverage](../architecture/ci-workflows.md#composite-actions-coverage-caveats-and-codecovyml)
+for the GCC thresholds and Clang header coverage. The tests cover closure, stress, face transport,
 material rates, coupled collisions, local updates and rollback. The library
 tests leave mesh convergence, AMR and coupled host evolution to the caller.
 

@@ -28,7 +28,7 @@ ghl_error_codes_t NRPyEOS_hybrid_compute_enthalpy_and_cs2(
 
   // Step 1: Unpack the prims struct
   const double rho = prims->rho;
-  const double P   = prims->press;
+  const double P = prims->press;
 
   // Step 2: Compute P_cold and eps_cold
   double P_cold, eps_cold;
@@ -45,19 +45,19 @@ ghl_error_codes_t NRPyEOS_hybrid_compute_enthalpy_and_cs2(
   const double dPcold_drho = Gamma * P_cold / rho;
 
   // Step 5: Compute eps_thermal
-  const double eps_th = (P-P_cold)/( (eos->Gamma_th-1)*rho );
+  const double eps_th = (P - P_cold) / ((eos->Gamma_th - 1) * rho);
 
   // Step 6: Compute eps
   const double eps = eps_cold + eps_th;
 
   // Step 7: Compute the enthalpy
-  const double h = 1 + eps + P/rho;
+  const double h = 1 + eps + P / rho;
 
   // Step 8: Compute cs2
-  const double cs2 = (dPcold_drho + eos->Gamma_th*(eos->Gamma_th-1)*eps_th)/h;
+  const double cs2 = (dPcold_drho + eos->Gamma_th * (eos->Gamma_th - 1) * eps_th) / h;
 
   // Step 9: Set the output
   *enthalpy_ptr = h;
-  *cs2_ptr      = cs2;
+  *cs2_ptr = cs2;
   return ghl_success;
 }

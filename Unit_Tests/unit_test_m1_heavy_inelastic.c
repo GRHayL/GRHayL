@@ -123,7 +123,8 @@ static void thermalization(void) {
     ghl_m1_neutrino_state s = eq;
     s.E *= 1.2;
     ghl_abort_if_error(update(&r, &s, 1.e5 / c.energy_relaxation, &out));
-    CHECK(fabs(out.E - eq.E) < 2.e-5 * eq.E); /* Stiff relaxation case from the reference data. */
+    CHECK(fabs(out.E - eq.E)
+          < 2.e-5 * eq.E); /* Stiff relaxation case from the reference data. */
     prims.vU[0] = 0.15;
     ghl_abort_if_error(update(&r, &s, 0.02 / c.energy_relaxation, &out));
     prims.vU[0] = 0;
@@ -478,9 +479,19 @@ static void check_heavy_domain_policy(void) {
         &calibrated, calibrated.J_eq, calibrated.n_eq, &lte));
   CHECK(lte.temperature_ratio == 1.0 && lte.energy_source == 0.0);
   CHECK(lte.energy_relaxation > 0.0 && !lte.omitted_outside_radiation_domain);
+  // Check LTE in the first cell and on both changes of electron-axis spacing.
+  const double electron_eta[] = { -9.5, -4.9, 5.5 };
+  for(size_t i = 0; i < sizeof electron_eta / sizeof electron_eta[0]; ++i) {
+    calibrated.spectral.mu_e_MeV = electron_eta[i] * calibrated.spectral.temperature_MeV;
+    ghl_abort_if_error(ghl_m1_compute_neutrino_inelastic_coefficients(
+          &calibrated, calibrated.J_eq, calibrated.n_eq, &lte));
+    CHECK(lte.energy_source == 0.0 && !lte.omitted_outside_radiation_domain);
+    CHECK(isfinite(lte.energy_relaxation) && lte.energy_relaxation > 0.0);
+    CHECK(isfinite(lte.momentum_relaxation) && lte.momentum_relaxation > 0.0);
+  }
   // Adjacent representable degeneracies straddle the first tail plane and
   // the roundoff clamp at the upper boundary. Both joins must be continuous.
-  const double tail_edges[] = { 30.0, 64.0 };
+  const double tail_edges[] = { 30.0, 39.0, 64.0 };
   for(size_t i = 0; i < sizeof tail_edges / sizeof tail_edges[0]; ++i) {
     const double mu = tail_edges[i] * calibrated.spectral.temperature_MeV;
     ghl_m1_neutrino_inelastic_coefficients across;
@@ -569,6 +580,33 @@ static void check_number_grid_continuity(void) {
     }
   }
 
+  // Number degeneracy 12 is the last tabulated node for electron flavors.
+  ghl_m1_neutrino_rates last = rates;
+  ghl_abort_if_error(ghl_m1_neutrino_inelastic_equilibrium_moments(
+        T, 12., 1., &last.n_eq, &last.J_eq));
+  last.mean_energy = last.J_eq / last.n_eq;
+  last.inelastic_energy_scale = last.inelastic_number_scale = 1.;
+  ghl_m1_neutrino_inelastic_coefficients endpoint;
+  ghl_abort_if_error(ghl_m1_compute_neutrino_inelastic_coefficients(
+        &last, last.J_eq, last.n_eq, &endpoint));
+  CHECK_NEAR(endpoint.eta_number_equilibrium, 12.);
+  CHECK(endpoint.energy_source == 0. && endpoint.momentum_relaxation > 0.);
+  // Roundoff just beyond either electron-table edge must give the endpoint rate.
+  const double edges[] = { -10., 30. };
+  for(int i = 0; i < 2; ++i) {
+    ghl_m1_neutrino_rates edge = rates;
+    edge.spectral.mu_e_MeV = edges[i] * T;
+    ghl_m1_neutrino_inelastic_coefficients at, near;
+    ghl_abort_if_error(ghl_m1_compute_neutrino_inelastic_coefficients(&edge, J, n, &at));
+    edge.spectral.mu_e_MeV += copysign(1.e-13, edges[i]);
+    ghl_abort_if_error(
+          ghl_m1_compute_neutrino_inelastic_coefficients(&edge, J, n, &near));
+    CHECK_NEAR(at.energy_relaxation, near.energy_relaxation);
+    CHECK_NEAR(at.momentum_relaxation, near.momentum_relaxation);
+    edge.spectral.mu_e_MeV += copysign(T, edges[i]);
+    CHECK(ghl_m1_compute_neutrino_inelastic_coefficients(&edge, J, n, &near)
+          == ghl_error_m1_microphysics_failure);
+  }
   // The heavy-only degeneracy tail must never be used for either electron
   // flavor. A failed material lookup leaves the entire pair unpublished.
   ghl_m1_neutrino_rates pair_rates[2] = { rates, rates };
@@ -899,6 +937,20 @@ static void check_neps_boundary_witnesses(void) {
     CHECK(!memcmp(&c, &before, sizeof c));
   }
 
+  // Invert cold, degenerate electron-neutrino moments at known temperature.
+  // The two sides of the cold table edge share its limiting coefficient.
+  for(int i = 0; i < 2; ++i) {
+    const double theta = i ? .0625 * (1. - 2.e-11) : .09;
+    double N, J;
+    ghl_abort_if_error(
+          ghl_m1_neutrino_inelastic_equilibrium_moments(3. * theta, 100., 1., &N, &J));
+    ghl_m1_neutrino_rates cold = nue;
+    cold.spectral.mu_e_MeV = -7. * 3.;
+    ghl_abort_if_error(
+          ghl_m1_compute_neutrino_inelastic_coefficients(&cold, J, N, &result));
+    CHECK(fabs(result.temperature_ratio - theta) < 1.e-10);
+    CHECK(result.energy_source > 0.);
+  }
   // Positive excess below the cold tail and number above the direct
   // equilibrium map both require full inversion and lie outside the table.
   const double cold_J = exp((4. / 3.) * log(F2) + pauli_log + exp(-11.)) * nue.J_eq / F3;
@@ -998,8 +1050,7 @@ static void check_neps_boundary_witnesses(void) {
     CHECK(!memcmp(&c, &before, sizeof c));
   }
 
-  // Mild cooling: the existing drag already exceeds the bound
-  // floor, so no bound is applied.
+  // During mild cooling the drag exceeds its lower bound.
   {
     ghl_m1_neutrino_inelastic_coefficients eq_c;
     ghl_abort_if_error(ghl_m1_compute_neutrino_inelastic_coefficients(

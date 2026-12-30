@@ -4,7 +4,7 @@
  * Function     : ghl_con2prim_hybrid_select_method()
  * Description  : Calls the Con2Prim routine designated by c2p_key
  * Documentation: https://github.com/GRHayL/GRHayL/wiki/ghl_con2prim_hybrid_select_method
-*/
+ */
 
 ghl_error_codes_t ghl_con2prim_hybrid_select_method(
       const ghl_con2prim_id_t c2p_key,
@@ -19,23 +19,29 @@ ghl_error_codes_t ghl_con2prim_hybrid_select_method(
   switch(c2p_key) {
     // Noble routines (see https://arxiv.org/pdf/astro-ph/0512420.pdf)
     case ghl_con2prim_id_Noble2D:
-      return ghl_hybrid_Noble2D(params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
+      return ghl_hybrid_Noble2D(
+            params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
     case ghl_con2prim_id_Noble1D:
-      return ghl_hybrid_Noble1D(params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
+      return ghl_hybrid_Noble1D(
+            params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
     // Font routine (see https://arxiv.org/abs/gr-qc/9811015)
     case ghl_con2prim_id_Font1D:
-      return ghl_hybrid_Font1D(params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
+      return ghl_hybrid_Font1D(
+            params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
     // Palenzuela1D routine (see https://arxiv.org/pdf/1712.07538.pdf)
     case ghl_con2prim_id_Palenzuela1D:
-      return ghl_hybrid_Palenzuela1D_energy(params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
+      return ghl_hybrid_Palenzuela1D_energy(
+            params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
     // Entropy routines (see https://arxiv.org/abs/2208.14487)
     case ghl_con2prim_id_Noble1D_entropy:
-      return ghl_hybrid_Noble1D_entropy(params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
+      return ghl_hybrid_Noble1D_entropy(
+            params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
     case ghl_con2prim_id_Noble1D_entropy2:
       return ghl_hybrid_Noble1D_entropy2(
             params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
     case ghl_con2prim_id_Palenzuela1D_entropy:
-      return ghl_hybrid_Palenzuela1D_entropy(params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
+      return ghl_hybrid_Palenzuela1D_entropy(
+            params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
     default:
       return ghl_error_invalid_c2p_key;
   }
@@ -45,7 +51,7 @@ ghl_error_codes_t ghl_con2prim_hybrid_select_method(
  * Function     : ghl_con2prim_tabulated_select_method()
  * Description  : Calls the Con2Prim routine designated by c2p_key
  * Documentation: https://github.com/GRHayL/GRHayL/wiki/ghl_con2prim_tabulated_select_method
-*/
+ */
 
 ghl_error_codes_t ghl_con2prim_tabulated_select_method(
       const ghl_con2prim_id_t c2p_key,
@@ -63,18 +69,23 @@ ghl_error_codes_t ghl_con2prim_tabulated_select_method(
   switch(c2p_key) {
     // Noble routine (see https://arxiv.org/pdf/astro-ph/0512420.pdf)
     case ghl_con2prim_id_Noble2D:
-      return ghl_tabulated_Noble2D(params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
+      return ghl_tabulated_Noble2D(
+            params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
     // Palenzuela1D routine (see https://arxiv.org/pdf/1712.07538.pdf)
     case ghl_con2prim_id_Palenzuela1D:
-      return ghl_tabulated_Palenzuela1D_energy(params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
+      return ghl_tabulated_Palenzuela1D_energy(
+            params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
     // Newman 1D routine (see https://escholarship.org/uc/item/0s53f84b)
     case ghl_con2prim_id_Newman1D:
-      return ghl_tabulated_Newman1D_energy(params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
+      return ghl_tabulated_Newman1D_energy(
+            params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
     // Entropy routines (see https://arxiv.org/abs/2208.14487)
     case ghl_con2prim_id_Palenzuela1D_entropy:
-      return ghl_tabulated_Palenzuela1D_entropy(params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
+      return ghl_tabulated_Palenzuela1D_entropy(
+            params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
     case ghl_con2prim_id_Newman1D_entropy:
-      return ghl_tabulated_Newman1D_entropy(params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
+      return ghl_tabulated_Newman1D_entropy(
+            params, eos, metric_adm, metric_aux, cons_undens, prims, diagnostics);
     default:
       return ghl_error_invalid_c2p_key;
   }
@@ -104,9 +115,9 @@ ghl_error_codes_t ghl_con2prim_hybrid_multi_method(
 
   ghl_error_codes_t error;
   const bool previous_speed_limited = diagnostics->speed_limited;
-  error = ghl_con2prim_hybrid_select_method(params->main_routine,
-                                            params, eos, metric_adm, metric_aux,
-                                            cons_undens, prims, diagnostics);
+  error = ghl_con2prim_hybrid_select_method(
+        params->main_routine, params, eos, metric_adm, metric_aux, cons_undens, prims,
+        diagnostics);
   diagnostics->speed_limited |= previous_speed_limited;
 
   // Note(Leo): this updated backup strategy works for any number of backup
@@ -129,9 +140,9 @@ ghl_error_codes_t ghl_con2prim_hybrid_multi_method(
     *prims = prims_guess;
     // Backup routine
     const bool previous_speed_limited = diagnostics->speed_limited;
-    error = ghl_con2prim_hybrid_select_method(params->backup_routine[n],
-                                              params, eos, metric_adm, metric_aux,
-                                              cons_undens, prims, diagnostics);
+    error = ghl_con2prim_hybrid_select_method(
+          params->backup_routine[n], params, eos, metric_adm, metric_aux, cons_undens,
+          prims, diagnostics);
     diagnostics->speed_limited |= previous_speed_limited;
   }
   return error;
@@ -155,19 +166,33 @@ ghl_error_codes_t ghl_con2prim_tabulated_multi_method(
 #ifdef GHL_DISABLE_HDF5
   return ghl_error_used_disabled_hdf5;
 #else
+  // The guesses replace the temperature. Keep a prescribed one; zero and a nonfinite
+  // value mean not set.
+  const double T
+        = params->evolve_temp || !isfinite(prims->temperature) ? 0 : prims->temperature;
+  // Bounding Y_e to the table would replace a NaN.
+  if(!isfinite(cons_undens->Y_e)) {
+    return ghl_error_c2p_singular;
+  }
   if(params->calc_prim_guess) {
     ghl_guess_primitives(params, eos, metric_adm, cons_undens, prims);
+    if(T > 0) {
+      prims->temperature = T;
+    }
+  }
+  else {
+    // Y_e is evolved, not guessed, and Palenzuela1D takes it from prims.
+    prims->Y_e = cons_undens->Y_e / cons_undens->rho;
   }
 
   // Store primitive guesses (used if con2prim fails)
   const ghl_primitive_quantities prims_guess = *prims;
 
-
   ghl_error_codes_t error;
   const bool previous_speed_limited = diagnostics->speed_limited;
-  error = ghl_con2prim_tabulated_select_method(params->main_routine,
-                                               params, eos, metric_adm, metric_aux,
-                                               cons_undens, prims, diagnostics);
+  error = ghl_con2prim_tabulated_select_method(
+        params->main_routine, params, eos, metric_adm, metric_aux, cons_undens, prims,
+        diagnostics);
   diagnostics->speed_limited |= previous_speed_limited;
   if(error == ghl_success) {
     return ghl_success;
@@ -180,11 +205,14 @@ ghl_error_codes_t ghl_con2prim_tabulated_multi_method(
   if(error != ghl_success && eos->enable_neural_net_c2p) {
     diagnostics->nn_guess_used = true;
     ghl_c2p_nn_guess_primitives(params, eos, metric_adm, cons_undens, &prims_guess_nn);
+    if(T > 0) {
+      prims_guess_nn.temperature = T;
+    }
     *prims = prims_guess_nn;
     const bool previous_speed_limited = diagnostics->speed_limited;
-    error = ghl_con2prim_tabulated_select_method(params->main_routine,
-                                                 params, eos, metric_adm, metric_aux,
-                                                 cons_undens, prims, diagnostics);
+    error = ghl_con2prim_tabulated_select_method(
+          params->main_routine, params, eos, metric_adm, metric_aux, cons_undens, prims,
+          diagnostics);
     diagnostics->speed_limited |= previous_speed_limited;
   }
 
@@ -208,18 +236,18 @@ ghl_error_codes_t ghl_con2prim_tabulated_multi_method(
     *prims = prims_guess;
     // Backup routine
     bool previous_speed_limited = diagnostics->speed_limited;
-    error = ghl_con2prim_tabulated_select_method(params->backup_routine[n],
-                                                 params, eos, metric_adm, metric_aux,
-                                                 cons_undens, prims, diagnostics);
+    error = ghl_con2prim_tabulated_select_method(
+          params->backup_routine[n], params, eos, metric_adm, metric_aux, cons_undens,
+          prims, diagnostics);
     diagnostics->speed_limited |= previous_speed_limited;
 
     // If we failed and the user requested neural network guesses, use them as a backup
     if(error != ghl_success && eos->enable_neural_net_c2p) {
       *prims = prims_guess_nn;
       previous_speed_limited = diagnostics->speed_limited;
-      error = ghl_con2prim_tabulated_select_method(params->backup_routine[n],
-                                                   params, eos, metric_adm, metric_aux,
-                                                   cons_undens, prims, diagnostics);
+      error = ghl_con2prim_tabulated_select_method(
+            params->backup_routine[n], params, eos, metric_adm, metric_aux, cons_undens,
+            prims, diagnostics);
       diagnostics->speed_limited |= previous_speed_limited;
     }
   }

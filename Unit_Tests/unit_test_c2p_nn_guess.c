@@ -24,22 +24,19 @@
 #define PATH_MAX 4096
 #endif
 
-#define CHECK(cond, ...)                                                       \
-  do {                                                                        \
-    if(!(cond)) {                                                             \
-      fprintf(stderr, __VA_ARGS__);                                           \
-      fprintf(stderr, "\n");                                                  \
-      exit(1);                                                                \
-    }                                                                         \
+#define CHECK(cond, ...)            \
+  do {                              \
+    if(!(cond)) {                   \
+      fprintf(stderr, __VA_ARGS__); \
+      fprintf(stderr, "\n");        \
+      exit(1);                      \
+    }                               \
   } while(0)
 
-#define CHECK_ERROR(got, expected)                                             \
-  CHECK((got) == (expected), "expected error %d but got %d",                  \
-        (int)(expected), (int)(got))
+#define CHECK_ERROR(got, expected) \
+  CHECK((got) == (expected), "expected error %d but got %d", (int)(expected), (int)(got))
 
-static float invrng(const float lo, const float hi) {
-  return 1.0f / (hi - lo);
-}
+static float invrng(const float lo, const float hi) { return 1.0f / (hi - lo); }
 
 static void set_valid_model(
       ghl_c2p_nn_model *restrict model,
@@ -129,9 +126,9 @@ static ghl_c2p_nn_model valid_stack_model(void) {
   static float out_lo[2], out_hi[2], out_invrng[2];
   static float W_in[8], b_in[2], W_hid[4], b_hid[2], W_out[8], b_out[2];
   ghl_c2p_nn_model model;
-  set_valid_model(&model, x_kind, x_lo, x_hi, x_invrng,
-                  out_kind, out_lo, out_hi, out_invrng,
-                  W_in, b_in, W_hid, b_hid, W_out, b_out);
+  set_valid_model(
+        &model, x_kind, x_lo, x_hi, x_invrng, out_kind, out_lo, out_hi, out_invrng, W_in,
+        b_in, W_hid, b_hid, W_out, b_out);
   return model;
 }
 
@@ -142,13 +139,11 @@ static void test_validate_model(void) {
 
   model = valid_stack_model();
   model.in_dim = 3;
-  CHECK_ERROR(ghl_c2p_nn_validate_model(&model),
-              ghl_error_nn_c2p_invalid_dimensions);
+  CHECK_ERROR(ghl_c2p_nn_validate_model(&model), ghl_error_nn_c2p_invalid_dimensions);
 
   model = valid_stack_model();
   model.q_idx = model.in_dim;
-  CHECK_ERROR(ghl_c2p_nn_validate_model(&model),
-              ghl_error_nn_c2p_invalid_input_index);
+  CHECK_ERROR(ghl_c2p_nn_validate_model(&model), ghl_error_nn_c2p_invalid_input_index);
 
   model = valid_stack_model();
   model.q_idx = 1;
@@ -160,41 +155,34 @@ static void test_validate_model(void) {
 
   model = valid_stack_model();
   model.y_eps = 0.5f;
-  CHECK_ERROR(ghl_c2p_nn_validate_model(&model),
-              ghl_error_nn_c2p_invalid_number);
+  CHECK_ERROR(ghl_c2p_nn_validate_model(&model), ghl_error_nn_c2p_invalid_number);
 
   model = valid_stack_model();
   model.x_lo = NULL;
-  CHECK_ERROR(ghl_c2p_nn_validate_model(&model),
-              ghl_error_nn_c2p_missing_array);
+  CHECK_ERROR(ghl_c2p_nn_validate_model(&model), ghl_error_nn_c2p_missing_array);
 
   model = valid_stack_model();
   model.x_kind[1] = 7;
-  CHECK_ERROR(ghl_c2p_nn_validate_model(&model),
-              ghl_error_nn_c2p_invalid_kind);
+  CHECK_ERROR(ghl_c2p_nn_validate_model(&model), ghl_error_nn_c2p_invalid_kind);
 
   model = valid_stack_model();
   model.x_invrng[0] = 0.0f;
-  CHECK_ERROR(ghl_c2p_nn_validate_model(&model),
-              ghl_error_nn_c2p_invalid_number);
+  CHECK_ERROR(ghl_c2p_nn_validate_model(&model), ghl_error_nn_c2p_invalid_number);
 
   model = valid_stack_model();
   model.out_kind[0] = 1;
-  CHECK_ERROR(ghl_c2p_nn_validate_model(&model),
-              ghl_error_nn_c2p_invalid_kind);
+  CHECK_ERROR(ghl_c2p_nn_validate_model(&model), ghl_error_nn_c2p_invalid_kind);
 
   model = valid_stack_model();
   model.b_hid[1] = NAN;
-  CHECK_ERROR(ghl_c2p_nn_validate_model(&model),
-              ghl_error_nn_c2p_invalid_number);
+  CHECK_ERROR(ghl_c2p_nn_validate_model(&model), ghl_error_nn_c2p_invalid_number);
 }
 
 static void test_guess_model(void) {
   ghl_c2p_nn_model model = valid_stack_model();
   ghl_nn_c2p_input_t input = { 2.0f, 0.25f, 0.5f, 0.1f };
   ghl_nn_c2p_guess_t guess = ghl_c2p_nn_guess(&model, input);
-  CHECK(fabsf(guess.x - 4.0f) < 1e-6f,
-        "x-bounded guess mismatch: %.9g", guess.x);
+  CHECK(fabsf(guess.x - 4.0f) < 1e-6f, "x-bounded guess mismatch: %.9g", guess.x);
 
   model = valid_stack_model();
   model.out_kind[1] = 2;
@@ -209,15 +197,14 @@ static void test_guess_model(void) {
   model = valid_stack_model();
   input.r = NAN;
   guess = ghl_c2p_nn_guess(&model, input);
-  CHECK(fabsf(guess.x - 4.0f) < 1e-6f,
-        "finite fallback x mismatch: %.9g", guess.x);
+  CHECK(fabsf(guess.x - 4.0f) < 1e-6f, "finite fallback x mismatch: %.9g", guess.x);
 
   model = valid_stack_model();
   model.x_kind[1] = 9;
   input.r = 0.25f;
   guess = ghl_c2p_nn_guess(&model, input);
-  CHECK(fabsf(guess.x - 4.0f) < 1e-6f,
-        "invalid transform fallback x mismatch: %.9g", guess.x);
+  CHECK(fabsf(guess.x - 4.0f) < 1e-6f, "invalid transform fallback x mismatch: %.9g",
+        guess.x);
 
   guess = ghl_c2p_nn_guess(NULL, input);
   CHECK(guess.x == 0.0f, "NULL model fallback failed");
@@ -578,8 +565,8 @@ static void test_disabled_direct_tabulated_solvers(void) {
   CHECK(diagnostics_equal(&diagnostics, &diagnostics_before),
         "disabled direct solver mutated diagnostics");
 
-  CHECK_ERROR(ghl_c2p_nn_load_from_eos_hdf5("unused.h5", &eos),
-              ghl_error_used_disabled_hdf5);
+  CHECK_ERROR(
+        ghl_c2p_nn_load_from_eos_hdf5("unused.h5", &eos), ghl_error_used_disabled_hdf5);
 }
 #endif
 
@@ -701,11 +688,10 @@ static void create_group_checked(hid_t file_id, const char *name) {
 static void write_scalar_i32(hid_t file_id, const char *name, int value) {
   hid_t space_id = H5Screate(H5S_SCALAR);
   CHECK(space_id >= 0, "failed to create scalar dataspace");
-  hid_t dataset_id = H5Dcreate2(file_id, name, H5T_NATIVE_INT, space_id,
-                                H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+  hid_t dataset_id = H5Dcreate2(
+        file_id, name, H5T_NATIVE_INT, space_id, H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
   CHECK(dataset_id >= 0, "failed to create HDF5 dataset %s", name);
-  CHECK(H5Dwrite(dataset_id, H5T_NATIVE_INT, H5S_ALL, H5S_ALL,
-                 H5P_DEFAULT, &value) >= 0,
+  CHECK(H5Dwrite(dataset_id, H5T_NATIVE_INT, H5S_ALL, H5S_ALL, H5P_DEFAULT, &value) >= 0,
         "failed to write HDF5 dataset %s", name);
   H5Dclose(dataset_id);
   H5Sclose(space_id);
@@ -714,11 +700,12 @@ static void write_scalar_i32(hid_t file_id, const char *name, int value) {
 static void write_scalar_f32(hid_t file_id, const char *name, float value) {
   hid_t space_id = H5Screate(H5S_SCALAR);
   CHECK(space_id >= 0, "failed to create scalar dataspace");
-  hid_t dataset_id = H5Dcreate2(file_id, name, H5T_NATIVE_FLOAT, space_id,
-                                H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+  hid_t dataset_id = H5Dcreate2(
+        file_id, name, H5T_NATIVE_FLOAT, space_id, H5P_DEFAULT, H5P_DEFAULT,
+        H5P_DEFAULT);
   CHECK(dataset_id >= 0, "failed to create HDF5 dataset %s", name);
-  CHECK(H5Dwrite(dataset_id, H5T_NATIVE_FLOAT, H5S_ALL, H5S_ALL,
-                 H5P_DEFAULT, &value) >= 0,
+  CHECK(H5Dwrite(dataset_id, H5T_NATIVE_FLOAT, H5S_ALL, H5S_ALL, H5P_DEFAULT, &value)
+              >= 0,
         "failed to write HDF5 dataset %s", name);
   H5Dclose(dataset_id);
   H5Sclose(space_id);
@@ -732,11 +719,10 @@ static void write_scalar_string(hid_t file_id, const char *name) {
         "failed to set string datatype size");
   hid_t space_id = H5Screate(H5S_SCALAR);
   CHECK(space_id >= 0, "failed to create scalar dataspace");
-  hid_t dataset_id = H5Dcreate2(file_id, name, string_type, space_id,
-                                H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+  hid_t dataset_id = H5Dcreate2(
+        file_id, name, string_type, space_id, H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
   CHECK(dataset_id >= 0, "failed to create HDF5 dataset %s", name);
-  CHECK(H5Dwrite(dataset_id, string_type, H5S_ALL, H5S_ALL,
-                 H5P_DEFAULT, value) >= 0,
+  CHECK(H5Dwrite(dataset_id, string_type, H5S_ALL, H5S_ALL, H5P_DEFAULT, value) >= 0,
         "failed to write HDF5 dataset %s", name);
   H5Dclose(dataset_id);
   H5Sclose(space_id);
@@ -751,11 +737,10 @@ static void write_array_i32(
       const int *restrict values) {
   hid_t space_id = H5Screate_simple(rank, dims, NULL);
   CHECK(space_id >= 0, "failed to create array dataspace");
-  hid_t dataset_id = H5Dcreate2(file_id, name, H5T_NATIVE_INT, space_id,
-                                H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+  hid_t dataset_id = H5Dcreate2(
+        file_id, name, H5T_NATIVE_INT, space_id, H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
   CHECK(dataset_id >= 0, "failed to create HDF5 dataset %s", name);
-  CHECK(H5Dwrite(dataset_id, H5T_NATIVE_INT, H5S_ALL, H5S_ALL,
-                 H5P_DEFAULT, values) >= 0,
+  CHECK(H5Dwrite(dataset_id, H5T_NATIVE_INT, H5S_ALL, H5S_ALL, H5P_DEFAULT, values) >= 0,
         "failed to write HDF5 dataset %s", name);
   H5Dclose(dataset_id);
   H5Sclose(space_id);
@@ -769,11 +754,12 @@ static void write_array_f32(
       const float *restrict values) {
   hid_t space_id = H5Screate_simple(rank, dims, NULL);
   CHECK(space_id >= 0, "failed to create array dataspace");
-  hid_t dataset_id = H5Dcreate2(file_id, name, H5T_NATIVE_FLOAT, space_id,
-                                H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+  hid_t dataset_id = H5Dcreate2(
+        file_id, name, H5T_NATIVE_FLOAT, space_id, H5P_DEFAULT, H5P_DEFAULT,
+        H5P_DEFAULT);
   CHECK(dataset_id >= 0, "failed to create HDF5 dataset %s", name);
-  CHECK(H5Dwrite(dataset_id, H5T_NATIVE_FLOAT, H5S_ALL, H5S_ALL,
-                 H5P_DEFAULT, values) >= 0,
+  CHECK(H5Dwrite(dataset_id, H5T_NATIVE_FLOAT, H5S_ALL, H5S_ALL, H5P_DEFAULT, values)
+              >= 0,
         "failed to write HDF5 dataset %s", name);
   H5Dclose(dataset_id);
   H5Sclose(space_id);
@@ -791,11 +777,10 @@ static void write_array_string(
         "failed to set string datatype size");
   hid_t space_id = H5Screate_simple(rank, dims, NULL);
   CHECK(space_id >= 0, "failed to create array dataspace");
-  hid_t dataset_id = H5Dcreate2(file_id, name, string_type, space_id,
-                                H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+  hid_t dataset_id = H5Dcreate2(
+        file_id, name, string_type, space_id, H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
   CHECK(dataset_id >= 0, "failed to create HDF5 dataset %s", name);
-  CHECK(H5Dwrite(dataset_id, string_type, H5S_ALL, H5S_ALL,
-                 H5P_DEFAULT, values) >= 0,
+  CHECK(H5Dwrite(dataset_id, string_type, H5S_ALL, H5S_ALL, H5P_DEFAULT, values) >= 0,
         "failed to write HDF5 dataset %s", name);
   H5Dclose(dataset_id);
   H5Sclose(space_id);
@@ -808,16 +793,13 @@ static void prefixed_name(
       char *restrict out,
       size_t out_size) {
   const int written = (prefix == NULL || prefix[0] == '\0')
-                    ? snprintf(out, out_size, "%s", name)
-                    : snprintf(out, out_size, "%s/%s", prefix, name);
-  CHECK(written > 0 && (size_t)written < out_size,
-        "HDF5 path buffer too small");
+                            ? snprintf(out, out_size, "%s", name)
+                            : snprintf(out, out_size, "%s/%s", prefix, name);
+  CHECK(written > 0 && (size_t)written < out_size, "HDF5 path buffer too small");
 }
 
 static void create_nn_groups(hid_t file_id, const char *prefix) {
-  const char *groups[] = {
-    "dims", "meta", "scaling", "layers"
-  };
+  const char *groups[] = { "dims", "meta", "scaling", "layers" };
   if(prefix != NULL && prefix[0] != '\0') {
     create_group_checked(file_id, prefix);
   }
@@ -926,19 +908,17 @@ static void replace_dataset_i32(
       const int value) {
   hid_t file_id = H5Fopen(path, H5F_ACC_RDWR, H5P_DEFAULT);
   CHECK(file_id >= 0, "failed to open HDF5 file %s", path);
-  CHECK(H5Ldelete(file_id, name, H5P_DEFAULT) >= 0,
-        "failed to delete HDF5 dataset %s", name);
+  CHECK(H5Ldelete(file_id, name, H5P_DEFAULT) >= 0, "failed to delete HDF5 dataset %s",
+        name);
   write_scalar_i32(file_id, name, value);
   CHECK(H5Fclose(file_id) >= 0, "failed to close HDF5 file %s", path);
 }
 
-static void delete_dataset(
-      const char *restrict path,
-      const char *restrict name) {
+static void delete_dataset(const char *restrict path, const char *restrict name) {
   hid_t file_id = H5Fopen(path, H5F_ACC_RDWR, H5P_DEFAULT);
   CHECK(file_id >= 0, "failed to open HDF5 file %s", path);
-  CHECK(H5Ldelete(file_id, name, H5P_DEFAULT) >= 0,
-        "failed to delete HDF5 dataset %s", name);
+  CHECK(H5Ldelete(file_id, name, H5P_DEFAULT) >= 0, "failed to delete HDF5 dataset %s",
+        name);
   CHECK(H5Fclose(file_id) >= 0, "failed to close HDF5 file %s", path);
 }
 
@@ -947,8 +927,8 @@ static void replace_dataset_with_scalar_string(
       const char *restrict name) {
   hid_t file_id = H5Fopen(path, H5F_ACC_RDWR, H5P_DEFAULT);
   CHECK(file_id >= 0, "failed to open HDF5 file %s", path);
-  CHECK(H5Ldelete(file_id, name, H5P_DEFAULT) >= 0,
-        "failed to delete HDF5 dataset %s", name);
+  CHECK(H5Ldelete(file_id, name, H5P_DEFAULT) >= 0, "failed to delete HDF5 dataset %s",
+        name);
   write_scalar_string(file_id, name);
   CHECK(H5Fclose(file_id) >= 0, "failed to close HDF5 file %s", path);
 }
@@ -961,8 +941,8 @@ static void replace_dataset_with_i32_array(
       const int *restrict values) {
   hid_t file_id = H5Fopen(path, H5F_ACC_RDWR, H5P_DEFAULT);
   CHECK(file_id >= 0, "failed to open HDF5 file %s", path);
-  CHECK(H5Ldelete(file_id, name, H5P_DEFAULT) >= 0,
-        "failed to delete HDF5 dataset %s", name);
+  CHECK(H5Ldelete(file_id, name, H5P_DEFAULT) >= 0, "failed to delete HDF5 dataset %s",
+        name);
   write_array_i32(file_id, name, rank, dims, values);
   CHECK(H5Fclose(file_id) >= 0, "failed to close HDF5 file %s", path);
 }
@@ -974,8 +954,8 @@ static void replace_dataset_with_string_array(
       const hsize_t *restrict dims) {
   hid_t file_id = H5Fopen(path, H5F_ACC_RDWR, H5P_DEFAULT);
   CHECK(file_id >= 0, "failed to open HDF5 file %s", path);
-  CHECK(H5Ldelete(file_id, name, H5P_DEFAULT) >= 0,
-        "failed to delete HDF5 dataset %s", name);
+  CHECK(H5Ldelete(file_id, name, H5P_DEFAULT) >= 0, "failed to delete HDF5 dataset %s",
+        name);
   write_array_string(file_id, name, rank, dims);
   CHECK(H5Fclose(file_id) >= 0, "failed to close HDF5 file %s", path);
 }
@@ -1015,8 +995,7 @@ static void test_hdf5_loaders(void) {
   eos.c2p_nn = NULL;
 
   create_hdf5_file(embedded_path, "grhayl_nn_c2p", true, 2);
-  CHECK_ERROR(ghl_c2p_nn_load_from_eos_hdf5(embedded_path, &eos),
-              ghl_success);
+  CHECK_ERROR(ghl_c2p_nn_load_from_eos_hdf5(embedded_path, &eos), ghl_success);
   CHECK(eos.c2p_nn != NULL, "embedded NN HDF5 load returned NULL model");
   CHECK(eos.c2p_nn->out_dim == 2, "embedded HDF5 out_dim mismatch");
   CHECK(eos.c2p_nn->out_kind[1] == out_kind_linear,
@@ -1053,8 +1032,7 @@ static void test_hdf5_loader_error_paths(void) {
 
   const char scalar_bad_rank[] = "unit_test_c2p_nn_scalar_bad_rank.h5";
   create_hdf5_file(scalar_bad_rank, "", true, 2);
-  replace_dataset_with_i32_array(
-        scalar_bad_rank, "dims/in_dim", 1, one_dim, one_value);
+  replace_dataset_with_i32_array(scalar_bad_rank, "dims/in_dim", 1, one_dim, one_value);
   check_hdf5_load_failure_preserves_model(
         scalar_bad_rank, ghl_error_hdf5_dataset_invalid_ndims);
 
@@ -1091,8 +1069,7 @@ static void test_hdf5_loader_error_paths(void) {
 
   const char array_bad_type[] = "unit_test_c2p_nn_array_bad_type.h5";
   create_hdf5_file(array_bad_type, "", true, 2);
-  replace_dataset_with_string_array(
-        array_bad_type, "scaling/x_kind", 1, four_dims);
+  replace_dataset_with_string_array(array_bad_type, "scaling/x_kind", 1, four_dims);
   check_hdf5_load_failure_preserves_model(
         array_bad_type, ghl_error_hdf5_dataset_could_not_read);
 

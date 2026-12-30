@@ -9,10 +9,10 @@ must not be mixed accidentally.
 ## Coherent face geometry
 
 Every face operation must use one coherent
-[`ghl_metric_quantities`](../../../GRHayL/include/ghl_m1.h) record. A
+[`ghl_metric_quantities`](../../../GRHayL/include/ghl.h) record. A
 symmetric positive-definite `gammaDD` whose inverse matches the supplied
 `gammaUU` is a host precondition documented in
-[`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h). Local kernel checks do not
+[`ghl_m1_flux.h`](../../../GRHayL/include/ghl_m1_flux.h). Local kernel checks do not
 establish the complete metric's coherence. The pointwise
 four-point face flux additionally requires a finite positive `sqrt_detgamma`,
 which it uses for its one output densitization.
@@ -67,11 +67,11 @@ does not replace the metric light-cone speed policy.
 ## Optional thin-limit speed estimate
 
 A host can explicitly request `ghl_m1_compute_thin_limit_characteristic_speed`.
-For positive finite energy and a usable flux direction, let
+For a pencil beam at the realizability boundary, let
 `n^d = F^d / sqrt(F_i F^i)`. The helper takes the larger of the two absolute
 coordinate speeds `|±alpha n^d - beta^d|` and bounds it by the metric
 light-cone speed. In flat space a beam transverse to the face gives zero.
-With zero flux the helper returns the light-cone speed. The canonical
+For finite angular width or zero flux the helper returns the light-cone speed. The canonical
 four-point path takes its speed inputs from the host.
 
 Evidence (descriptive behavior): `ghl_m1_wavespeeds.c::ghl_m1_compute_thin_limit_characteristic_speed`; corroboration: `unit_test_m1_diffusion_flux.c::ghl_m1_compute_thin_limit_characteristic_speed`.
@@ -158,7 +158,7 @@ The shared speed and physical-flux kernels are compiled by
 neutrino transport wrapper is compiled by
 [`Radiation/Neutrinos/make.code.defn`](../../../GRHayL/Radiation/Neutrinos/make.code.defn).
 The public declarations and comments in
-[`ghl_m1.h`](../../../GRHayL/include/ghl_m1.h) are the interface authority.
+[`ghl_m1_flux.h`](../../../GRHayL/include/ghl_m1_flux.h) are the interface authority.
 
 Focused local checks include
 [`unit_test_m1_neutrino_rusanov_flux.c`](../../../Unit_Tests/unit_test_m1_neutrino_rusanov_flux.c),
